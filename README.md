@@ -1,6 +1,6 @@
 # Simple Proxy
 
-A small proxy server built on Node.js. Run it on any computer that has Node.js, or deploy it and use it from a URL.
+A small proxy server for Node.js. Run it on any computer that has Node.js, or deploy it and use it from a URL.
 
 It does two things on the same port:
 
@@ -104,7 +104,7 @@ $env:PROXY_PASSWORD = "change-me"; node server.js
 
 ### Password protection
 
-- After 10 wrong passwords within 15 minutes, that address is locked out for 10 minutes. This counts the login page, the forward proxy and the Private-mode relay together.
+- After 5 wrong passwords within 15 minutes, that address is locked out for 5 minutes. This counts the login page, the forward proxy and the Private-mode relay together.
 - The file never puts your password, or the key made from it, in a web address. It sends the key in a request body to `/__proxy/wisp-ticket` and gets back a random ticket that works for 15 minutes; only the ticket goes in the relay's address (`/wisp/t/<ticket>/`). The file renews tickets on its own, including after the server restarts.
 
 ## Put it on GitHub
@@ -141,7 +141,7 @@ Any host that runs Node.js or Docker works. You need a host that runs a server. 
 
 ## What works and what doesn't
 
-The web proxy rewrites links, images, stylesheets, forms and JavaScript requests so that they stay inside the proxy. It also catches addresses that scripts set later (image and link properties, `setAttribute`, `srcset`, beacons, `EventSource`, workers), keeps cookies that scripts set separate per site, and passes WebSockets through. Pages in other character sets, such as Shift_JIS or Windows-1252, are decoded correctly. It works well for most news sites, articles, documentation, wikis and search results.
+The web proxy rewrites links, images, stylesheets, forms and JavaScript requests so that they stay inside the proxy. It also catches addresses that scripts set later (image and link properties, `setAttribute`, `srcset`, beacons, `EventSource`, workers), keeps cookies that scripts set separate per site, and passes WebSockets through. It works well for most news sites, articles, documentation, wikis and search results.
 
 Very complex web apps may not work fully, including sites with Google or Microsoft logins, YouTube, and streaming or video-call sites. They use techniques that simple link rewriting can't handle, such as service workers and strict security checks. The forward proxy mode has none of these limits, because it passes traffic through without changing it.
 
