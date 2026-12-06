@@ -9,31 +9,33 @@ It does two things on the same port:
 
 ## Open it from a file (index.html)
 
-[`index.html`](index.html) is a launcher you can keep on your computer and open by double-clicking.
+[`index.html`](index.html) is **one self-contained file** (about 2 MB). Put it anywhere — a USB drive, your Desktop, GitHub Pages — and open it. It loads nothing from a CDN or a fixed web address: curl ([libcurl.js](https://github.com/ading2210/libcurl.js), compiled to WebAssembly) is built into the file.
 
 1. On GitHub, open `index.html` and click the **Download raw file** button (the down arrow at the top right of the file).
-2. Save it anywhere, for example on your Desktop.
-3. Double-click it. Type a site or a search and click **Go**.
+2. Save it anywhere and double-click it.
+3. The first time, enter your server's address (already filled in) and password, then click **Connect**.
+4. Type a site or a search and click **Go**.
 
-Sites open **inside the file**, below a small toolbar with Home, Back, Forward, Reload and an address bar, so your browser tab stays on `index.html`. The **↗** button opens the current page in a normal browser tab. If you'd rather always use a normal tab, tick **Open sites in a normal browser tab instead** on the home screen.
+Sites always open **inside the file**, below a toolbar with Home, Back, Forward, Reload and an address bar. Your tab never goes to the site itself.
 
-The launcher sends your browsing through your proxy server. It's set to the Render server by default, and you can pick another with **Change server**, for example `http://localhost:8080` if you're running the server yourself. The first time, the server asks for your password inside the page. After that, the browser remembers you for 30 days. Logging in through the file and logging in at the link are remembered separately.
+There are two modes, picked on the home screen:
 
-A page opened from a file can't load other websites on its own, because browsers block that for security. That's why the launcher still needs the server to be running somewhere. The dot at the bottom shows green when the server is reachable, and yellow while a sleeping free Render server wakes up.
+| Mode | How it works | Good for |
+|---|---|---|
+| **Private** (default) | curl inside the file fetches each page and does the HTTPS encryption itself. The server only relays encrypted data (the "Wisp" relay at `/wisp/`), so it can't read your pages. Pages are rebuilt without their JavaScript; styles, images, links, forms and cookies go through curl. No service worker. | Wikipedia, articles, docs, Hacker News, DuckDuckGo Lite |
+| **Full** | The server loads and rewrites each page, and the file shows it in a frame. | Sites that need JavaScript |
 
-A few sites refuse to work inside a frame, for example some sign-in pages. Use the **↗** button for those.
+**Why it still needs a server:** web pages, including ones opened from a file, can't open internet connections by themselves, and browsers block reading other sites' pages. So the file always needs a relay that's online somewhere. It's set to the Render server by default; **Change server** points it at another one, such as `http://localhost:8080`. The file itself works offline — only the browsing needs the internet.
 
-## Experimental: libcurl.html (curl in your browser)
+A few sites refuse to work inside a frame in Full mode, for example some sign-in pages.
 
-[`libcurl.html`](libcurl.html) is a second launcher you can download and double-click. Instead of the server loading pages for you, it runs **curl inside the page**, using [libcurl.js](https://github.com/ading2210/libcurl.js) (curl compiled to WebAssembly).
+**If you run the server on your own computer:** some antivirus programs, such as Norton, scan HTTPS by intercepting it with their own certificate. curl in Private mode doesn't trust that certificate, so every HTTPS site fails with "error code 60". Use the Render server, Full mode, or turn off that antivirus feature.
 
-- **Encrypted in your browser.** curl does the HTTPS encryption itself, so the server only relays encrypted data over a WebSocket (the "Wisp" relay at `/wisp/`) and can't read the pages.
-- **No service worker and no page scripts.** Each page is fetched with curl and rebuilt without its JavaScript. Styles, images, links, forms and cookies all go through curl. Articles, Wikipedia, docs, Hacker News and DuckDuckGo Lite work well. Sites that need JavaScript, like YouTube or web apps, don't.
-- **Setup:** the first time, enter the server address and your password. curl itself (about 1.5 MB) loads from the jsDelivr CDN.
+### Changing index.html
 
-The relay needs the server's one dependency, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
+`index.html` is built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
 
-**If you run the server on your own computer:** some antivirus programs, such as Norton, scan HTTPS by intercepting it with their own certificate. curl in the page doesn't trust that certificate, so every HTTPS site fails with "error code 60". Use the Render server instead, or turn off that antivirus feature.
+The Wisp relay needs the server's one dependency, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
 
 ## Run it on your computer
 
@@ -127,4 +129,4 @@ Follow the rules of the network you are on (school, work, public Wi-Fi) and the 
 
 ## License
 
-MIT
+MIT, except [libcurl.js](vendor/libcurl.js) (built into index.html), which is LGPL-3.0-or-later.

@@ -3,18 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Simple Proxy · libcurl</title>
+<title>Simple Proxy</title>
 <!--
-  Simple Proxy, libcurl.js edition (experimental).
-  Download this file and double-click it.
+  Simple Proxy: one self-contained file.
+  Put it anywhere (a USB drive, your Desktop, GitHub Pages) and open it. Sites
+  always open inside this page; it never sends your tab to the site itself.
 
-  How it works: curl, compiled to WebAssembly (libcurl.js), runs inside this page.
-  It connects to websites through your Simple Proxy server's Wisp relay, but the
-  HTTPS encryption happens here in your browser, so the server only passes
-  encrypted data along. There is no service worker: each page is fetched with
-  curl and rebuilt here without its scripts, with styles and images also loaded
-  through curl. Articles, Wikipedia, docs and search results work well;
-  sites that need JavaScript do not.
+  Two modes:
+  - Private (default): curl, compiled to WebAssembly (libcurl.js), is built into
+    this file and fetches pages itself. It reaches websites through a Wisp relay
+    (your Simple Proxy server), but HTTPS is encrypted here in the browser, so the
+    relay only passes encrypted data along. Pages are rebuilt without their
+    scripts. No service worker.
+  - Full: your Simple Proxy server loads and rewrites pages, so sites that need
+    JavaScript work too.
+
+  A web page can't open internet connections by itself, so both modes need the
+  relay/server to be reachable. The file itself needs nothing else: no CDN, no
+  fixed web address.
+
+  This is the editable source. `npm run build` bakes libcurl.js into index.html.
+  libcurl.js is by ading2210, licensed LGPL-3.0-or-later:
+  https://github.com/ading2210/libcurl.js
 -->
 <style>
   :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;
@@ -72,18 +82,25 @@
              animation:spin .8s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
   .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:2; }
+  .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);
+                 border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }
+  .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }
+  .modes input { margin-top:3px; accent-color:var(--accent); }
+  .modes b { display:block; color:var(--text); font-weight:600; }
 </style>
 </head>
 <body>
 
 <div id="home">
 <main>
-  <h1>Simple Proxy <small>libcurl</small></h1>
-  <p class="sub">curl runs in this page and encrypts your browsing itself. The server only relays encrypted data.</p>
+  <h1>Simple Proxy</h1>
+  <p class="sub">Enter a web address or a search. Sites open right here in this file.</p>
 
   <section class="setup" id="setup" hidden>
-    <h2>Connect to your proxy server</h2>
-    <p>Enter your Simple Proxy server and its password. Leave the password empty if your server doesn't have one.</p>
+    <h2>Connect to your relay server</h2>
+    <p>This file reaches websites through your Simple Proxy server, because web pages can't open internet connections
+       on their own. Enter its address and password. Leave the password empty if your server doesn't have one.</p>
     <form id="setupForm" class="fields">
       <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com" autocomplete="off" required>
       <input type="password" id="passInput" placeholder="Password" autocomplete="current-password">
@@ -102,6 +119,12 @@
       <button type="button" data-url="https://news.ycombinator.com">Hacker News</button>
       <button type="button" data-url="https://lite.duckduckgo.com/lite/">DuckDuckGo Lite</button>
       <button type="button" data-url="https://example.com">example.com</button>
+    </div>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="curl" checked>
+        <span><b>Private</b>curl in this file encrypts everything. No JavaScript sites.</span></label>
+      <label><input type="radio" name="mode" value="server">
+        <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>
     </div>
     <div class="row">
       <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading curl…</span></div>
@@ -125,19 +148,28 @@
     <!-- No allow-scripts: page scripts never run, so nothing can bypass curl.
          allow-forms lets this page catch form submissions and send them through curl. -->
     <iframe id="frame" title="Website" sandbox="allow-same-origin allow-forms"></iframe>
+    <!-- Full mode: the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->
+    <iframe id="sframe" title="Website" hidden
+      sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-downloads allow-modals"
+      allow="fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
     <div class="loading" id="loading" hidden><div class="spinner"></div><div id="loadingText">Loading…</div></div>
   </div>
 </div>
 
+<!-- libcurl.js (LGPL-3.0-or-later, https://github.com/ading2210/libcurl.js). `npm run build` puts it here. -->
+<script>/*LIBCURL_INLINE*/</script>
+
 <script>
 (function () {
   'use strict';
-  // The proxy server this file uses unless you pick another with "Change server".
+  // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
-  var LIBCURL = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/';
+  // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
+  var LIBCURL_CDN = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.js';
 
   var KEY_SERVER = 'simpleProxyCurl.server';
   var KEY_TOKEN = 'simpleProxyCurl.token';
+  var KEY_MODE = 'simpleProxyCurl.mode';
   var $ = function (id) { return document.getElementById(id); };
   function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -150,6 +182,7 @@
   var blobs = [];                            // object URLs to free on the next page
   var navId = 0;                             // cancels stale page loads
   var currentUrl = '';
+  var mode = load(KEY_MODE) === 'server' ? 'server' : 'curl';
 
   function normalizeServer(s) {
     s = (s || '').trim();
@@ -180,8 +213,9 @@
 
   function startCurl() {
     if (curlReady) return curlReady;
-    curlReady = loadScript(LIBCURL + 'libcurl.js')
-      .then(function () { return libcurl.load_wasm(LIBCURL + 'libcurl.wasm'); })
+    var builtIn = typeof libcurl !== 'undefined';
+    curlReady = (builtIn ? Promise.resolve() : loadScript(LIBCURL_CDN))
+      .then(function () { return libcurl.load_wasm(); })
       .then(function () {
         libcurl.set_websocket(wispUrl());
         session = new libcurl.HTTPSession({ enable_cookies: true });
@@ -208,7 +242,8 @@
     navId++;
     $('viewer').hidden = true;
     $('home').hidden = false;
-    document.title = 'Simple Proxy · libcurl';
+    $('sframe').src = 'about:blank';
+    document.title = 'Simple Proxy';
     var configured = server && token !== null;
     $('setup').hidden = configured;
     $('app').hidden = !configured;
@@ -219,11 +254,33 @@
     }
     $('urlInput').value = '';
     $('urlInput').focus();
-    setStatus('warn', 'Loading curl…');
+    document.querySelector('input[name=mode][value="' + mode + '"]').checked = true;
+    updateStatus();
+  }
+
+  function updateStatus() {
+    var host = server.replace(/^https?:\/\//, '');
+    if (mode === 'server') {
+      setStatus('warn', 'Checking ' + host + '…');
+      fetch(server + '/__proxy/health', { mode: 'no-cors', cache: 'no-store' }).then(
+        function () { setStatus('ok', 'Full mode · ' + host); },
+        function () { setStatus('bad', "Couldn't reach " + host); });
+      return;
+    }
+    setStatus('warn', 'Starting curl…');
     startCurl().then(function () {
-      setStatus('ok', 'curl ' + (libcurl.version && libcurl.version.lib || '') + ' ready · ' + server.replace(/^https?:\/\//, ''));
+      setStatus('ok', 'Private mode · curl ' + (libcurl.version && libcurl.version.lib || '') + ' built in · relay ' + host);
     }, function (e) { setStatus('bad', e.message); });
   }
+
+  document.querySelectorAll('input[name=mode]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      mode = this.value;
+      store(KEY_MODE, mode);
+      updateStatus();
+      $('urlInput').focus();
+    });
+  });
 
   function setStatus(kind, text) {
     $('dot').className = 'dot ' + kind;
@@ -258,13 +315,45 @@
     if (!input || !input.trim()) return;
     $('home').hidden = true;
     $('viewer').hidden = false;
-    go({ url: toUrl(input) }, true);
+    $('frame').hidden = mode !== 'curl';
+    $('sframe').hidden = mode !== 'server';
+    $('lock').hidden = mode !== 'curl';
+    if (mode === 'server') openServer(input);
+    else go({ url: toUrl(input) }, true);
   }
 
   function updateButtons() {
+    if (mode === 'server') { $('backBtn').disabled = false; $('fwdBtn').disabled = false; return; }
     $('backBtn').disabled = pos <= 0;
     $('fwdBtn').disabled = pos >= history_.length - 1;
   }
+
+  /* ------------------------------------------------- Full (server) mode */
+
+  // The server loads and rewrites the page; it is shown in a frame here, so the
+  // tab stays on this file. Pages report their real address back for the bar.
+  function openServer(input) {
+    navId++;
+    updateButtons();
+    $('barInput').value = input.trim();
+    currentUrl = '';
+    showLoading('Loading…');
+    var my = navId;
+    setTimeout(function () {
+      if (my === navId && !$('loading').hidden) showLoading('Still loading… A sleeping free server can take up to a minute to wake up.');
+    }, 7000);
+    $('sframe').src = server + '/go?url=' + encodeURIComponent(input.trim());
+  }
+
+  $('sframe').addEventListener('load', function () { if (mode === 'server') showLoading(''); });
+
+  window.addEventListener('message', function (e) {
+    if (e.origin !== server || !e.data || e.data.type !== 'simple-proxy:location') return;
+    currentUrl = String(e.data.url || '');
+    if (document.activeElement !== $('barInput')) $('barInput').value = currentUrl;
+    document.title = (e.data.title ? e.data.title + ' · ' : '') + 'Simple Proxy';
+    showLoading('');
+  });
 
   function showLoading(text) {
     $('loading').hidden = !text;
@@ -587,11 +676,18 @@
     b.addEventListener('click', function () { open(b.getAttribute('data-url')); });
   });
   $('homeBtn').addEventListener('click', showHome);
-  $('backBtn').addEventListener('click', function () { if (pos > 0) { pos--; updateButtons(); go(history_[pos], false); } });
+  $('backBtn').addEventListener('click', function () {
+    if (mode === 'server') { history.back(); return; }
+    if (pos > 0) { pos--; updateButtons(); go(history_[pos], false); }
+  });
   $('fwdBtn').addEventListener('click', function () {
+    if (mode === 'server') { history.forward(); return; }
     if (pos < history_.length - 1) { pos++; updateButtons(); go(history_[pos], false); }
   });
-  $('reloadBtn').addEventListener('click', function () { if (history_[pos]) go(history_[pos], false); });
+  $('reloadBtn').addEventListener('click', function () {
+    if (mode === 'server') { if (currentUrl) openServer(currentUrl); return; }
+    if (history_[pos]) go(history_[pos], false);
+  });
 
   showHome();
 })();

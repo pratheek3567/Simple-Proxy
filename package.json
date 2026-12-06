@@ -4,7 +4,8 @@
   "description": "A web proxy and forward proxy you can run on any computer or deploy to a URL.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build": "node tools/build.js"
   },
   "engines": {
     "node": ">=18"
