@@ -16,9 +16,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const dns = require('dns');
 const { Readable } = require('stream');
-const { fetch, Agent } = require('undici');
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -73,9 +71,9 @@ function parseCookies(header) {
 // After MAX_FAILS wrong passwords from one address within FAIL_WINDOW, that
 // address is locked out for LOCK_TIME. Applies to every place a password is
 // checked: the login page, the forward proxy and Private-mode relay tickets.
-const MAX_FAILS = 10;
+const MAX_FAILS = 5;
 const FAIL_WINDOW = 15 * 60 * 1000;
-const LOCK_TIME = 10 * 60 * 1000;
+const LOCK_TIME = 5 * 60 * 1000;
 const failures = new Map(); // address -> { count, first, lockedUntil }
 // Behind a hosting proxy (Render sets RENDER=true) the visitor's address is the
 // last entry in X-Forwarded-For; anywhere else that header could be faked.
@@ -151,56 +149,17 @@ function isBlockedHost(hostname) {
   if (ALLOW_PRIVATE) return false;
   const h = hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local')) return true;
-  if (net.isIP(h)) return isPrivateIp(h);
+  if (net.isIPv4(h)) {
+    const [a, b] = h.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (net.isIPv6(h)) {
+    return h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') ||
+      h.startsWith('fe80') || h.startsWith('::ffff:');
+  }
   return false;
 }
-
-// Addresses that aren't on the public internet: this machine, private and
-// cloud-internal networks, and reserved ranges.
-const PRIVATE_RANGES = new net.BlockList();
-[['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
-  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
-  ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]].forEach(([a, p]) => PRIVATE_RANGES.addSubnet(a, p, 'ipv4'));
-[['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96], ['100::', 64],
-  ['2001:db8::', 32]].forEach(([a, p]) => PRIVATE_RANGES.addSubnet(a, p, 'ipv6'));
-
-function isPrivateIp(ip) {
-  ip = String(ip).replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
-  // IPv4 written as IPv6 (::ffff:127.0.0.1 or ::ffff:7f00:1) is checked as IPv4.
-  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(ip);
-  if (dotted) ip = dotted[1];
-  else if (hex) {
-    const n = (parseInt(hex[1], 16) << 16) | parseInt(hex[2], 16);
-    ip = [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
-  }
-  const type = net.isIPv4(ip) ? 'ipv4' : net.isIPv6(ip) ? 'ipv6' : null;
-  return type ? PRIVATE_RANGES.check(ip, type) : true;
-}
-
-/**
- * A DNS lookup that refuses names pointing at private addresses. It runs at the
- * moment of connecting, so a name can't pass a check and then switch to an
- * internal address ("DNS rebinding"). Used for every outgoing connection.
- */
-function safeLookup(hostname, options, callback) {
-  if (typeof options === 'function') { callback = options; options = {}; }
-  if (typeof options === 'number') options = { family: options };
-  dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
-    if (err) return callback(err);
-    const bad = !ALLOW_PRIVATE && addresses.find((a) => isPrivateIp(a.address));
-    if (bad) {
-      const e = new Error(`${hostname} points to a private address (${bad.address})`);
-      e.code = 'EPRIVATEADDR';
-      return callback(e);
-    }
-    if (options.all) return callback(null, addresses);
-    callback(null, addresses[0].address, addresses[0].family);
-  });
-}
-
-const safeAgent = new Agent({ connect: { lookup: safeLookup } });
-const PRIVATE_MESSAGE = 'Local and private network addresses are blocked. Set ALLOW_PRIVATE=true to allow them.';
 
 /** "/p/https://example.com/a?b" -> URL("https://example.com/a?b") */
 function decodeTarget(reqUrl) {
@@ -209,30 +168,6 @@ function decodeTarget(reqUrl) {
   rest = rest.replace(/^(https?|wss?):\/*/i, '$1://');
   if (!/^(https?|wss?):\/\//i.test(rest)) rest = 'https://' + rest;
   try { return new URL(rest); } catch { return null; }
-}
-
-/**
- * Decodes a page using its real character set: the BOM, then the Content-Type
- * header, then a <meta charset> (or CSS @charset) near the top. Falls back to
- * UTF-8. Pages are always sent on as UTF-8.
- */
-function detectCharset(buf, contentType, isHtml) {
-  if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return 'utf-8';
-  if (buf[0] === 0xff && buf[1] === 0xfe) return 'utf-16le';
-  if (buf[0] === 0xfe && buf[1] === 0xff) return 'utf-16be';
-  const header = /charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType || '');
-  if (header) return header[1];
-  const start = buf.subarray(0, 4096).toString('latin1');
-  const meta = isHtml
-    ? /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(start)
-    : /^@charset\s+["']([\w.:-]+)["']/i.exec(start);
-  return meta ? meta[1] : 'utf-8';
-}
-
-function decodeText(buf, contentType, isHtml) {
-  let label = detectCharset(buf, contentType, isHtml).toLowerCase();
-  if (label.startsWith('utf-16') && !(buf[0] === 0xff || buf[0] === 0xfe)) label = 'utf-8'; // a meta tag can't really say UTF-16
-  try { return new TextDecoder(label).decode(buf); } catch { return new TextDecoder('utf-8').decode(buf); }
 }
 
 /** Turns any link found in a page into a link that goes through the proxy. */
@@ -425,7 +360,7 @@ async function handleWebProxy(req, res, target) {
   if (target.protocol === 'wss:') target.protocol = 'https:';
   if (target.protocol === 'ws:') target.protocol = 'http:';
   if (isBlockedHost(target.hostname)) {
-    return errorPage(res, 403, PRIVATE_MESSAGE);
+    return errorPage(res, 403, 'Local and private network addresses are blocked. Set ALLOW_PRIVATE=true to allow them.');
   }
 
   const headers = {};
@@ -450,11 +385,8 @@ async function handleWebProxy(req, res, target) {
 
   let upstream;
   try {
-    upstream = await fetch(target, { method, headers, body, redirect: 'manual', dispatcher: safeAgent });
+    upstream = await fetch(target, { method, headers, body, redirect: 'manual' });
   } catch (err) {
-    if (err.cause?.code === 'EPRIVATEADDR') {
-      return errorPage(res, 403, `${target.hostname} points to a private address. ${PRIVATE_MESSAGE}`);
-    }
     return errorPage(res, 502, `${target.host} could not be reached (${err.cause?.code || err.message}).`);
   }
 
@@ -480,7 +412,7 @@ async function handleWebProxy(req, res, target) {
   }
 
   if (type.includes('text/html') || type.includes('text/css')) {
-    const text = decodeText(Buffer.from(await upstream.arrayBuffer()), type, type.includes('text/html'));
+    const text = await upstream.text();
     const out = type.includes('text/html') ? rewriteHtml(text, target) : rewriteCss(text, target);
     outHeaders['content-type'] = type.includes('text/html') ? 'text/html; charset=utf-8' : 'text/css; charset=utf-8';
     res.writeHead(upstream.status, outHeaders);
@@ -592,7 +524,6 @@ function handleForwardHttp(req, res) {
 
   const lib = target.protocol === 'https:' ? require('https') : http;
   const upstream = lib.request({
-    lookup: safeLookup,
     hostname: target.hostname.replace(/^\[|\]$/g, ''),
     port: target.port || (target.protocol === 'https:' ? 443 : 80),
     path: target.pathname + target.search,
@@ -604,11 +535,7 @@ function handleForwardHttp(req, res) {
     res.writeHead(up.statusCode, out);
     up.pipe(res);
   });
-  upstream.on('error', (err) => {
-    const blocked = err.code === 'EPRIVATEADDR';
-    if (!res.headersSent) res.writeHead(blocked ? 403 : 502);
-    res.end(blocked ? 'Blocked address' : undefined);
-  });
+  upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
   req.pipe(upstream);
 }
 
@@ -623,14 +550,13 @@ function handleConnect(req, clientSocket, head) {
   const [, host, port] = m;
   if (isBlockedHost(host)) return clientSocket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
 
-  const upstream = net.connect({ port: Number(port), host, lookup: safeLookup }, () => {
+  const upstream = net.connect(Number(port), host, () => {
     clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if (head && head.length) upstream.write(head);
     upstream.pipe(clientSocket);
     clientSocket.pipe(upstream);
   });
-  upstream.on('error', (err) => clientSocket.end(err.code === 'EPRIVATEADDR'
-    ? 'HTTP/1.1 403 Forbidden\r\n\r\n' : 'HTTP/1.1 502 Bad Gateway\r\n\r\n'));
+  upstream.on('error', () => clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'));
   clientSocket.on('close', () => upstream.destroy());
 }
 
@@ -679,7 +605,7 @@ function proxyWebSocket(req, socket, head) {
   const cookie = String(req.headers.cookie || '').split(/;\s*/).filter((c) => c && !c.startsWith('__proxy_')).join('; ');
   if (cookie) headers.cookie = cookie;
 
-  const upstream = new WS.WebSocket(target.href, protocols, { headers, lookup: safeLookup, handshakeTimeout: 15000 });
+  const upstream = new WS.WebSocket(target.href, protocols, { headers, handshakeTimeout: 15000 });
   const early = [];
   const onEarly = (data, isBinary) => early.push([data, isBinary]);
   upstream.on('message', onEarly);

@@ -387,29 +387,6 @@
     }
   }
 
-  /* ---------------------------------------------------- character sets */
-
-  // Same order browsers use: byte-order mark, Content-Type header, then a
-  // <meta charset> near the top of the page.
-  function decodePage(buffer, type, isHtml) {
-    var bytes = new Uint8Array(buffer);
-    var label = 'utf-8';
-    var head = /charset\s*=\s*["']?([\w.:-]+)/i.exec(type || '');
-    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) label = 'utf-8';
-    else if (bytes[0] === 0xff && bytes[1] === 0xfe) label = 'utf-16le';
-    else if (bytes[0] === 0xfe && bytes[1] === 0xff) label = 'utf-16be';
-    else if (head) label = head[1];
-    else {
-      var start = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
-      var meta = isHtml ? /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(start)
-                        : /^@charset\s+["']([\w.:-]+)["']/i.exec(start);
-      if (meta) label = meta[1];
-    }
-    label = label.toLowerCase();
-    if (label.indexOf('utf-16') === 0 && !(bytes[0] === 0xff || bytes[0] === 0xfe)) label = 'utf-8';
-    try { return new TextDecoder(label).decode(bytes); } catch (e) { return new TextDecoder('utf-8').decode(bytes); }
-  }
-
   /* ----------------------------------------------- history and bookmarks */
 
   var visits = loadJson(KEY.history);       // [{url, title, time}], newest first
@@ -835,7 +812,7 @@
       render();
 
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
-        var html = decodePage(await r.arrayBuffer(), type, true);
+        var html = await r.text();
         if (my !== t.navId) return;
         await renderHtml(t, html, finalUrl, my);
       } else {
@@ -965,8 +942,7 @@
     try {
       var r = await curlFetch(url, { headers: { Accept: 'text/css,*/*;q=0.1' } });
       if (!r.ok) return '';
-      var type = (r.headers.get('content-type') || '').toLowerCase();
-      return await rewriteCss(t, decodePage(await r.arrayBuffer(), type, false), r.url || url, my, depth || 0);
+      return await rewriteCss(t, await r.text(), r.url || url, my, depth || 0);
     } catch (e) { return ''; }
   }
 
@@ -976,7 +952,7 @@
     var doc = new DOMParser().parseFromString(html, 'text/html');
 
     // Anything that would load on its own (outside curl) is removed or rewritten.
-    doc.querySelectorAll('script, base, meta[http-equiv], meta[charset], link[rel~="preload"], link[rel~="modulepreload"], ' +
+    doc.querySelectorAll('script, base, meta[http-equiv], link[rel~="preload"], link[rel~="modulepreload"], ' +
       'link[rel~="prefetch"], link[rel~="preconnect"], link[rel~="dns-prefetch"], link[rel~="manifest"], ' +
       'link[rel~="icon"], link[rel~="apple-touch-icon"]').forEach(function (el) { el.remove(); });
     doc.querySelectorAll('noscript').forEach(function (el) {
