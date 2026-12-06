@@ -1,0 +1,102 @@
+# Simple Proxy
+
+A small proxy server with no dependencies. Run it on any computer that has Node.js, or deploy it and use it from a URL.
+
+It does two things on the same port:
+
+- **Web proxy:** open the page, type an address, and browse that site through the proxy.
+- **Forward proxy:** point a computer's or browser's HTTP/HTTPS proxy setting at it, and all of that computer's web traffic goes through it.
+
+## Run it on your computer
+
+1. Install [Node.js](https://nodejs.org) 18 or newer.
+2. Download this project (on GitHub: **Code → Download ZIP**) and unzip it.
+3. Start it:
+   - **Windows:** double-click `start.bat`
+   - **macOS / Linux:** run `./start.sh`
+   - **Any system:** run `npm start` in this folder
+4. Open http://localhost:8080
+
+### Use it for your whole computer
+
+While it is running, set the system proxy (or a browser's proxy) to:
+
+| Setting | Value |
+|---|---|
+| HTTP proxy | `localhost`, port `8080` |
+| HTTPS / secure proxy | `localhost`, port `8080` |
+
+- **Windows:** Settings → Network & internet → Proxy → Manual proxy setup
+- **macOS:** System Settings → Network → (your network) → Details → Proxies
+- **Firefox:** Settings → Network Settings → Manual proxy configuration (tick "Also use this proxy for HTTPS")
+
+To let other devices on your network use it, give them this computer's local IP address instead of `localhost`. Set a password first (see below).
+
+## Settings
+
+Set these as environment variables.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PORT` | `8080` | The port to listen on. Hosting sites set this for you. |
+| `HOST` | `0.0.0.0` | The address to listen on. Use `127.0.0.1` to allow only this computer. |
+| `PROXY_PASSWORD` | *(none)* | Requires a password. The web page shows a login screen. For forward proxy use, enter any user name with this password. **Set this before you put the proxy online.** |
+| `ALLOW_PRIVATE` | `false` | Allows `localhost` and private network addresses such as `192.168.x.x`. These are blocked by default so a public proxy can't be used to reach the server's own network. |
+
+Examples:
+
+```sh
+# macOS / Linux
+PROXY_PASSWORD=change-me PORT=3000 node server.js
+```
+
+```powershell
+# Windows PowerShell
+$env:PROXY_PASSWORD = "change-me"; node server.js
+```
+
+## Put it on GitHub
+
+```sh
+git init
+git add .
+git commit -m "Simple Proxy"
+git branch -M main
+git remote add origin https://github.com/YOUR-NAME/simple-proxy.git
+git push -u origin main
+```
+
+Create the empty `simple-proxy` repository on github.com first. Don't add a README there, because this project already has one.
+
+## Deploy it to a URL
+
+Any host that runs Node.js or Docker works. You need a host that runs a server. GitHub Pages, and static or serverless hosts like Netlify and Vercel, won't work.
+
+**Render** (free tier available)
+1. Push this project to GitHub.
+2. On render.com: **New → Blueprint**, and pick your repository. Render reads `render.yaml`.
+3. Enter a `PROXY_PASSWORD` when it asks.
+4. Your proxy will be at `https://simple-proxy-xxxx.onrender.com`.
+
+**Railway, Fly.io, Koyeb, a VPS, or any Docker host**
+- With Node.js, the start command is `node server.js`. There is no build step.
+- With Docker, run `docker build -t simple-proxy .` and then `docker run -p 8080:8080 -e PROXY_PASSWORD=change-me simple-proxy`.
+
+**Notes about hosted versions**
+- Read your host's terms first. Some free hosting plans don't allow proxy services.
+- Most hosts only pass normal web traffic, so on a hosted copy only the **web proxy** works. To use the whole-computer forward proxy, run it yourself, on your own computer or on a VPS with an open port.
+- Always set `PROXY_PASSWORD` on a public deployment. Otherwise anyone who finds the URL can use your server.
+
+## What works and what doesn't
+
+The web proxy rewrites links, images, stylesheets, forms and JavaScript requests so that they stay inside the proxy. It works well for most news sites, articles, documentation, wikis and search results.
+
+Very complex web apps may not work fully, including sites with Google or Microsoft logins, YouTube, and streaming or video-call sites. They use techniques that simple link rewriting can't handle, such as service workers, WebSockets and strict security checks. The forward proxy mode has none of these limits, because it passes traffic through without changing it.
+
+## Use it responsibly
+
+Follow the rules of the network you are on (school, work, public Wi-Fi) and the terms of the sites you visit. A proxy hides your browsing from the network, but the proxy's host can still see which sites you visit.
+
+## License
+
+MIT

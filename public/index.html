@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple Proxy</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding:24px; }
+  main { width:100%; max-width:640px; }
+  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }
+  p.sub { color:var(--muted); margin:0 0 28px; }
+  form { display:flex; gap:10px; }
+  input { flex:1; padding:14px 16px; border-radius:12px; border:1px solid var(--line); background:var(--card);
+          color:var(--text); font-size:16px; outline:none; }
+  input:focus { border-color:var(--accent); }
+  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;
+           font-weight:600; cursor:pointer; }
+  button:hover { filter:brightness(1.1); }
+  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+  .quick a { color:var(--muted); text-decoration:none; border:1px solid var(--line); border-radius:999px;
+             padding:6px 14px; font-size:14px; }
+  .quick a:hover { color:var(--text); border-color:var(--muted); }
+  details { margin-top:36px; color:var(--muted); font-size:14px; border-top:1px solid var(--line); padding-top:18px; }
+  summary { cursor:pointer; color:var(--text); }
+  code { background:var(--card); border:1px solid var(--line); padding:1px 6px; border-radius:6px; }
+  footer { margin-top:24px; font-size:13px; color:var(--muted); }
+  footer a { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Simple Proxy</h1>
+  <p class="sub">Enter a web address or a search.</p>
+  <form action="/go" method="get">
+    <input name="url" placeholder="example.com or search words" autofocus autocomplete="off" required>
+    <button type="submit">Go</button>
+  </form>
+  <div class="quick">
+    <a href="/go?url=https://en.wikipedia.org">Wikipedia</a>
+    <a href="/go?url=https://news.ycombinator.com">Hacker News</a>
+    <a href="/go?url=https://duckduckgo.com/html/">DuckDuckGo</a>
+    <a href="/go?url=https://example.com">example.com</a>
+  </div>
+  <details>
+    <summary>Use this as a proxy for your whole computer</summary>
+    <p>When this runs on your own computer or server, set your system's or browser's
+       <strong>HTTP</strong> and <strong>HTTPS</strong> proxy to this server's address and port
+       (for example <code>localhost</code> and <code>8080</code>). If a password is set, use any user name and that password.</p>
+    <p>Most hosting sites only pass ordinary web traffic, so the whole-computer mode
+       usually works only when you run the server yourself.</p>
+  </details>
+  <footer><a href="/__proxy/logout">Log out</a></footer>
+</main>
+</body>
+</html>

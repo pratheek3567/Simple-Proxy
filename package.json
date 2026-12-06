@@ -1,0 +1,13 @@
+{
+  "name": "simple-proxy",
+  "version": "1.0.0",
+  "description": "A zero-dependency web proxy and forward proxy you can run on any computer or deploy to a URL.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

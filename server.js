@@ -1,0 +1,432 @@
+'use strict';
+/**
+ * Simple Proxy: a zero-dependency proxy server for Node 18+.
+ *
+ * It works in two ways at once, on the same port:
+ *   1. Web proxy: open http://localhost:8080, type a URL, browse through it.
+ *   2. Forward proxy: set your computer's or browser's HTTP/HTTPS proxy to
+ *      localhost:8080 and all of its traffic goes through this server.
+ *
+ * Settings come from environment variables (see README.md):
+ *   PORT, HOST, PROXY_PASSWORD, ALLOW_PRIVATE
+ */
+
+const http = require('http');
+const net = require('net');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { Readable } = require('stream');
+
+const PORT = Number(process.env.PORT) || 8080;
+const HOST = process.env.HOST || '0.0.0.0';
+const PASSWORD = process.env.PROXY_PASSWORD || '';
+const ALLOW_PRIVATE = /^(1|true|yes)$/i.test(process.env.ALLOW_PRIVATE || '');
+const PREFIX = '/p/';
+const AUTH_COOKIE = '__proxy_auth';
+const LAST_COOKIE = '__proxy_last';
+const MAX_BODY = 25 * 1024 * 1024; // 25 MB upload limit through the web proxy
+
+const sha = (s) => crypto.createHash('sha256').update(s).digest();
+const AUTH_TOKEN = PASSWORD ? sha('simple-proxy:' + PASSWORD).toString('hex') : '';
+
+const PUBLIC = path.join(__dirname, 'public');
+const read = (f) => fs.readFileSync(path.join(PUBLIC, f), 'utf8');
+const INDEX_HTML = read('index.html');
+const LOGIN_HTML = read('login.html');
+const CLIENT_JS = read('client.js');
+
+// Headers that belong to a single connection and must not be forwarded.
+const HOP_HEADERS = new Set([
+  'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+  'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'expect', 'host',
+]);
+
+// Response headers that would stop proxied pages from working.
+const DROP_RESPONSE_HEADERS = new Set([
+  'content-encoding', 'content-length', 'content-security-policy',
+  'content-security-policy-report-only', 'x-frame-options', 'strict-transport-security',
+  'cross-origin-embedder-policy', 'cross-origin-opener-policy', 'cross-origin-resource-policy',
+  'alt-svc', 'set-cookie', 'report-to', 'nel',
+]);
+
+/* ------------------------------------------------------------------ helpers */
+
+function safeEqual(a, b) {
+  return crypto.timingSafeEqual(sha(String(a)), sha(String(b)));
+}
+
+function parseCookies(header) {
+  const out = {};
+  for (const part of (header || '').split(/;\s*/)) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1));
+  }
+  return out;
+}
+
+/** Blocks localhost and private network addresses unless ALLOW_PRIVATE is set. */
+function isBlockedHost(hostname) {
+  if (ALLOW_PRIVATE) return false;
+  const h = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local')) return true;
+  if (net.isIPv4(h)) {
+    const [a, b] = h.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (net.isIPv6(h)) {
+    return h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') ||
+      h.startsWith('fe80') || h.startsWith('::ffff:');
+  }
+  return false;
+}
+
+/** "/p/https://example.com/a?b" -> URL("https://example.com/a?b") */
+function decodeTarget(reqUrl) {
+  let rest = reqUrl.slice(PREFIX.length);
+  // Some browsers and servers squash "https://" into "https:/".
+  rest = rest.replace(/^(https?):\/*/i, '$1://');
+  if (!/^https?:\/\//i.test(rest)) rest = 'https://' + rest;
+  try { return new URL(rest); } catch { return null; }
+}
+
+/** Turns any link found in a page into a link that goes through the proxy. */
+function toProxy(link, base) {
+  if (link == null) return link;
+  const t = String(link).trim();
+  if (!t || /^(data:|blob:|javascript:|mailto:|tel:|about:|#)/i.test(t) || t.startsWith(PREFIX)) return link;
+  let abs;
+  try { abs = new URL(t.replace(/&amp;/g, '&'), base); } catch { return link; }
+  if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return link;
+  return PREFIX + abs.href;
+}
+
+function rewriteCss(css, base) {
+  return css
+    .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, q, u) => `url(${q}${toProxy(u, base)}${q})`)
+    .replace(/@import\s+(['"])([^'"]+)\1/gi, (m, q, u) => `@import ${q}${toProxy(u, base)}${q}`);
+}
+
+function rewriteSrcset(value, base) {
+  return value.split(',').map((part) => {
+    const [u, ...desc] = part.trim().split(/\s+/);
+    return [toProxy(u, base), ...desc].join(' ');
+  }).join(', ');
+}
+
+const URL_ATTRS = /(\s(?:href|src|action|formaction|poster|background|data-src|data-href)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+const SRCSET_ATTR = /(\s(?:srcset|data-srcset)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi;
+
+function rewriteHtml(html, base) {
+  // Rewrite URL attributes inside each tag.
+  html = html.replace(/<[a-zA-Z][^>]*>/g, (tag) => {
+    if (/^<meta\b/i.test(tag) && /http-equiv\s*=\s*["']?content-security-policy/i.test(tag)) return '';
+    return tag
+      .replace(/\s(integrity|nonce)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(URL_ATTRS, (m, pre, d, s, bare) => {
+        const v = d ?? s ?? bare;
+        const q = d != null ? '"' : s != null ? "'" : '"';
+        return `${pre}${q}${toProxy(v, base)}${q}`;
+      })
+      .replace(SRCSET_ATTR, (m, pre, d, s) => {
+        const q = d != null ? '"' : "'";
+        return `${pre}${q}${rewriteSrcset(d ?? s, base)}${q}`;
+      })
+      .replace(/(<meta\b[^>]*content\s*=\s*["']\s*\d+\s*;\s*url=)([^"']+)/i, (m, pre, u) => pre + toProxy(u, base));
+  });
+  // Rewrite url(...) inside <style> blocks and style="" attributes.
+  html = rewriteCss(html, base);
+  // Inject the helper that catches links made by JavaScript.
+  const inject = '<script src="/__proxy/client.js"></script>';
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (h) => h + inject);
+  return inject + html;
+}
+
+function rewriteSetCookie(cookie, target, secure) {
+  const parts = cookie.split(';').map((p) => p.trim()).filter(Boolean);
+  const out = [parts[0]];
+  let cookiePath = '/';
+  for (const p of parts.slice(1)) {
+    const key = p.split('=')[0].toLowerCase();
+    if (key === 'domain') continue;
+    if (key === 'path') { cookiePath = p.slice(p.indexOf('=') + 1) || '/'; continue; }
+    if (key === 'secure' && !secure) continue;
+    if (key === 'samesite' && !secure) continue;
+    if (key === 'partitioned') continue;
+    out.push(p);
+  }
+  out.push(`Path=${PREFIX}${target.origin}${cookiePath.startsWith('/') ? cookiePath : '/' + cookiePath}`);
+  if (!secure) out.push('SameSite=Lax');
+  return out.join('; ');
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new Error('Request body too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function sendText(res, status, text, type = 'text/plain; charset=utf-8', extra = {}) {
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...extra });
+  res.end(text);
+}
+
+function errorPage(res, status, message) {
+  const safe = String(message).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+  sendText(res, status, `<!DOCTYPE html><meta charset="utf-8"><title>Proxy error</title>
+<body style="font-family:system-ui;max-width:640px;margin:15vh auto;padding:0 20px;color:#222">
+<h1 style="font-size:22px">Couldn't load that page</h1><p>${safe}</p><p><a href="/">Back to the proxy home page</a></p></body>`,
+  'text/html; charset=utf-8');
+}
+
+function isSecureRequest(req) {
+  return req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').startsWith('https');
+}
+
+/* ------------------------------------------------------------- web proxy */
+
+function isLoggedIn(req) {
+  if (!PASSWORD) return true;
+  const c = parseCookies(req.headers.cookie)[AUTH_COOKIE];
+  return !!c && safeEqual(c, AUTH_TOKEN);
+}
+
+async function handleLogin(req, res) {
+  const body = (await readBody(req)).toString();
+  const pw = new URLSearchParams(body).get('password') || '';
+  if (PASSWORD && safeEqual(pw, PASSWORD)) {
+    const secure = isSecureRequest(req) ? '; Secure' : '';
+    res.writeHead(303, {
+      location: '/',
+      'set-cookie': `${AUTH_COOKIE}=${AUTH_TOKEN}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`,
+    });
+    return res.end();
+  }
+  sendText(res, 401, LOGIN_HTML.replace('<!--ERROR-->', '<p class="err">Wrong password.</p>'), 'text/html; charset=utf-8');
+}
+
+function handleGo(req, res) {
+  const q = (new URL(req.url, 'http://x').searchParams.get('url') || '').trim();
+  if (!q) { res.writeHead(303, { location: '/' }); return res.end(); }
+  let target;
+  if (/^https?:\/\//i.test(q)) target = q;
+  else if (/^[^\s]+\.[^\s]{2,}$/.test(q) || /^localhost(:\d+)?(\/|$)/i.test(q)) target = 'https://' + q;
+  else target = 'https://duckduckgo.com/html/?q=' + encodeURIComponent(q);
+  res.writeHead(303, { location: PREFIX + target });
+  res.end();
+}
+
+async function handleWebProxy(req, res, target) {
+  if (isBlockedHost(target.hostname)) {
+    return errorPage(res, 403, 'Local and private network addresses are blocked. Set ALLOW_PRIVATE=true to allow them.');
+  }
+
+  const headers = {};
+  for (const [k, v] of Object.entries(req.headers)) {
+    const key = k.toLowerCase();
+    if (HOP_HEADERS.has(key) || key.startsWith('x-forwarded') || key === 'x-real-ip' ||
+        key.startsWith('cf-') || key === 'accept-encoding') continue;
+    headers[key] = Array.isArray(v) ? v.join(', ') : v;
+  }
+  if (headers.cookie) {
+    const kept = headers.cookie.split(/;\s*/).filter((c) => c && !c.startsWith('__proxy_'));
+    if (kept.length) headers.cookie = kept.join('; '); else delete headers.cookie;
+  }
+  if (headers.origin) headers.origin = target.origin;
+  if (headers.referer) {
+    const r = refererTarget(headers.referer);
+    if (r) headers.referer = r.href; else delete headers.referer;
+  }
+
+  const method = req.method.toUpperCase();
+  const body = method === 'GET' || method === 'HEAD' ? undefined : await readBody(req);
+
+  let upstream;
+  try {
+    upstream = await fetch(target, { method, headers, body, redirect: 'manual' });
+  } catch (err) {
+    return errorPage(res, 502, `${target.host} could not be reached (${err.cause?.code || err.message}).`);
+  }
+
+  const secure = isSecureRequest(req);
+  const outHeaders = {};
+  upstream.headers.forEach((value, key) => {
+    if (!DROP_RESPONSE_HEADERS.has(key)) outHeaders[key] = value;
+  });
+
+  const setCookies = typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [];
+  const cookies = setCookies.map((c) => rewriteSetCookie(c, target, secure));
+  cookies.push(`${LAST_COOKIE}=${encodeURIComponent(target.origin)}; Path=/; SameSite=Lax`);
+  outHeaders['set-cookie'] = cookies;
+
+  if (outHeaders.location) outHeaders.location = toProxy(outHeaders.location, target);
+
+  const type = (upstream.headers.get('content-type') || '').toLowerCase();
+  const noBody = method === 'HEAD' || [101, 204, 205, 304].includes(upstream.status) || !upstream.body;
+
+  if (noBody) {
+    res.writeHead(upstream.status, outHeaders);
+    return res.end();
+  }
+
+  if (type.includes('text/html') || type.includes('text/css')) {
+    const text = await upstream.text();
+    const out = type.includes('text/html') ? rewriteHtml(text, target) : rewriteCss(text, target);
+    outHeaders['content-type'] = type.includes('text/html') ? 'text/html; charset=utf-8' : 'text/css; charset=utf-8';
+    res.writeHead(upstream.status, outHeaders);
+    return res.end(out);
+  }
+
+  res.writeHead(upstream.status, outHeaders);
+  Readable.fromWeb(upstream.body).on('error', () => res.destroy()).pipe(res);
+}
+
+/** Works out which proxied site a page came from, using its Referer. */
+function refererTarget(referer) {
+  try {
+    const r = new URL(referer);
+    if (r.pathname.startsWith(PREFIX)) return decodeTarget(r.pathname + r.search);
+  } catch { /* ignore */ }
+  return null;
+}
+
+/**
+ * A page asked for "/something" on the proxy itself (usually a script building
+ * a root-relative URL). Send it on to the site the page came from.
+ */
+function handleStray(req, res) {
+  const fromReferer = req.headers.referer && refererTarget(req.headers.referer);
+  const origin = fromReferer ? fromReferer.origin : parseCookies(req.headers.cookie)[LAST_COOKIE];
+  if (!origin) return errorPage(res, 404, 'Page not found.');
+  res.writeHead(307, { location: PREFIX + origin + req.url, 'cache-control': 'no-store' });
+  res.end();
+}
+
+async function handleRequest(req, res) {
+  // Forward-proxy request for a plain http:// site ("GET http://site/ HTTP/1.1").
+  if (/^https?:\/\//i.test(req.url)) return handleForwardHttp(req, res);
+
+  const pathname = req.url.split('?')[0];
+
+  if (pathname === '/__proxy/client.js') {
+    return sendText(res, 200, CLIENT_JS, 'application/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
+  }
+  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok');
+  if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
+
+  if (!isLoggedIn(req)) {
+    if (pathname === '/') return sendText(res, 200, LOGIN_HTML, 'text/html; charset=utf-8');
+    res.writeHead(303, { location: '/' });
+    return res.end();
+  }
+
+  if (pathname === '/') return sendText(res, 200, INDEX_HTML, 'text/html; charset=utf-8');
+  if (pathname === '/go') return handleGo(req, res);
+  if (pathname === '/__proxy/logout') {
+    res.writeHead(303, { location: '/', 'set-cookie': `${AUTH_COOKIE}=; Path=/; Max-Age=0` });
+    return res.end();
+  }
+
+  if (req.url.startsWith(PREFIX)) {
+    const target = decodeTarget(req.url);
+    if (!target) return errorPage(res, 400, 'That address is not a valid URL.');
+    return handleWebProxy(req, res, target);
+  }
+
+  return handleStray(req, res);
+}
+
+/* --------------------------------------------------------- forward proxy */
+
+function checkProxyAuth(req) {
+  if (!PASSWORD) return true;
+  const h = req.headers['proxy-authorization'] || '';
+  const m = /^Basic\s+(.+)$/i.exec(h);
+  if (!m) return false;
+  const decoded = Buffer.from(m[1], 'base64').toString();
+  const pw = decoded.slice(decoded.indexOf(':') + 1);
+  return safeEqual(pw, PASSWORD);
+}
+
+const PROXY_AUTH_REQUIRED = 'HTTP/1.1 407 Proxy Authentication Required\r\n' +
+  'Proxy-Authenticate: Basic realm="Simple Proxy"\r\nContent-Length: 0\r\n\r\n';
+
+function handleForwardHttp(req, res) {
+  if (!checkProxyAuth(req)) {
+    res.writeHead(407, { 'proxy-authenticate': 'Basic realm="Simple Proxy"' });
+    return res.end();
+  }
+  let target;
+  try { target = new URL(req.url); } catch { res.writeHead(400); return res.end(); }
+  if (isBlockedHost(target.hostname)) { res.writeHead(403); return res.end('Blocked address'); }
+
+  const headers = {};
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (!HOP_HEADERS.has(k.toLowerCase())) headers[k] = v;
+  }
+  headers.host = target.host;
+
+  const lib = target.protocol === 'https:' ? require('https') : http;
+  const upstream = lib.request({
+    hostname: target.hostname.replace(/^\[|\]$/g, ''),
+    port: target.port || (target.protocol === 'https:' ? 443 : 80),
+    path: target.pathname + target.search,
+    method: req.method,
+    headers,
+  }, (up) => {
+    const out = {};
+    for (const [k, v] of Object.entries(up.headers)) if (!HOP_HEADERS.has(k)) out[k] = v;
+    res.writeHead(up.statusCode, out);
+    up.pipe(res);
+  });
+  upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+  req.pipe(upstream);
+}
+
+function handleConnect(req, clientSocket, head) {
+  clientSocket.on('error', () => {});
+  if (!checkProxyAuth(req)) return clientSocket.end(PROXY_AUTH_REQUIRED);
+
+  const m = /^\[?([^\]]+?)\]?:(\d+)$/.exec(req.url);
+  if (!m) return clientSocket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+  const [, host, port] = m;
+  if (isBlockedHost(host)) return clientSocket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+
+  const upstream = net.connect(Number(port), host, () => {
+    clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    if (head && head.length) upstream.write(head);
+    upstream.pipe(clientSocket);
+    clientSocket.pipe(upstream);
+  });
+  upstream.on('error', () => clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'));
+  clientSocket.on('close', () => upstream.destroy());
+}
+
+/* ------------------------------------------------------------------ start */
+
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((err) => {
+    console.error(err);
+    if (!res.headersSent) errorPage(res, 500, err.message);
+    else res.destroy();
+  });
+});
+server.on('connect', handleConnect);
+server.on('clientError', (err, socket) => socket.destroy());
+
+server.listen(PORT, HOST, () => {
+  const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
+  console.log(`Simple Proxy is running.`);
+  console.log(`  Web proxy:     http://${shown}:${PORT}`);
+  console.log(`  Forward proxy: ${shown}:${PORT}  (use as your HTTP and HTTPS proxy)`);
+  console.log(PASSWORD ? '  Password protection is ON.' : '  No password set. Set PROXY_PASSWORD before putting this online.');
+});
