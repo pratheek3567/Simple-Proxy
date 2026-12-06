@@ -7,25 +7,29 @@
 <!--
   Simple Proxy launcher.
   Download this file and double-click it to open it in your browser.
-  It sends the sites you visit through your Simple Proxy server
-  (for example your Render URL). Browsers don't let a page opened from a file
-  load other websites by itself, so the server does that part.
+  Sites open inside this page, and your Simple Proxy server (for example your
+  Render URL) loads them behind the scenes. Browsers don't let a page opened
+  from a file load other websites by itself, so the server does that part.
 -->
 <style>
   :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;
           --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }
   * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-         background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding:24px; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  [hidden] { display:none !important; }
+
+  /* Home screen */
+  #home { min-height:100%; display:flex; align-items:center; justify-content:center; padding:24px; }
   main { width:100%; max-width:640px; }
   h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }
   p.sub { color:var(--muted); margin:0 0 24px; }
-  form { display:flex; gap:10px; }
-  input[type=text], input[type=url] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);
+  form.big { display:flex; gap:10px; }
+  input[type=text] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);
           background:var(--card); color:var(--text); font-size:16px; outline:none; }
-  input:focus { border-color:var(--accent); }
+  input[type=text]:focus { border-color:var(--accent); }
   button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;
-           font-weight:600; cursor:pointer; white-space:nowrap; }
+           font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }
   button:hover { filter:brightness(1.1); }
   button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:8px 14px; font-size:14px; }
   button.ghost:hover { color:var(--text); border-color:var(--muted); }
@@ -44,10 +48,27 @@
   .setup h2 { font-size:20px; margin:0 0 6px; }
   .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }
   .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }
-  [hidden] { display:none !important; }
+
+  /* Viewer: sites open here, inside this file */
+  #viewer { position:fixed; inset:0; display:flex; flex-direction:column; }
+  .bar { display:flex; align-items:center; gap:6px; padding:8px 10px; background:var(--card); border-bottom:1px solid var(--line); }
+  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;
+                     line-height:1; font-weight:500; }
+  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
+  .bar form { flex:1; display:flex; min-width:0; }
+  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--bg); }
+  .frame-wrap { position:relative; flex:1; background:#fff; }
+  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
+  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;
+             background:var(--bg); color:var(--muted); font-size:14px; text-align:center; padding:20px; pointer-events:none; }
+  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;
+             animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
 </style>
 </head>
 <body>
+
+<div id="home">
 <main>
   <h1>Simple Proxy</h1>
   <p class="sub">Enter a web address or a search.</p>
@@ -57,20 +78,20 @@
     <h2>Connect to your proxy server</h2>
     <p>Paste the address of your Simple Proxy server. For Render, it's the link on your service's page that ends in
        <strong>.onrender.com</strong>. If you're running it on this computer, use <strong>http://localhost:8080</strong>.</p>
-    <form id="setupForm">
+    <form class="big" id="setupForm">
       <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com" autocomplete="off" required>
       <button type="submit">Save</button>
     </form>
     <p class="err" id="setupErr"></p>
   </section>
 
-  <!-- Main launcher -->
+  <!-- Launcher -->
   <section id="app" hidden>
-    <form id="goForm">
+    <form class="big" id="goForm">
       <input type="text" id="urlInput" placeholder="example.com or search words" autocomplete="off" required>
       <button type="submit">Go</button>
     </form>
-    <label class="check"><input type="checkbox" id="newTab"> Open in a new tab</label>
+    <label class="check"><input type="checkbox" id="useTab"> Open sites in a normal browser tab instead</label>
     <div class="quick">
       <button type="button" data-url="https://en.wikipedia.org">Wikipedia</button>
       <button type="button" data-url="https://news.ycombinator.com">Hacker News</button>
@@ -83,6 +104,28 @@
     </div>
   </section>
 </main>
+</div>
+
+<div id="viewer" hidden>
+  <div class="bar">
+    <button type="button" class="icon" id="homeBtn" title="Home">&#8962;</button>
+    <button type="button" class="icon" id="backBtn" title="Back">&#8592;</button>
+    <button type="button" class="icon" id="fwdBtn" title="Forward">&#8594;</button>
+    <button type="button" class="icon" id="reloadBtn" title="Reload">&#8635;</button>
+    <form id="barForm"><input type="text" id="barInput" autocomplete="off" placeholder="example.com or search words"></form>
+    <button type="button" class="icon" id="tabBtn" title="Open this page in a normal browser tab">&#8599;</button>
+  </div>
+  <div class="frame-wrap">
+    <iframe id="frame" title="Website"
+      sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"
+      allow="fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture" allowfullscreen
+      referrerpolicy="no-referrer-when-downgrade"></iframe>
+    <div class="loading" id="loading" hidden>
+      <div class="spinner"></div>
+      <div id="loadingText">Loading…</div>
+    </div>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -91,7 +134,7 @@
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
 
   var KEY = 'simpleProxy.server';
-  var TAB_KEY = 'simpleProxy.newTab';
+  var TAB_KEY = 'simpleProxy.useTab';
   var $ = function (id) { return document.getElementById(id); };
 
   function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
@@ -101,20 +144,26 @@
     s = (s || '').trim();
     if (!s) return '';
     if (!/^https?:\/\//i.test(s)) s = (/^(localhost|127\.|\d+\.\d+\.\d+\.\d+)/.test(s) ? 'http://' : 'https://') + s;
-    try {
-      var u = new URL(s);
-      return u.origin; // drop any path such as /p/... or a trailing slash
-    } catch (e) { return ''; }
+    try { return new URL(s).origin; } catch (e) { return ''; }
   }
 
   var server = normalizeServer(load(KEY) || DEFAULT_SERVER);
+  var currentUrl = '';     // the real site address shown in the bar
+  var loadTimer = null;
 
-  function show() {
+  /* ------------------------------------------------------------ screens */
+
+  function showHome() {
+    $('viewer').hidden = true;
+    $('home').hidden = false;
+    $('frame').src = 'about:blank';
+    document.title = 'Simple Proxy';
     $('setup').hidden = !!server;
     $('app').hidden = !server;
     if (server) {
       $('serverText').textContent = server.replace(/^https?:\/\//, '');
       $('serverText').title = server;
+      $('urlInput').value = '';
       $('urlInput').focus();
       ping();
     } else {
@@ -132,22 +181,51 @@
     var controller = 'AbortController' in window ? new AbortController() : null;
     var timer = setTimeout(function () { if (controller) controller.abort(); }, 90000);
     fetch(server + '/__proxy/health', { mode: 'no-cors', cache: 'no-store', signal: controller && controller.signal })
-      .then(function () {
-        dot.className = 'dot ok';
-        dot.title = 'Server is up (' + Math.round((Date.now() - started) / 1000) + 's)';
-      })
-      .catch(function () {
-        dot.className = 'dot bad';
-        dot.title = "Couldn't reach the server. Check the address or your connection.";
-      })
+      .then(function () { dot.className = 'dot ok'; dot.title = 'Server is up (' + Math.round((Date.now() - started) / 1000) + 's)'; })
+      .catch(function () { dot.className = 'dot bad'; dot.title = "Couldn't reach the server. Check the address or your connection."; })
       .finally(function () { clearTimeout(timer); });
   }
 
-  function open(target) {
-    var url = server + '/go?url=' + encodeURIComponent(target.trim());
-    if ($('newTab').checked) window.open(url, '_blank', 'noopener');
-    else window.location.href = url;
+  function proxyUrl(input) {
+    return server + '/go?url=' + encodeURIComponent(input.trim());
   }
+
+  function open(input) {
+    input = (input || '').trim();
+    if (!input) return;
+    if ($('useTab').checked) { window.location.href = proxyUrl(input); return; }
+
+    $('home').hidden = true;
+    $('viewer').hidden = false;
+    $('barInput').value = input;
+    currentUrl = '';
+    showLoading(true);
+    $('frame').src = proxyUrl(input);
+  }
+
+  function showLoading(on) {
+    clearTimeout(loadTimer);
+    $('loading').hidden = !on;
+    $('loadingText').textContent = 'Loading…';
+    if (on) {
+      loadTimer = setTimeout(function () {
+        $('loadingText').textContent = 'Still loading… A sleeping free server can take up to a minute to wake up.';
+      }, 6000);
+    }
+  }
+
+  /* -------------------------------------------------------------- events */
+
+  $('frame').addEventListener('load', function () { showLoading(false); });
+
+  // Proxied pages tell this file which site they're showing.
+  window.addEventListener('message', function (e) {
+    if (e.origin !== server || !e.data || e.data.type !== 'simple-proxy:location') return;
+    currentUrl = String(e.data.url || '');
+    if (document.activeElement !== $('barInput')) $('barInput').value = currentUrl;
+    document.title = (e.data.title ? e.data.title + ' · ' : '') + 'Simple Proxy';
+    showLoading(false);
+  });
 
   $('setupForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -156,29 +234,35 @@
     $('setupErr').textContent = '';
     server = s;
     store(KEY, s);
-    show();
+    showHome();
   });
 
-  $('goForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var v = $('urlInput').value;
-    if (v.trim()) open(v);
-  });
+  $('goForm').addEventListener('submit', function (e) { e.preventDefault(); open($('urlInput').value); });
+  $('barForm').addEventListener('submit', function (e) { e.preventDefault(); open($('barInput').value); $('barInput').blur(); });
+  $('barInput').addEventListener('focus', function () { this.select(); });
 
   document.querySelectorAll('.quick button').forEach(function (b) {
     b.addEventListener('click', function () { open(b.getAttribute('data-url')); });
   });
 
-  $('changeBtn').addEventListener('click', function () {
-    store(KEY, null);
-    server = '';
-    show();
+  $('homeBtn').addEventListener('click', showHome);
+  $('backBtn').addEventListener('click', function () { history.back(); });
+  $('fwdBtn').addEventListener('click', function () { history.forward(); });
+  $('reloadBtn').addEventListener('click', function () {
+    showLoading(true);
+    $('frame').src = currentUrl ? server + '/p/' + currentUrl : $('frame').src;
+  });
+  $('tabBtn').addEventListener('click', function () {
+    var target = currentUrl || $('barInput').value;
+    if (target) window.open(proxyUrl(target), '_blank', 'noopener');
   });
 
-  $('newTab').checked = load(TAB_KEY) === '1';
-  $('newTab').addEventListener('change', function () { store(TAB_KEY, this.checked ? '1' : '0'); });
+  $('changeBtn').addEventListener('click', function () { store(KEY, null); server = ''; showHome(); });
 
-  show();
+  $('useTab').checked = load(TAB_KEY) === '1';
+  $('useTab').addEventListener('change', function () { store(TAB_KEY, this.checked ? '1' : '0'); });
+
+  showHome();
 })();
 </script>
 </body>

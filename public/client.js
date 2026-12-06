@@ -43,11 +43,27 @@
     return oWinOpen.apply(this, arguments);
   };
 
+  // When this page is shown inside the downloaded index.html, tell it which
+  // site and title to show in its address bar.
+  function report() {
+    if (window.parent === window) return;
+    try {
+      var u = location.pathname.slice(P.length).replace(/^(https?):\/*/i, '$1://') + location.search + location.hash;
+      window.parent.postMessage({ type: 'simple-proxy:location', url: u, title: document.title }, '*');
+    } catch (e) { /* ignore */ }
+  }
+  document.addEventListener('DOMContentLoaded', report);
+  window.addEventListener('load', report);
+  window.addEventListener('popstate', report);
+  window.addEventListener('hashchange', report);
+
   ['pushState', 'replaceState'].forEach(function (k) {
     var orig = history[k];
     history[k] = function (state, title, url) {
       if (url != null) arguments[2] = wrap(url);
-      return orig.apply(this, arguments);
+      var result = orig.apply(this, arguments);
+      report();
+      return result;
     };
   });
 

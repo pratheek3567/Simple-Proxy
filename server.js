@@ -143,22 +143,29 @@ function rewriteHtml(html, base) {
   return inject + html;
 }
 
-function rewriteSetCookie(cookie, target, secure) {
+function rewriteSetCookie(cookie, target, attrs) {
   const parts = cookie.split(';').map((p) => p.trim()).filter(Boolean);
   const out = [parts[0]];
   let cookiePath = '/';
   for (const p of parts.slice(1)) {
     const key = p.split('=')[0].toLowerCase();
-    if (key === 'domain') continue;
+    if (key === 'domain' || key === 'secure' || key === 'samesite' || key === 'partitioned') continue;
     if (key === 'path') { cookiePath = p.slice(p.indexOf('=') + 1) || '/'; continue; }
-    if (key === 'secure' && !secure) continue;
-    if (key === 'samesite' && !secure) continue;
-    if (key === 'partitioned') continue;
     out.push(p);
   }
   out.push(`Path=${PREFIX}${target.origin}${cookiePath.startsWith('/') ? cookiePath : '/' + cookiePath}`);
-  if (!secure) out.push('SameSite=Lax');
-  return out.join('; ');
+  return out.join('; ') + attrs;
+}
+
+/**
+ * Cookie settings. Over HTTPS (or on localhost) cookies are made usable inside
+ * a frame, so the downloaded index.html can show sites within itself.
+ * "Partitioned" keeps them working in browsers that block third-party cookies.
+ */
+function cookieAttrs(req) {
+  const host = String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  return isSecureRequest(req) || local ? '; Secure; SameSite=None; Partitioned' : '; SameSite=Lax';
 }
 
 function readBody(req) {
@@ -218,10 +225,9 @@ async function handleLogin(req, res) {
   const pw = params.get('password') || '';
   const next = safeNext(params.get('next'));
   if (PASSWORD && safeEqual(pw, PASSWORD)) {
-    const secure = isSecureRequest(req) ? '; Secure' : '';
     res.writeHead(303, {
       location: next,
-      'set-cookie': `${AUTH_COOKIE}=${AUTH_TOKEN}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`,
+      'set-cookie': `${AUTH_COOKIE}=${AUTH_TOKEN}; Path=/; HttpOnly; Max-Age=2592000${cookieAttrs(req)}`,
     });
     return res.end();
   }
@@ -271,15 +277,15 @@ async function handleWebProxy(req, res, target) {
     return errorPage(res, 502, `${target.host} could not be reached (${err.cause?.code || err.message}).`);
   }
 
-  const secure = isSecureRequest(req);
+  const attrs = cookieAttrs(req);
   const outHeaders = {};
   upstream.headers.forEach((value, key) => {
     if (!DROP_RESPONSE_HEADERS.has(key)) outHeaders[key] = value;
   });
 
   const setCookies = typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [];
-  const cookies = setCookies.map((c) => rewriteSetCookie(c, target, secure));
-  cookies.push(`${LAST_COOKIE}=${encodeURIComponent(target.origin)}; Path=/; SameSite=Lax`);
+  const cookies = setCookies.map((c) => rewriteSetCookie(c, target, attrs));
+  cookies.push(`${LAST_COOKIE}=${encodeURIComponent(target.origin)}; Path=/${attrs}`);
   outHeaders['set-cookie'] = cookies;
 
   if (outHeaders.location) outHeaders.location = toProxy(outHeaders.location, target);
@@ -349,7 +355,10 @@ async function handleRequest(req, res) {
   if (pathname === '/') return sendText(res, 200, INDEX_HTML, 'text/html; charset=utf-8');
   if (pathname === '/go') return handleGo(req, res);
   if (pathname === '/__proxy/logout') {
-    res.writeHead(303, { location: '/', 'set-cookie': `${AUTH_COOKIE}=; Path=/; Max-Age=0` });
+    res.writeHead(303, {
+      location: '/',
+      'set-cookie': [`${AUTH_COOKIE}=; Path=/; Max-Age=0`, `${AUTH_COOKIE}=; Path=/; Max-Age=0${cookieAttrs(req)}`],
+    });
     return res.end();
   }
 
