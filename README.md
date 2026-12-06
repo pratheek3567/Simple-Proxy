@@ -7,6 +7,18 @@ It does two things on the same port:
 - **Web proxy:** open the page, type an address, and browse that site through the proxy.
 - **Forward proxy:** point a computer's or browser's HTTP/HTTPS proxy setting at it, and all of that computer's web traffic goes through it.
 
+## Open it from a file (index.html)
+
+[`index.html`](index.html) is a launcher you can keep on your computer and open by double-clicking.
+
+1. On GitHub, open `index.html` and click the **Download raw file** button (the down arrow at the top right of the file).
+2. Save it anywhere, for example on your Desktop.
+3. Double-click it. Type a site or a search and click **Go**.
+
+The launcher sends your browsing through your proxy server. It's set to the Render server by default, and you can pick another with **Change server**, for example `http://localhost:8080` if you're running the server yourself. The first time, the server asks for your password. After that, the browser remembers you for 30 days.
+
+A page opened from a file can't load other websites on its own, because browsers block that for security. That's why the launcher still needs the server to be running somewhere. The dot at the bottom shows green when the server is reachable, and yellow while a sleeping free Render server wakes up.
+
 ## Run it on your computer
 
 1. Install [Node.js](https://nodejs.org) 18 or newer.

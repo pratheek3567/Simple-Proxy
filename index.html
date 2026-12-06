@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple Proxy</title>
+<!--
+  Simple Proxy launcher.
+  Download this file and double-click it to open it in your browser.
+  It sends the sites you visit through your Simple Proxy server
+  (for example your Render URL). Browsers don't let a page opened from a file
+  load other websites by itself, so the server does that part.
+-->
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;
+          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding:24px; }
+  main { width:100%; max-width:640px; }
+  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }
+  p.sub { color:var(--muted); margin:0 0 24px; }
+  form { display:flex; gap:10px; }
+  input[type=text], input[type=url] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);
+          background:var(--card); color:var(--text); font-size:16px; outline:none; }
+  input:focus { border-color:var(--accent); }
+  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;
+           font-weight:600; cursor:pointer; white-space:nowrap; }
+  button:hover { filter:brightness(1.1); }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:8px 14px; font-size:14px; }
+  button.ghost:hover { color:var(--text); border-color:var(--muted); }
+  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+  .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;
+                  padding:6px 14px; font-size:14px; font-weight:500; }
+  .quick button:hover { color:var(--text); border-color:var(--muted); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:28px;
+         padding-top:18px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }
+  .status { display:flex; align-items:center; gap:8px; min-width:0; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }
+  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }
+  .server { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  label.check { display:flex; align-items:center; gap:8px; margin-top:14px; font-size:14px; color:var(--muted); cursor:pointer; }
+  .setup { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }
+  .setup h2 { font-size:20px; margin:0 0 6px; }
+  .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }
+  .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Simple Proxy</h1>
+  <p class="sub">Enter a web address or a search.</p>
+
+  <!-- First-time setup: where is your proxy server? -->
+  <section class="setup" id="setup" hidden>
+    <h2>Connect to your proxy server</h2>
+    <p>Paste the address of your Simple Proxy server. For Render, it's the link on your service's page that ends in
+       <strong>.onrender.com</strong>. If you're running it on this computer, use <strong>http://localhost:8080</strong>.</p>
+    <form id="setupForm">
+      <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com" autocomplete="off" required>
+      <button type="submit">Save</button>
+    </form>
+    <p class="err" id="setupErr"></p>
+  </section>
+
+  <!-- Main launcher -->
+  <section id="app" hidden>
+    <form id="goForm">
+      <input type="text" id="urlInput" placeholder="example.com or search words" autocomplete="off" required>
+      <button type="submit">Go</button>
+    </form>
+    <label class="check"><input type="checkbox" id="newTab"> Open in a new tab</label>
+    <div class="quick">
+      <button type="button" data-url="https://en.wikipedia.org">Wikipedia</button>
+      <button type="button" data-url="https://news.ycombinator.com">Hacker News</button>
+      <button type="button" data-url="https://duckduckgo.com/html/">DuckDuckGo</button>
+      <button type="button" data-url="https://example.com">example.com</button>
+    </div>
+    <div class="row">
+      <div class="status"><span class="dot" id="dot"></span><span class="server" id="serverText"></span></div>
+      <button type="button" class="ghost" id="changeBtn">Change server</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  // The proxy server this file uses unless you pick another with "Change server".
+  // Set it to '' to show the setup screen instead.
+  var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
+
+  var KEY = 'simpleProxy.server';
+  var TAB_KEY = 'simpleProxy.newTab';
+  var $ = function (id) { return document.getElementById(id); };
+
+  function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+  function normalizeServer(s) {
+    s = (s || '').trim();
+    if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = (/^(localhost|127\.|\d+\.\d+\.\d+\.\d+)/.test(s) ? 'http://' : 'https://') + s;
+    try {
+      var u = new URL(s);
+      return u.origin; // drop any path such as /p/... or a trailing slash
+    } catch (e) { return ''; }
+  }
+
+  var server = normalizeServer(load(KEY) || DEFAULT_SERVER);
+
+  function show() {
+    $('setup').hidden = !!server;
+    $('app').hidden = !server;
+    if (server) {
+      $('serverText').textContent = server.replace(/^https?:\/\//, '');
+      $('serverText').title = server;
+      $('urlInput').focus();
+      ping();
+    } else {
+      $('serverInput').value = load(KEY) || DEFAULT_SERVER || '';
+      $('serverInput').focus();
+    }
+  }
+
+  // Checks the server is reachable. This also wakes up a sleeping free Render server.
+  function ping() {
+    var dot = $('dot');
+    dot.className = 'dot warn';
+    dot.title = 'Checking the server (a sleeping free server can take up to a minute to wake up)';
+    var started = Date.now();
+    var controller = 'AbortController' in window ? new AbortController() : null;
+    var timer = setTimeout(function () { if (controller) controller.abort(); }, 90000);
+    fetch(server + '/__proxy/health', { mode: 'no-cors', cache: 'no-store', signal: controller && controller.signal })
+      .then(function () {
+        dot.className = 'dot ok';
+        dot.title = 'Server is up (' + Math.round((Date.now() - started) / 1000) + 's)';
+      })
+      .catch(function () {
+        dot.className = 'dot bad';
+        dot.title = "Couldn't reach the server. Check the address or your connection.";
+      })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  function open(target) {
+    var url = server + '/go?url=' + encodeURIComponent(target.trim());
+    if ($('newTab').checked) window.open(url, '_blank', 'noopener');
+    else window.location.href = url;
+  }
+
+  $('setupForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var s = normalizeServer($('serverInput').value);
+    if (!s) { $('setupErr').textContent = "That doesn't look like a web address."; return; }
+    $('setupErr').textContent = '';
+    server = s;
+    store(KEY, s);
+    show();
+  });
+
+  $('goForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('urlInput').value;
+    if (v.trim()) open(v);
+  });
+
+  document.querySelectorAll('.quick button').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.getAttribute('data-url')); });
+  });
+
+  $('changeBtn').addEventListener('click', function () {
+    store(KEY, null);
+    server = '';
+    show();
+  });
+
+  $('newTab').checked = load(TAB_KEY) === '1';
+  $('newTab').addEventListener('change', function () { store(TAB_KEY, this.checked ? '1' : '0'); });
+
+  show();
+})();
+</script>
+</body>
+</html>

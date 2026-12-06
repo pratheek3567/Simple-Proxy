@@ -200,18 +200,32 @@ function isLoggedIn(req) {
   return !!c && safeEqual(c, AUTH_TOKEN);
 }
 
+/** Only allows a same-site path like "/go?url=..." as the page to return to after logging in. */
+function safeNext(next) {
+  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/';
+}
+
+function loginPage(next, error) {
+  const esc = (s) => s.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
+  return LOGIN_HTML
+    .replace('<!--ERROR-->', error ? '<p class="err">Wrong password.</p>' : '')
+    .replace('<!--NEXT-->', `<input type="hidden" name="next" value="${esc(safeNext(next))}">`);
+}
+
 async function handleLogin(req, res) {
   const body = (await readBody(req)).toString();
-  const pw = new URLSearchParams(body).get('password') || '';
+  const params = new URLSearchParams(body);
+  const pw = params.get('password') || '';
+  const next = safeNext(params.get('next'));
   if (PASSWORD && safeEqual(pw, PASSWORD)) {
     const secure = isSecureRequest(req) ? '; Secure' : '';
     res.writeHead(303, {
-      location: '/',
+      location: next,
       'set-cookie': `${AUTH_COOKIE}=${AUTH_TOKEN}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`,
     });
     return res.end();
   }
-  sendText(res, 401, LOGIN_HTML.replace('<!--ERROR-->', '<p class="err">Wrong password.</p>'), 'text/html; charset=utf-8');
+  sendText(res, 401, loginPage(next, true), 'text/html; charset=utf-8');
 }
 
 function handleGo(req, res) {
@@ -324,7 +338,10 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
 
   if (!isLoggedIn(req)) {
-    if (pathname === '/') return sendText(res, 200, LOGIN_HTML, 'text/html; charset=utf-8');
+    // Show the login page here and come back to this address afterwards.
+    if (req.method === 'GET' && (pathname === '/' || pathname === '/go' || req.url.startsWith(PREFIX))) {
+      return sendText(res, 200, loginPage(req.url), 'text/html; charset=utf-8');
+    }
     res.writeHead(303, { location: '/' });
     return res.end();
   }
