@@ -1,16 +1,19 @@
-/* Injected into every proxied page. Sends links that JavaScript creates
-   through the proxy too. */
+/* Injected into every proxied page. Sends links, requests and WebSockets that
+   JavaScript creates through the proxy too. */
 (function () {
   if (window.__simpleProxy) return;
   window.__simpleProxy = true;
 
   var P = '/p/';
   var base = location.pathname.slice(P.length).replace(/^(https?):\/*/i, '$1://') + location.search;
+  var siteOrigin;
+  try { siteOrigin = new URL(base).origin; } catch (e) { siteOrigin = ''; }
+  var SKIP = /^(data:|blob:|javascript:|mailto:|tel:|about:|#)/i;
 
   function wrap(u) {
     if (u == null) return u;
     var s = String(u);
-    if (/^(data:|blob:|javascript:|mailto:|tel:|about:|#)/i.test(s)) return u;
+    if (SKIP.test(s)) return u;
     if (s.indexOf(P) === 0 || s.indexOf(location.origin + P) === 0) return u;
     var abs;
     try { abs = new URL(s, base); } catch (e) { return u; }
@@ -19,6 +22,28 @@
     if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return u;
     return P + abs.href;
   }
+
+  function wrapSrcset(v) {
+    if (v == null) return v;
+    return String(v).split(',').map(function (part) {
+      var bits = part.trim().split(/\s+/);
+      bits[0] = wrap(bits[0]);
+      return bits.join(' ');
+    }).join(', ');
+  }
+
+  /** "wss://site/chat" -> "wss://proxy/p/wss://site/chat" */
+  function wrapWs(u) {
+    var abs;
+    try { abs = new URL(String(u), base); } catch (e) { return u; }
+    if (abs.host === location.host && abs.pathname.indexOf(P) === 0) return u;
+    if (abs.protocol === 'http:') abs.protocol = 'ws:';
+    if (abs.protocol === 'https:') abs.protocol = 'wss:';
+    if (abs.protocol !== 'ws:' && abs.protocol !== 'wss:') return u;
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + P + abs.href;
+  }
+
+  /* ---- network requests made by scripts ---- */
 
   var oFetch = window.fetch;
   if (oFetch) {
@@ -43,36 +68,140 @@
     return oWinOpen.apply(this, arguments);
   };
 
-  // When this page is shown inside the downloaded index.html, tell it which
-  // site and title to show in its address bar.
-  function report() {
+  if (navigator.sendBeacon) {
+    var oBeacon = navigator.sendBeacon;
+    navigator.sendBeacon = function (url, data) { return oBeacon.call(navigator, wrap(url), data); };
+  }
+
+  // Swaps a constructor for one that rewrites its first argument, keeping
+  // "instanceof" and constants like WebSocket.OPEN working.
+  function wrapClass(name, fix) {
+    var Orig = window[name];
+    if (!Orig) return;
+    var Wrapped = function (url, opts) {
+      var args = Array.prototype.slice.call(arguments);
+      args[0] = fix(url);
+      return new (Function.prototype.bind.apply(Orig, [null].concat(args)))();
+    };
+    Wrapped.prototype = Orig.prototype;
+    Object.getOwnPropertyNames(Orig).forEach(function (k) {
+      if (/^[A-Z_]+$/.test(k)) try { Wrapped[k] = Orig[k]; } catch (e) { /* read-only */ }
+    });
+    window[name] = Wrapped;
+  }
+  wrapClass('WebSocket', wrapWs);
+  wrapClass('EventSource', wrap);
+  wrapClass('Worker', wrap);
+  wrapClass('SharedWorker', wrap);
+
+  /* ---- element properties and attributes set by scripts ---- */
+
+  function hook(Ctor, prop, fix) {
+    if (!Ctor) return;
+    var d = Object.getOwnPropertyDescriptor(Ctor.prototype, prop);
+    if (!d || !d.set) return;
+    Object.defineProperty(Ctor.prototype, prop, {
+      configurable: true, enumerable: d.enumerable, get: d.get,
+      set: function (v) { d.set.call(this, fix(v)); },
+    });
+  }
+  [['HTMLImageElement', 'src'], ['HTMLScriptElement', 'src'], ['HTMLLinkElement', 'href'],
+    ['HTMLIFrameElement', 'src'], ['HTMLSourceElement', 'src'], ['HTMLMediaElement', 'src'],
+    ['HTMLEmbedElement', 'src'], ['HTMLTrackElement', 'src'], ['HTMLAnchorElement', 'href'],
+    ['HTMLAreaElement', 'href'], ['HTMLFormElement', 'action'], ['HTMLVideoElement', 'poster'],
+    ['HTMLInputElement', 'src'], ['HTMLButtonElement', 'formAction'], ['HTMLObjectElement', 'data'],
+  ].forEach(function (p) { hook(window[p[0]], p[1], wrap); });
+  hook(window.HTMLImageElement, 'srcset', wrapSrcset);
+  hook(window.HTMLSourceElement, 'srcset', wrapSrcset);
+
+  var URL_ATTRS = { src: 1, href: 1, action: 1, poster: 1, formaction: 1, data: 1 };
+  var oSetAttr = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (name, value) {
+    var n = String(name).toLowerCase();
+    // SVG's <use href="#icon"> and similar keep working because "#..." is skipped.
+    if (URL_ATTRS[n] && !(n === 'data' && this.tagName !== 'OBJECT')) value = wrap(value);
+    else if (n === 'srcset') value = wrapSrcset(value);
+    return oSetAttr.call(this, name, value);
+  };
+
+  /* ---- cookies set by scripts ---- */
+
+  // Cookies the server sets are stored under /p/<site>/; do the same here, and
+  // hide the proxy's own cookies from the page.
+  var cookieDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+  if (cookieDesc && cookieDesc.set && siteOrigin) {
+    var secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    Object.defineProperty(Document.prototype, 'cookie', {
+      configurable: true, enumerable: cookieDesc.enumerable,
+      get: function () {
+        return cookieDesc.get.call(this).split(/;\s*/).filter(function (c) {
+          return c && c.indexOf('__proxy_') !== 0;
+        }).join('; ');
+      },
+      set: function (v) {
+        var parts = String(v).split(';').map(function (s) { return s.trim(); }).filter(Boolean);
+        var out = [parts[0]];
+        var path = '/';
+        parts.slice(1).forEach(function (p) {
+          var key = p.split('=')[0].toLowerCase();
+          if (key === 'domain' || key === 'secure' || key === 'samesite' || key === 'partitioned') return;
+          if (key === 'path') { path = p.slice(p.indexOf('=') + 1) || '/'; return; }
+          out.push(p);
+        });
+        out.push('Path=' + P + siteOrigin + (path.charAt(0) === '/' ? path : '/' + path));
+        cookieDesc.set.call(this, out.join('; ') + (secure ? '; Secure; SameSite=None; Partitioned' : '; SameSite=Lax'));
+      },
+    });
+  }
+
+  /* ---- talking to the downloaded index.html ---- */
+
+  // When this page is shown inside index.html, tell it which site and title to
+  // show in its address bar.
+  // "replace" means the address changed without a new page (replaceState), so
+  // index.html shouldn't add a back-button step for it.
+  function report(replace) {
     if (window.parent === window) return;
     try {
       var u = location.pathname.slice(P.length).replace(/^(https?):\/*/i, '$1://') + location.search + location.hash;
-      window.parent.postMessage({ type: 'simple-proxy:location', url: u, title: document.title }, '*');
+      window.parent.postMessage({ type: 'simple-proxy:location', url: u, title: document.title, replace: replace === true }, '*');
     } catch (e) { /* ignore */ }
   }
-  document.addEventListener('DOMContentLoaded', report);
-  window.addEventListener('load', report);
-  window.addEventListener('popstate', report);
-  window.addEventListener('hashchange', report);
+  document.addEventListener('DOMContentLoaded', function () { report(); });
+  window.addEventListener('load', function () { report(); setTimeout(function () { report(true); }, 1500); });
+  window.addEventListener('popstate', function () { report(); });
+  window.addEventListener('hashchange', function () { report(); });
 
   ['pushState', 'replaceState'].forEach(function (k) {
     var orig = history[k];
     history[k] = function (state, title, url) {
       if (url != null) arguments[2] = wrap(url);
       var result = orig.apply(this, arguments);
-      report();
+      report(k === 'replaceState');
       return result;
     };
   });
+
+  // Keyboard shortcuts belong to index.html, even while this page has focus.
+  document.addEventListener('keydown', function (e) {
+    if (window.parent === window) return;
+    var k = e.key;
+    var mine = (e.altKey && !e.ctrlKey && /^(ArrowLeft|ArrowRight|[lLtTwW1-9])$/.test(k)) ||
+      (e.ctrlKey && !e.altKey && (k === 'l' || k === 'L'));
+    if (!mine) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    window.parent.postMessage({ type: 'simple-proxy:key', key: k, alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey }, '*');
+  }, true);
+
+  /* ---- links and forms ---- */
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest && e.target.closest('a[href]');
     if (!a) return;
     var h = a.getAttribute('href');
     var w = wrap(h);
-    if (w !== h) a.setAttribute('href', w);
+    if (w !== h) oSetAttr.call(a, 'href', w);
   }, true);
 
   document.addEventListener('submit', function (e) {
@@ -80,26 +209,30 @@
     var act = f.getAttribute('action');
     if (act == null || act === '') return;
     var w = wrap(act);
-    if (w !== act) f.setAttribute('action', w);
+    if (w !== act) oSetAttr.call(f, 'action', w);
   }, true);
 
-  // Elements that scripts add later.
+  // Elements that scripts add later (for example with innerHTML).
   function fix(el) {
     if (!el || el.nodeType !== 1) return;
-    ['src', 'href', 'action', 'poster'].forEach(function (attr) {
+    ['src', 'href', 'action', 'poster', 'formaction'].forEach(function (attr) {
       var v = el.getAttribute(attr);
-      if (v) { var w = wrap(v); if (w !== v) el.setAttribute(attr, w); }
+      if (v) { var w = wrap(v); if (w !== v) oSetAttr.call(el, attr, w); }
     });
+    var ss = el.getAttribute('srcset');
+    if (ss) { var w2 = wrapSrcset(ss); if (w2 !== ss) oSetAttr.call(el, 'srcset', w2); }
   }
+  var SEL = '[src],[href],[action],[poster],[formaction],[srcset]';
   new MutationObserver(function (list) {
     list.forEach(function (m) {
       if (m.type === 'attributes') fix(m.target);
       else m.addedNodes.forEach(function (n) {
         fix(n);
-        if (n.querySelectorAll) n.querySelectorAll('[src],[href],[action],[poster]').forEach(fix);
+        if (n.querySelectorAll) n.querySelectorAll(SEL).forEach(fix);
       });
     });
   }).observe(document.documentElement, {
-    childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href', 'action', 'poster'],
+    childList: true, subtree: true, attributes: true,
+    attributeFilter: ['src', 'href', 'action', 'poster', 'formaction', 'srcset'],
   });
 })();

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Simple Proxy: a zero-dependency proxy server for Node 18+.
+ * Simple Proxy: a small proxy server for Node 18+.
  *
  * It works in two ways at once, on the same port:
  *   1. Web proxy: open http://localhost:8080, type a URL, browse through it.
@@ -62,10 +62,89 @@ function parseCookies(header) {
   const out = {};
   for (const part of (header || '').split(/;\s*/)) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1));
+    if (i <= 0) continue;
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1)); } catch { /* bad encoding */ }
   }
   return out;
 }
+
+/* ------------------------------------------------- wrong-password lockout */
+
+// After MAX_FAILS wrong passwords from one address within FAIL_WINDOW, that
+// address is locked out for LOCK_TIME. Applies to every place a password is
+// checked: the login page, the forward proxy and Private-mode relay tickets.
+const MAX_FAILS = 10;
+const FAIL_WINDOW = 15 * 60 * 1000;
+const LOCK_TIME = 10 * 60 * 1000;
+const failures = new Map(); // address -> { count, first, lockedUntil }
+// Behind a hosting proxy (Render sets RENDER=true) the visitor's address is the
+// last entry in X-Forwarded-For; anywhere else that header could be faked.
+const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || process.env.RENDER || '');
+
+function clientAddress(req) {
+  if (TRUST_PROXY && req.headers['x-forwarded-for']) {
+    const list = String(req.headers['x-forwarded-for']).split(',').map((s) => s.trim()).filter(Boolean);
+    if (list.length) return list[list.length - 1];
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
+
+/** Minutes left on a lockout, or 0 if this address may try a password. */
+function lockedMinutes(req) {
+  const f = failures.get(clientAddress(req));
+  if (!f || !f.lockedUntil) return 0;
+  const left = f.lockedUntil - Date.now();
+  if (left <= 0) { failures.delete(clientAddress(req)); return 0; }
+  return Math.ceil(left / 60000);
+}
+
+function recordFailure(req) {
+  const key = clientAddress(req);
+  const now = Date.now();
+  let f = failures.get(key);
+  if (!f || now - f.first > FAIL_WINDOW) f = { count: 0, first: now, lockedUntil: 0 };
+  f.count++;
+  if (f.count >= MAX_FAILS) {
+    f.lockedUntil = now + LOCK_TIME;
+    console.log(`Locked out ${key} for ${LOCK_TIME / 60000} minutes after ${f.count} wrong passwords.`);
+  }
+  failures.set(key, f);
+}
+
+function recordSuccess(req) { failures.delete(clientAddress(req)); }
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, f] of failures) {
+    if ((f.lockedUntil && f.lockedUntil < now) || (!f.lockedUntil && now - f.first > FAIL_WINDOW)) failures.delete(key);
+  }
+}, 60 * 1000).unref();
+
+/* ------------------------------------------- relay tickets (Private mode) */
+
+// Private mode used to put its password-derived key in the relay's web address,
+// where hosting logs can record it. Now the file sends the key in a request body
+// (never logged) and gets back a random ticket that only works for TICKET_TIME.
+const TICKET_TIME = 15 * 60 * 1000;
+const tickets = new Map(); // ticket -> expiry time
+
+function newTicket() {
+  const t = crypto.randomBytes(24).toString('hex');
+  tickets.set(t, Date.now() + TICKET_TIME);
+  return t;
+}
+
+function validTicket(t) {
+  const exp = tickets.get(t);
+  if (!exp) return false;
+  if (exp < Date.now()) { tickets.delete(t); return false; }
+  return true;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [t, exp] of tickets) if (exp < now) tickets.delete(t);
+}, 60 * 1000).unref();
 
 /** Blocks localhost and private network addresses unless ALLOW_PRIVATE is set. */
 function isBlockedHost(hostname) {
@@ -127,9 +206,33 @@ const PRIVATE_MESSAGE = 'Local and private network addresses are blocked. Set AL
 function decodeTarget(reqUrl) {
   let rest = reqUrl.slice(PREFIX.length);
   // Some browsers and servers squash "https://" into "https:/".
-  rest = rest.replace(/^(https?):\/*/i, '$1://');
-  if (!/^https?:\/\//i.test(rest)) rest = 'https://' + rest;
+  rest = rest.replace(/^(https?|wss?):\/*/i, '$1://');
+  if (!/^(https?|wss?):\/\//i.test(rest)) rest = 'https://' + rest;
   try { return new URL(rest); } catch { return null; }
+}
+
+/**
+ * Decodes a page using its real character set: the BOM, then the Content-Type
+ * header, then a <meta charset> (or CSS @charset) near the top. Falls back to
+ * UTF-8. Pages are always sent on as UTF-8.
+ */
+function detectCharset(buf, contentType, isHtml) {
+  if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return 'utf-8';
+  if (buf[0] === 0xff && buf[1] === 0xfe) return 'utf-16le';
+  if (buf[0] === 0xfe && buf[1] === 0xff) return 'utf-16be';
+  const header = /charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType || '');
+  if (header) return header[1];
+  const start = buf.subarray(0, 4096).toString('latin1');
+  const meta = isHtml
+    ? /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(start)
+    : /^@charset\s+["']([\w.:-]+)["']/i.exec(start);
+  return meta ? meta[1] : 'utf-8';
+}
+
+function decodeText(buf, contentType, isHtml) {
+  let label = detectCharset(buf, contentType, isHtml).toLowerCase();
+  if (label.startsWith('utf-16') && !(buf[0] === 0xff || buf[0] === 0xfe)) label = 'utf-8'; // a meta tag can't really say UTF-16
+  try { return new TextDecoder(label).decode(buf); } catch { return new TextDecoder('utf-8').decode(buf); }
 }
 
 /** Turns any link found in a page into a link that goes through the proxy. */
@@ -256,23 +359,55 @@ function safeNext(next) {
 function loginPage(next, error) {
   const esc = (s) => s.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
   return LOGIN_HTML
-    .replace('<!--ERROR-->', error ? '<p class="err">Wrong password.</p>' : '')
+    .replace('<!--ERROR-->', error ? `<p class="err">${esc(typeof error === 'string' ? error : 'Wrong password.')}</p>` : '')
     .replace('<!--NEXT-->', `<input type="hidden" name="next" value="${esc(safeNext(next))}">`);
 }
+
+const lockedText = (mins) => `Too many wrong passwords. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`;
 
 async function handleLogin(req, res) {
   const body = (await readBody(req)).toString();
   const params = new URLSearchParams(body);
   const pw = params.get('password') || '';
   const next = safeNext(params.get('next'));
+  const locked = lockedMinutes(req);
+  if (locked) return sendText(res, 429, loginPage(next, lockedText(locked)), 'text/html; charset=utf-8');
   if (PASSWORD && safeEqual(pw, PASSWORD)) {
+    recordSuccess(req);
     res.writeHead(303, {
       location: next,
       'set-cookie': `${AUTH_COOKIE}=${AUTH_TOKEN}; Path=/; HttpOnly; Max-Age=2592000${cookieAttrs(req)}`,
     });
     return res.end();
   }
-  sendText(res, 401, loginPage(next, true), 'text/html; charset=utf-8');
+  recordFailure(req);
+  const nowLocked = lockedMinutes(req);
+  sendText(res, nowLocked ? 429 : 401, loginPage(next, nowLocked ? lockedText(nowLocked) : true), 'text/html; charset=utf-8');
+}
+
+/**
+ * Private mode asks for a relay ticket here, sending the password-derived key
+ * in the body. Plain-text body, so browsers send it from file:// without a
+ * preflight check.
+ */
+async function handleTicket(req, res) {
+  const cors = { 'access-control-allow-origin': '*' };
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' });
+    return res.end();
+  }
+  if (req.method !== 'POST') return sendText(res, 405, 'Use POST', undefined, cors);
+  if (!wisp) return sendText(res, 503, 'The relay is off on this server.', undefined, cors);
+  if (!PASSWORD) return sendText(res, 200, 'open', undefined, cors); // no password: use /wisp/
+  const locked = lockedMinutes(req);
+  if (locked) return sendText(res, 429, lockedText(locked), undefined, cors);
+  const key = (await readBody(req)).toString().trim();
+  if (!/^[0-9a-f]{64}$/.test(key) || !safeEqual(key, AUTH_TOKEN)) {
+    recordFailure(req);
+    return sendText(res, 401, 'Wrong password.', undefined, cors);
+  }
+  recordSuccess(req);
+  sendText(res, 200, newTicket(), undefined, cors);
 }
 
 function handleGo(req, res) {
@@ -287,6 +422,8 @@ function handleGo(req, res) {
 }
 
 async function handleWebProxy(req, res, target) {
+  if (target.protocol === 'wss:') target.protocol = 'https:';
+  if (target.protocol === 'ws:') target.protocol = 'http:';
   if (isBlockedHost(target.hostname)) {
     return errorPage(res, 403, PRIVATE_MESSAGE);
   }
@@ -343,7 +480,7 @@ async function handleWebProxy(req, res, target) {
   }
 
   if (type.includes('text/html') || type.includes('text/css')) {
-    const text = await upstream.text();
+    const text = decodeText(Buffer.from(await upstream.arrayBuffer()), type, type.includes('text/html'));
     const out = type.includes('text/html') ? rewriteHtml(text, target) : rewriteCss(text, target);
     outHeaders['content-type'] = type.includes('text/html') ? 'text/html; charset=utf-8' : 'text/css; charset=utf-8';
     res.writeHead(upstream.status, outHeaders);
@@ -384,8 +521,9 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/client.js') {
     return sendText(res, 200, CLIENT_JS, 'application/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
   }
-  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok');
+  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*' });
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
+  if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
 
   if (!isLoggedIn(req)) {
     // Show the login page here and come back to this address afterwards.
@@ -417,21 +555,28 @@ async function handleRequest(req, res) {
 
 /* --------------------------------------------------------- forward proxy */
 
+/** 'ok', 'locked' or 'denied'. A missing password isn't counted as a wrong one. */
 function checkProxyAuth(req) {
-  if (!PASSWORD) return true;
+  if (!PASSWORD) return 'ok';
+  if (lockedMinutes(req)) return 'locked';
   const h = req.headers['proxy-authorization'] || '';
   const m = /^Basic\s+(.+)$/i.exec(h);
-  if (!m) return false;
+  if (!m) return 'denied';
   const decoded = Buffer.from(m[1], 'base64').toString();
   const pw = decoded.slice(decoded.indexOf(':') + 1);
-  return safeEqual(pw, PASSWORD);
+  if (safeEqual(pw, PASSWORD)) { recordSuccess(req); return 'ok'; }
+  recordFailure(req);
+  return lockedMinutes(req) ? 'locked' : 'denied';
 }
 
 const PROXY_AUTH_REQUIRED = 'HTTP/1.1 407 Proxy Authentication Required\r\n' +
   'Proxy-Authenticate: Basic realm="Simple Proxy"\r\nContent-Length: 0\r\n\r\n';
+const PROXY_LOCKED = 'HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n';
 
 function handleForwardHttp(req, res) {
-  if (!checkProxyAuth(req)) {
+  const auth = checkProxyAuth(req);
+  if (auth === 'locked') { res.writeHead(429); return res.end('Too many wrong passwords. Try again later.'); }
+  if (auth !== 'ok') {
     res.writeHead(407, { 'proxy-authenticate': 'Basic realm="Simple Proxy"' });
     return res.end();
   }
@@ -469,7 +614,9 @@ function handleForwardHttp(req, res) {
 
 function handleConnect(req, clientSocket, head) {
   clientSocket.on('error', () => {});
-  if (!checkProxyAuth(req)) return clientSocket.end(PROXY_AUTH_REQUIRED);
+  const auth = checkProxyAuth(req);
+  if (auth === 'locked') return clientSocket.end(PROXY_LOCKED);
+  if (auth !== 'ok') return clientSocket.end(PROXY_AUTH_REQUIRED);
 
   const m = /^\[?([^\]]+?)\]?:(\d+)$/.exec(req.url);
   if (!m) return clientSocket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
@@ -505,12 +652,68 @@ try {
     require('@mercuryworkshop/wisp-js/server').logging.WARN);
 } catch { /* package not installed */ }
 
-/** Wisp lives at /wisp/<token>/ (or /wisp/ with no password). */
+/* ------------------------------------------------ WebSockets (Full mode) */
+
+// Sites that use WebSockets (chat, live updates, games) open
+// "ws(s)://proxy/p/wss://site/path"; this connects to the real site and passes
+// messages both ways.
+let WS = null;
+try { WS = require('ws'); } catch { /* package not installed */ }
+const wsServer = WS && new WS.WebSocketServer({
+  noServer: true,
+  handleProtocols: (protocols, req) => req.upstreamProtocol || false,
+});
+
+function proxyWebSocket(req, socket, head) {
+  if (!WS) return socket.destroy();
+  if (!isLoggedIn(req)) return socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
+  const target = decodeTarget(req.url);
+  if (!target || isBlockedHost(target.hostname)) return socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+  if (target.protocol === 'https:') target.protocol = 'wss:';
+  if (target.protocol === 'http:') target.protocol = 'ws:';
+
+  const protocols = String(req.headers['sec-websocket-protocol'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const headers = { origin: target.origin.replace(/^ws/, 'http') };
+  if (req.headers['user-agent']) headers['user-agent'] = req.headers['user-agent'];
+  if (req.headers['accept-language']) headers['accept-language'] = req.headers['accept-language'];
+  const cookie = String(req.headers.cookie || '').split(/;\s*/).filter((c) => c && !c.startsWith('__proxy_')).join('; ');
+  if (cookie) headers.cookie = cookie;
+
+  const upstream = new WS.WebSocket(target.href, protocols, { headers, lookup: safeLookup, handshakeTimeout: 15000 });
+  const early = [];
+  const onEarly = (data, isBinary) => early.push([data, isBinary]);
+  upstream.on('message', onEarly);
+  let upgraded = false;
+  upstream.on('error', () => { if (!upgraded && !socket.destroyed) socket.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n'); });
+  socket.on('close', () => { if (upstream.readyState < 2) upstream.terminate(); });
+
+  upstream.on('open', () => {
+    upgraded = true;
+    req.upstreamProtocol = upstream.protocol || false;
+    wsServer.handleUpgrade(req, socket, head, (client) => {
+      upstream.off('message', onEarly);
+      for (const [data, isBinary] of early) client.send(data, { binary: isBinary });
+      upstream.on('message', (data, isBinary) => client.readyState === 1 && client.send(data, { binary: isBinary }));
+      client.on('message', (data, isBinary) => upstream.readyState === 1 && upstream.send(data, { binary: isBinary }));
+      const closeCode = (c) => (c >= 1000 && c < 5000 && c !== 1005 && c !== 1006 ? c : 1000);
+      upstream.on('close', (code, reason) => client.close(closeCode(code), reason));
+      client.on('close', (code, reason) => upstream.close(closeCode(code), reason));
+      upstream.on('error', () => client.terminate());
+      client.on('error', () => upstream.terminate());
+    });
+  });
+}
+
+/**
+ * Upgrades: Full-mode WebSockets at /p/..., and the Wisp relay at
+ * /wisp/t/<ticket>/ (or /wisp/ when there's no password).
+ */
 function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
-  const m = /^\/wisp\/(?:([0-9a-f]{64})\/)?$/.exec(req.url.split('?')[0]);
+  if (req.url.startsWith(PREFIX)) return proxyWebSocket(req, socket, head);
+  const m = /^\/wisp\/(?:t\/([0-9a-f]{48})\/)?$/.exec(req.url.split('?')[0]);
   if (!wisp || !m) return socket.destroy();
-  if (PASSWORD && !(m[1] && safeEqual(m[1], AUTH_TOKEN))) {
+  if (PASSWORD && !(m[1] && validTicket(m[1]))) {
     socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
     return;
   }
@@ -535,6 +738,7 @@ server.listen(PORT, HOST, () => {
   console.log(`Simple Proxy is running.`);
   console.log(`  Web proxy:     http://${shown}:${PORT}`);
   console.log(`  Forward proxy: ${shown}:${PORT}  (use as your HTTP and HTTPS proxy)`);
-  console.log(wisp ? '  libcurl.js relay: on (/wisp/)' : '  libcurl.js relay: off (run "npm install" to turn it on)');
+  console.log(wisp ? '  Private-mode relay: on (/wisp/)' : '  Private-mode relay: off (run "npm install" to turn it on)');
+  console.log(WS ? '  WebSockets in Full mode: on' : '  WebSockets in Full mode: off (run "npm install" to turn them on)');
   console.log(PASSWORD ? '  Password protection is ON.' : '  No password set. Set PROXY_PASSWORD before putting this online.');
 });
