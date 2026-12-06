@@ -437,6 +437,36 @@ function handleConnect(req, clientSocket, head) {
   clientSocket.on('close', () => upstream.destroy());
 }
 
+/* ------------------------------------------------------ wisp (libcurl.js) */
+
+// The Wisp relay lets libcurl.html run curl in the browser. The browser does
+// the HTTPS encryption itself, so this server only passes encrypted data along.
+// It's optional: without `npm install`, everything else still works.
+let wisp = null;
+try {
+  wisp = require('@mercuryworkshop/wisp-js/server').server;
+  Object.assign(wisp.options, {
+    allow_private_ips: ALLOW_PRIVATE,
+    allow_loopback_ips: ALLOW_PRIVATE,
+    allow_udp_streams: false,
+    stream_limit_total: 200,
+  });
+  require('@mercuryworkshop/wisp-js/server').logging.set_level(
+    require('@mercuryworkshop/wisp-js/server').logging.WARN);
+} catch { /* package not installed */ }
+
+/** Wisp lives at /wisp/<token>/ (or /wisp/ with no password). */
+function handleUpgrade(req, socket, head) {
+  socket.on('error', () => {});
+  const m = /^\/wisp\/(?:([0-9a-f]{64})\/)?$/.exec(req.url.split('?')[0]);
+  if (!wisp || !m) return socket.destroy();
+  if (PASSWORD && !(m[1] && safeEqual(m[1], AUTH_TOKEN))) {
+    socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
+    return;
+  }
+  wisp.routeRequest(req, socket, head);
+}
+
 /* ------------------------------------------------------------------ start */
 
 const server = http.createServer((req, res) => {
@@ -447,6 +477,7 @@ const server = http.createServer((req, res) => {
   });
 });
 server.on('connect', handleConnect);
+server.on('upgrade', handleUpgrade);
 server.on('clientError', (err, socket) => socket.destroy());
 
 server.listen(PORT, HOST, () => {
@@ -454,5 +485,6 @@ server.listen(PORT, HOST, () => {
   console.log(`Simple Proxy is running.`);
   console.log(`  Web proxy:     http://${shown}:${PORT}`);
   console.log(`  Forward proxy: ${shown}:${PORT}  (use as your HTTP and HTTPS proxy)`);
+  console.log(wisp ? '  libcurl.js relay: on (/wisp/)' : '  libcurl.js relay: off (run "npm install" to turn it on)');
   console.log(PASSWORD ? '  Password protection is ON.' : '  No password set. Set PROXY_PASSWORD before putting this online.');
 });
