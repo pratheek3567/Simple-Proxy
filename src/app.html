@@ -20,7 +20,8 @@
 
   A web page can't open internet connections by itself, so both modes need the
   relay/server to be reachable. The file itself needs nothing else: no CDN, no
-  fixed web address.
+  fixed web address. Tabs, bookmarks, history and settings are kept in this
+  browser's storage for this file.
 
   This is the editable source. `npm run build` bakes libcurl.js into index.html.
   libcurl.js is by ading2210, licensed LGPL-3.0-or-later:
@@ -31,31 +32,62 @@
           --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }
   * { box-sizing: border-box; }
   html, body { height:100%; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         display:flex; flex-direction:column; }
   [hidden] { display:none !important; }
 
-  #home { min-height:100%; display:flex; align-items:center; justify-content:center; padding:24px; }
-  main { width:100%; max-width:640px; }
+  /* tabs and toolbar */
+  #chrome { flex:none; background:var(--card); border-bottom:1px solid var(--line); }
+  .tabs { display:flex; align-items:flex-end; gap:2px; padding:6px 8px 0; overflow-x:auto; scrollbar-width:thin; }
+  .tab { display:flex; align-items:center; gap:6px; min-width:0; width:200px; flex:0 1 200px; padding:6px 6px 6px 12px;
+         border-radius:9px 9px 0 0; color:var(--muted); font-size:13px; cursor:pointer; user-select:none; border:1px solid transparent;
+         border-bottom:0; }
+  .tab:hover { background:#1f232c; color:var(--text); }
+  .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }
+  .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }
+  .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }
+  .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;
+               animation:spin .8s linear infinite; flex:none; }
+  #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }
+  #newTab:hover { color:var(--text); filter:none; }
+  .bar { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--bg); }
+  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;
+                     line-height:1; font-weight:500; }
+  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
+  .bar button.icon:disabled { opacity:.35; background:transparent; }
+  #starBtn.on { color:var(--warn); }
+  .bar form { flex:1; display:flex; min-width:0; }
+  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--card); }
+  .badge { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .badge.private { color:var(--ok); border-color:#2d5a45; }
+  .wake { background:#3a3220; color:#f3dca0; font-size:14px; padding:8px 14px; display:flex; align-items:center; gap:10px; }
+  .wake .spinner { width:16px; height:16px; border-width:2px; }
+
+  /* home screen */
+  #stage { position:relative; flex:1; min-height:0; }
+  #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }
+  main { width:100%; max-width:680px; }
   h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }
-  h1 small { font-size:14px; font-weight:600; color:var(--accent); border:1px solid var(--accent); border-radius:999px;
-             padding:2px 10px; vertical-align:middle; margin-left:8px; letter-spacing:0; }
   p.sub { color:var(--muted); margin:0 0 24px; }
   form.big { display:flex; gap:10px; }
   input[type=text], input[type=password] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);
           background:var(--card); color:var(--text); font-size:16px; outline:none; font-family:inherit; }
   input:focus { border-color:var(--accent); }
+  select { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px;
+           font:inherit; font-size:14px; }
   button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;
            font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }
   button:hover { filter:brightness(1.1); }
   button:disabled { opacity:.5; cursor:default; filter:none; }
-  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:8px 14px; font-size:14px; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:6px 12px; font-size:13px; }
   button.ghost:hover { color:var(--text); border-color:var(--muted); }
   .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
   .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;
                   padding:6px 14px; font-size:14px; font-weight:500; }
   .quick button:hover { color:var(--text); border-color:var(--muted); }
-  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:28px;
-         padding-top:18px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px;
+         padding-top:16px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }
   .status { display:flex; align-items:center; gap:8px; min-width:0; }
   .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }
   .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }
@@ -64,94 +96,117 @@
   .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }
   .setup .fields { display:flex; flex-direction:column; gap:10px; }
   .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }
-
-  #viewer { position:fixed; inset:0; display:flex; flex-direction:column; }
-  .bar { display:flex; align-items:center; gap:6px; padding:8px 10px; background:var(--card); border-bottom:1px solid var(--line); }
-  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;
-                     line-height:1; font-weight:500; }
-  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
-  .bar button.icon:disabled { opacity:.35; background:transparent; }
-  .bar form { flex:1; display:flex; min-width:0; }
-  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--bg); }
-  .lock { color:var(--ok); font-size:13px; white-space:nowrap; padding:0 4px; }
-  .frame-wrap { position:relative; flex:1; background:#fff; }
-  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
-  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;
-             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; }
-  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;
-             animation:spin .8s linear infinite; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:2; }
   .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
   .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);
                  border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }
   .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }
   .modes input { margin-top:3px; accent-color:var(--accent); }
   .modes b { display:block; color:var(--text); font-weight:600; }
+  .list h3 { font-size:14px; font-weight:600; color:var(--muted); margin:0; text-transform:uppercase; letter-spacing:.5px; }
+  .list .head { display:flex; align-items:center; justify-content:space-between; margin:26px 0 8px; }
+  .list ul { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .list li { display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; }
+  .list li:first-child { border-top:0; }
+  .list li:hover { background:var(--card); }
+  .list a { flex:1; min-width:0; color:var(--text); text-decoration:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .list a span { color:var(--muted); margin-left:8px; }
+  .list .when { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .list .del { background:transparent; border:0; color:var(--muted); padding:0 4px; font-size:15px; font-weight:400; }
+  .list .del:hover { color:var(--bad); filter:none; }
+  .list .empty { color:var(--muted); font-size:14px; margin:0; }
+  .keys { color:var(--muted); font-size:13px; margin-top:26px; }
+  kbd { font:12px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px;
+        padding:0 5px; color:var(--text); }
+
+  /* pages */
+  .frames { position:absolute; inset:0; background:#fff; }
+  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
+  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;
+             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }
+  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;
+             animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:4; }
 </style>
 </head>
 <body>
 
-<div id="home">
-<main>
-  <h1>Simple Proxy</h1>
-  <p class="sub">Enter a web address or a search. Sites open right here in this file.</p>
-
-  <section class="setup" id="setup" hidden>
-    <h2>Connect to your relay server</h2>
-    <p>This file reaches websites through your Simple Proxy server, because web pages can't open internet connections
-       on their own. Enter its address and password. Leave the password empty if your server doesn't have one.</p>
-    <form id="setupForm" class="fields">
-      <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com" autocomplete="off" required>
-      <input type="password" id="passInput" placeholder="Password" autocomplete="current-password">
-      <button type="submit" id="setupBtn">Connect</button>
-    </form>
-    <p class="err" id="setupErr"></p>
-  </section>
-
-  <section id="app" hidden>
-    <form class="big" id="goForm">
-      <input type="text" id="urlInput" placeholder="example.com or search words" autocomplete="off" required>
-      <button type="submit" id="goBtn">Go</button>
-    </form>
-    <div class="quick">
-      <button type="button" data-url="https://en.wikipedia.org/wiki/Main_Page">Wikipedia</button>
-      <button type="button" data-url="https://news.ycombinator.com">Hacker News</button>
-      <button type="button" data-url="https://lite.duckduckgo.com/lite/">DuckDuckGo Lite</button>
-      <button type="button" data-url="https://example.com">example.com</button>
-    </div>
-    <div class="modes">
-      <label><input type="radio" name="mode" value="curl" checked>
-        <span><b>Private</b>curl in this file encrypts everything. No JavaScript sites.</span></label>
-      <label><input type="radio" name="mode" value="server">
-        <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>
-    </div>
-    <div class="row">
-      <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading curl…</span></div>
-      <button type="button" class="ghost" id="changeBtn">Change server</button>
-    </div>
-  </section>
-</main>
-</div>
-
-<div id="viewer" hidden>
+<div id="chrome" hidden>
+  <div class="tabs" id="tabs"><button type="button" id="newTab" title="New tab (Alt+T)">+</button></div>
   <div class="bar">
     <button type="button" class="icon" id="homeBtn" title="Home">&#8962;</button>
-    <button type="button" class="icon" id="backBtn" title="Back">&#8592;</button>
-    <button type="button" class="icon" id="fwdBtn" title="Forward">&#8594;</button>
+    <button type="button" class="icon" id="backBtn" title="Back (Alt+&#8592;)">&#8592;</button>
+    <button type="button" class="icon" id="fwdBtn" title="Forward (Alt+&#8594;)">&#8594;</button>
     <button type="button" class="icon" id="reloadBtn" title="Reload">&#8635;</button>
     <form id="barForm"><input type="text" id="barInput" autocomplete="off" placeholder="example.com or search words"></form>
-    <span class="lock" id="lock" title="Fetched by curl in this page. HTTPS is encrypted here, so the relay server can't read it.">&#128274; curl</span>
+    <button type="button" class="icon" id="starBtn" title="Bookmark this page">&#9734;</button>
+    <span class="badge" id="badge"></span>
   </div>
-  <div class="frame-wrap">
+  <div class="wake" id="wake" hidden><div class="spinner"></div>
+    <span>Waking up the server… Free Render servers sleep when nobody uses them and can take up to a minute to start.</span></div>
+</div>
+
+<div id="stage">
+  <div id="home">
+  <main>
+    <h1>Simple Proxy</h1>
+    <p class="sub">Enter a web address or a search. Sites open right here in this file.</p>
+
+    <section class="setup" id="setup" hidden>
+      <h2>Connect to your relay server</h2>
+      <p>This file reaches websites through your Simple Proxy server, because web pages can't open internet connections
+         on their own. Enter its address and password. Leave the password empty if your server doesn't have one.</p>
+      <form id="setupForm" class="fields">
+        <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com" autocomplete="off" required>
+        <input type="password" id="passInput" placeholder="Password" autocomplete="current-password">
+        <button type="submit" id="setupBtn">Connect</button>
+      </form>
+      <p class="err" id="setupErr"></p>
+    </section>
+
+    <section id="app" hidden>
+      <form class="big" id="goForm">
+        <input type="text" id="urlInput" placeholder="example.com or search words" autocomplete="off" required>
+        <button type="submit" id="goBtn">Go</button>
+      </form>
+      <div class="quick">
+        <button type="button" data-url="https://en.wikipedia.org/wiki/Main_Page">Wikipedia</button>
+        <button type="button" data-url="https://news.ycombinator.com">Hacker News</button>
+        <button type="button" data-url="https://lite.duckduckgo.com/lite/">DuckDuckGo Lite</button>
+        <button type="button" data-url="https://example.com">example.com</button>
+      </div>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="curl" checked>
+          <span><b>Private</b>curl in this file encrypts everything. No JavaScript sites.</span></label>
+        <label><input type="radio" name="mode" value="server">
+          <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>
+      </div>
+      <div class="row">
+        <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading curl…</span></div>
+        <label>Search with <select id="engine"></select></label>
+        <button type="button" class="ghost" id="changeBtn">Change server</button>
+      </div>
+
+      <div class="list">
+        <div class="head"><h3>Bookmarks</h3></div>
+        <ul id="bookmarks"></ul><p class="empty" id="noBookmarks">Press &#9734; in the toolbar to bookmark a page.</p>
+      </div>
+      <div class="list">
+        <div class="head"><h3>History</h3><button type="button" class="ghost" id="clearHistory">Clear history</button></div>
+        <ul id="history"></ul><p class="empty" id="noHistory">Pages you visit will show up here. History stays in this browser.</p>
+      </div>
+      <p class="keys">Shortcuts: <kbd>Alt</kbd>+<kbd>L</kbd> address bar · <kbd>Alt</kbd>+<kbd>&#8592;</kbd>/<kbd>&#8594;</kbd> back/forward ·
+        <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switch tab</p>
+    </section>
+  </main>
+  </div>
+
+  <div class="frames" id="frames" hidden>
     <div class="progress" id="progress" style="width:0"></div>
-    <!-- No allow-scripts: page scripts never run, so nothing can bypass curl.
-         allow-forms lets this page catch form submissions and send them through curl. -->
-    <iframe id="frame" title="Website" sandbox="allow-same-origin allow-forms"></iframe>
-    <!-- Full mode: the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->
-    <iframe id="sframe" title="Website" hidden
-      sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-downloads allow-modals"
-      allow="fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+    <!-- One frame per tab is added here.
+         Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.
+         allow-forms lets this page catch form submissions and send them through curl.
+         Full mode frames show the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->
     <div class="loading" id="loading" hidden><div class="spinner"></div><div id="loadingText">Loading…</div></div>
   </div>
 </div>
@@ -167,22 +222,32 @@
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
   var LIBCURL_CDN = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.js';
 
-  var KEY_SERVER = 'simpleProxyCurl.server';
-  var KEY_TOKEN = 'simpleProxyCurl.token';
-  var KEY_MODE = 'simpleProxyCurl.mode';
+  var KEY = {
+    server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode',
+    engine: 'simpleProxyCurl.engine', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
+  };
+  var ENGINES = {
+    ddg: ['DuckDuckGo', 'https://html.duckduckgo.com/html/?q='],
+    ddglite: ['DuckDuckGo Lite', 'https://lite.duckduckgo.com/lite/?q='],
+    brave: ['Brave Search', 'https://search.brave.com/search?q='],
+    startpage: ['Startpage', 'https://www.startpage.com/do/search?query='],
+    bing: ['Bing', 'https://www.bing.com/search?q='],
+    google: ['Google', 'https://www.google.com/search?q='],
+  };
+  var MAX_HISTORY = 100;
+
   var $ = function (id) { return document.getElementById(id); };
   function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function loadJson(k) { try { return JSON.parse(load(k)) || []; } catch (e) { return []; } }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  var server = normalizeServer(load(KEY_SERVER) || DEFAULT_SERVER);
-  var token = load(KEY_TOKEN);               // null = not set up yet, '' = no password
-  var session = null;                        // libcurl.HTTPSession (keeps cookies)
-  var curlReady = null;                      // promise
-  var history_ = [], pos = -1;               // our own back/forward list
-  var blobs = [];                            // object URLs to free on the next page
-  var navId = 0;                             // cancels stale page loads
-  var currentUrl = '';
-  var mode = load(KEY_MODE) === 'server' ? 'server' : 'curl';
+  var server = normalizeServer(load(KEY.server) || DEFAULT_SERVER);
+  var token = load(KEY.token);               // null = not set up yet, '' = no password
+  var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
+  var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
+  var configured = !!server && token !== null;
+  var serverHost = server.replace(/^https?:\/\//, '');
 
   function normalizeServer(s) {
     s = (s || '').trim();
@@ -196,11 +261,37 @@
     return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
   }
 
-  function wispUrl() {
-    return server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
+  /* ------------------------------------------------------ waking the server */
+
+  // A free Render server sleeps after 15 minutes without visitors and takes up
+  // to a minute to start again. Both modes wait for it here, with a message.
+  var awake = null;
+  function wakeServer() {
+    if (awake) return awake;
+    var started = Date.now();
+    var slow = setTimeout(function () { $('wake').hidden = false; }, 3000);
+    awake = (async function () {
+      while (Date.now() - started < 3 * 60 * 1000) {
+        var ctrl = new AbortController();
+        var t = setTimeout(function () { ctrl.abort(); }, 70000);
+        try {
+          // no-cors: any answer at all means the server is up.
+          await fetch(server + '/__proxy/health', { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+          return true;
+        } catch (e) { await sleep(3000); } finally { clearTimeout(t); }
+      }
+      throw new Error("Couldn't reach " + serverHost + '. Check your internet connection and the server address');
+    })();
+    awake.then(function () { clearTimeout(slow); $('wake').hidden = true; },
+      function () { clearTimeout(slow); $('wake').hidden = true; awake = null; });
+    return awake;
   }
 
   /* ---------------------------------------------------------- libcurl */
+
+  var session = null;                        // libcurl.HTTPSession (keeps cookies)
+  var curlReady = null;                      // promise
+  var ticketAt = 0;                          // when the current relay ticket was issued
 
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
@@ -211,13 +302,62 @@
     });
   }
 
+  // The relay needs the password, but a web address can end up in server logs.
+  // So the password-derived key is sent in a request body and swapped for a
+  // short-lived ticket, and only the ticket goes in the relay's address.
+  async function relayUrl() {
+    await wakeServer();
+    var r;
+    try {
+      r = await fetch(server + '/__proxy/wisp-ticket', {
+        method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store',
+      });
+    } catch (e) {
+      throw new Error("Couldn't reach " + serverHost + '. If it was just updated, wait a minute and try again');
+    }
+    var text = (await r.text()).trim();
+    if (r.status === 401) throw new Error('Wrong password for ' + serverHost + '. Use "Change server" on the home screen to fix it');
+    if (!r.ok) throw new Error(text || 'The relay said no (' + r.status + ')');
+    ticketAt = Date.now();
+    var ws = server.replace(/^http/, 'ws') + '/wisp/';
+    return text === 'open' ? ws : ws + 't/' + text + '/';
+  }
+
+  var relay = '';                            // the relay address curl is using now
+  var refreshing = null;
+
+  var relayUsed = false;                     // has curl connected with the current ticket yet?
+
+  function useRelay(url) { relay = url; relayUsed = false; libcurl.set_websocket(url); }
+
+  function refreshTicket() {
+    if (!refreshing) {
+      refreshing = relayUrl().then(useRelay);
+      refreshing.then(function () { refreshing = null; }, function () { refreshing = null; });
+    }
+    return refreshing;
+  }
+
+  // When the server restarts (a sleeping free server does), it forgets its
+  // tickets, and libcurl.js would wait forever on a refused relay. So when
+  // curl's relay connection has gone away, get a new ticket before going on.
+  function ensureRelay() {
+    var conns = (libcurl.wisp && libcurl.wisp.wisp_connections) || {};
+    var c = conns[relay];
+    var alive = !!(c && (c.connected || c.connecting));
+    if (alive) relayUsed = true;
+    // A ticket that was used but whose connection is gone may no longer be valid.
+    if (Date.now() - ticketAt > 10 * 60 * 1000 || (!alive && relayUsed)) return refreshTicket();
+    return refreshing || Promise.resolve();
+  }
+
   function startCurl() {
     if (curlReady) return curlReady;
     var builtIn = typeof libcurl !== 'undefined';
     curlReady = (builtIn ? Promise.resolve() : loadScript(LIBCURL_CDN))
-      .then(function () { return libcurl.load_wasm(); })
-      .then(function () {
-        libcurl.set_websocket(wispUrl());
+      .then(function () { return Promise.all([libcurl.load_wasm(), relayUrl()]); })
+      .then(function (res) {
+        useRelay(res[1]);
         session = new libcurl.HTTPSession({ enable_cookies: true });
       });
     curlReady.catch(function () { curlReady = null; });
@@ -229,58 +369,300 @@
     'Accept-Language': (navigator.languages || [navigator.language]).join(',') + ';q=0.9'
   };
 
-  async function curlFetch(url, opts) {
+  async function curlFetch(url, opts, retried) {
     await startCurl();
+    await ensureRelay();   // tickets last 15 minutes; this also renews them in time
     opts = opts || {};
     var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
-    return session.fetch(url, { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow' });
+    try {
+      var r = await session.fetch(url, { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow' });
+      relayUsed = true;
+      return r;
+    } catch (err) {
+      // The server may have restarted (it forgets tickets when it sleeps). Try once more with a new ticket.
+      if (retried || Date.now() - ticketAt < 30000) throw err;
+      awake = null;
+      await refreshTicket();
+      return curlFetch(url, opts, true);
+    }
+  }
+
+  /* ---------------------------------------------------- character sets */
+
+  // Same order browsers use: byte-order mark, Content-Type header, then a
+  // <meta charset> near the top of the page.
+  function decodePage(buffer, type, isHtml) {
+    var bytes = new Uint8Array(buffer);
+    var label = 'utf-8';
+    var head = /charset\s*=\s*["']?([\w.:-]+)/i.exec(type || '');
+    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) label = 'utf-8';
+    else if (bytes[0] === 0xff && bytes[1] === 0xfe) label = 'utf-16le';
+    else if (bytes[0] === 0xfe && bytes[1] === 0xff) label = 'utf-16be';
+    else if (head) label = head[1];
+    else {
+      var start = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
+      var meta = isHtml ? /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(start)
+                        : /^@charset\s+["']([\w.:-]+)["']/i.exec(start);
+      if (meta) label = meta[1];
+    }
+    label = label.toLowerCase();
+    if (label.indexOf('utf-16') === 0 && !(bytes[0] === 0xff || bytes[0] === 0xfe)) label = 'utf-8';
+    try { return new TextDecoder(label).decode(bytes); } catch (e) { return new TextDecoder('utf-8').decode(bytes); }
+  }
+
+  /* ----------------------------------------------- history and bookmarks */
+
+  var visits = loadJson(KEY.history);       // [{url, title, time}], newest first
+  var bookmarks = loadJson(KEY.bookmarks);  // [{url, title}]
+
+  function addVisit(url, title) {
+    if (!/^https?:/i.test(url)) return;
+    if (visits[0] && visits[0].url === url) { visits[0].time = Date.now(); if (title) visits[0].title = title; }
+    else visits.unshift({ url: url, title: title || '', time: Date.now() });
+    visits = visits.slice(0, MAX_HISTORY);
+    store(KEY.history, JSON.stringify(visits));
+  }
+
+  function titleVisit(url, title) {
+    var v = visits.find(function (x) { return x.url === url; });
+    if (v && title && v.title !== title) { v.title = title; store(KEY.history, JSON.stringify(visits)); }
+    var b = bookmarks.find(function (x) { return x.url === url; });
+    if (b && title && !b.title) { b.title = title; store(KEY.bookmarks, JSON.stringify(bookmarks)); }
+  }
+
+  function isBookmarked(url) { return bookmarks.some(function (b) { return b.url === url; }); }
+
+  function toggleBookmark() {
+    var t = active();
+    if (!t || !t.url) return;
+    if (isBookmarked(t.url)) bookmarks = bookmarks.filter(function (b) { return b.url !== t.url; });
+    else bookmarks.unshift({ url: t.url, title: t.title || '' });
+    store(KEY.bookmarks, JSON.stringify(bookmarks));
+    updateBar();
+  }
+
+  function when(time) {
+    var mins = Math.round((Date.now() - time) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + ' min ago';
+    if (mins < 60 * 24) return Math.round(mins / 60) + ' h ago';
+    return new Date(time).toLocaleDateString();
+  }
+
+  function fillList(ul, empty, items, onDelete, showTime) {
+    ul.textContent = '';
+    empty.hidden = items.length > 0;
+    ul.hidden = items.length === 0;
+    items.forEach(function (item, i) {
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = item.url;
+      a.textContent = item.title || item.url;
+      if (item.title) { var s = document.createElement('span'); s.textContent = item.url.replace(/^https?:\/\//, ''); a.appendChild(s); }
+      a.addEventListener('click', function (e) { e.preventDefault(); open(item.url); });
+      li.appendChild(a);
+      if (showTime) { var w = document.createElement('span'); w.className = 'when'; w.textContent = when(item.time); li.appendChild(w); }
+      var del = document.createElement('button');
+      del.type = 'button'; del.className = 'del'; del.title = 'Remove'; del.textContent = '×';
+      del.addEventListener('click', function () { onDelete(i); });
+      li.appendChild(del);
+      ul.appendChild(li);
+    });
+  }
+
+  function renderLists() {
+    fillList($('bookmarks'), $('noBookmarks'), bookmarks, function (i) {
+      bookmarks.splice(i, 1); store(KEY.bookmarks, JSON.stringify(bookmarks)); renderLists();
+    }, false);
+    fillList($('history'), $('noHistory'), visits.slice(0, 30), function (i) {
+      visits.splice(i, 1); store(KEY.history, JSON.stringify(visits)); renderLists();
+    }, true);
+    $('clearHistory').hidden = visits.length === 0;
+  }
+
+  $('clearHistory').addEventListener('click', function () {
+    visits = []; store(KEY.history, null); renderLists();
+  });
+
+  /* ---------------------------------------------------------------- tabs */
+
+  // Each tab: { id, el, mode, frame, hist: [{url, req}], pos, url, title, navId,
+  //             loading, blobs, assetCache, expect }. A tab with no frame shows the home screen.
+  var tabs = [];
+  var activeId = null;
+  var nextId = 1;
+
+  function active() { return tabs.find(function (t) { return t.id === activeId; }); }
+
+  function newTab(input, tabMode, background) {
+    var previous = active();
+    var t = { id: nextId++, mode: tabMode || mode, frame: null, hist: [], pos: -1, url: '', title: '', navId: 0,
+              loading: '', blobs: [], assetCache: new Map(), expect: null };
+    t.el = document.createElement('div');
+    t.el.className = 'tab';
+    t.el.innerHTML = '<span class="busy" hidden></span><span class="t"></span><button type="button" class="x" title="Close tab (Alt+W)">×</button>';
+    t.el.addEventListener('mousedown', function (e) { if (e.button === 1) { e.preventDefault(); closeTab(t); } });
+    t.el.addEventListener('click', function (e) {
+      if (e.target.classList.contains('x')) closeTab(t); else switchTo(t);
+    });
+    $('tabs').insertBefore(t.el, $('newTab'));
+    tabs.push(t);
+    switchTo(t);
+    if (input) { frameFor(t); open(input); }
+    else focusAddress();
+    if (background && previous) switchTo(previous);
+    return t;
+  }
+
+  function closeTab(t) {
+    var i = tabs.indexOf(t);
+    if (i < 0) return;
+    t.navId++;
+    freeBlobs(t);
+    if (t.frame) t.frame.remove();
+    t.el.remove();
+    tabs.splice(i, 1);
+    if (!tabs.length) { newTab(); return; }
+    if (activeId === t.id) switchTo(tabs[Math.min(i, tabs.length - 1)]);
+  }
+
+  function switchTo(t) {
+    activeId = t.id;
+    tabs.forEach(function (x) {
+      x.el.classList.toggle('active', x === t);
+      if (x.frame) x.frame.hidden = x !== t;
+    });
+    t.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    render();
+  }
+
+  // Makes sure the tab has the right kind of frame for its mode.
+  function frameFor(t) {
+    var want = t.mode === 'server' ? 'server' : 'curl';
+    if (t.frame && t.frame.dataset.kind === want) return t.frame;
+    if (t.frame) t.frame.remove();
+    var f = document.createElement('iframe');
+    f.dataset.kind = want;
+    f.title = 'Website';
+    if (want === 'server') {
+      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-same-origin allow-popups allow-downloads allow-modals');
+      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture');
+      f.setAttribute('allowfullscreen', '');
+      f.addEventListener('load', function () { setLoading(t, ''); });
+    } else {
+      f.setAttribute('sandbox', 'allow-same-origin allow-forms');
+    }
+    f.hidden = t.id !== activeId;
+    $('frames').insertBefore(f, $('loading'));
+    t.frame = f;
+    return f;
+  }
+
+  function setLoading(t, text) {
+    t.loading = text;
+    if (t.id === activeId) render();
+    else t.el.querySelector('.busy').hidden = !text;
+  }
+
+  // Shows the active tab: its page, or the home screen.
+  function render() {
+    var t = active();
+    tabs.forEach(function (x) {
+      x.el.querySelector('.t').textContent = x.frame ? (x.title || x.url.replace(/^https?:\/\//, '') || 'Loading…') : 'New tab';
+      x.el.title = x.title || x.url || 'New tab';
+      x.el.querySelector('.busy').hidden = !x.loading;
+    });
+    if (!t) return;
+    var onHome = !t.frame;
+    $('home').hidden = !onHome;
+    $('frames').hidden = onHome;
+    $('loading').hidden = !t.loading;
+    if (t.loading) $('loadingText').textContent = t.loading;
+    if (!t.loading) $('progress').style.width = '0';
+    document.title = (t.title ? t.title + ' · ' : '') + 'Simple Proxy';
+    if (onHome) { renderLists(); syncModeRadios(); }
+    updateBar();
+  }
+
+  function updateBar() {
+    var t = active();
+    if (!t) return;
+    var onHome = !t.frame;
+    if (document.activeElement !== $('barInput')) $('barInput').value = t.url || '';
+    $('backBtn').disabled = !(t.pos > 0 || (onHome && t.pos >= 0));
+    $('fwdBtn').disabled = !(t.pos < t.hist.length - 1);
+    $('reloadBtn').disabled = onHome;
+    $('starBtn').disabled = onHome || !t.url;
+    var on = !onHome && t.url && isBookmarked(t.url);
+    $('starBtn').classList.toggle('on', !!on);
+    $('starBtn').innerHTML = on ? '&#9733;' : '&#9734;';
+    $('starBtn').title = on ? 'Remove bookmark' : 'Bookmark this page';
+    var m = onHome ? mode : t.mode;
+    $('badge').textContent = m === 'server' ? 'Full' : '🔒 Private';
+    $('badge').className = 'badge' + (m === 'server' ? '' : ' private');
+    $('badge').title = m === 'server'
+      ? 'The server loads and rewrites this page. Scripts run.'
+      : 'Fetched by curl in this page. HTTPS is encrypted here, so the relay server can\'t read it. Scripts don\'t run.';
   }
 
   /* ------------------------------------------------------- home screen */
 
-  function showHome() {
-    navId++;
-    $('viewer').hidden = true;
-    $('home').hidden = false;
-    $('sframe').src = 'about:blank';
-    document.title = 'Simple Proxy';
-    var configured = server && token !== null;
-    $('setup').hidden = configured;
-    $('app').hidden = !configured;
-    if (!configured) {
-      $('serverInput').value = server || DEFAULT_SERVER;
-      $('serverInput').focus();
-      return;
-    }
-    $('urlInput').value = '';
-    $('urlInput').focus();
-    document.querySelector('input[name=mode][value="' + mode + '"]').checked = true;
-    updateStatus();
+  function showHome(t) {
+    t = t || active();
+    t.navId++;
+    freeBlobs(t);
+    if (t.frame) { t.frame.remove(); t.frame = null; }
+    // Keep back/forward: "back" from home returns to the last page.
+    t.url = ''; t.title = ''; t.loading = '';
+    render();
+    focusAddress();
+  }
+
+  function focusAddress() {
+    var t = active();
+    var input = t && !t.frame ? $('urlInput') : $('barInput');
+    if (!configured) return;
+    input.focus();
+    input.select();
+  }
+
+  function syncModeRadios() {
+    var r = document.querySelector('input[name=mode][value="' + mode + '"]');
+    if (r) r.checked = true;
   }
 
   function updateStatus() {
-    var host = server.replace(/^https?:\/\//, '');
     if (mode === 'server') {
-      setStatus('warn', 'Checking ' + host + '…');
-      fetch(server + '/__proxy/health', { mode: 'no-cors', cache: 'no-store' }).then(
-        function () { setStatus('ok', 'Full mode · ' + host); },
-        function () { setStatus('bad', "Couldn't reach " + host); });
+      setStatus('warn', 'Checking ' + serverHost + '…');
+      wakeServer().then(function () { setStatus('ok', 'Full mode · ' + serverHost); },
+        function (e) { setStatus('bad', e.message); });
       return;
     }
     setStatus('warn', 'Starting curl…');
     startCurl().then(function () {
-      setStatus('ok', 'Private mode · curl ' + (libcurl.version && libcurl.version.lib || '') + ' built in · relay ' + host);
+      setStatus('ok', 'Private mode · curl ' + (libcurl.version && libcurl.version.lib || '') + ' built in · relay ' + serverHost);
     }, function (e) { setStatus('bad', e.message); });
   }
 
   document.querySelectorAll('input[name=mode]').forEach(function (r) {
     r.addEventListener('change', function () {
       mode = this.value;
-      store(KEY_MODE, mode);
+      store(KEY.mode, mode);
+      var t = active();
+      if (t && !t.frame) t.mode = mode;
       updateStatus();
+      updateBar();
       $('urlInput').focus();
     });
   });
+
+  Object.keys(ENGINES).forEach(function (k) {
+    var o = document.createElement('option');
+    o.value = k; o.textContent = ENGINES[k][0];
+    $('engine').appendChild(o);
+  });
+  $('engine').value = engine;
+  $('engine').addEventListener('change', function () { engine = this.value; store(KEY.engine, engine); });
 
   function setStatus(kind, text) {
     $('dot').className = 'dot ' + kind;
@@ -292,13 +674,13 @@
     var s = normalizeServer($('serverInput').value);
     if (!s) { $('setupErr').textContent = "That doesn't look like a web address."; return; }
     var pw = $('passInput').value;
-    store(KEY_SERVER, s);
-    store(KEY_TOKEN, pw ? await sha256hex('simple-proxy:' + pw) : '');
-    location.reload(); // curl's relay address can only be set once per page
+    store(KEY.server, s);
+    store(KEY.token, pw ? await sha256hex('simple-proxy:' + pw) : '');
+    location.reload(); // start again with the new server
   });
 
   $('changeBtn').addEventListener('click', function () {
-    store(KEY_TOKEN, null);
+    store(KEY.token, null);
     location.reload();
   });
 
@@ -307,119 +689,179 @@
   function toUrl(input) {
     input = input.trim();
     if (/^https?:\/\//i.test(input)) return input;
-    if (/^[^\s]+\.[^\s]{2,}$/.test(input)) return 'https://' + input;
-    return 'https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(input);
+    if (/^[^\s]+\.[^\s]{2,}$/.test(input) || /^localhost(:\d+)?(\/|$)/i.test(input)) {
+      return (/^(localhost|127\.|\d+\.\d+\.\d+\.\d+)/.test(input) ? 'http://' : 'https://') + input;
+    }
+    return ENGINES[engine][1] + encodeURIComponent(input);
   }
 
+  // Opens an address or search in the active tab.
   function open(input) {
     if (!input || !input.trim()) return;
-    $('home').hidden = true;
-    $('viewer').hidden = false;
-    $('frame').hidden = mode !== 'curl';
-    $('sframe').hidden = mode !== 'server';
-    $('lock').hidden = mode !== 'curl';
-    if (mode === 'server') openServer(input);
-    else go({ url: toUrl(input) }, true);
+    var t = active();
+    if (!t.frame) t.mode = mode;     // from the home screen: use the chosen mode
+    frameFor(t);
+    render();
+    var url = toUrl(input);
+    if (t.mode === 'server') openServer(t, url);
+    else go(t, { url: url }, true);
   }
 
-  function updateButtons() {
-    if (mode === 'server') { $('backBtn').disabled = false; $('fwdBtn').disabled = false; return; }
-    $('backBtn').disabled = pos <= 0;
-    $('fwdBtn').disabled = pos >= history_.length - 1;
+  function pushHistory(t, entry) {
+    t.hist = t.hist.slice(0, t.pos + 1);
+    t.hist.push(entry);
+    t.pos = t.hist.length - 1;
+  }
+
+  function back(t) {
+    t = t || active();
+    if (!t.frame && t.pos >= 0) { frameFor(t); return goTo(t, t.pos); } // from home to the last page
+    if (t.pos > 0) goTo(t, t.pos - 1);
+  }
+
+  function forward(t) {
+    t = t || active();
+    if (t.pos < t.hist.length - 1) { frameFor(t); goTo(t, t.pos + 1); }
+  }
+
+  function goTo(t, i) {
+    t.pos = i;
+    var entry = t.hist[i];
+    if (t.mode === 'server') {
+      t.expect = entry.url;
+      t.url = entry.url;
+      setLoading(t, 'Loading…');
+      // replace() navigates the frame without adding to the browser's own
+      // history, so each tab keeps its own back/forward list.
+      var target = server + '/p/' + entry.url;
+      try { t.frame.contentWindow.location.replace(target); } catch (e) { t.frame.src = target; }
+      render();
+    } else {
+      go(t, entry, false);
+    }
+  }
+
+  function reload(t) {
+    t = t || active();
+    if (!t.frame || t.pos < 0) return;
+    goTo(t, t.pos);
   }
 
   /* ------------------------------------------------- Full (server) mode */
 
   // The server loads and rewrites the page; it is shown in a frame here, so the
   // tab stays on this file. Pages report their real address back for the bar.
-  function openServer(input) {
-    navId++;
-    updateButtons();
-    $('barInput').value = input.trim();
-    currentUrl = '';
-    showLoading('Loading…');
-    var my = navId;
+  async function openServer(t, url) {
+    var my = ++t.navId;
+    t.url = url; t.title = ''; t.expect = null;
+    setLoading(t, 'Loading…');
+    try { await wakeServer(); } catch (e) {
+      if (my === t.navId) { setLoading(t, ''); serverMessage(t, "Couldn't load that page", e.message + '.'); }
+      return;
+    }
+    if (my !== t.navId) return;
     setTimeout(function () {
-      if (my === navId && !$('loading').hidden) showLoading('Still loading… A sleeping free server can take up to a minute to wake up.');
-    }, 7000);
-    $('sframe').src = server + '/go?url=' + encodeURIComponent(input.trim());
+      if (my === t.navId && t.loading) setLoading(t, 'Still loading…');
+    }, 8000);
+    t.frame.src = server + '/go?url=' + encodeURIComponent(url);
   }
 
-  $('sframe').addEventListener('load', function () { if (mode === 'server') showLoading(''); });
+  function serverMessage(t, title, text) {
+    t.frame.srcdoc = '<!DOCTYPE html><meta charset="utf-8"><body style="font-family:system-ui;max-width:640px;margin:12vh auto;padding:0 20px;color:#222">' +
+      '<h1 style="font-size:22px">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>';
+  }
+
+  function tabForWindow(win) {
+    return tabs.find(function (t) { return t.frame && t.frame.contentWindow === win; });
+  }
 
   window.addEventListener('message', function (e) {
-    if (e.origin !== server || !e.data || e.data.type !== 'simple-proxy:location') return;
-    currentUrl = String(e.data.url || '');
-    if (document.activeElement !== $('barInput')) $('barInput').value = currentUrl;
-    document.title = (e.data.title ? e.data.title + ' · ' : '') + 'Simple Proxy';
-    showLoading('');
+    var d = e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'simple-proxy:key' && e.origin === server) { handleKey(d); return; }
+    if (e.origin !== server || d.type !== 'simple-proxy:location') return;
+    var t = tabForWindow(e.source);
+    if (!t || t.mode !== 'server') return;
+    var url = String(d.url || '');
+    var title = String(d.title || '');
+    var cur = t.hist[t.pos];
+    if (t.expect && t.expect === url) {
+      t.expect = null;                         // arrived where back/forward sent us
+    } else if (cur && cur.url === url) {
+      // same page (a title update)
+    } else if (d.replace && cur) {
+      cur.url = url;
+    } else {
+      t.expect = null;
+      pushHistory(t, { url: url });
+      addVisit(url, title);
+    }
+    t.url = url;
+    if (title) { t.title = title; titleVisit(url, title); }
+    t.loading = '';
+    render();
   });
 
-  function showLoading(text) {
-    $('loading').hidden = !text;
-    if (text) $('loadingText').textContent = text;
-  }
+  /* ------------------------------------------------- Private (curl) mode */
 
-  function setProgress(done, total) {
+  function setProgress(t, done, total) {
+    if (t.id !== activeId) return;
     $('progress').style.width = total ? Math.round(100 * done / total) + '%' : '0';
     if (total && done >= total) setTimeout(function () { $('progress').style.width = '0'; }, 400);
   }
 
-  async function go(req, push) {
-    var my = ++navId;
-    $('barInput').value = req.url;
-    showLoading('Loading…');
-    var slow = setTimeout(function () {
-      if (my === navId) showLoading('Still loading… A sleeping free server can take up to a minute to wake up.');
-    }, 7000);
+  async function go(t, req, push) {
+    var my = ++t.navId;
+    t.url = req.url;
+    setLoading(t, curlReady ? 'Loading…' : 'Starting curl…');
+    var slow = setTimeout(function () { if (my === t.navId && t.loading) setLoading(t, 'Still loading…'); }, 8000);
 
     try {
-      var r = await curlFetch(req.url, req);
-      if (my !== navId) return;
+      var r = await Promise.race([curlFetch(req.url, req), sleep(90000).then(function () {
+        throw new Error('No answer after 90 seconds. The site or the relay server may be down');
+      })]);
+      if (my !== t.navId) return;
       var finalUrl = r.url || req.url;
       var type = (r.headers.get('content-type') || '').toLowerCase();
 
       if (push) {
-        history_ = history_.slice(0, pos + 1);
-        history_.push({ url: finalUrl });   // form POSTs are saved as a plain visit
-        pos = history_.length - 1;
-      } else if (history_[pos]) {
-        history_[pos].url = finalUrl;
+        pushHistory(t, { url: finalUrl });   // form POSTs are saved as a plain visit
+        addVisit(finalUrl, '');
+      } else if (t.hist[t.pos]) {
+        t.hist[t.pos].url = finalUrl;
       }
-      updateButtons();
-      currentUrl = finalUrl;
-      $('barInput').value = finalUrl;
+      t.url = finalUrl;
+      t.title = '';
+      render();
 
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
-        var html = await r.text();
-        if (my !== navId) return;
-        await renderHtml(html, finalUrl, my);
+        var html = decodePage(await r.arrayBuffer(), type, true);
+        if (my !== t.navId) return;
+        await renderHtml(t, html, finalUrl, my);
       } else {
         var blob = await r.blob();
-        if (my !== navId) return;
-        renderFile(blob, type, finalUrl);
+        if (my !== t.navId) return;
+        renderFile(t, blob, type, finalUrl);
       }
     } catch (err) {
-      if (my !== navId) return;
-      renderMessage("Couldn't load that page",
+      if (my !== t.navId) return;
+      renderMessage(t, "Couldn't load that page",
         (err && err.message ? err.message : String(err)) +
         '. If this keeps happening, check the server and password with "Change server" on the home screen.');
     } finally {
       clearTimeout(slow);
-      if (my === navId) showLoading('');
+      if (my === t.navId) setLoading(t, '');
     }
   }
 
-  /* ---------------------------------------------------------- rendering */
-
-  function freeBlobs() {
-    blobs.forEach(function (u) { URL.revokeObjectURL(u); });
-    blobs = [];
+  function freeBlobs(t) {
+    t.blobs.forEach(function (u) { URL.revokeObjectURL(u); });
+    t.blobs = [];
   }
 
-  function blobUrl(blob) {
+  function blobUrl(t, blob) {
     var u = URL.createObjectURL(blob);
-    blobs.push(u);
+    t.blobs.push(u);
     return u;
   }
 
@@ -433,66 +875,67 @@
     return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
   }
 
-  function renderMessage(title, text) {
-    freeBlobs();
-    document.title = title + ' · Simple Proxy';
-    setFrame('<!DOCTYPE html><meta charset="utf-8"><body style="font-family:system-ui;max-width:640px;margin:12vh auto;padding:0 20px;color:#222">' +
+  function renderMessage(t, title, text) {
+    freeBlobs(t);
+    t.title = title;
+    render();
+    setFrame(t, '<!DOCTYPE html><meta charset="utf-8"><body style="font-family:system-ui;max-width:640px;margin:12vh auto;padding:0 20px;color:#222">' +
       '<h1 style="font-size:22px">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>', null);
   }
 
-  function renderFile(blob, type, url) {
-    freeBlobs();
-    var u = blobUrl(blob);
+  function renderFile(t, blob, type, url) {
+    freeBlobs(t);
+    var u = blobUrl(t, blob);
     var name = decodeURIComponent((url.split(/[?#]/)[0].split('/').pop() || 'download'));
     var body = type.indexOf('image/') === 0
       ? '<img src="' + u + '" style="max-width:100%;display:block;margin:20px auto">'
       : '<p style="font-family:system-ui;margin:40px">This is a file (' + esc(type || 'unknown type') + '). ' +
         '<a href="' + u + '" download="' + esc(name) + '">Save ' + esc(name) + '</a></p>';
-    document.title = name + ' · Simple Proxy';
-    setFrame('<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#f4f4f4">' + body + '</body>', null);
+    t.title = name;
+    titleVisit(url, name);
+    render();
+    setFrame(t, '<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#f4f4f4">' + body + '</body>', null);
   }
 
-  function setFrame(html, onReady) {
-    var frame = $('frame');
+  function setFrame(t, html, onReady) {
+    var frame = frameFor(t);
     frame.onload = function () {
       frame.onload = null;
       var doc = frame.contentDocument;
-      if (doc) wireDocument(doc);
+      if (doc) wireDocument(t, doc);
       if (onReady) onReady(doc);
     };
     frame.srcdoc = html;
   }
 
   // Fetches page resources (styles, images, fonts) through curl, a few at a time.
-  function makeQueue(limit, my) {
-    var active = 0, waiting = [], done = 0, total = 0;
+  function makeQueue(t, limit, my) {
+    var active_ = 0, waiting = [], done = 0, total = 0;
     function next() {
-      while (active < limit && waiting.length && my === navId) {
+      while (active_ < limit && waiting.length && my === t.navId) {
         var job = waiting.shift();
-        active++;
+        active_++;
         job().catch(function () {}).then(function () {
-          active--; done++; if (my === navId) setProgress(done, total); next();
+          active_--; done++; if (my === t.navId) setProgress(t, done, total); next();
         });
       }
     }
     return function add(job) { total++; waiting.push(job); next(); };
   }
 
-  var assetCache = new Map(); // url -> Promise<objectURL|null>, for this page only
-
-  function fetchAsset(url, my) {
+  function fetchAsset(t, url, my) {
     if (!isHttp(url)) return Promise.resolve(null);
-    if (!assetCache.has(url)) {
-      assetCache.set(url, curlFetch(url, { headers: { Accept: '*/*' } })
+    if (!t.assetCache.has(url)) {
+      t.assetCache.set(url, curlFetch(url, { headers: { Accept: '*/*' } })
         .then(function (r) { return r.ok ? r.blob() : null; })
-        .then(function (b) { return b && my === navId ? blobUrl(b) : null; })
+        .then(function (b) { return b && my === t.navId ? blobUrl(t, b) : null; })
         .catch(function () { return null; }));
     }
-    return assetCache.get(url);
+    return t.assetCache.get(url);
   }
 
   // Rewrites url(...) and @import in CSS so they load through curl.
-  async function rewriteCss(css, base, my, depth) {
+  async function rewriteCss(t, css, base, my, depth) {
     var urls = new Set();
     css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, function (m, q, u) {
       if (!/^data:/i.test(u)) { var a = abs(u, base); if (a) urls.add(a); }
@@ -507,41 +950,38 @@
     var map = new Map();
     var list = Array.from(urls).slice(0, 80);
     await Promise.all(list.map(function (u) {
-      return fetchAsset(u, my).then(function (b) { if (b) map.set(u, b); });
+      return fetchAsset(t, u, my).then(function (b) { if (b) map.set(u, b); });
     }));
     css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, function (m, q, u) {
       if (/^data:/i.test(u)) return m;
       var a = abs(u, base);
       return a && map.has(a) ? 'url("' + map.get(a) + '")' : 'none';
     });
-    var imported = await Promise.all(imports.map(function (u) { return loadCss(u, my, depth + 1); }));
+    var imported = await Promise.all(imports.map(function (u) { return loadCss(t, u, my, depth + 1); }));
     return imported.join('\n') + '\n' + css;
   }
 
-  async function loadCss(url, my, depth) {
+  async function loadCss(t, url, my, depth) {
     try {
       var r = await curlFetch(url, { headers: { Accept: 'text/css,*/*;q=0.1' } });
       if (!r.ok) return '';
-      return await rewriteCss(await r.text(), r.url || url, my, depth || 0);
+      var type = (r.headers.get('content-type') || '').toLowerCase();
+      return await rewriteCss(t, decodePage(await r.arrayBuffer(), type, false), r.url || url, my, depth || 0);
     } catch (e) { return ''; }
   }
 
-  function withTimeout(promise, ms) {
-    return Promise.race([promise, new Promise(function (r) { setTimeout(function () { r(null); }, ms); })]);
-  }
-
-  async function renderHtml(html, base, my) {
-    freeBlobs();
-    assetCache = new Map();
+  async function renderHtml(t, html, base, my) {
+    freeBlobs(t);
+    t.assetCache = new Map();
     var doc = new DOMParser().parseFromString(html, 'text/html');
 
     // Anything that would load on its own (outside curl) is removed or rewritten.
-    doc.querySelectorAll('script, base, meta[http-equiv], link[rel~="preload"], link[rel~="modulepreload"], ' +
+    doc.querySelectorAll('script, base, meta[http-equiv], meta[charset], link[rel~="preload"], link[rel~="modulepreload"], ' +
       'link[rel~="prefetch"], link[rel~="preconnect"], link[rel~="dns-prefetch"], link[rel~="manifest"], ' +
       'link[rel~="icon"], link[rel~="apple-touch-icon"]').forEach(function (el) { el.remove(); });
     doc.querySelectorAll('noscript').forEach(function (el) {
-      var t = doc.createElement('template'); t.innerHTML = el.textContent || el.innerHTML;
-      el.replaceWith(t.content);
+      var tpl = doc.createElement('template'); tpl.innerHTML = el.textContent || el.innerHTML;
+      el.replaceWith(tpl.content);
     });
     doc.querySelectorAll('iframe, frame, object, embed, applet').forEach(function (el) {
       var src = abs(el.getAttribute('src') || el.getAttribute('data') || '', base);
@@ -570,7 +1010,7 @@
       f.removeAttribute('target');
     });
 
-    // Images and media: loaded later through curl.
+    // Images and media: loaded through curl when they come close to the screen.
     doc.querySelectorAll('img, input[type=image]').forEach(function (img) {
       var src = img.getAttribute('src');
       if (!src || /^data:/i.test(src)) src = img.getAttribute('data-src') || src;
@@ -589,41 +1029,97 @@
       if (h && !/^#|^data:/i.test(h)) { el.removeAttribute('href'); el.removeAttribute('xlink:href'); }
     });
 
-    // Stylesheets: fetched now (so the page doesn't flash unstyled), up to 10 seconds.
-    var sheets = Array.from(doc.querySelectorAll('link[rel~="stylesheet"][href]'));
-    var styleEls = Array.from(doc.querySelectorAll('style'));
-    var styled = Array.from(doc.querySelectorAll('[style]')).filter(function (el) { return /url\(/i.test(el.getAttribute('style')); });
-    showLoading('Loading styles…');
-    await withTimeout(Promise.all([].concat(
-      sheets.map(function (link) {
-        var u = abs(link.getAttribute('href'), base);
-        var media = link.getAttribute('media');
-        var style = doc.createElement('style');
-        if (media) style.setAttribute('media', media);
-        link.replaceWith(style);
-        return u ? loadCss(u, my).then(function (css) { style.textContent = css; }) : null;
-      }),
-      styleEls.map(function (s) { return rewriteCss(s.textContent, base, my, 0).then(function (css) { s.textContent = css; }); }),
-      styled.map(function (el) { return rewriteCss(el.getAttribute('style'), base, my, 0).then(function (css) { el.setAttribute('style', css.trim()); }); })
-    )), 10000);
-    if (my !== navId) return;
+    // Stylesheets: the page waits up to 2.5 seconds for them so it doesn't
+    // flash unstyled. Any that arrive later are slotted in when they're ready.
+    var fdoc = null;              // the frame's document, once it's shown
+    var pending = [];             // [index, css] that arrived before the frame was ready
+    var n = 0;
+    function apply(target, i, css, isAttr) {
+      if (my !== t.navId) return;
+      if (target) {                                      // still in the parsed document
+        if (isAttr) target.setAttribute('style', css.trim()); else target.textContent = css;
+      }
+      if (fdoc) {
+        var el = fdoc.querySelector('[data-sp-i="' + i + '"]');
+        if (el) { if (isAttr) el.setAttribute('style', css.trim()); else el.textContent = css; }
+      } else if (!target) pending.push([i, css, isAttr]);
+    }
+    var jobs = [];
+    var shown = false;
+    doc.querySelectorAll('link[rel~="stylesheet"][href]').forEach(function (link) {
+      var u = abs(link.getAttribute('href'), base);
+      var style = doc.createElement('style');
+      var i = n++;
+      style.setAttribute('data-sp-i', i);
+      if (link.getAttribute('media')) style.setAttribute('media', link.getAttribute('media'));
+      link.replaceWith(style);
+      if (u) jobs.push(loadCss(t, u, my).then(function (css) { apply(shown ? null : style, i, css, false); }));
+    });
+    doc.querySelectorAll('style:not([data-sp-i])').forEach(function (s) {
+      if (!/url\(|@import/i.test(s.textContent)) return;
+      var i = n++;
+      s.setAttribute('data-sp-i', i);
+      jobs.push(rewriteCss(t, s.textContent, base, my, 0).then(function (css) { apply(shown ? null : s, i, css, false); }));
+    });
+    doc.querySelectorAll('[style]').forEach(function (el) {
+      if (!/url\(/i.test(el.getAttribute('style'))) return;
+      var i = n++;
+      el.setAttribute('data-sp-i', i);
+      var original = el.getAttribute('style');
+      el.setAttribute('style', original.replace(/url\([^)]*\)/gi, 'none'));
+      jobs.push(rewriteCss(t, original, base, my, 0).then(function (css) { apply(shown ? null : el, i, css, true); }));
+    });
+    if (jobs.length) setLoading(t, 'Loading styles…');
+    await Promise.race([Promise.all(jobs), sleep(2500)]);
+    if (my !== t.navId) return;
+    shown = true;
 
-    document.title = (doc.title ? doc.title + ' · ' : '') + 'Simple Proxy';
-    setFrame('<!DOCTYPE html>' + doc.documentElement.outerHTML, function (fdoc) {
-      if (!fdoc || my !== navId) return;
+    var title = doc.title || '';
+    t.title = title;
+    titleVisit(base, title);
+    render();
+    setFrame(t, '<!DOCTYPE html>' + doc.documentElement.outerHTML, function (frameDoc) {
+      if (!frameDoc || my !== t.navId) return;
+      fdoc = frameDoc;
+      pending.forEach(function (p) { apply(null, p[0], p[1], p[2]); });
       var hash = (new URL(base)).hash;
       if (hash) scrollToHash(fdoc, hash);
-      var add = makeQueue(6, my);
-      fdoc.querySelectorAll('[data-sp-src]').forEach(function (el) {
+      lazyLoad(t, fdoc, my);
+    });
+  }
+
+  // Loads images only when they're within about a screen of being seen, so
+  // long pages show up fast and don't fetch pictures nobody scrolls to.
+  function lazyLoad(t, fdoc, my) {
+    var win = fdoc.defaultView;
+    var add = makeQueue(t, 6, my);
+    var waiting = Array.from(fdoc.querySelectorAll('[data-sp-src]'));
+    var MARGIN = 600;
+    function check() {
+      if (my !== t.navId || !waiting.length) return;
+      var h = win.innerHeight || 800;
+      waiting = waiting.filter(function (el) {
+        var r = el.getBoundingClientRect();
+        var near = r.bottom > -MARGIN && r.top < h + MARGIN;
+        if (!near) return true;
         var u = el.getAttribute('data-sp-src');
+        el.removeAttribute('data-sp-src');
         add(function () {
-          return fetchAsset(u, my).then(function (b) {
+          return fetchAsset(t, u, my).then(function (b) {
             if (!b) return;
             if (el.tagName === 'VIDEO') el.setAttribute('poster', b); else el.setAttribute('src', b);
           });
         });
+        return false;
       });
-    });
+    }
+    var timer = null;
+    function soon() { if (!timer) timer = setTimeout(function () { timer = null; check(); }, 120); }
+    fdoc.addEventListener('scroll', soon, { capture: true, passive: true });
+    win.addEventListener('resize', soon);
+    check();
+    // Layout can shift as images and late styles arrive; look again a few times.
+    [600, 1500, 3500].forEach(function (ms) { setTimeout(check, ms); });
   }
 
   function scrollToHash(doc, hash) {
@@ -632,8 +1128,8 @@
     if (el) el.scrollIntoView();
   }
 
-  // Clicks and form submissions inside the page are handled here, through curl.
-  function wireDocument(doc) {
+  // Clicks, form submissions and shortcut keys inside the page are handled here.
+  function wireDocument(t, doc) {
     function onClick(e) {
       if (e.button > 1) return;
       var a = e.target.closest && e.target.closest('a[href], area[href]');
@@ -642,10 +1138,17 @@
       e.preventDefault();
       if (/^\s*#/.test(href)) { scrollToHash(doc, href.trim()); return; }
       if (/^\s*javascript:/i.test(href)) return;
+      if (/^blob:/i.test(href) && a.hasAttribute('download')) {   // "Save file" links
+        var dl = document.createElement('a');
+        dl.href = href; dl.download = a.getAttribute('download');
+        document.body.appendChild(dl); dl.click(); dl.remove();
+        return;
+      }
       if (!isHttp(href)) return;
-      var here = currentUrl.split('#')[0];
+      if (e.button === 1 || e.ctrlKey || e.metaKey) { newTab(href, t.mode, true); return; }   // open in a background tab
+      var here = t.url.split('#')[0];
       if (href.split('#')[0] === here && href.indexOf('#') > -1) { scrollToHash(doc, '#' + href.split('#')[1]); return; }
-      go({ url: href }, true);
+      go(t, { url: href }, true);
     }
     doc.addEventListener('click', onClick, true);
     doc.addEventListener('auxclick', onClick, true);
@@ -657,39 +1160,80 @@
       data.forEach(function (v, k) { if (typeof v === 'string') params.append(k, v); });
       var action = form.getAttribute('action');
       if ((form.getAttribute('method') || 'get').toLowerCase() === 'post') {
-        go({ url: action, method: 'POST', body: params.toString(),
-             headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, true);
+        go(t, { url: action, method: 'POST', body: params.toString(),
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, true);
       } else {
         var u = new URL(action);
         u.search = params.toString();
-        go({ url: u.href }, true);
+        go(t, { url: u.href }, true);
       }
     }, true);
+    doc.addEventListener('keydown', function (e) {
+      if (handleKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey })) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
   }
+
+  /* ------------------------------------------------- keyboard shortcuts */
+
+  // Returns true when the key was a shortcut (so the page shouldn't also get it).
+  function handleKey(k) {
+    if (!configured) return false;
+    var key = k.key;
+    if ((k.alt && !k.ctrl && (key === 'l' || key === 'L')) || (k.ctrl && !k.alt && (key === 'l' || key === 'L'))) {
+      focusAddress(); return true;
+    }
+    if (!k.alt || k.ctrl) return false;
+    if (key === 'ArrowLeft') { back(); return true; }
+    if (key === 'ArrowRight') { forward(); return true; }
+    if (key === 't' || key === 'T') { newTab(); return true; }
+    if (key === 'w' || key === 'W') { closeTab(active()); return true; }
+    if (/^[1-9]$/.test(key)) {
+      var i = key === '9' ? tabs.length - 1 : Number(key) - 1;
+      if (tabs[i]) switchTo(tabs[i]);
+      return true;
+    }
+    return false;
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (handleKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey })) e.preventDefault();
+  });
 
   /* ------------------------------------------------------------ toolbar */
 
   $('goForm').addEventListener('submit', function (e) { e.preventDefault(); open($('urlInput').value); });
-  $('barForm').addEventListener('submit', function (e) { e.preventDefault(); open($('barInput').value); $('barInput').blur(); });
+  $('barForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('barInput').value;
+    $('barInput').blur();
+    open(v);
+  });
   $('barInput').addEventListener('focus', function () { this.select(); });
+  $('barInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { this.value = (active() || {}).url || ''; this.blur(); }
+  });
   document.querySelectorAll('.quick button').forEach(function (b) {
     b.addEventListener('click', function () { open(b.getAttribute('data-url')); });
   });
-  $('homeBtn').addEventListener('click', showHome);
-  $('backBtn').addEventListener('click', function () {
-    if (mode === 'server') { history.back(); return; }
-    if (pos > 0) { pos--; updateButtons(); go(history_[pos], false); }
-  });
-  $('fwdBtn').addEventListener('click', function () {
-    if (mode === 'server') { history.forward(); return; }
-    if (pos < history_.length - 1) { pos++; updateButtons(); go(history_[pos], false); }
-  });
-  $('reloadBtn').addEventListener('click', function () {
-    if (mode === 'server') { if (currentUrl) openServer(currentUrl); return; }
-    if (history_[pos]) go(history_[pos], false);
-  });
+  $('newTab').addEventListener('click', function () { newTab(); });
+  $('homeBtn').addEventListener('click', function () { showHome(); });
+  $('backBtn').addEventListener('click', function () { back(); });
+  $('fwdBtn').addEventListener('click', function () { forward(); });
+  $('reloadBtn').addEventListener('click', function () { reload(); });
+  $('starBtn').addEventListener('click', toggleBookmark);
 
-  showHome();
+  /* -------------------------------------------------------------- start */
+
+  if (!configured) {
+    $('setup').hidden = false;
+    $('serverInput').value = server || DEFAULT_SERVER;
+    $('serverInput').focus();
+  } else {
+    $('app').hidden = false;
+    $('chrome').hidden = false;
+    newTab();
+    updateStatus();
+  }
 })();
 </script>
 </body>

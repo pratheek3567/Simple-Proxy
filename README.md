@@ -18,12 +18,28 @@ It does two things on the same port:
 
 Sites always open **inside the file**, below a toolbar with Home, Back, Forward, Reload and an address bar. Your tab never goes to the site itself.
 
+What the file has:
+
+- **Tabs.** Click **+** for a new tab, **×** to close one. Middle-click or Ctrl+click a link in Private mode to open it in a background tab.
+- **Bookmarks and history.** Click **☆** in the toolbar to bookmark a page. Bookmarks and your last 100 pages are listed on the home screen, with a **Clear history** button. They're stored in this browser only, never on the server.
+- **Search engine.** Pick DuckDuckGo, DuckDuckGo Lite, Brave Search, Startpage, Bing or Google on the home screen.
+- **Keyboard shortcuts**, which also work while a site has focus:
+
+  | Keys | Does |
+  |---|---|
+  | Alt+L or Ctrl+L | Go to the address bar |
+  | Alt+← / Alt+→ | Back / forward |
+  | Alt+T / Alt+W | New tab / close tab |
+  | Alt+1 … Alt+9 | Switch to tab 1 … 8, or the last tab |
+
+- **A wake-up message.** A free Render server sleeps after 15 minutes without visitors and takes up to a minute to start. If the server is slow to answer, the file says it's waking up and waits.
+
 There are two modes, picked on the home screen:
 
 | Mode | How it works | Good for |
 |---|---|---|
-| **Private** (default) | curl inside the file fetches each page and does the HTTPS encryption itself. The server only relays encrypted data (the "Wisp" relay at `/wisp/`), so it can't read your pages. Pages are rebuilt without their JavaScript; styles, images, links, forms and cookies go through curl. No service worker. | Wikipedia, articles, docs, Hacker News, DuckDuckGo Lite |
-| **Full** | The server loads and rewrites each page, and the file shows it in a frame. | Sites that need JavaScript |
+| **Private** (default) | curl inside the file fetches each page and does the HTTPS encryption itself. The server only relays encrypted data (the "Wisp" relay at `/wisp/`), so it can't read your pages. Pages are rebuilt without their JavaScript; styles, images, links, forms and cookies go through curl. Pictures load as you scroll to them, and a page shows after at most 2.5 seconds even if a stylesheet is slow. No service worker. | Wikipedia, articles, docs, Hacker News, DuckDuckGo Lite |
+| **Full** | The server loads and rewrites each page, and the file shows it in a frame. Scripts run, including WebSockets (live chat and updates). | Sites that need JavaScript |
 
 **Why it still needs a server:** web pages, including ones opened from a file, can't open internet connections by themselves, and browsers block reading other sites' pages. So the file always needs a relay that's online somewhere. It's set to the Render server by default; **Change server** points it at another one, such as `http://localhost:8080`. The file itself works offline — only the browsing needs the internet.
 
@@ -35,7 +51,7 @@ A few sites refuse to work inside a frame in Full mode, for example some sign-in
 
 `index.html` is built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
 
-The Wisp relay needs the server's one dependency, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
+The Wisp relay and WebSockets need the server's dependencies, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
 
 ## Run it on your computer
 
@@ -71,6 +87,7 @@ Set these as environment variables.
 | `PORT` | `8080` | The port to listen on. Hosting sites set this for you. |
 | `HOST` | `0.0.0.0` | The address to listen on. Use `127.0.0.1` to allow only this computer. |
 | `PROXY_PASSWORD` | *(none)* | Requires a password. The web page shows a login screen. For forward proxy use, enter any user name with this password. **Set this before you put the proxy online.** |
+| `TRUST_PROXY` | `false` | Set to `true` when the server runs behind a hosting proxy, so the wrong-password lockout sees each visitor's own address. Render is detected automatically. |
 | `ALLOW_PRIVATE` | `false` | Allows `localhost` and private network addresses such as `192.168.x.x`. These are blocked by default so a public proxy can't be used to reach the server's own network. |
 
 Examples:
@@ -84,6 +101,11 @@ PROXY_PASSWORD=change-me PORT=3000 node server.js
 # Windows PowerShell
 $env:PROXY_PASSWORD = "change-me"; node server.js
 ```
+
+### Password protection
+
+- After 10 wrong passwords within 15 minutes, that address is locked out for 10 minutes. This counts the login page, the forward proxy and the Private-mode relay together.
+- The file never puts your password, or the key made from it, in a web address. It sends the key in a request body to `/__proxy/wisp-ticket` and gets back a random ticket that works for 15 minutes; only the ticket goes in the relay's address (`/wisp/t/<ticket>/`). The file renews tickets on its own, including after the server restarts.
 
 ## Put it on GitHub
 
@@ -119,9 +141,9 @@ Any host that runs Node.js or Docker works. You need a host that runs a server. 
 
 ## What works and what doesn't
 
-The web proxy rewrites links, images, stylesheets, forms and JavaScript requests so that they stay inside the proxy. It works well for most news sites, articles, documentation, wikis and search results.
+The web proxy rewrites links, images, stylesheets, forms and JavaScript requests so that they stay inside the proxy. It also catches addresses that scripts set later (image and link properties, `setAttribute`, `srcset`, beacons, `EventSource`, workers), keeps cookies that scripts set separate per site, and passes WebSockets through. Pages in other character sets, such as Shift_JIS or Windows-1252, are decoded correctly. It works well for most news sites, articles, documentation, wikis and search results.
 
-Very complex web apps may not work fully, including sites with Google or Microsoft logins, YouTube, and streaming or video-call sites. They use techniques that simple link rewriting can't handle, such as service workers, WebSockets and strict security checks. The forward proxy mode has none of these limits, because it passes traffic through without changing it.
+Very complex web apps may not work fully, including sites with Google or Microsoft logins, YouTube, and streaming or video-call sites. They use techniques that simple link rewriting can't handle, such as service workers and strict security checks. The forward proxy mode has none of these limits, because it passes traffic through without changing it.
 
 ## Use it responsibly
 
