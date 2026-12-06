@@ -15,9 +15,13 @@ It does two things on the same port:
 2. Save it anywhere, for example on your Desktop.
 3. Double-click it. Type a site or a search and click **Go**.
 
-The launcher sends your browsing through your proxy server. It's set to the Render server by default, and you can pick another with **Change server**, for example `http://localhost:8080` if you're running the server yourself. The first time, the server asks for your password. After that, the browser remembers you for 30 days.
+Sites open **inside the file**, below a small toolbar with Home, Back, Forward, Reload and an address bar, so your browser tab stays on `index.html`. The **↗** button opens the current page in a normal browser tab. If you'd rather always use a normal tab, tick **Open sites in a normal browser tab instead** on the home screen.
+
+The launcher sends your browsing through your proxy server. It's set to the Render server by default, and you can pick another with **Change server**, for example `http://localhost:8080` if you're running the server yourself. The first time, the server asks for your password inside the page. After that, the browser remembers you for 30 days. Logging in through the file and logging in at the link are remembered separately.
 
 A page opened from a file can't load other websites on its own, because browsers block that for security. That's why the launcher still needs the server to be running somewhere. The dot at the bottom shows green when the server is reachable, and yellow while a sleeping free Render server wakes up.
+
+A few sites refuse to work inside a frame, for example some sign-in pages. Use the **↗** button for those.
 
 ## Run it on your computer
 
