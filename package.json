@@ -8,10 +8,11 @@
     "build": "node tools/build.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=18.17"
   },
   "license": "MIT",
   "dependencies": {
-    "@mercuryworkshop/wisp-js": "0.5.4"
+    "@mercuryworkshop/wisp-js": "0.5.4",
+    "undici": "6.29.2"
   }
 }

@@ -1,6 +1,6 @@
 # Simple Proxy
 
-A small proxy server with one optional dependency. Run it on any computer that has Node.js, or deploy it and use it from a URL.
+A small proxy server built on Node.js. Run it on any computer that has Node.js, or deploy it and use it from a URL.
 
 It does two things on the same port:
 
