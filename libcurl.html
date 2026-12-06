@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple Proxy · libcurl</title>
+<!--
+  Simple Proxy, libcurl.js edition (experimental).
+  Download this file and double-click it.
+
+  How it works: curl, compiled to WebAssembly (libcurl.js), runs inside this page.
+  It connects to websites through your Simple Proxy server's Wisp relay, but the
+  HTTPS encryption happens here in your browser, so the server only passes
+  encrypted data along. There is no service worker: each page is fetched with
+  curl and rebuilt here without its scripts, with styles and images also loaded
+  through curl. Articles, Wikipedia, docs and search results work well;
+  sites that need JavaScript do not.
+-->
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;
+          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }
+  * { box-sizing: border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  [hidden] { display:none !important; }
+
+  #home { min-height:100%; display:flex; align-items:center; justify-content:center; padding:24px; }
+  main { width:100%; max-width:640px; }
+  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }
+  h1 small { font-size:14px; font-weight:600; color:var(--accent); border:1px solid var(--accent); border-radius:999px;
+             padding:2px 10px; vertical-align:middle; margin-left:8px; letter-spacing:0; }
+  p.sub { color:var(--muted); margin:0 0 24px; }
+  form.big { display:flex; gap:10px; }
+  input[type=text], input[type=password] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);
+          background:var(--card); color:var(--text); font-size:16px; outline:none; font-family:inherit; }
+  input:focus { border-color:var(--accent); }
+  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;
+           font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }
+  button:hover { filter:brightness(1.1); }
+  button:disabled { opacity:.5; cursor:default; filter:none; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:8px 14px; font-size:14px; }
+  button.ghost:hover { color:var(--text); border-color:var(--muted); }
+  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+  .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;
+                  padding:6px 14px; font-size:14px; font-weight:500; }
+  .quick button:hover { color:var(--text); border-color:var(--muted); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:28px;
+         padding-top:18px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }
+  .status { display:flex; align-items:center; gap:8px; min-width:0; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }
+  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }
+  .setup { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }
+  .setup h2 { font-size:20px; margin:0 0 6px; }
+  .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }
+  .setup .fields { display:flex; flex-direction:column; gap:10px; }
+  .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }
+
+  #viewer { position:fixed; inset:0; display:flex; flex-direction:column; }
+  .bar { display:flex; align-items:center; gap:6px; padding:8px 10px; background:var(--card); border-bottom:1px solid var(--line); }
+  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;
+                     line-height:1; font-weight:500; }
+  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
+  .bar button.icon:disabled { opacity:.35; background:transparent; }
+  .bar form { flex:1; display:flex; min-width:0; }
+  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--bg); }
+  .lock { color:var(--ok); font-size:13px; white-space:nowrap; padding:0 4px; }
+  .frame-wrap { position:relative; flex:1; background:#fff; }
+  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
+  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;
+             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; }
+  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;
+             animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:2; }
+</style>
+</head>
+<body>
+
+<div id="home">
+<main>
+  <h1>Simple Proxy <small>libcurl</small></h1>
+  <p class="sub">curl runs in this page and encrypts your browsing itself. The server only relays encrypted data.</p>
+
+  <section class="setup" id="setup" hidden>
+    <h2>Connect to your proxy server</h2>
+    <p>Enter your Simple Proxy server and its password. Leave the password empty if your server doesn't have one.</p>
+    <form id="setupForm" class="fields">
+      <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com" autocomplete="off" required>
+      <input type="password" id="passInput" placeholder="Password" autocomplete="current-password">
+      <button type="submit" id="setupBtn">Connect</button>
+    </form>
+    <p class="err" id="setupErr"></p>
+  </section>
+
+  <section id="app" hidden>
+    <form class="big" id="goForm">
+      <input type="text" id="urlInput" placeholder="example.com or search words" autocomplete="off" required>
+      <button type="submit" id="goBtn">Go</button>
+    </form>
+    <div class="quick">
+      <button type="button" data-url="https://en.wikipedia.org/wiki/Main_Page">Wikipedia</button>
+      <button type="button" data-url="https://news.ycombinator.com">Hacker News</button>
+      <button type="button" data-url="https://lite.duckduckgo.com/lite/">DuckDuckGo Lite</button>
+      <button type="button" data-url="https://example.com">example.com</button>
+    </div>
+    <div class="row">
+      <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading curl…</span></div>
+      <button type="button" class="ghost" id="changeBtn">Change server</button>
+    </div>
+  </section>
+</main>
+</div>
+
+<div id="viewer" hidden>
+  <div class="bar">
+    <button type="button" class="icon" id="homeBtn" title="Home">&#8962;</button>
+    <button type="button" class="icon" id="backBtn" title="Back">&#8592;</button>
+    <button type="button" class="icon" id="fwdBtn" title="Forward">&#8594;</button>
+    <button type="button" class="icon" id="reloadBtn" title="Reload">&#8635;</button>
+    <form id="barForm"><input type="text" id="barInput" autocomplete="off" placeholder="example.com or search words"></form>
+    <span class="lock" id="lock" title="Fetched by curl in this page. HTTPS is encrypted here, so the relay server can't read it.">&#128274; curl</span>
+  </div>
+  <div class="frame-wrap">
+    <div class="progress" id="progress" style="width:0"></div>
+    <!-- No allow-scripts: page scripts never run, so nothing can bypass curl.
+         allow-forms lets this page catch form submissions and send them through curl. -->
+    <iframe id="frame" title="Website" sandbox="allow-same-origin allow-forms"></iframe>
+    <div class="loading" id="loading" hidden><div class="spinner"></div><div id="loadingText">Loading…</div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  // The proxy server this file uses unless you pick another with "Change server".
+  var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
+  var LIBCURL = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/';
+
+  var KEY_SERVER = 'simpleProxyCurl.server';
+  var KEY_TOKEN = 'simpleProxyCurl.token';
+  var $ = function (id) { return document.getElementById(id); };
+  function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+  var server = normalizeServer(load(KEY_SERVER) || DEFAULT_SERVER);
+  var token = load(KEY_TOKEN);               // null = not set up yet, '' = no password
+  var session = null;                        // libcurl.HTTPSession (keeps cookies)
+  var curlReady = null;                      // promise
+  var history_ = [], pos = -1;               // our own back/forward list
+  var blobs = [];                            // object URLs to free on the next page
+  var navId = 0;                             // cancels stale page loads
+  var currentUrl = '';
+
+  function normalizeServer(s) {
+    s = (s || '').trim();
+    if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = (/^(localhost|127\.|\d+\.\d+\.\d+\.\d+)/.test(s) ? 'http://' : 'https://') + s;
+    try { return new URL(s).origin; } catch (e) { return ''; }
+  }
+
+  async function sha256hex(text) {
+    var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  }
+
+  function wispUrl() {
+    return server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
+  }
+
+  /* ---------------------------------------------------------- libcurl */
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src; s.onload = resolve;
+      s.onerror = function () { reject(new Error("Couldn't download libcurl.js. Check your internet connection.")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function startCurl() {
+    if (curlReady) return curlReady;
+    curlReady = loadScript(LIBCURL + 'libcurl.js')
+      .then(function () { return libcurl.load_wasm(LIBCURL + 'libcurl.wasm'); })
+      .then(function () {
+        libcurl.set_websocket(wispUrl());
+        session = new libcurl.HTTPSession({ enable_cookies: true });
+      });
+    curlReady.catch(function () { curlReady = null; });
+    return curlReady;
+  }
+
+  var BROWSER_HEADERS = {
+    'User-Agent': navigator.userAgent,
+    'Accept-Language': (navigator.languages || [navigator.language]).join(',') + ';q=0.9'
+  };
+
+  async function curlFetch(url, opts) {
+    await startCurl();
+    opts = opts || {};
+    var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
+    return session.fetch(url, { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow' });
+  }
+
+  /* ------------------------------------------------------- home screen */
+
+  function showHome() {
+    navId++;
+    $('viewer').hidden = true;
+    $('home').hidden = false;
+    document.title = 'Simple Proxy · libcurl';
+    var configured = server && token !== null;
+    $('setup').hidden = configured;
+    $('app').hidden = !configured;
+    if (!configured) {
+      $('serverInput').value = server || DEFAULT_SERVER;
+      $('serverInput').focus();
+      return;
+    }
+    $('urlInput').value = '';
+    $('urlInput').focus();
+    setStatus('warn', 'Loading curl…');
+    startCurl().then(function () {
+      setStatus('ok', 'curl ' + (libcurl.version && libcurl.version.lib || '') + ' ready · ' + server.replace(/^https?:\/\//, ''));
+    }, function (e) { setStatus('bad', e.message); });
+  }
+
+  function setStatus(kind, text) {
+    $('dot').className = 'dot ' + kind;
+    $('statusText').textContent = text;
+  }
+
+  $('setupForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var s = normalizeServer($('serverInput').value);
+    if (!s) { $('setupErr').textContent = "That doesn't look like a web address."; return; }
+    var pw = $('passInput').value;
+    store(KEY_SERVER, s);
+    store(KEY_TOKEN, pw ? await sha256hex('simple-proxy:' + pw) : '');
+    location.reload(); // curl's relay address can only be set once per page
+  });
+
+  $('changeBtn').addEventListener('click', function () {
+    store(KEY_TOKEN, null);
+    location.reload();
+  });
+
+  /* --------------------------------------------------------- navigation */
+
+  function toUrl(input) {
+    input = input.trim();
+    if (/^https?:\/\//i.test(input)) return input;
+    if (/^[^\s]+\.[^\s]{2,}$/.test(input)) return 'https://' + input;
+    return 'https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(input);
+  }
+
+  function open(input) {
+    if (!input || !input.trim()) return;
+    $('home').hidden = true;
+    $('viewer').hidden = false;
+    go({ url: toUrl(input) }, true);
+  }
+
+  function updateButtons() {
+    $('backBtn').disabled = pos <= 0;
+    $('fwdBtn').disabled = pos >= history_.length - 1;
+  }
+
+  function showLoading(text) {
+    $('loading').hidden = !text;
+    if (text) $('loadingText').textContent = text;
+  }
+
+  function setProgress(done, total) {
+    $('progress').style.width = total ? Math.round(100 * done / total) + '%' : '0';
+    if (total && done >= total) setTimeout(function () { $('progress').style.width = '0'; }, 400);
+  }
+
+  async function go(req, push) {
+    var my = ++navId;
+    $('barInput').value = req.url;
+    showLoading('Loading…');
+    var slow = setTimeout(function () {
+      if (my === navId) showLoading('Still loading… A sleeping free server can take up to a minute to wake up.');
+    }, 7000);
+
+    try {
+      var r = await curlFetch(req.url, req);
+      if (my !== navId) return;
+      var finalUrl = r.url || req.url;
+      var type = (r.headers.get('content-type') || '').toLowerCase();
+
+      if (push) {
+        history_ = history_.slice(0, pos + 1);
+        history_.push({ url: finalUrl });   // form POSTs are saved as a plain visit
+        pos = history_.length - 1;
+      } else if (history_[pos]) {
+        history_[pos].url = finalUrl;
+      }
+      updateButtons();
+      currentUrl = finalUrl;
+      $('barInput').value = finalUrl;
+
+      if (!type || type.includes('html') || type.includes('xml+xhtml')) {
+        var html = await r.text();
+        if (my !== navId) return;
+        await renderHtml(html, finalUrl, my);
+      } else {
+        var blob = await r.blob();
+        if (my !== navId) return;
+        renderFile(blob, type, finalUrl);
+      }
+    } catch (err) {
+      if (my !== navId) return;
+      renderMessage("Couldn't load that page",
+        (err && err.message ? err.message : String(err)) +
+        '. If this keeps happening, check the server and password with "Change server" on the home screen.');
+    } finally {
+      clearTimeout(slow);
+      if (my === navId) showLoading('');
+    }
+  }
+
+  /* ---------------------------------------------------------- rendering */
+
+  function freeBlobs() {
+    blobs.forEach(function (u) { URL.revokeObjectURL(u); });
+    blobs = [];
+  }
+
+  function blobUrl(blob) {
+    var u = URL.createObjectURL(blob);
+    blobs.push(u);
+    return u;
+  }
+
+  function abs(url, base) {
+    try { return new URL(url.trim(), base).href; } catch (e) { return null; }
+  }
+
+  function isHttp(url) { return /^https?:/i.test(url || ''); }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+
+  function renderMessage(title, text) {
+    freeBlobs();
+    document.title = title + ' · Simple Proxy';
+    setFrame('<!DOCTYPE html><meta charset="utf-8"><body style="font-family:system-ui;max-width:640px;margin:12vh auto;padding:0 20px;color:#222">' +
+      '<h1 style="font-size:22px">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>', null);
+  }
+
+  function renderFile(blob, type, url) {
+    freeBlobs();
+    var u = blobUrl(blob);
+    var name = decodeURIComponent((url.split(/[?#]/)[0].split('/').pop() || 'download'));
+    var body = type.indexOf('image/') === 0
+      ? '<img src="' + u + '" style="max-width:100%;display:block;margin:20px auto">'
+      : '<p style="font-family:system-ui;margin:40px">This is a file (' + esc(type || 'unknown type') + '). ' +
+        '<a href="' + u + '" download="' + esc(name) + '">Save ' + esc(name) + '</a></p>';
+    document.title = name + ' · Simple Proxy';
+    setFrame('<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#f4f4f4">' + body + '</body>', null);
+  }
+
+  function setFrame(html, onReady) {
+    var frame = $('frame');
+    frame.onload = function () {
+      frame.onload = null;
+      var doc = frame.contentDocument;
+      if (doc) wireDocument(doc);
+      if (onReady) onReady(doc);
+    };
+    frame.srcdoc = html;
+  }
+
+  // Fetches page resources (styles, images, fonts) through curl, a few at a time.
+  function makeQueue(limit, my) {
+    var active = 0, waiting = [], done = 0, total = 0;
+    function next() {
+      while (active < limit && waiting.length && my === navId) {
+        var job = waiting.shift();
+        active++;
+        job().catch(function () {}).then(function () {
+          active--; done++; if (my === navId) setProgress(done, total); next();
+        });
+      }
+    }
+    return function add(job) { total++; waiting.push(job); next(); };
+  }
+
+  var assetCache = new Map(); // url -> Promise<objectURL|null>, for this page only
+
+  function fetchAsset(url, my) {
+    if (!isHttp(url)) return Promise.resolve(null);
+    if (!assetCache.has(url)) {
+      assetCache.set(url, curlFetch(url, { headers: { Accept: '*/*' } })
+        .then(function (r) { return r.ok ? r.blob() : null; })
+        .then(function (b) { return b && my === navId ? blobUrl(b) : null; })
+        .catch(function () { return null; }));
+    }
+    return assetCache.get(url);
+  }
+
+  // Rewrites url(...) and @import in CSS so they load through curl.
+  async function rewriteCss(css, base, my, depth) {
+    var urls = new Set();
+    css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, function (m, q, u) {
+      if (!/^data:/i.test(u)) { var a = abs(u, base); if (a) urls.add(a); }
+      return m;
+    });
+    var imports = [];
+    css = css.replace(/@import\s+(?:url\()?\s*['"]?([^'")\s;]+)['"]?\s*\)?([^;]*);/gi, function (m, u) {
+      var a = abs(u, base);
+      if (a && depth < 2) imports.push(a);
+      return '';
+    });
+    var map = new Map();
+    var list = Array.from(urls).slice(0, 80);
+    await Promise.all(list.map(function (u) {
+      return fetchAsset(u, my).then(function (b) { if (b) map.set(u, b); });
+    }));
+    css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, function (m, q, u) {
+      if (/^data:/i.test(u)) return m;
+      var a = abs(u, base);
+      return a && map.has(a) ? 'url("' + map.get(a) + '")' : 'none';
+    });
+    var imported = await Promise.all(imports.map(function (u) { return loadCss(u, my, depth + 1); }));
+    return imported.join('\n') + '\n' + css;
+  }
+
+  async function loadCss(url, my, depth) {
+    try {
+      var r = await curlFetch(url, { headers: { Accept: 'text/css,*/*;q=0.1' } });
+      if (!r.ok) return '';
+      return await rewriteCss(await r.text(), r.url || url, my, depth || 0);
+    } catch (e) { return ''; }
+  }
+
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise(function (r) { setTimeout(function () { r(null); }, ms); })]);
+  }
+
+  async function renderHtml(html, base, my) {
+    freeBlobs();
+    assetCache = new Map();
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+
+    // Anything that would load on its own (outside curl) is removed or rewritten.
+    doc.querySelectorAll('script, base, meta[http-equiv], link[rel~="preload"], link[rel~="modulepreload"], ' +
+      'link[rel~="prefetch"], link[rel~="preconnect"], link[rel~="dns-prefetch"], link[rel~="manifest"], ' +
+      'link[rel~="icon"], link[rel~="apple-touch-icon"]').forEach(function (el) { el.remove(); });
+    doc.querySelectorAll('noscript').forEach(function (el) {
+      var t = doc.createElement('template'); t.innerHTML = el.textContent || el.innerHTML;
+      el.replaceWith(t.content);
+    });
+    doc.querySelectorAll('iframe, frame, object, embed, applet').forEach(function (el) {
+      var src = abs(el.getAttribute('src') || el.getAttribute('data') || '', base);
+      var a = doc.createElement('a');
+      a.textContent = src ? '[embedded content: ' + src + ']' : '[embedded content]';
+      if (src) a.setAttribute('href', src);
+      el.replaceWith(a);
+    });
+    doc.querySelectorAll('*').forEach(function (el) {
+      for (var i = el.attributes.length - 1; i >= 0; i--) {
+        var n = el.attributes[i].name;
+        if (/^on/i.test(n) || n === 'integrity' || n === 'nonce' || n === 'ping') el.removeAttribute(n);
+      }
+    });
+
+    // Links and forms: absolute addresses, handled by this page when clicked.
+    doc.querySelectorAll('a[href], area[href]').forEach(function (a) {
+      var h = a.getAttribute('href');
+      if (/^\s*#/.test(h)) return;
+      var u = abs(h, base);
+      if (u) a.setAttribute('href', u);
+      a.removeAttribute('target');
+    });
+    doc.querySelectorAll('form').forEach(function (f) {
+      f.setAttribute('action', abs(f.getAttribute('action') || '', base) || base);
+      f.removeAttribute('target');
+    });
+
+    // Images and media: loaded later through curl.
+    doc.querySelectorAll('img, input[type=image]').forEach(function (img) {
+      var src = img.getAttribute('src');
+      if (!src || /^data:/i.test(src)) src = img.getAttribute('data-src') || src;
+      if (!src && img.getAttribute('srcset')) src = img.getAttribute('srcset').split(',')[0].trim().split(/\s+/)[0];
+      img.removeAttribute('srcset'); img.removeAttribute('sizes'); img.removeAttribute('loading');
+      if (src && !/^data:/i.test(src)) { img.setAttribute('data-sp-src', abs(src, base) || ''); img.removeAttribute('src'); }
+    });
+    doc.querySelectorAll('picture source, video source, audio source, track').forEach(function (el) { el.remove(); });
+    doc.querySelectorAll('video, audio').forEach(function (el) {
+      var p = el.getAttribute('poster');
+      if (p) { el.setAttribute('data-sp-src', abs(p, base) || ''); el.removeAttribute('poster'); }
+      el.removeAttribute('src');
+    });
+    doc.querySelectorAll('svg image, svg use').forEach(function (el) {
+      var h = el.getAttribute('href') || el.getAttribute('xlink:href');
+      if (h && !/^#|^data:/i.test(h)) { el.removeAttribute('href'); el.removeAttribute('xlink:href'); }
+    });
+
+    // Stylesheets: fetched now (so the page doesn't flash unstyled), up to 10 seconds.
+    var sheets = Array.from(doc.querySelectorAll('link[rel~="stylesheet"][href]'));
+    var styleEls = Array.from(doc.querySelectorAll('style'));
+    var styled = Array.from(doc.querySelectorAll('[style]')).filter(function (el) { return /url\(/i.test(el.getAttribute('style')); });
+    showLoading('Loading styles…');
+    await withTimeout(Promise.all([].concat(
+      sheets.map(function (link) {
+        var u = abs(link.getAttribute('href'), base);
+        var media = link.getAttribute('media');
+        var style = doc.createElement('style');
+        if (media) style.setAttribute('media', media);
+        link.replaceWith(style);
+        return u ? loadCss(u, my).then(function (css) { style.textContent = css; }) : null;
+      }),
+      styleEls.map(function (s) { return rewriteCss(s.textContent, base, my, 0).then(function (css) { s.textContent = css; }); }),
+      styled.map(function (el) { return rewriteCss(el.getAttribute('style'), base, my, 0).then(function (css) { el.setAttribute('style', css.trim()); }); })
+    )), 10000);
+    if (my !== navId) return;
+
+    document.title = (doc.title ? doc.title + ' · ' : '') + 'Simple Proxy';
+    setFrame('<!DOCTYPE html>' + doc.documentElement.outerHTML, function (fdoc) {
+      if (!fdoc || my !== navId) return;
+      var hash = (new URL(base)).hash;
+      if (hash) scrollToHash(fdoc, hash);
+      var add = makeQueue(6, my);
+      fdoc.querySelectorAll('[data-sp-src]').forEach(function (el) {
+        var u = el.getAttribute('data-sp-src');
+        add(function () {
+          return fetchAsset(u, my).then(function (b) {
+            if (!b) return;
+            if (el.tagName === 'VIDEO') el.setAttribute('poster', b); else el.setAttribute('src', b);
+          });
+        });
+      });
+    });
+  }
+
+  function scrollToHash(doc, hash) {
+    var id = decodeURIComponent(hash.slice(1));
+    var el = doc.getElementById(id) || doc.getElementsByName(id)[0];
+    if (el) el.scrollIntoView();
+  }
+
+  // Clicks and form submissions inside the page are handled here, through curl.
+  function wireDocument(doc) {
+    function onClick(e) {
+      if (e.button > 1) return;
+      var a = e.target.closest && e.target.closest('a[href], area[href]');
+      if (!a) return;
+      var href = a.getAttribute('href');
+      e.preventDefault();
+      if (/^\s*#/.test(href)) { scrollToHash(doc, href.trim()); return; }
+      if (/^\s*javascript:/i.test(href)) return;
+      if (!isHttp(href)) return;
+      var here = currentUrl.split('#')[0];
+      if (href.split('#')[0] === here && href.indexOf('#') > -1) { scrollToHash(doc, '#' + href.split('#')[1]); return; }
+      go({ url: href }, true);
+    }
+    doc.addEventListener('click', onClick, true);
+    doc.addEventListener('auxclick', onClick, true);
+    doc.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var form = e.target;
+      var data = new FormData(form, e.submitter || undefined);
+      var params = new URLSearchParams();
+      data.forEach(function (v, k) { if (typeof v === 'string') params.append(k, v); });
+      var action = form.getAttribute('action');
+      if ((form.getAttribute('method') || 'get').toLowerCase() === 'post') {
+        go({ url: action, method: 'POST', body: params.toString(),
+             headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, true);
+      } else {
+        var u = new URL(action);
+        u.search = params.toString();
+        go({ url: u.href }, true);
+      }
+    }, true);
+  }
+
+  /* ------------------------------------------------------------ toolbar */
+
+  $('goForm').addEventListener('submit', function (e) { e.preventDefault(); open($('urlInput').value); });
+  $('barForm').addEventListener('submit', function (e) { e.preventDefault(); open($('barInput').value); $('barInput').blur(); });
+  $('barInput').addEventListener('focus', function () { this.select(); });
+  document.querySelectorAll('.quick button').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.getAttribute('data-url')); });
+  });
+  $('homeBtn').addEventListener('click', showHome);
+  $('backBtn').addEventListener('click', function () { if (pos > 0) { pos--; updateButtons(); go(history_[pos], false); } });
+  $('fwdBtn').addEventListener('click', function () {
+    if (pos < history_.length - 1) { pos++; updateButtons(); go(history_[pos], false); }
+  });
+  $('reloadBtn').addEventListener('click', function () { if (history_[pos]) go(history_[pos], false); });
+
+  showHome();
+})();
+</script>
+</body>
+</html>

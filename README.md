@@ -1,6 +1,6 @@
 # Simple Proxy
 
-A small proxy server with no dependencies. Run it on any computer that has Node.js, or deploy it and use it from a URL.
+A small proxy server with one optional dependency. Run it on any computer that has Node.js, or deploy it and use it from a URL.
 
 It does two things on the same port:
 
@@ -22,6 +22,18 @@ The launcher sends your browsing through your proxy server. It's set to the Rend
 A page opened from a file can't load other websites on its own, because browsers block that for security. That's why the launcher still needs the server to be running somewhere. The dot at the bottom shows green when the server is reachable, and yellow while a sleeping free Render server wakes up.
 
 A few sites refuse to work inside a frame, for example some sign-in pages. Use the **↗** button for those.
+
+## Experimental: libcurl.html (curl in your browser)
+
+[`libcurl.html`](libcurl.html) is a second launcher you can download and double-click. Instead of the server loading pages for you, it runs **curl inside the page**, using [libcurl.js](https://github.com/ading2210/libcurl.js) (curl compiled to WebAssembly).
+
+- **Encrypted in your browser.** curl does the HTTPS encryption itself, so the server only relays encrypted data over a WebSocket (the "Wisp" relay at `/wisp/`) and can't read the pages.
+- **No service worker and no page scripts.** Each page is fetched with curl and rebuilt without its JavaScript. Styles, images, links, forms and cookies all go through curl. Articles, Wikipedia, docs, Hacker News and DuckDuckGo Lite work well. Sites that need JavaScript, like YouTube or web apps, don't.
+- **Setup:** the first time, enter the server address and your password. curl itself (about 1.5 MB) loads from the jsDelivr CDN.
+
+The relay needs the server's one dependency, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
+
+**If you run the server on your own computer:** some antivirus programs, such as Norton, scan HTTPS by intercepting it with their own certificate. curl in the page doesn't trust that certificate, so every HTTPS site fails with "error code 60". Use the Render server instead, or turn off that antivirus feature.
 
 ## Run it on your computer
 
