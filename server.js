@@ -16,7 +16,9 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const dns = require('dns');
 const { Readable } = require('stream');
+const { fetch, Agent } = require('undici');
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -70,17 +72,56 @@ function isBlockedHost(hostname) {
   if (ALLOW_PRIVATE) return false;
   const h = hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.internal') || h.endsWith('.local')) return true;
-  if (net.isIPv4(h)) {
-    const [a, b] = h.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-  }
-  if (net.isIPv6(h)) {
-    return h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') ||
-      h.startsWith('fe80') || h.startsWith('::ffff:');
-  }
+  if (net.isIP(h)) return isPrivateIp(h);
   return false;
 }
+
+// Addresses that aren't on the public internet: this machine, private and
+// cloud-internal networks, and reserved ranges.
+const PRIVATE_RANGES = new net.BlockList();
+[['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+  ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]].forEach(([a, p]) => PRIVATE_RANGES.addSubnet(a, p, 'ipv4'));
+[['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96], ['100::', 64],
+  ['2001:db8::', 32]].forEach(([a, p]) => PRIVATE_RANGES.addSubnet(a, p, 'ipv6'));
+
+function isPrivateIp(ip) {
+  ip = String(ip).replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
+  // IPv4 written as IPv6 (::ffff:127.0.0.1 or ::ffff:7f00:1) is checked as IPv4.
+  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(ip);
+  if (dotted) ip = dotted[1];
+  else if (hex) {
+    const n = (parseInt(hex[1], 16) << 16) | parseInt(hex[2], 16);
+    ip = [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+  }
+  const type = net.isIPv4(ip) ? 'ipv4' : net.isIPv6(ip) ? 'ipv6' : null;
+  return type ? PRIVATE_RANGES.check(ip, type) : true;
+}
+
+/**
+ * A DNS lookup that refuses names pointing at private addresses. It runs at the
+ * moment of connecting, so a name can't pass a check and then switch to an
+ * internal address ("DNS rebinding"). Used for every outgoing connection.
+ */
+function safeLookup(hostname, options, callback) {
+  if (typeof options === 'function') { callback = options; options = {}; }
+  if (typeof options === 'number') options = { family: options };
+  dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) return callback(err);
+    const bad = !ALLOW_PRIVATE && addresses.find((a) => isPrivateIp(a.address));
+    if (bad) {
+      const e = new Error(`${hostname} points to a private address (${bad.address})`);
+      e.code = 'EPRIVATEADDR';
+      return callback(e);
+    }
+    if (options.all) return callback(null, addresses);
+    callback(null, addresses[0].address, addresses[0].family);
+  });
+}
+
+const safeAgent = new Agent({ connect: { lookup: safeLookup } });
+const PRIVATE_MESSAGE = 'Local and private network addresses are blocked. Set ALLOW_PRIVATE=true to allow them.';
 
 /** "/p/https://example.com/a?b" -> URL("https://example.com/a?b") */
 function decodeTarget(reqUrl) {
@@ -247,7 +288,7 @@ function handleGo(req, res) {
 
 async function handleWebProxy(req, res, target) {
   if (isBlockedHost(target.hostname)) {
-    return errorPage(res, 403, 'Local and private network addresses are blocked. Set ALLOW_PRIVATE=true to allow them.');
+    return errorPage(res, 403, PRIVATE_MESSAGE);
   }
 
   const headers = {};
@@ -272,8 +313,11 @@ async function handleWebProxy(req, res, target) {
 
   let upstream;
   try {
-    upstream = await fetch(target, { method, headers, body, redirect: 'manual' });
+    upstream = await fetch(target, { method, headers, body, redirect: 'manual', dispatcher: safeAgent });
   } catch (err) {
+    if (err.cause?.code === 'EPRIVATEADDR') {
+      return errorPage(res, 403, `${target.hostname} points to a private address. ${PRIVATE_MESSAGE}`);
+    }
     return errorPage(res, 502, `${target.host} could not be reached (${err.cause?.code || err.message}).`);
   }
 
@@ -403,6 +447,7 @@ function handleForwardHttp(req, res) {
 
   const lib = target.protocol === 'https:' ? require('https') : http;
   const upstream = lib.request({
+    lookup: safeLookup,
     hostname: target.hostname.replace(/^\[|\]$/g, ''),
     port: target.port || (target.protocol === 'https:' ? 443 : 80),
     path: target.pathname + target.search,
@@ -414,7 +459,11 @@ function handleForwardHttp(req, res) {
     res.writeHead(up.statusCode, out);
     up.pipe(res);
   });
-  upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+  upstream.on('error', (err) => {
+    const blocked = err.code === 'EPRIVATEADDR';
+    if (!res.headersSent) res.writeHead(blocked ? 403 : 502);
+    res.end(blocked ? 'Blocked address' : undefined);
+  });
   req.pipe(upstream);
 }
 
@@ -427,13 +476,14 @@ function handleConnect(req, clientSocket, head) {
   const [, host, port] = m;
   if (isBlockedHost(host)) return clientSocket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
 
-  const upstream = net.connect(Number(port), host, () => {
+  const upstream = net.connect({ port: Number(port), host, lookup: safeLookup }, () => {
     clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if (head && head.length) upstream.write(head);
     upstream.pipe(clientSocket);
     clientSocket.pipe(upstream);
   });
-  upstream.on('error', () => clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'));
+  upstream.on('error', (err) => clientSocket.end(err.code === 'EPRIVATEADDR'
+    ? 'HTTP/1.1 403 Forbidden\r\n\r\n' : 'HTTP/1.1 502 Bad Gateway\r\n\r\n'));
   clientSocket.on('close', () => upstream.destroy());
 }
 

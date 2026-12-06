@@ -7,6 +7,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules call npm install --omit=dev
+call npm install --omit=dev --no-audit --no-fund --loglevel=error
 node server.js
 pause
