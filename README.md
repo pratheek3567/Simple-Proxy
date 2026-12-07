@@ -90,9 +90,35 @@ The whole app is also built as one script, [`dist/simple-proxy.js`](dist/simple-
 - **Other CDNs:** any CDN that serves files from GitHub works with the same script. Some, like `rawcdn.githack.com`, serve `.html` files normally, so `index.html` works there directly too.
 - Unlike `index.html`, this needs the internet to load the app itself.
 
+### Open it as a data: link, a blob: link or in about:blank
+
+The app doesn't need a file or a website. Three more ways to open it:
+
+- **data: link.** [`dist/data-url.txt`](dist/data-url.txt) is the whole app as one `data:` link (1.1 MB; the app is packed inside it). Copy all of it, paste it into the address bar and press Enter. Browsers don't let pages or ordinary links open `data:` links, so it has to go through the address bar. A `data:` page can't save anything, so you'll enter the server and password each time, and bookmarks and history last until you close the tab.
+- **Launcher.** [`dist/open.html`](dist/open.html) has the app inside it too, and three buttons: open it in a new **about:blank** tab, open it as a **blob:** link, or **copy the data: link**. Open the launcher from a file or a website. If nothing opens, allow pop-ups for it.
+- **Your own code.** To write the app into an `about:blank` tab, or turn it into a `blob:` link, from your own page or script:
+
+  ```js
+  var w = window.open('about:blank');  // run this from a click, or pop-up blockers stop it
+  fetch('https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/index.html')
+    .then(function (r) { return r.text(); })
+    .then(function (html) {
+      w.document.open(); w.document.write(html); w.document.close();   // about:blank
+      // or: w.location = URL.createObjectURL(new Blob([html], { type: 'text/html' }));  // blob:
+    });
+  ```
+
+  Any copy of `index.html` works as the `html`, not just the one on jsDelivr.
+
+Things to know:
+
+- **about:blank** and **blob:** tabs save settings, bookmarks and history like the page that opened them (they share its storage).
+- A **blob:** link only works while the page that made it is open. Once the app is showing, it keeps working; only reloading that tab needs the launcher still open.
+- Chrome and Edge won't let a `data:` page reach a server on your own computer or network (`localhost`, `192.168.x.x`). A server on the internet, like one on Render, works. For a server on your computer, use the launcher or `index.html`.
+
 ### Changing index.html
 
-`index.html`, `dist/embed.html` and `dist/simple-proxy.js` are built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
+`index.html`, `dist/embed.html`, `dist/simple-proxy.js`, `dist/data-url.txt` and `dist/open.html` are built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
 
 The Wisp relay and WebSockets need the server's dependencies, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
 

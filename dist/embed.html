@@ -164,7 +164,7 @@
         &lt;button type=&quot;submit&quot; id=&quot;setupBtn&quot;&gt;Connect&lt;/button&gt;
       &lt;/form&gt;
       &lt;p class=&quot;err&quot; id=&quot;setupErr&quot;&gt;&lt;/p&gt;
-      &lt;p class=&quot;note&quot; id=&quot;saveNote&quot; hidden&gt;This copy is open inside another page that doesn't let it save anything, so
+      &lt;p class=&quot;note&quot; id=&quot;saveNote&quot; hidden&gt;This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so
          you'll enter these again each time, and bookmarks and history last only until you close it.&lt;/p&gt;
     &lt;/section&gt;
 
@@ -1770,6 +1770,17 @@ return api;
     try { localStorage.setItem('simpleProxyCurl.test', '1'); localStorage.removeItem('simpleProxyCurl.test'); return true; }
     catch (e) { return false; }
   })();
+  // A reload only starts the app again if this page was loaded from a normal file or
+  // web address. A page the app was written into (about:blank) takes the address of
+  // the page that wrote it, and a blob: link dies with the page that made it, so a
+  // reload there would bring back the wrong page or nothing: there the app switches
+  // over in place instead.
+  var canReload = canStore &amp;&amp; (function () {
+    var nav = window.performance &amp;&amp; performance.getEntriesByType &amp;&amp; performance.getEntriesByType('navigation')[0];
+    var here = location.href.split('#')[0];
+    if (!nav || nav.name.split('#')[0] !== here) return false;
+    return /^(https?|file):$/.test(location.protocol) || here === 'about:srcdoc';
+  })();
   function store(k, v) {
     if (v == null) delete memory[k]; else memory[k] = String(v);
     try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {}
@@ -2240,8 +2251,8 @@ return api;
     var key = pw ? await sha256hex('simple-proxy:' + pw) : '';
     store(KEY.server, s);
     store(KEY.token, key);
-    if (canStore) { location.reload(); return; } // start again with the new server
-    // Can't save here, so a reload would forget it: switch over in place.
+    if (canReload) { location.reload(); return; } // start again with the new server
+    // Can't save or reload here (a reload would forget it, or come back empty): switch over in place.
     server = s; serverHost = s.replace(/^https?:\/\//, ''); token = key; configured = true;
     awake = null;
     $('passInput').value = '';
@@ -2251,7 +2262,7 @@ return api;
 
   $('changeBtn').addEventListener('click', function () {
     store(KEY.token, null);
-    if (canStore) { location.reload(); return; }
+    if (canReload) { location.reload(); return; }
     configured = false;
     showSetup();
   });
