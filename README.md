@@ -47,6 +47,21 @@ A few sites refuse to work inside a frame in Full mode, for example some sign-in
 
 **If you run the server on your own computer:** some antivirus programs, such as Norton, scan HTTPS by intercepting it with their own certificate. curl in Private mode doesn't trust that certificate, so every HTTPS site fails with "error code 60". Use the Render server, Full mode, or turn off that antivirus feature.
 
+### Renaming it or putting it inside another page
+
+You can rename `index.html` to anything ending in `.html`. In Chrome and Edge your settings, bookmarks and history carry over; some other browsers treat a renamed file as new, so you'd connect again.
+
+To show it inside another HTML file, put both files in the same folder and use a frame:
+
+```html
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>My page</title>
+<style>html, body { margin: 0; height: 100%; } iframe { width: 100%; height: 100%; border: 0; }</style></head>
+<body><iframe src="index.html" allow="fullscreen; clipboard-write"></iframe></body></html>
+```
+
+Everything works inside it. If you add a `sandbox` attribute to that frame, include at least `allow-scripts allow-same-origin allow-forms allow-popups`. Without `allow-same-origin`, the file can't save settings (you'd connect each time you open it) and Private mode can't show pages; Full mode still works.
+
 ### Changing index.html
 
 `index.html` is built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
