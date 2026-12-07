@@ -637,11 +637,19 @@ function proxyWebSocket(req, socket, head) {
 function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
   if (req.url.startsWith(PREFIX)) return proxyWebSocket(req, socket, head);
-  const m = /^\/wisp\/(?:t\/([0-9a-f]{48})\/)?$/.exec(req.url.split('?')[0]);
+  // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
+  // password) also works, for browsers where the file can't ask for a ticket.
+  const m = /^\/wisp\/(?:t\/([0-9a-f]{48})\/|([0-9a-f]{64})\/)?$/.exec(req.url.split('?')[0]);
   if (!wisp || !m) return socket.destroy();
-  if (PASSWORD && !(m[1] && validTicket(m[1]))) {
-    socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
-    return;
+  if (PASSWORD) {
+    let ok = false;
+    if (m[1]) ok = validTicket(m[1]);
+    else if (m[2]) {
+      if (lockedMinutes(req)) return socket.end('HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n');
+      ok = safeEqual(m[2], AUTH_TOKEN);
+      if (ok) recordSuccess(req); else recordFailure(req);
+    }
+    if (!ok) return socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
   }
   wisp.routeRequest(req, socket, head);
 }
