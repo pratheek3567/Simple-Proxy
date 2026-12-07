@@ -62,9 +62,24 @@ To show it inside another HTML file, put both files in the same folder and use a
 
 Everything works inside it. If you add a `sandbox` attribute to that frame, include at least `allow-scripts allow-same-origin allow-forms allow-popups`. Without `allow-same-origin`, the file can't save settings (you'd connect each time you open it) and Private mode can't show pages; Full mode still works.
 
+### Load it from a CDN (jsDelivr)
+
+The whole app is also built as one script, [`dist/simple-proxy.js`](dist/simple-proxy.js). Any page that loads it becomes the app, so you can host it on a CDN:
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/dist/simple-proxy.js"></script>
+```
+
+[`cdn.html`](cdn.html) is a ready-made page that does just that. Keep it anywhere: your computer, a USB drive, or any website. Everything works the same as in `index.html`.
+
+- **Why a script and not index.html:** jsDelivr serves `.html` files as plain text, so opening `index.html` from it shows its code. It serves `.js` files normally.
+- **Updates:** jsDelivr caches `@main` for a while, so a new version can take up to a day to show up. To get it sooner, open `https://purge.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/dist/simple-proxy.js`. To stay on one version, put a commit ID in place of `main`.
+- **Other CDNs:** any CDN that serves files from GitHub works with the same script. Some, like `rawcdn.githack.com`, serve `.html` files normally, so `index.html` works there directly too.
+- Unlike `index.html`, this needs the internet to load the app itself.
+
 ### Changing index.html
 
-`index.html` is built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
+`index.html` and `dist/simple-proxy.js` are built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
 
 The Wisp relay and WebSockets need the server's dependencies, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
 
