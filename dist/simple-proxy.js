@@ -1529,8 +1529,8 @@ return api;
 })()
 ;(function () {
   'use strict';
-  var CSS = "\n  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;\n          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }\n  * { box-sizing: border-box; }\n  html, body { height:100%; }\n  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;\n         display:flex; flex-direction:column; }\n  [hidden] { display:none !important; }\n\n  /* tabs and toolbar */\n  #chrome { flex:none; background:var(--card); border-bottom:1px solid var(--line); }\n  .tabs { display:flex; align-items:flex-end; gap:2px; padding:6px 8px 0; overflow-x:auto; scrollbar-width:thin; }\n  .tab { display:flex; align-items:center; gap:6px; min-width:0; width:200px; flex:0 1 200px; padding:6px 6px 6px 12px;\n         border-radius:9px 9px 0 0; color:var(--muted); font-size:13px; cursor:pointer; user-select:none; border:1px solid transparent;\n         border-bottom:0; }\n  .tab:hover { background:#1f232c; color:var(--text); }\n  .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }\n  .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }\n  .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }\n  .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n               animation:spin .8s linear infinite; flex:none; }\n  #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }\n  #newTab:hover { color:var(--text); filter:none; }\n  .bar { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--bg); }\n  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;\n                     line-height:1; font-weight:500; }\n  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }\n  .bar button.icon:disabled { opacity:.35; background:transparent; }\n  #starBtn.on { color:var(--warn); }\n  .bar form { flex:1; display:flex; min-width:0; }\n  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--card); }\n  .badge { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }\n  .badge.private { color:var(--ok); border-color:#2d5a45; }\n  .wake { background:#3a3220; color:#f3dca0; font-size:14px; padding:8px 14px; display:flex; align-items:center; gap:10px; }\n  .wake .spinner { width:16px; height:16px; border-width:2px; }\n\n  /* home screen */\n  #stage { position:relative; flex:1; min-height:0; }\n  #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }\n  main { width:100%; max-width:680px; }\n  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }\n  p.sub { color:var(--muted); margin:0 0 24px; }\n  form.big { display:flex; gap:10px; }\n  input[type=text], input[type=password] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);\n          background:var(--card); color:var(--text); font-size:16px; outline:none; font-family:inherit; }\n  input:focus { border-color:var(--accent); }\n  select { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px;\n           font:inherit; font-size:14px; }\n  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;\n           font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }\n  button:hover { filter:brightness(1.1); }\n  button:disabled { opacity:.5; cursor:default; filter:none; }\n  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:6px 12px; font-size:13px; }\n  button.ghost:hover { color:var(--text); border-color:var(--muted); }\n  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }\n  .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;\n                  padding:6px 14px; font-size:14px; font-weight:500; }\n  .quick button:hover { color:var(--text); border-color:var(--muted); }\n  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px;\n         padding-top:16px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }\n  .status { display:flex; align-items:center; gap:8px; min-width:0; }\n  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }\n  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }\n  .setup { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }\n  .setup h2 { font-size:20px; margin:0 0 6px; }\n  .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }\n  .setup .fields { display:flex; flex-direction:column; gap:10px; }\n  .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }\n  .note { color:var(--muted); font-size:13px; margin:8px 0 0; }\n  .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }\n  .scripts { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--muted); font-size:13px; cursor:pointer; }\n  .scripts input { margin:0; }\n  .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);\n                 border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }\n  .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }\n  .modes input { margin-top:3px; accent-color:var(--accent); }\n  .modes b { display:block; color:var(--text); font-weight:600; }\n  .list h3 { font-size:14px; font-weight:600; color:var(--muted); margin:0; text-transform:uppercase; letter-spacing:.5px; }\n  .list .head { display:flex; align-items:center; justify-content:space-between; margin:26px 0 8px; }\n  .list ul { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }\n  .list li { display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; }\n  .list li:first-child { border-top:0; }\n  .list li:hover { background:var(--card); }\n  .list a { flex:1; min-width:0; color:var(--text); text-decoration:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .list a span { color:var(--muted); margin-left:8px; }\n  .list .when { color:var(--muted); font-size:12px; white-space:nowrap; }\n  .list .del { background:transparent; border:0; color:var(--muted); padding:0 4px; font-size:15px; font-weight:400; }\n  .list .del:hover { color:var(--bad); filter:none; }\n  .list .empty { color:var(--muted); font-size:14px; margin:0; }\n  .keys { color:var(--muted); font-size:13px; margin-top:26px; }\n  kbd { font:12px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px;\n        padding:0 5px; color:var(--text); }\n\n  /* pages */\n  .frames { position:absolute; inset:0; background:#fff; }\n  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }\n  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;\n             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }\n  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n             animation:spin .8s linear infinite; }\n  @keyframes spin { to { transform:rotate(360deg); } }\n  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:4; }\n";
-  var BODY = "<div id=\"chrome\" hidden>\n  <div class=\"tabs\" id=\"tabs\"><button type=\"button\" id=\"newTab\" title=\"New tab (Alt+T)\">+</button></div>\n  <div class=\"bar\">\n    <button type=\"button\" class=\"icon\" id=\"homeBtn\" title=\"Home\">&#8962;</button>\n    <button type=\"button\" class=\"icon\" id=\"backBtn\" title=\"Back (Alt+&#8592;)\">&#8592;</button>\n    <button type=\"button\" class=\"icon\" id=\"fwdBtn\" title=\"Forward (Alt+&#8594;)\">&#8594;</button>\n    <button type=\"button\" class=\"icon\" id=\"reloadBtn\" title=\"Reload\">&#8635;</button>\n    <form id=\"barForm\"><input type=\"text\" id=\"barInput\" autocomplete=\"off\" placeholder=\"example.com or search words\"></form>\n    <button type=\"button\" class=\"icon\" id=\"starBtn\" title=\"Bookmark this page\">&#9734;</button>\n    <span class=\"badge\" id=\"badge\"></span>\n  </div>\n  <div class=\"wake\" id=\"wake\" hidden><div class=\"spinner\"></div>\n    <span>Waking up the server… Free Render servers sleep when nobody uses them and can take up to a minute to start.</span></div>\n</div>\n\n<div id=\"stage\">\n  <div id=\"home\">\n  <main>\n    <h1>Simple Proxy</h1>\n    <p class=\"sub\">Enter a web address or a search. Sites open right here in this file.</p>\n\n    <section class=\"setup\" id=\"setup\" hidden>\n      <h2>Connect to your relay server</h2>\n      <p>This file reaches websites through a relay, because web pages can't open internet connections\n         on their own. Enter your Simple Proxy server's address and password. Leave the password empty if your server doesn't have one.</p>\n      <form id=\"setupForm\" class=\"fields\">\n        <input type=\"text\" id=\"serverInput\" placeholder=\"https://simple-proxy-xxxx.onrender.com (or empty)\" autocomplete=\"off\">\n        <input type=\"password\" id=\"passInput\" placeholder=\"Password\" autocomplete=\"current-password\">\n        <label class=\"note\" for=\"relayInput\">Relay for Private mode. Leave empty to use your server's relay, or pick a public Wisp relay\n          (then you don't need a server at all, but Full mode does):</label>\n        <input type=\"text\" id=\"relayInput\" list=\"relayList\" placeholder=\"Your server's relay\" autocomplete=\"off\">\n        <datalist id=\"relayList\">\n          <option value=\"wss://wisp.mercurywork.shop/\">Public relay by Mercury Workshop</option>\n          <option value=\"wss://anura.pro/\">Public relay by Mercury Workshop (Anura)</option>\n        </datalist>\n        <button type=\"submit\" id=\"setupBtn\">Connect</button>\n      </form>\n      <p class=\"note\">A public relay can't read your pages (curl encrypts HTTPS inside this file), but it can see which sites you visit.</p>\n      <p class=\"err\" id=\"setupErr\"></p>\n      <p class=\"note\" id=\"saveNote\" hidden>This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so\n         you'll enter these again each time, and bookmarks and history last only until you close it.</p>\n    </section>\n\n    <section id=\"app\" hidden>\n      <form class=\"big\" id=\"goForm\">\n        <input type=\"text\" id=\"urlInput\" placeholder=\"example.com or search words\" autocomplete=\"off\" required>\n        <button type=\"submit\" id=\"goBtn\">Go</button>\n      </form>\n      <div class=\"quick\">\n        <button type=\"button\" data-url=\"https://en.wikipedia.org/wiki/Main_Page\">Wikipedia</button>\n        <button type=\"button\" data-url=\"https://news.ycombinator.com\">Hacker News</button>\n        <button type=\"button\" data-url=\"https://lite.duckduckgo.com/lite/\">DuckDuckGo Lite</button>\n        <button type=\"button\" data-url=\"https://example.com\">example.com</button>\n      </div>\n      <div class=\"modes\">\n        <label><input type=\"radio\" name=\"mode\" value=\"curl\" checked>\n          <span><b>Private</b>curl in this file encrypts everything. No JavaScript sites.</span></label>\n        <label><input type=\"radio\" name=\"mode\" value=\"server\">\n          <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>\n      </div>\n      <label class=\"scripts\" title=\"Pages run their own JavaScript, with everything they load going through curl in this file. Turn it off for simple, fast pages without scripts.\">\n        <input type=\"checkbox\" id=\"scriptsToggle\"> Run site scripts in Private mode (beta)</label>\n      <div class=\"row\">\n        <div class=\"status\"><span class=\"dot\" id=\"dot\"></span><span id=\"statusText\">Loading curl…</span></div>\n        <label>Search with <select id=\"engine\"></select></label>\n        <button type=\"button\" class=\"ghost\" id=\"changeBtn\">Change server</button>\n      </div>\n\n      <div class=\"list\">\n        <div class=\"head\"><h3>Bookmarks</h3></div>\n        <ul id=\"bookmarks\"></ul><p class=\"empty\" id=\"noBookmarks\">Press &#9734; in the toolbar to bookmark a page.</p>\n      </div>\n      <div class=\"list\">\n        <div class=\"head\"><h3>History</h3><button type=\"button\" class=\"ghost\" id=\"clearHistory\">Clear history</button></div>\n        <ul id=\"history\"></ul><p class=\"empty\" id=\"noHistory\">Pages you visit will show up here. History stays in this browser.</p>\n      </div>\n      <p class=\"keys\">Shortcuts: <kbd>Alt</kbd>+<kbd>L</kbd> address bar · <kbd>Alt</kbd>+<kbd>&#8592;</kbd>/<kbd>&#8594;</kbd> back/forward ·\n        <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switch tab</p>\n    </section>\n  </main>\n  </div>\n\n  <div class=\"frames\" id=\"frames\" hidden>\n    <div class=\"progress\" id=\"progress\" style=\"width:0\"></div>\n    <!-- One frame per tab is added here.\n         Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.\n         allow-forms lets this page catch form submissions and send them through curl.\n         Full mode frames show the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->\n    <div class=\"loading\" id=\"loading\" hidden><div class=\"spinner\"></div><div id=\"loadingText\">Loading…</div></div>\n  </div>\n</div>";
+  var CSS = "\n  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;\n          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }\n  * { box-sizing: border-box; }\n  html, body { height:100%; }\n  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;\n         display:flex; flex-direction:column; }\n  [hidden] { display:none !important; }\n\n  /* tabs and toolbar */\n  #chrome { flex:none; background:var(--card); border-bottom:1px solid var(--line); }\n  .tabs { display:flex; align-items:flex-end; gap:2px; padding:6px 8px 0; overflow-x:auto; scrollbar-width:thin; }\n  .tab { display:flex; align-items:center; gap:6px; min-width:0; width:200px; flex:0 1 200px; padding:6px 6px 6px 12px;\n         border-radius:9px 9px 0 0; color:var(--muted); font-size:13px; cursor:pointer; user-select:none; border:1px solid transparent;\n         border-bottom:0; }\n  .tab:hover { background:#1f232c; color:var(--text); }\n  .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }\n  .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }\n  .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }\n  .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n               animation:spin .8s linear infinite; flex:none; }\n  #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }\n  #newTab:hover { color:var(--text); filter:none; }\n  .bar { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--bg); }\n  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;\n                     line-height:1; font-weight:500; }\n  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }\n  .bar button.icon:disabled { opacity:.35; background:transparent; }\n  #starBtn.on { color:var(--warn); }\n  .bar form { flex:1; display:flex; min-width:0; }\n  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--card); }\n  .badge { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted);\n           display:inline-flex; align-items:center; gap:5px; }\n  .badge.private { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }\n  .badge svg { width:13px; height:13px; flex:none; }\n  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px; }\n  .modal .box { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; max-width:400px; width:100%;\n                box-shadow:0 20px 60px rgba(0,0,0,.5); }\n  .modal .icon { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;\n                 background:rgba(91,140,255,.14); color:var(--accent); margin-bottom:12px; }\n  .modal .icon svg { width:22px; height:22px; }\n  .modal h3 { margin:0 0 8px; font-size:18px; }\n  .modal p { margin:0 0 18px; color:var(--muted); font-size:14px; }\n  .modal .btns { display:flex; gap:10px; justify-content:flex-end; }\n  .modal .btns button { padding:10px 18px; font-size:15px; }\n  .wake { background:#3a3220; color:#f3dca0; font-size:14px; padding:8px 14px; display:flex; align-items:center; gap:10px; }\n  .wake .spinner { width:16px; height:16px; border-width:2px; }\n\n  /* home screen */\n  #stage { position:relative; flex:1; min-height:0; }\n  #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }\n  main { width:100%; max-width:680px; }\n  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }\n  p.sub { color:var(--muted); margin:0 0 24px; }\n  form.big { display:flex; gap:10px; }\n  input[type=text], input[type=password] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);\n          background:var(--card); color:var(--text); font-size:16px; outline:none; font-family:inherit; }\n  input:focus { border-color:var(--accent); }\n  select { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px;\n           font:inherit; font-size:14px; }\n  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;\n           font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }\n  button:hover { filter:brightness(1.1); }\n  button:disabled { opacity:.5; cursor:default; filter:none; }\n  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:6px 12px; font-size:13px; }\n  button.ghost:hover { color:var(--text); border-color:var(--muted); }\n  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }\n  .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;\n                  padding:6px 14px; font-size:14px; font-weight:500; }\n  .quick button:hover { color:var(--text); border-color:var(--muted); }\n  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px;\n         padding-top:16px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }\n  .status { display:flex; align-items:center; gap:8px; min-width:0; }\n  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }\n  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }\n  .setup { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }\n  .setup h2 { font-size:20px; margin:0 0 6px; }\n  .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }\n  .setup .fields { display:flex; flex-direction:column; gap:10px; }\n  .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }\n  .note { color:var(--muted); font-size:13px; margin:8px 0 0; }\n  .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }\n  .scripts { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--muted); font-size:13px; cursor:pointer; }\n  .scripts input { margin:0; }\n  .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);\n                 border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }\n  .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }\n  .modes input { margin-top:3px; accent-color:var(--accent); }\n  .modes b { display:block; color:var(--text); font-weight:600; }\n  .list h3 { font-size:14px; font-weight:600; color:var(--muted); margin:0; text-transform:uppercase; letter-spacing:.5px; }\n  .list .head { display:flex; align-items:center; justify-content:space-between; margin:26px 0 8px; }\n  .list ul { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }\n  .list li { display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; }\n  .list li:first-child { border-top:0; }\n  .list li:hover { background:var(--card); }\n  .list a { flex:1; min-width:0; color:var(--text); text-decoration:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .list a span { color:var(--muted); margin-left:8px; }\n  .list .when { color:var(--muted); font-size:12px; white-space:nowrap; }\n  .list .del { background:transparent; border:0; color:var(--muted); padding:0 4px; font-size:15px; font-weight:400; }\n  .list .del:hover { color:var(--bad); filter:none; }\n  .list .empty { color:var(--muted); font-size:14px; margin:0; }\n  .keys { color:var(--muted); font-size:13px; margin-top:26px; }\n  kbd { font:12px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px;\n        padding:0 5px; color:var(--text); }\n\n  /* pages */\n  .frames { position:absolute; inset:0; background:#fff; }\n  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }\n  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;\n             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }\n  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n             animation:spin .8s linear infinite; }\n  @keyframes spin { to { transform:rotate(360deg); } }\n  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:4; }\n";
+  var BODY = "<div id=\"chrome\" hidden>\n  <div class=\"tabs\" id=\"tabs\"><button type=\"button\" id=\"newTab\" title=\"New tab (Alt+T)\">+</button></div>\n  <div class=\"bar\">\n    <button type=\"button\" class=\"icon\" id=\"homeBtn\" title=\"Home\">&#8962;</button>\n    <button type=\"button\" class=\"icon\" id=\"backBtn\" title=\"Back (Alt+&#8592;)\">&#8592;</button>\n    <button type=\"button\" class=\"icon\" id=\"fwdBtn\" title=\"Forward (Alt+&#8594;)\">&#8594;</button>\n    <button type=\"button\" class=\"icon\" id=\"reloadBtn\" title=\"Reload\">&#8635;</button>\n    <form id=\"barForm\"><input type=\"text\" id=\"barInput\" autocomplete=\"off\" placeholder=\"example.com or search words\"></form>\n    <button type=\"button\" class=\"icon\" id=\"starBtn\" title=\"Bookmark this page\">&#9734;</button>\n    <span class=\"badge\" id=\"badge\"></span>\n  </div>\n  <div class=\"wake\" id=\"wake\" hidden><div class=\"spinner\"></div>\n    <span>Waking up the server… Free Render servers sleep when nobody uses them and can take up to a minute to start.</span></div>\n</div>\n\n<div id=\"stage\">\n  <div id=\"home\">\n  <main>\n    <h1>Simple Proxy</h1>\n    <p class=\"sub\">Enter a web address or a search. Sites open right here in this file.</p>\n\n    <section class=\"setup\" id=\"setup\" hidden>\n      <h2 id=\"setupTitle\">Connect to your relay server</h2>\n      <p>This file reaches websites through a relay, because web pages can't open internet connections\n         on their own. Enter your Simple Proxy server's address and password. Leave the password empty if your server doesn't have one.</p>\n      <form id=\"setupForm\" class=\"fields\">\n        <input type=\"text\" id=\"serverInput\" placeholder=\"https://simple-proxy-xxxx.onrender.com (or empty)\" autocomplete=\"off\">\n        <input type=\"password\" id=\"passInput\" placeholder=\"Password\" autocomplete=\"current-password\">\n        <label class=\"note\" for=\"relayInput\">Relay for Private mode. Leave empty to use your server's relay, or pick a public Wisp relay\n          (then you don't need a server at all, but Full mode does):</label>\n        <input type=\"text\" id=\"relayInput\" list=\"relayList\" placeholder=\"Your server's relay\" autocomplete=\"off\">\n        <datalist id=\"relayList\">\n          <option value=\"wss://wisp.mercurywork.shop/\">Public relay by Mercury Workshop</option>\n          <option value=\"wss://anura.pro/\">Public relay by Mercury Workshop (Anura)</option>\n        </datalist>\n        <button type=\"submit\" id=\"setupBtn\">Connect</button>\n      </form>\n      <p class=\"note\">A public relay can't read your pages (curl encrypts HTTPS inside this file), but it can see which sites you visit.</p>\n      <p class=\"err\" id=\"setupErr\"></p>\n      <p class=\"note\" id=\"setupWait\" hidden>Checking the password… A sleeping server can take up to a minute to wake up.</p>\n      <p class=\"note\" id=\"saveNote\" hidden>This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so\n         you'll enter these again each time, and bookmarks and history last only until you close it.</p>\n    </section>\n\n    <div class=\"modal\" id=\"saveDialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"saveTitle\" hidden>\n      <div class=\"box\">\n        <div class=\"icon\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <circle cx=\"8\" cy=\"15\" r=\"4\"/><path d=\"m10.8 12.2 8.7-8.7M17 6l2.5 2.5M14.5 8.5 16.5 10.5\"/></svg></div>\n        <h3 id=\"saveTitle\">Save your password?</h3>\n        <p>If you save it, this file connects straight away next time you open it. If not, it asks for the password each time.\n           Only a key made from the password is kept, in this browser, not the password itself.</p>\n        <div class=\"btns\">\n          <button type=\"button\" class=\"ghost\" id=\"saveNo\">Not now</button>\n          <button type=\"button\" id=\"saveYes\">Save password</button>\n        </div>\n      </div>\n    </div>\n\n    <section id=\"app\" hidden>\n      <form class=\"big\" id=\"goForm\">\n        <input type=\"text\" id=\"urlInput\" placeholder=\"example.com or search words\" autocomplete=\"off\" required>\n        <button type=\"submit\" id=\"goBtn\">Go</button>\n      </form>\n      <div class=\"quick\">\n        <button type=\"button\" data-url=\"https://en.wikipedia.org/wiki/Main_Page\">Wikipedia</button>\n        <button type=\"button\" data-url=\"https://news.ycombinator.com\">Hacker News</button>\n        <button type=\"button\" data-url=\"https://lite.duckduckgo.com/lite/\">DuckDuckGo Lite</button>\n        <button type=\"button\" data-url=\"https://example.com\">example.com</button>\n      </div>\n      <div class=\"modes\">\n        <label><input type=\"radio\" name=\"mode\" value=\"curl\" checked>\n          <span><b>Private</b>curl in this file encrypts everything. Most sites work.</span></label>\n        <label><input type=\"radio\" name=\"mode\" value=\"server\">\n          <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>\n      </div>\n      <label class=\"scripts\" title=\"Pages run their own JavaScript, with everything they load going through curl in this file. Turn it off for simple, fast pages without scripts.\">\n        <input type=\"checkbox\" id=\"scriptsToggle\"> Run site scripts in Private mode (beta)</label>\n      <div class=\"row\">\n        <div class=\"status\"><span class=\"dot\" id=\"dot\"></span><span id=\"statusText\">Loading curl…</span></div>\n        <label>Search with <select id=\"engine\"></select></label>\n        <button type=\"button\" class=\"ghost\" id=\"changeBtn\">Change server</button>\n      </div>\n\n      <div class=\"list\">\n        <div class=\"head\"><h3>Bookmarks</h3></div>\n        <ul id=\"bookmarks\"></ul><p class=\"empty\" id=\"noBookmarks\">Press &#9734; in the toolbar to bookmark a page.</p>\n      </div>\n      <div class=\"list\">\n        <div class=\"head\"><h3>History</h3><button type=\"button\" class=\"ghost\" id=\"clearHistory\">Clear history</button></div>\n        <ul id=\"history\"></ul><p class=\"empty\" id=\"noHistory\">Pages you visit will show up here. History stays in this browser.</p>\n      </div>\n      <p class=\"keys\">Shortcuts: <kbd>Alt</kbd>+<kbd>L</kbd> address bar · <kbd>Alt</kbd>+<kbd>&#8592;</kbd>/<kbd>&#8594;</kbd> back/forward ·\n        <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switch tab</p>\n    </section>\n  </main>\n  </div>\n\n  <div class=\"frames\" id=\"frames\" hidden>\n    <div class=\"progress\" id=\"progress\" style=\"width:0\"></div>\n    <!-- One frame per tab is added here.\n         Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.\n         allow-forms lets this page catch form submissions and send them through curl.\n         Full mode frames show the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->\n    <div class=\"loading\" id=\"loading\" hidden><div class=\"spinner\"></div><div id=\"loadingText\">Loading…</div></div>\n  </div>\n</div>";
   function start() {
     if (window.__simpleProxyApp) return;
     window.__simpleProxyApp = true;
@@ -1567,6 +1567,10 @@ return api;
     google: ['Google', 'https://www.google.com/search?q='],
   };
   var MAX_HISTORY = 100;
+  // The Private badge: a shield with a check mark.
+  var PRIVATE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.3 2.7 3.4v4c0 3.3 2.2 6.1 5.3 7.3 3.1-1.2 5.3-4 5.3-7.3v-4z" ' +
+    'fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>' +
+    '<path d="m5.5 8.2 1.7 1.7 3.3-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var $ = function (id) { return document.getElementById(id); };
   // Settings, bookmarks and history are saved in the browser. When this file is
@@ -2056,7 +2060,8 @@ return api;
     $('starBtn').title = on ? 'Remove bookmark' : 'Bookmark this page';
     var m = onHome ? mode : t.mode;
     var js = onHome ? runScripts : t.frame && t.frame.dataset.kind === 'curl-js';
-    $('badge').textContent = m === 'server' ? 'Full' : '🔒 Private';
+    if (m === 'server') $('badge').textContent = 'Full';
+    else $('badge').innerHTML = PRIVATE_ICON + '<span>Private</span>';
     $('badge').className = 'badge' + (m === 'server' ? '' : ' private');
     $('badge').title = m === 'server'
       ? 'The server loads and rewrites this page. Scripts run.'
@@ -2146,12 +2151,22 @@ return api;
     if (rawRelay && !r) { $('setupErr').textContent = "The relay doesn't look like a wss:// address."; return; }
     if (!s && !r) { $('setupErr').textContent = 'Enter your server, or pick a public relay.'; return; }
     $('setupErr').textContent = '';
-    store(KEY.relay, r || null);
     var pw = $('passInput').value;
     var key = pw ? await sha256hex('simple-proxy:' + pw) : '';
+    if (s) {
+      $('setupBtn').disabled = true;
+      $('setupBtn').textContent = 'Checking…';
+      var problem = await checkPassword(s, key);
+      $('setupBtn').disabled = false;
+      $('setupBtn').textContent = 'Connect';
+      if (problem) { $('setupErr').textContent = problem; $('passInput').focus(); return; }
+    }
+    store(KEY.relay, r || null);
     store(KEY.server, s);
-    store(KEY.token, key);
-    if (canReload) { location.reload(); return; } // start again with the new server
+    // The password is asked each time the file is opened, unless it's saved.
+    var keep = !pw || !canStore ? true : await askSavePassword();
+    store(KEY.token, keep ? key : null);
+    if (canReload && keep) { location.reload(); return; } // start again with the new server
     // Can't save or reload here (a reload would forget it, or come back empty): switch over in place.
     server = s; serverHost = s.replace(/^https?:\/\//, ''); token = key; configured = true; relayCustom = r;
     if (!server && mode === 'server') { mode = 'curl'; store(KEY.mode, mode); }
@@ -2160,6 +2175,44 @@ return api;
     showApp();
     if (curlReady) curlReady.then(refreshTicket, function () {});
   });
+
+  // Returns why the password doesn't work, or '' when it does (or can't be checked from here).
+  async function checkPassword(s, key) {
+    var wait = setTimeout(function () { $('setupWait').hidden = false; }, 2500);
+    try {
+      var ctrl = new AbortController();
+      var limit = setTimeout(function () { ctrl.abort(); }, 75000);
+      var r = await fetch(s + '/__proxy/wisp-ticket', {
+        method: 'POST', body: key, headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal: ctrl.signal,
+      });
+      var text = (await r.text()).trim();
+      clearTimeout(limit);
+      if (r.status === 401) return key ? 'Wrong password.' : 'This server needs a password.';
+      if (r.status === 429) return text || 'Too many wrong passwords. Try again in a few minutes.';
+      return '';
+    } catch (e) {
+      return '';   // couldn't reach it from here; pages will say if the password is wrong
+    } finally {
+      clearTimeout(wait);
+      $('setupWait').hidden = true;
+    }
+  }
+
+  function askSavePassword() {
+    return new Promise(function (resolve) {
+      var dlg = $('saveDialog');
+      dlg.hidden = false;
+      $('saveYes').focus();
+      function done(v) {
+        dlg.hidden = true;
+        $('saveYes').onclick = $('saveNo').onclick = dlg.onkeydown = null;
+        resolve(v);
+      }
+      $('saveYes').onclick = function () { done(true); };
+      $('saveNo').onclick = function () { done(false); };
+      dlg.onkeydown = function (e) { if (e.key === 'Escape') done(false); };
+    });
+  }
 
   $('changeBtn').addEventListener('click', function () {
     store(KEY.token, null);
@@ -2695,7 +2748,7 @@ return api;
 
   function closeDoc(t) {
     if (!t.doc) return;
-    t.doc.sockets.forEach(function (ws) { try { ws.close(); } catch (e) {} });
+    killDoc(t.doc);
     t.doc = null;
   }
 
@@ -2788,8 +2841,29 @@ return api;
     return out;
   }
 
-  async function renderScripted(t, html, base, my, referrer) {
-    freeBlobs(t);
+  // Each page, and each frame inside a page, is a "doc": a sealed-off document with
+  // its own runtime, talking to this file with a token (the page) or through its
+  // own message channel (frames inside it).
+  var MAX_DEPTH = 4, MAX_FRAMES = 40;
+  function newDoc(t, url, parent) {
+    var origin = '';
+    try { origin = new URL(url).origin; } catch (e) {}
+    return { id: ++docCount, token: Math.random().toString(36).slice(2) + Date.now().toString(36), url: url, origin: origin,
+             sockets: new Map(), children: new Map(), parent: parent || null, depth: parent ? parent.depth + 1 : 0,
+             alive: true, send: function () {} };
+  }
+  function killDoc(doc) {
+    if (!doc || !doc.alive) return;
+    doc.alive = false;
+    doc.sockets.forEach(function (ws) { try { ws.close(); } catch (e) {} });
+    doc.children.forEach(killDoc);
+    if (doc.port) try { doc.port.close(); } catch (e) {}
+  }
+  function rootDoc(doc) { while (doc.parent) doc = doc.parent; return doc; }
+
+  // Turns a page's HTML into the document written into its frame: scripts and
+  // stylesheets fetched through curl and rewritten, and the runtime put first.
+  async function buildDoc(t, html, base, stale, referrer, docInfo) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var refresh = null;
     doc.querySelectorAll('meta[http-equiv]').forEach(function (m) {
@@ -2802,11 +2876,24 @@ return api;
     });
     doc.querySelectorAll('base, noscript, script[nomodule], link[rel~="preload"], link[rel~="modulepreload"], link[rel~="prefetch"], ' +
       'link[rel~="preconnect"], link[rel~="dns-prefetch"], link[rel~="manifest"]').forEach(function (el) { el.remove(); });
-    doc.querySelectorAll('iframe, frame, object, embed, applet').forEach(function (el) {
+    // Frames inside the page: the runtime asks this file for them (see loadChild).
+    doc.querySelectorAll('iframe').forEach(function (el) {
+      var src = (el.getAttribute('src') || '').trim();
+      if (el.hasAttribute('srcdoc')) {
+        el.setAttribute('data-sp-srcdoc', el.getAttribute('srcdoc'));
+        el.removeAttribute('srcdoc');
+        el.removeAttribute('src');
+      } else if (src && !/^(about|javascript|data|blob):/i.test(src)) {
+        var u = abs(src, base);
+        el.removeAttribute('src');
+        if (u && isHttp(u)) el.setAttribute('data-sp-frame', u);
+      }
+    });
+    doc.querySelectorAll('frame, object, embed, applet').forEach(function (el) {
       var src = abs(el.getAttribute('src') || el.getAttribute('data') || '', base);
       var a = doc.createElement('a');
       a.textContent = src ? '[embedded content: ' + src + ']' : '[embedded content]';
-      if (src) a.setAttribute('href', src);
+      if (src) { a.setAttribute('href', src); a.setAttribute('target', '_blank'); }
       el.replaceWith(a);
     });
     doc.querySelectorAll('*').forEach(function (el) {
@@ -2827,7 +2914,7 @@ return api;
 
     // Scripts: fetched through curl, rewritten, and written into the page where they
     // were, so they run in order. defer and async ones go at the end of the page.
-    var add = makeQueue(t, 8, my), later = [], roots = [];
+    var add = makeLimiter(8), later = [], roots = [];
     var jobs = Array.from(doc.querySelectorAll('script')).map(function (s) {
       var type = (s.getAttribute('type') || '').trim().toLowerCase();
       var src = s.getAttribute('src'), u = src ? abs(src, base) : null;
@@ -2847,14 +2934,12 @@ return api;
       s.setAttribute('data-sp-src', u);
       if (s.hasAttribute('defer') || s.hasAttribute('async')) later.push(s);
       s.removeAttribute('defer'); s.removeAttribute('async');
-      return new Promise(function (done) {
-        add(function () {
-          return curlFetch(u, { headers: { Accept: '*/*' } })
-            .then(function (r) { return r.ok ? r.text().then(function (code) { return [code, r.url || u]; }) : null; })
-            .then(function (res) { s.textContent = res ? safeScript(spRewrite(res[0], { base: res[1] })) : ''; },
-                  function () { s.textContent = ''; })
-            .then(done);
-        });
+      return add(function () {
+        if (stale()) return Promise.resolve();
+        return curlFetch(u, { headers: { Accept: '*/*', Referer: base.split('#')[0] } })
+          .then(function (r) { return r.ok ? r.text().then(function (code) { return [code, r.url || u]; }) : null; })
+          .then(function (res) { s.textContent = res ? safeScript(spRewrite(res[0], { base: res[1] })) : ''; },
+                function () { s.textContent = ''; });
       });
     }).filter(Boolean);
 
@@ -2874,19 +2959,17 @@ return api;
       }));
     });
 
-    setLoading(t, 'Loading the page\'s scripts…');
     var modsJob = crawlModules(roots, [], imports);
     await Promise.all([Promise.all(jobs), Promise.race([Promise.all(cssJobs), sleep(2500)]), modsJob]);
     var modules = await modsJob;
-    if (my !== t.navId) return;
+    if (stale()) return null;
     later.forEach(function (s) { doc.body.appendChild(s); });
 
-    var frame = frameFor(t, 'curl-js');
-    var pageUrl = new URL(base);
-    t.doc = { id: ++docCount, token: Math.random().toString(36).slice(2) + Date.now().toString(36), origin: pageUrl.origin, sockets: new Map() };
-    if (t.hist[t.pos]) { t.hist[t.pos].doc = t.doc.id; t.hist[t.pos].key = 0; }
-    var cfg = { token: t.doc.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
-                storage: siteStore[pageUrl.origin] || {}, modules: modules, imports: imports, refresh: refresh };
+    var top = rootDoc(docInfo), par = docInfo.parent;
+    var cfg = { token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
+                storage: siteStore[docInfo.origin] || {}, modules: modules, imports: imports, refresh: refresh,
+                depth: docInfo.depth, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
+                topUrl: top.url, topOrigin: top.origin };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -2897,25 +2980,98 @@ return api;
     doc.head.insertBefore(rt, doc.head.firstChild);
     doc.head.insertBefore(baseEl, rt);
     doc.head.insertBefore(csp, baseEl);
+    return { html: (doc.doctype ? '<!DOCTYPE html>' : '') + doc.documentElement.outerHTML, title: doc.title || '' };
+  }
 
-    t.title = doc.title || '';
+  // Runs jobs at most `limit` at a time; returns a promise for each job.
+  function makeLimiter(limit) {
+    var running = 0, waiting = [];
+    function next() {
+      while (running < limit && waiting.length) {
+        var w = waiting.shift();
+        running++;
+        w.job().catch(function () {}).then(function () { running--; w.done(); next(); });
+      }
+    }
+    return function (job) { return new Promise(function (done) { waiting.push({ job: job, done: done }); next(); }); };
+  }
+
+  async function renderScripted(t, html, base, my, referrer) {
+    freeBlobs(t);
+    var doc = newDoc(t, base, null);
+    setLoading(t, 'Loading the page\'s scripts…');
+    var out = await buildDoc(t, html, base, function () { return my !== t.navId; }, referrer, doc);
+    if (!out || my !== t.navId) return;
+    var frame = frameFor(t, 'curl-js');
+    closeDoc(t);
+    t.doc = doc;
+    doc.send = function (m, transfer) { try { frame.contentWindow.postMessage(m, '*', transfer || []); } catch (e) {} };
+    if (t.hist[t.pos]) { t.hist[t.pos].doc = doc.id; t.hist[t.pos].key = 0; }
+    t.title = out.title;
     titleVisit(base, t.title);
     render();
     frame.onload = null;
-    frame.srcdoc = (doc.doctype ? '<!DOCTYPE html>' : '') + doc.documentElement.outerHTML;
+    frame.srcdoc = out.html;
+  }
+
+  // A frame inside a page (or a page that frame moves to): fetched and built like a
+  // page, then handed to the page around it, with a message channel of its own.
+  async function loadChild(t, parent, d) {
+    if (!parent.alive) return;
+    var old = parent.children.get(d.fid);
+    if (old) { killDoc(old); parent.children.delete(d.fid); }
+    function give(html, url, child, port) {
+      if (!parent.alive) { if (port) port.close(); return; }
+      parent.send({ sp: parent.token, op: 'frame-doc', fid: d.fid, html: html, url: url,
+                    origin: child ? child.origin : '', token: child ? child.token : '' }, port ? [port] : []);
+    }
+    function note(text) {
+      return '<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;' +
+        'font:13px system-ui,sans-serif;color:#888;background:#f6f6f6">' + text + '</body>';
+    }
+    if (parent.depth + 1 > MAX_DEPTH || parent.children.size >= MAX_FRAMES) { give(note('Frame not loaded'), d.url || '', null, null); return; }
+    var html, base;
+    if (d.html != null) { html = String(d.html); base = parent.url; }
+    else {
+      try {
+        var headers = Object.assign({ Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }, d.headers || {});
+        headers.Referer = parent.url.split('#')[0];
+        var r = await curlFetch(d.url, { method: d.method || 'GET', body: d.body, headers: headers });
+        base = r.url || d.url;
+        var type = (r.headers.get('content-type') || '').toLowerCase();
+        if (!type || type.indexOf('html') > -1 || type.indexOf('xml+xhtml') > -1) html = await r.text();
+        else if (type.indexOf('image/') === 0) html = '<!DOCTYPE html><body style="margin:0"><img src="' + esc(base) + '" style="max-width:100%">';
+        else html = note('<a href="' + esc(base) + '" target="_blank">Open this in a new tab</a>');
+      } catch (e) {
+        base = d.url;
+        html = note("Couldn't load this frame");
+      }
+    }
+    if (!parent.alive) return;
+    var child = newDoc(t, base, parent);
+    if (d.html != null) child.origin = parent.origin;
+    child.fid = d.fid;
+    parent.children.set(d.fid, child);
+    var out = await buildDoc(t, html, base, function () { return !child.alive; }, parent.url, child);
+    if (!out || !child.alive) return;
+    var ch = new MessageChannel();
+    child.port = ch.port1;
+    ch.port1.onmessage = function (e) { if (child.alive) handleDoc(t, child, e.data); };
+    child.send = function (m, transfer) { try { ch.port1.postMessage(m, transfer || []); } catch (e) {} };
+    give(out.html, base, child, ch.port2);
   }
 
   /* -------- requests from pages */
 
-  function reply(t, win, id, data, transfer) {
-    data.sp = t.doc.token; data.op = 'reply'; data.id = id;
-    try { win.postMessage(data, '*', transfer || []); } catch (e) {}
+  function reply(doc, id, data, transfer) {
+    if (!doc.alive) return;
+    data.sp = doc.token; data.op = 'reply'; data.id = id;
+    doc.send(data, transfer);
   }
 
-  async function frameFetch(t, d, win) {
-    var doc = t.doc;
+  async function frameFetch(t, doc, d) {
     try {
-      var page = new URL(d.page || t.url), target = new URL(d.url);
+      var page = new URL(d.page || doc.url), target = new URL(d.url);
       var cross = page.origin !== target.origin;
       var headers = {};
       Object.keys(d.headers || {}).forEach(function (k) {
@@ -2927,36 +3083,35 @@ return api;
       var credentials = d.asset ? 'include' : d.credentials === 'omit' || (cross && d.credentials !== 'include') ? 'omit' : 'include';
       var r = await curlFetch(d.url, { method: d.method, headers: headers, body: d.body || undefined, credentials: credentials });
       var buf = await r.arrayBuffer();
-      if (t.doc !== doc) return;
+      if (!doc.alive) return;
       if (cross && !d.asset) {
         // Like a browser: another site's answer is only readable if that site allows it.
         var allow = r.headers.get('access-control-allow-origin');
         var ok = credentials === 'include'
           ? allow === page.origin && r.headers.get('access-control-allow-credentials') === 'true'
           : allow === '*' || allow === page.origin;
-        if (!ok) { reply(t, win, d.id, { error: 'Failed to fetch' }); return; }
+        if (!ok) { reply(doc, d.id, { error: 'Failed to fetch' }); return; }
       }
       var hs = [];
       r.headers.forEach(function (v, k) { if (!/^set-cookie2?$/i.test(k)) hs.push([k, v]); });
-      reply(t, win, d.id, { status: r.status, statusText: r.statusText, url: r.url || d.url, redirected: !!r.redirected,
-                            headers: hs, body: buf, cookies: pageCookies(t.url) }, [buf]);
+      reply(doc, d.id, { status: r.status, statusText: r.statusText, url: r.url || d.url, redirected: !!r.redirected,
+                         headers: hs, body: buf, cookies: pageCookies(doc.url) }, [buf]);
     } catch (err) {
-      if (t.doc === doc) reply(t, win, d.id, { error: 'Failed to fetch' });
+      reply(doc, d.id, { error: 'Failed to fetch' });
     }
   }
 
-  async function frameSocket(t, d, win) {
-    var doc = t.doc;
+  async function frameSocket(t, doc, d) {
     function send(m) {
-      if (t.doc !== doc) return;
+      if (!doc.alive) return;
       m.sp = doc.token; m.op = 'ws'; m.wid = d.wid;
-      try { win.postMessage(m, '*'); } catch (e) {}
+      doc.send(m);
     }
     try {
       await startCurl();
       await ensureRelay();
-      if (t.doc !== doc) return;
-      var page = new URL(d.page || t.url);
+      if (!doc.alive) return;
+      var page = new URL(d.page || doc.url);
       var ws = new libcurl.WebSocket(d.url, d.protocols && d.protocols.length ? d.protocols : null,
                                      { headers: { Origin: page.origin, 'User-Agent': navigator.userAgent } });
       ws.binaryType = 'arraybuffer';
@@ -2971,30 +3126,36 @@ return api;
     }
   }
 
-  window.addEventListener('message', function (e) {
-    var d = e.data;
-    if (!d || typeof d !== 'object' || !d.sp || !d.op) return;
-    var t = tabForWindow(e.source);
-    if (!t || !t.doc || d.sp !== t.doc.token) return;
-    var doc = t.doc, win = e.source;
+  // A request from a page (doc.parent is null) or from a frame inside one.
+  function handleDoc(t, doc, d) {
+    if (!d || typeof d !== 'object' || d.sp !== doc.token || !doc.alive) return;
+    var isTop = !doc.parent;
     switch (d.op) {
-      case 'fetch': frameFetch(t, d, win); break;
+      case 'fetch': frameFetch(t, doc, d); break;
       case 'modules':
-        crawlModules([d.url], d.known, {}).then(function (m) { if (t.doc === doc) reply(t, win, d.id, { modules: m }); });
+        crawlModules([d.url], d.known, {}).then(function (m) { reply(doc, d.id, { modules: m }); });
         break;
+      case 'frame': loadChild(t, doc, d); break;
       case 'nav':
         if (d.target === '_blank') { newTab(d.url, 'curl', false); break; }
-        go(t, { url: d.url, method: d.method, body: d.body, headers: d.headers, referrer: t.url }, !d.replace);
+        if (!isTop && d.target !== '_top' && d.target !== '_parent') {
+          loadChild(t, doc.parent, { fid: doc.fid, url: d.url, method: d.method, body: d.body, headers: d.headers });
+          break;
+        }
+        go(t, { url: d.url, method: d.method, body: d.body, headers: d.headers, referrer: doc.url }, !d.replace);
         break;
       case 'open': newTab(d.url, 'curl'); break;
       case 'state':
         try { if (new URL(d.url).origin !== doc.origin) break; } catch (err) { break; }
+        doc.url = d.url;
+        if (!isTop) break;
         if (d.push) { pushHistory(t, { url: d.url, doc: doc.id, key: d.key }); addVisit(d.url, t.title); }
         else if (t.hist[t.pos]) { t.hist[t.pos].url = d.url; t.hist[t.pos].key = d.key; }
         t.url = d.url;
         render();
         break;
       case 'title':
+        if (!isTop) break;
         t.title = String(d.title || '');
         if (t.title) titleVisit(t.url, t.title);
         render();
@@ -3002,13 +3163,20 @@ return api;
       case 'cookie':
         try { if (new URL(d.url).origin === doc.origin) setJsCookie(d.url, String(d.str)); } catch (err) {}
         break;
-      case 'store': siteStore[doc.origin] = d.data; break;
+      case 'store': if (doc.origin) siteStore[doc.origin] = d.data; break;
       case 'hist': if (d.n < 0) back(t); else forward(t); break;
       case 'key': if (t.id === activeId) handleKey(d); break;
-      case 'ws-open': frameSocket(t, d, win); break;
+      case 'ws-open': frameSocket(t, doc, d); break;
       case 'ws-send': { var ws = doc.sockets.get(d.wid); if (ws) try { ws.send(d.data); } catch (err) {} } break;
       case 'ws-close': { var wc = doc.sockets.get(d.wid); if (wc) try { wc.close(d.code, d.reason); } catch (err) {} } break;
     }
+  }
+
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || !d.sp || !d.op) return;
+    var t = tabForWindow(e.source);
+    if (t && t.doc) handleDoc(t, t.doc, d);
   });
 
   // Rewrites a page's JavaScript so it sees the page's real address instead of
@@ -3226,7 +3394,18 @@ return api;
 
     /* -------- talking to this file */
     var nextId = 1, waits = new Map();
-    function post(m, transfer) { m.sp = token; try { P.postMessage(m, '*', transfer || []); } catch (e) {} }
+    var depth = CFG.depth || 0, port = null, queue = [];
+    var msgSource = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'source').get;
+    var msgOrigin = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'origin').get;
+    var senders = new WeakMap();   // window -> the site its last message came from (see wrapWin)
+    // A page talks to this file directly. A frame inside a page gets a message
+    // channel from the page around it, and holds its messages until then.
+    function post(m, transfer) {
+      m.sp = token;
+      if (!depth) { try { P.postMessage(m, '*', transfer || []); } catch (e) {} return; }
+      if (port) { try { port.postMessage(m, transfer || []); } catch (e) {} }
+      else queue.push([m, transfer]);
+    }
     function call(op, m, transfer) {
       return new Promise(function (res, rej) {
         var id = nextId++;
@@ -3235,10 +3414,9 @@ return api;
         post(m, transfer);
       });
     }
-    W.addEventListener('message', function (e) {
-      var d = e.data;
-      if (e.source !== P || !d || d.sp !== token) return;
-      e.stopImmediatePropagation();
+    function inbound(d, ports) {
+      if (!d || d.sp !== token) return;
+      if (d.op === 'frame-doc') { frameDoc(d, ports && ports[0]); return; }
       if (d.op === 'reply') {
         var w = waits.get(d.id);
         if (!w) return;
@@ -3247,7 +3425,22 @@ return api;
         if (d.error) w.rej(new TypeError(d.error)); else w.res(d);
       } else if (d.op === 'ws') wsEvent(d);
       else if (d.op === 'pop') popTo(d);
+    }
+    W.addEventListener('message', function (e) {
+      var d = e.data, src = msgSource.call(e);
+      if (!d || typeof d !== 'object') return;
+      if (d.spHello) { if (frameHello(src, d.spHello)) e.stopImmediatePropagation(); return; }
+      if (d.spFrom && src) { senders.set(src, String(d.spFrom)); e.stopImmediatePropagation(); return; }
+      if (src !== P || d.sp !== token) return;
+      e.stopImmediatePropagation();
+      if (!depth) { inbound(d, e.ports); return; }
+      if (d.op === 'port' && e.ports && e.ports[0] && !port) {
+        port = e.ports[0];
+        port.onmessage = function (ev) { inbound(ev.data, ev.ports); };
+        queue.splice(0).forEach(function (q) { post(q[0], q[1]); });
+      }
     }, true);
+    if (depth) { try { P.postMessage({ spHello: token }, '*'); } catch (e) {} }
 
     function absU(u, base) { try { return new URL(String(u).trim(), base || cur.href).href; } catch (e) { return null; } }
     function isHttp(u) { return /^https?:/i.test(u || ''); }
@@ -3299,10 +3492,28 @@ return api;
     });
     defProp(OP, '__sp$top', {
       configurable: true,
-      get: function () { return this === W ? W : this.top; },
+      get: function () { return this === W ? topWin() : this.top; },
       set: function () {}
     });
-    defProp(W, 'parent', { configurable: true, get: function () { return W; } });
+    // A page sees itself as the top window. A frame inside it sees the page around it.
+    defProp(W, 'parent', { configurable: true, get: function () { return depth ? parentWin() : W; } });
+    function parentWin() {
+      return wrapWin(P, { url: function () { return CFG.parentUrl; }, go: function (u) { nav(u, { target: '_parent' }); },
+                          parent: topWin, top: topWin });
+    }
+    function topWin() {
+      if (!depth) return W;
+      var real = P;
+      for (var i = 1; i < depth; i++) real = real.parent;
+      return wrapWin(real, { url: function () { return CFG.topUrl; }, go: function (u) { nav(u, { target: '_top' }); } });
+    }
+    // Messages to this page's own window: the real address of this frame is a blank
+    // one, so a message for the page's address would be dropped.
+    var realPostMessage = W.postMessage;
+    W.postMessage = function (msg, o, tr) {
+      if (o && typeof o === 'object' && !Array.isArray(o)) tr = o.transfer;
+      return realPostMessage.call(W, msg, '*', tr || []);
+    };
     defProp(W, 'opener', { configurable: true, get: function () { return null; }, set: function () {} });
     defProp(W, 'origin', { configurable: true, get: function () { return cur.origin; } });
     var DP = Document.prototype;
@@ -3654,7 +3865,8 @@ return api;
       var u = absU(raw);
       if (!u || !isHttp(u)) return false;
       remember(el, name, u);
-      if (tag === 'SCRIPT' || tag === 'IFRAME' || tag === 'EMBED' || tag === 'OBJECT') return true;
+      if (tag === 'IFRAME') { requestFrame(el, { url: u }); return true; }
+      if (tag === 'SCRIPT' || tag === 'EMBED' || tag === 'OBJECT') return true;
       if (tag === 'LINK') { if (el.isConnected) linkConnected(el); return true; }
       loadInto(el, name, u, name);
       return true;
@@ -3728,6 +3940,106 @@ return api;
       });
     }
 
+    /* -------- frames inside the page: each is a sealed-off document of its own,
+       which this file loads and the page shows with srcdoc */
+    var frames = new Map(), frameOf = new WeakMap(), ourSrcdoc = new WeakMap(), nextFid = 1, wraps = new WeakMap();
+    var cwDesc = Object.getOwnPropertyDescriptor(W.HTMLIFrameElement.prototype, 'contentWindow');
+    function realWin(el) { return cwDesc.get.call(el); }
+    function originOf(u) { try { return new URL(u).origin; } catch (e) { return cur.origin; } }
+    function requestFrame(el, o) {
+      if (frames.size >= 60 && !frameOf.has(el)) return;
+      var old = frameOf.get(el);
+      if (old) frames.delete(old);
+      var fid = nextFid++;
+      frameOf.set(el, fid);
+      frames.set(fid, { el: el, url: o.url || cur.href, origin: o.url ? originOf(o.url) : cur.origin, html: o.html, token: '', port: null });
+      post({ op: 'frame', fid: fid, url: o.url || cur.href, html: o.html });
+    }
+    function frameDoc(d, p) {
+      var fr = frames.get(d.fid);
+      if (!fr || frameOf.get(fr.el) !== d.fid) { if (p) p.close(); return; }
+      fr.url = d.url || fr.url; fr.origin = d.origin || fr.origin; fr.token = d.token; fr.port = p || null;
+      ourSrcdoc.set(fr.el, d.html);
+      removeAttr.call(fr.el, 'src');
+      setAttr.call(fr.el, 'srcdoc', d.html);
+    }
+    // A frame's runtime says hello when it starts; it gets its message channel back.
+    function frameHello(src, tk) {
+      var hit = false;
+      frames.forEach(function (fr) {
+        if (hit || fr.token !== tk || !fr.port || realWin(fr.el) !== src) return;
+        try { src.postMessage({ sp: tk, op: 'port' }, '*', [fr.port]); } catch (e) {}
+        fr.port = null; hit = true;
+      });
+      return hit;
+    }
+    function frameByWin(win) {
+      var hit = null;
+      frames.forEach(function (fr) { if (!hit && realWin(fr.el) === win) hit = fr; });
+      return hit;
+    }
+    // Other windows (frames, the page around a frame) as the page's code sees them:
+    // their addresses are the sites' ones, and messages to them aren't dropped.
+    function wrapWin(real, info) {
+      if (!real) return real;
+      var w = wraps.get(real);
+      if (w) return w;
+      var loc = {};
+      defProp(loc, 'href', { enumerable: true, get: function () { return info.url(); }, set: function (u) { info.go(u); } });
+      defProp(loc, 'origin', { enumerable: true, get: function () { return originOf(info.url()); } });
+      loc.assign = loc.replace = function (u) { info.go(u); };
+      loc.reload = function () { info.go(info.url()); };
+      loc.toString = function () { return info.url(); };
+      w = {
+        postMessage: function (msg, o, tr) {
+          if (o && typeof o === 'object' && !Array.isArray(o)) tr = o.transfer;
+          // A note first saying which site this comes from: frames have blank origins.
+          try { real.postMessage({ spFrom: cur.origin }, '*'); } catch (e) {}
+          real.postMessage(msg, '*', tr || []);
+        },
+        focus: function () {}, blur: function () {}, close: function () {}, closed: false, length: 0
+      };
+      defProp(w, 'location', { get: function () { return loc; }, set: function (u) { info.go(u); } });
+      w.window = w.self = w.frames = w;
+      defProp(w, 'parent', { get: function () { return info.parent ? info.parent() : w; } });
+      defProp(w, 'top', { get: function () { return info.top ? info.top() : w; } });
+      wraps.set(real, w);
+      return w;
+    }
+    function frameWin(el) {
+      var real = realWin(el);
+      if (!real || !frameOf.has(el)) return real;
+      return wrapWin(real, {
+        url: function () { var fr = frames.get(frameOf.get(el)); return fr ? fr.url : 'about:blank'; },
+        go: function (u) { var x = absU(u); if (x && isHttp(x)) { remember(el, 'src', x); requestFrame(el, { url: x }); } },
+        parent: function () { return W; }, top: topWin
+      });
+    }
+    defProp(W.HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, get: function () { return frameWin(this); } });
+    var sdDesc = Object.getOwnPropertyDescriptor(W.HTMLIFrameElement.prototype, 'srcdoc');
+    if (sdDesc && sdDesc.set) defProp(W.HTMLIFrameElement.prototype, 'srcdoc', {
+      configurable: true,
+      get: function () { var fr = frames.get(frameOf.get(this)); return fr && fr.html != null ? fr.html : sdDesc.get.call(this); },
+      set: function (v) { requestFrame(this, { html: String(v) }); }
+    });
+    defProp(MessageEvent.prototype, 'source', { configurable: true, get: function () {
+      var src = msgSource.call(this);
+      if (!src || src === W) return src;
+      if (depth && src === P) return parentWin();
+      var fr = frameByWin(src);
+      if (fr) return frameWin(fr.el);
+      if (!senders.has(src)) return src;
+      return wrapWin(src, { url: function () { return senders.get(src) + '/'; }, go: function () {} });
+    } });
+    defProp(MessageEvent.prototype, 'origin', { configurable: true, get: function () {
+      var o = msgOrigin.call(this), src = msgSource.call(this);
+      if (o !== 'null' || !src) return o;
+      if (src === W) return cur.origin;
+      if (depth && src === P) return CFG.parentOrigin;
+      var fr = frameByWin(src);
+      return senders.get(src) || (fr ? fr.origin : o);
+    } });
+
     // Property setters such as img.src = ... and el.setAttribute('src', ...).
     function hookProp(proto, prop, attr) {
       var d = proto && Object.getOwnPropertyDescriptor(proto, prop);
@@ -3749,6 +4061,7 @@ return api;
     Element.prototype.setAttribute = function (name, value) {
       var n = String(name).toLowerCase();
       if (isUrlAttr(this, n) && handleAttr(this, n, value)) return;
+      if (n === 'srcdoc' && this.tagName === 'IFRAME') { requestFrame(this, { html: String(value) }); return; }
       if (n.slice(0, 2) === 'on') value = spRewrite(String(value), { base: cur.href });
       if (n === 'rel' && this.tagName === 'LINK') { setAttr.call(this, name, value); if (this.isConnected) linkConnected(this); return; }
       return setAttr.call(this, name, value);
@@ -3905,6 +4218,12 @@ return api;
       if (tag === 'STYLE') { fixStyle(el); return; }
       if (tag === 'SCRIPT') return;
       if (hasAttr.call(el, 'style')) fixStyleAttr(el);
+      if (tag === 'IFRAME') {
+        var fu = getAttr.call(el, 'data-sp-frame'), fsd = getAttr.call(el, 'data-sp-srcdoc'), sd = getAttr.call(el, 'srcdoc');
+        if (fu != null) { removeAttr.call(el, 'data-sp-frame'); remember(el, 'src', fu); requestFrame(el, { url: fu }); return; }
+        if (fsd != null) { removeAttr.call(el, 'data-sp-srcdoc'); requestFrame(el, { html: fsd }); return; }
+        if (sd != null && ourSrcdoc.get(el) !== sd) { requestFrame(el, { html: sd }); return; }
+      }
       var attrs = URL_ATTRS[tag];
       if (!attrs) return;
       attrs.forEach(function (a) {
@@ -3916,7 +4235,7 @@ return api;
     function scan(nd) {
       if (nd.nodeType !== 1) { if (nd.nodeType === 3 && nd.parentNode && nd.parentNode.tagName === 'STYLE') fixStyle(nd.parentNode); return; }
       check(nd);
-      if (nd.firstElementChild) nd.querySelectorAll('img,source,video,audio,link,input,track,style,[style]').forEach(check);
+      if (nd.firstElementChild) nd.querySelectorAll('img,source,video,audio,link,input,track,iframe,style,[style]').forEach(check);
     }
     new MutationObserver(function (records) {
       records.forEach(function (r) {
@@ -3944,15 +4263,17 @@ return api;
       var u = absU(raw);
       e.preventDefault();
       if (!u || !isHttp(u)) return;
-      var newTab = e.button === 1 || e.ctrlKey || e.metaKey || (getAttr.call(a, 'target') || '').toLowerCase() === '_blank';
-      nav(u, { target: newTab ? '_blank' : '' });
+      var tg = (getAttr.call(a, 'target') || '').toLowerCase();
+      var newTab = e.button === 1 || e.ctrlKey || e.metaKey || tg === '_blank';
+      nav(u, { target: newTab ? '_blank' : tg === '_top' || tg === '_parent' ? tg : '' });
     }
     W.addEventListener('click', onClick);
     W.addEventListener('auxclick', onClick);
     function submitForm(form, submitter) {
       var g = function (n) { return (submitter && getAttr.call(submitter, 'form' + n)) || getAttr.call(form, n) || ''; };
       var method = (g('method') || 'get').toLowerCase(), action = absU(g('action') || cur.href);
-      var target = (g('target') || '').toLowerCase() === '_blank' ? '_blank' : '';
+      var tg = (g('target') || '').toLowerCase();
+      var target = tg === '_blank' || tg === '_top' || tg === '_parent' ? tg : '';
       var fd = new FormData(form, submitter || undefined), params = new URLSearchParams();
       if (method === 'post' && (g('enctype') || '').toLowerCase() === 'multipart/form-data') {
         var r = new Request('https://x.invalid/', { method: 'POST', body: fd });
@@ -4048,7 +4369,10 @@ return api;
     $('saveNote').hidden = canStore;
     $('serverInput').value = server || (relayCustom ? '' : DEFAULT_SERVER);
     $('relayInput').value = relayCustom;
-    $('serverInput').focus();
+    // Set up before, but the password wasn't saved: just ask for it.
+    var known = load(KEY.server) !== null && !!server;
+    $('setupTitle').textContent = known ? 'Enter your password' : 'Connect to your relay server';
+    (known ? $('passInput') : $('serverInput')).focus();
   }
 
   function showApp() {
