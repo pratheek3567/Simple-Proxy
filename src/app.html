@@ -155,13 +155,21 @@
 
     <section class="setup" id="setup" hidden>
       <h2>Connect to your relay server</h2>
-      <p>This file reaches websites through your Simple Proxy server, because web pages can't open internet connections
-         on their own. Enter its address and password. Leave the password empty if your server doesn't have one.</p>
+      <p>This file reaches websites through a relay, because web pages can't open internet connections
+         on their own. Enter your Simple Proxy server's address and password. Leave the password empty if your server doesn't have one.</p>
       <form id="setupForm" class="fields">
-        <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com" autocomplete="off" required>
+        <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com (or empty)" autocomplete="off">
         <input type="password" id="passInput" placeholder="Password" autocomplete="current-password">
+        <label class="note" for="relayInput">Relay for Private mode. Leave empty to use your server's relay, or pick a public Wisp relay
+          (then you don't need a server at all, but Full mode does):</label>
+        <input type="text" id="relayInput" list="relayList" placeholder="Your server's relay" autocomplete="off">
+        <datalist id="relayList">
+          <option value="wss://wisp.mercurywork.shop/">Public relay by Mercury Workshop</option>
+          <option value="wss://anura.pro/">Public relay by Mercury Workshop (Anura)</option>
+        </datalist>
         <button type="submit" id="setupBtn">Connect</button>
       </form>
+      <p class="note">A public relay can't read your pages (curl encrypts HTTPS inside this file), but it can see which sites you visit.</p>
       <p class="err" id="setupErr"></p>
       <p class="note" id="saveNote" hidden>This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so
          you'll enter these again each time, and bookmarks and history last only until you close it.</p>
@@ -226,7 +234,7 @@
   var LIBCURL_CDN = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.js';
 
   var KEY = {
-    server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode',
+    server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode', relay: 'simpleProxyCurl.relay',
     engine: 'simpleProxyCurl.engine', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
   };
   var ENGINES = {
@@ -270,12 +278,30 @@
   function loadJson(k) { try { return JSON.parse(load(k)) || []; } catch (e) { return []; } }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  var server = normalizeServer(load(KEY.server) || DEFAULT_SERVER);
+  // An empty saved server means "no server, only a relay"; nothing saved means the default.
+  var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
   var token = load(KEY.token);               // null = not set up yet, '' = no password
   var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
   var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
-  var configured = !!server && token !== null;
+  var relayCustom = normalizeRelay(load(KEY.relay)); // '' = use the server's own relay
+  var configured = (!!server || !!relayCustom) && token !== null;
   var serverHost = server.replace(/^https?:\/\//, '');
+  if (!server && mode === 'server') mode = 'curl';   // Full mode needs a server
+
+  // Any Wisp relay works for Private mode, such as a public one: wss://host/path/
+  function normalizeRelay(s) {
+    s = (s || '').trim();
+    if (!s) return '';
+    if (/^https?:\/\//i.test(s)) s = s.replace(/^http/i, 'ws');
+    else if (!/^wss?:\/\//i.test(s)) s = (/^(localhost|127\.|\d+\.\d+\.\d+\.\d+)/.test(s) ? 'ws://' : 'wss://') + s;
+    try {
+      var u = new URL(s);
+      if (!/^wss?:$/.test(u.protocol)) return '';
+      if (!/\/$/.test(u.pathname)) u.pathname += '/';
+      return u.href;
+    } catch (e) { return ''; }
+  }
+  function relayHost() { return relayCustom ? new URL(relayCustom).host : serverHost; }
 
   function normalizeServer(s) {
     s = (s || '').trim();
@@ -349,7 +375,8 @@
     return awake;
   }
 
-  function slowText() {
+  function slowText(full) {
+    if (!full && relayCustom) return 'Still loading…';
     return 'Still loading… A sleeping free server can take up to a minute to wake up.';
   }
 
@@ -374,6 +401,7 @@
   // If this browser can't make that request (something on the computer blocks
   // it), the key goes in the relay's address instead, like older versions did.
   async function relayUrl() {
+    if (relayCustom) { ticketAt = Date.now(); return relayCustom; } // a public relay needs no ticket
     var ws = server.replace(/^http/, 'ws') + '/wisp/';
     var direct = token ? ws + token + '/' : ws;
     var r, text;
@@ -692,7 +720,7 @@
     }
     setStatus('warn', 'Starting curl…');
     startCurl().then(function () {
-      setStatus('ok', 'Private mode · curl ' + (libcurl.version && libcurl.version.lib || '') + ' built in · relay ' + serverHost);
+      setStatus('ok', 'Private mode · curl ' + (libcurl.version && libcurl.version.lib || '') + ' built in · relay ' + relayHost());
     }, function (e) { setStatus('bad', e.message); });
   }
 
@@ -723,15 +751,21 @@
 
   $('setupForm').addEventListener('submit', async function (e) {
     e.preventDefault();
-    var s = normalizeServer($('serverInput').value);
-    if (!s) { $('setupErr').textContent = "That doesn't look like a web address."; return; }
+    var raw = $('serverInput').value.trim(), rawRelay = $('relayInput').value.trim();
+    var s = normalizeServer(raw), r = normalizeRelay(rawRelay);
+    if (raw && !s) { $('setupErr').textContent = "The server doesn't look like a web address."; return; }
+    if (rawRelay && !r) { $('setupErr').textContent = "The relay doesn't look like a wss:// address."; return; }
+    if (!s && !r) { $('setupErr').textContent = 'Enter your server, or pick a public relay.'; return; }
+    $('setupErr').textContent = '';
+    store(KEY.relay, r || null);
     var pw = $('passInput').value;
     var key = pw ? await sha256hex('simple-proxy:' + pw) : '';
     store(KEY.server, s);
     store(KEY.token, key);
     if (canReload) { location.reload(); return; } // start again with the new server
     // Can't save or reload here (a reload would forget it, or come back empty): switch over in place.
-    server = s; serverHost = s.replace(/^https?:\/\//, ''); token = key; configured = true;
+    server = s; serverHost = s.replace(/^https?:\/\//, ''); token = key; configured = true; relayCustom = r;
+    if (!server && mode === 'server') { mode = 'curl'; store(KEY.mode, mode); }
     awake = null;
     $('passInput').value = '';
     showApp();
@@ -794,6 +828,7 @@
       setLoading(t, 'Loading…');
       // replace() navigates the frame without adding to the browser's own
       // history, so each tab keeps its own back/forward list.
+      if (!server) return noServer(t, entry.url);
       var target = server + '/p/' + entry.url;
       try { t.frame.contentWindow.location.replace(target); } catch (e) { t.frame.src = target; }
       render();
@@ -813,13 +848,21 @@
   // The server loads and rewrites the page; it is shown in a frame here, so the
   // tab stays on this file. Pages report their real address back for the bar.
   function openServer(t, url) {
+    if (!server) return noServer(t, url);
     var my = ++t.navId;
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Loading…');
     setTimeout(function () {
-      if (my === t.navId && t.loading) setLoading(t, slowText());
+      if (my === t.navId && t.loading) setLoading(t, slowText(true));
     }, 7000);
     t.frame.src = server + '/go?url=' + encodeURIComponent(url);
+  }
+
+  function noServer(t, url) {
+    t.url = url; t.title = ''; t.loading = false;
+    serverMessage(t, 'Full mode needs a server', 'This copy only has a Private-mode relay. Switch to Private mode on the home screen, ' +
+      'or use "Change server" to add your Simple Proxy server.');
+    render();
   }
 
   function serverMessage(t, title, text) {
@@ -1296,7 +1339,8 @@
     $('home').hidden = false;
     $('setup').hidden = false;
     $('saveNote').hidden = canStore;
-    $('serverInput').value = server || DEFAULT_SERVER;
+    $('serverInput').value = server || (relayCustom ? '' : DEFAULT_SERVER);
+    $('relayInput').value = relayCustom;
     $('serverInput').focus();
   }
 
@@ -1304,6 +1348,10 @@
     $('setup').hidden = true;
     $('app').hidden = false;
     $('chrome').hidden = false;
+    var full = document.querySelector('input[name=mode][value=server]');
+    full.disabled = !server;
+    full.parentNode.title = server ? '' : 'Full mode needs your own server. Add it with "Change server".';
+    syncModeRadios();
     if (!tabs.length) newTab(); else render();
     updateStatus();
   }
