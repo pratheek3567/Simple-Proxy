@@ -32,7 +32,7 @@ What the file has:
   | Alt+T / Alt+W | New tab / close tab |
   | Alt+1 … Alt+9 | Switch to tab 1 … 8, or the last tab |
 
-- **A wake-up message.** A free Render server sleeps after 15 minutes without visitors and takes up to a minute to start. If the server is slow to answer, the file says it's waking up and waits.
+- **A wake-up message.** A free Render server sleeps after 15 minutes without visitors and takes up to a minute to start. If the server is slow to answer, the file says it's waking up. Pages start loading right away either way, so it also works on computers where an extension or antivirus blocks that check.
 
 There are two modes, picked on the home screen:
 
@@ -105,7 +105,8 @@ $env:PROXY_PASSWORD = "change-me"; node server.js
 ### Password protection
 
 - After 5 wrong passwords within 15 minutes, that address is locked out for 5 minutes. This counts the login page, the forward proxy and the Private-mode relay together.
-- The file never puts your password, or the key made from it, in a web address. It sends the key in a request body to `/__proxy/wisp-ticket` and gets back a random ticket that works for 15 minutes; only the ticket goes in the relay's address (`/wisp/t/<ticket>/`). The file renews tickets on its own, including after the server restarts.
+- The file tries to keep the key made from your password out of web addresses. It sends the key in a request body to `/__proxy/wisp-ticket` and gets back a random ticket that works for 15 minutes; only the ticket goes in the relay's address (`/wisp/t/<ticket>/`). The file renews tickets on its own, including after the server restarts.
+- If something on the computer blocks that request, the file puts the key in the relay's address instead (`/wisp/<key>/`), as older versions did, so Private mode still works there.
 
 ## Put it on GitHub
 

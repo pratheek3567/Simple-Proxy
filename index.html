@@ -1786,27 +1786,25 @@ return api;
   /* ------------------------------------------------------ waking the server */
 
   // A free Render server sleeps after 15 minutes without visitors and takes up
-  // to a minute to start again. Both modes wait for it here, with a message.
+  // to a minute to start again; while it starts, it holds requests open. This
+  // check only shows a message while that happens. Nothing waits for it: some
+  // browsers, extensions or antivirus programs block this kind of request
+  // even though the pages themselves load fine.
   var awake = null;
   function wakeServer() {
     if (awake) return awake;
-    var started = Date.now();
     var slow = setTimeout(function () { $('wake').hidden = false; }, 3000);
-    awake = (async function () {
-      while (Date.now() - started < 3 * 60 * 1000) {
-        var ctrl = new AbortController();
-        var t = setTimeout(function () { ctrl.abort(); }, 70000);
-        try {
-          // no-cors: any answer at all means the server is up.
-          await fetch(server + '/__proxy/health', { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
-          return true;
-        } catch (e) { await sleep(3000); } finally { clearTimeout(t); }
-      }
-      throw new Error("Couldn't reach " + serverHost + '. Check your internet connection and the server address');
-    })();
-    awake.then(function () { clearTimeout(slow); $('wake').hidden = true; },
-      function () { clearTimeout(slow); $('wake').hidden = true; awake = null; });
+    var ctrl = new AbortController();
+    var limit = setTimeout(function () { ctrl.abort(); }, 70000);
+    // no-cors: any answer at all means the server is up.
+    awake = fetch(server + '/__proxy/health', { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal })
+      .then(function () { return true; }, function () { awake = null; return false; })
+      .then(function (ok) { clearTimeout(slow); clearTimeout(limit); $('wake').hidden = true; return ok; });
     return awake;
+  }
+
+  function slowText() {
+    return 'Still loading… A sleeping free server can take up to a minute to wake up.';
   }
 
   /* ---------------------------------------------------------- libcurl */
@@ -1827,21 +1825,28 @@ return api;
   // The relay needs the password, but a web address can end up in server logs.
   // So the password-derived key is sent in a request body and swapped for a
   // short-lived ticket, and only the ticket goes in the relay's address.
+  // If this browser can't make that request (something on the computer blocks
+  // it), the key goes in the relay's address instead, like older versions did.
   async function relayUrl() {
-    await wakeServer();
-    var r;
-    try {
-      r = await fetch(server + '/__proxy/wisp-ticket', {
-        method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store',
-      });
-    } catch (e) {
-      throw new Error("Couldn't reach " + serverHost + '. If it was just updated, wait a minute and try again');
-    }
-    var text = (await r.text()).trim();
-    if (r.status === 401) throw new Error('Wrong password for ' + serverHost + '. Use "Change server" on the home screen to fix it');
-    if (!r.ok) throw new Error(text || 'The relay said no (' + r.status + ')');
-    ticketAt = Date.now();
     var ws = server.replace(/^http/, 'ws') + '/wisp/';
+    var direct = token ? ws + token + '/' : ws;
+    var r, text;
+    try {
+      var ctrl = new AbortController();
+      var limit = setTimeout(function () { ctrl.abort(); }, 75000);
+      r = await fetch(server + '/__proxy/wisp-ticket', {
+        method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal: ctrl.signal,
+      });
+      text = (await r.text()).trim();
+      clearTimeout(limit);
+    } catch (e) {
+      ticketAt = Date.now();
+      return direct;
+    }
+    if (r.status === 401) throw new Error('Wrong password for ' + serverHost + '. Use "Change server" on the home screen to fix it');
+    if (r.status === 429) throw new Error(text || 'Too many wrong passwords. Try again in a few minutes');
+    ticketAt = Date.now();
+    if (!r.ok) return direct;
     return text === 'open' ? ws : ws + 't/' + text + '/';
   }
 
@@ -2133,8 +2138,10 @@ return api;
   function updateStatus() {
     if (mode === 'server') {
       setStatus('warn', 'Checking ' + serverHost + '…');
-      wakeServer().then(function () { setStatus('ok', 'Full mode · ' + serverHost); },
-        function (e) { setStatus('bad', e.message); });
+      wakeServer().then(function (ok) {
+        // A failed check doesn't mean pages won't load; see wakeServer().
+        setStatus(ok ? 'ok' : 'warn', 'Full mode · ' + serverHost + (ok ? '' : " (couldn't check it from here)"));
+      });
       return;
     }
     setStatus('warn', 'Starting curl…');
@@ -2250,18 +2257,13 @@ return api;
 
   // The server loads and rewrites the page; it is shown in a frame here, so the
   // tab stays on this file. Pages report their real address back for the bar.
-  async function openServer(t, url) {
+  function openServer(t, url) {
     var my = ++t.navId;
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Loading…');
-    try { await wakeServer(); } catch (e) {
-      if (my === t.navId) { setLoading(t, ''); serverMessage(t, "Couldn't load that page", e.message + '.'); }
-      return;
-    }
-    if (my !== t.navId) return;
     setTimeout(function () {
-      if (my === t.navId && t.loading) setLoading(t, 'Still loading…');
-    }, 8000);
+      if (my === t.navId && t.loading) setLoading(t, slowText());
+    }, 7000);
     t.frame.src = server + '/go?url=' + encodeURIComponent(url);
   }
 
@@ -2313,7 +2315,7 @@ return api;
     var my = ++t.navId;
     t.url = req.url;
     setLoading(t, curlReady ? 'Loading…' : 'Starting curl…');
-    var slow = setTimeout(function () { if (my === t.navId && t.loading) setLoading(t, 'Still loading…'); }, 8000);
+    var slow = setTimeout(function () { if (my === t.navId && t.loading) setLoading(t, slowText()); }, 7000);
 
     try {
       var r = await Promise.race([curlFetch(req.url, req), sleep(90000).then(function () {
