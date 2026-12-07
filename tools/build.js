@@ -27,6 +27,22 @@ const header = '<!DOCTYPE html>\n<!-- Built from src/app.html by tools/build.js.
 fs.writeFileSync(path.join(root, 'index.html'), out.replace(/^<!DOCTYPE html>/i, header));
 console.log(`index.html written (${mb(out)}, libcurl.js built in)`);
 
+/* ------------------------------------------------------------- dist/embed.html */
+
+// For pasting into a web page's HTML editor (site builders, blog editors, embed
+// boxes): one <iframe> with the whole app in its srcdoc attribute. Plain HTML,
+// nothing loaded from elsewhere, and the app can't clash with the page around it.
+// Every special character in the attribute is escaped, so editors that re-save
+// the HTML don't break it.
+const attr = out.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const embed = '<!-- Simple Proxy: paste this whole block into an HTML editor. https://github.com/pratheek3567/Simple-Proxy -->\n' +
+  '<iframe title="Simple Proxy" style="display:block;width:100%;height:85vh;min-height:520px;border:0;border-radius:8px;background:#0f1115" ' +
+  'allow="fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture" allowfullscreen ' +
+  `srcdoc="${attr}"></iframe>\n`;
+fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
+fs.writeFileSync(path.join(root, 'dist', 'embed.html'), embed);
+console.log(`dist/embed.html written (${mb(embed)})`);
+
 /* ------------------------------------------------------ dist/simple-proxy.js */
 
 function between(text, start, end, what) {

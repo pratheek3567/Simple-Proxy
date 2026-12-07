@@ -62,6 +62,19 @@ To show it inside another HTML file, put both files in the same folder and use a
 
 Everything works inside it. If you add a `sandbox` attribute to that frame, include at least `allow-scripts allow-same-origin allow-forms allow-popups`. Without `allow-same-origin`, the file can't save settings (you'd connect each time you open it) and Private mode can't show pages; Full mode still works.
 
+### Paste it into a web page's HTML editor
+
+[`dist/embed.html`](dist/embed.html) is the whole app as one block of plain HTML, with its CSS and JavaScript inside. Paste it into the HTML or "embed code" box of a site builder, blog editor or similar, and the app shows up in that page.
+
+1. On GitHub, open `dist/embed.html` and click **Download raw file**, or **Copy raw file**.
+2. In your editor, choose its HTML, code or embed option (not the normal text box), and paste the whole thing.
+
+It's one `<iframe>` with the app inside it, so it doesn't load anything from elsewhere and can't clash with the page's own styles or scripts. It is 2 MB, so give it a moment to paste.
+
+- The editor has to allow embedded HTML. Normal rich-text boxes usually remove frames and scripts; use the editor's HTML or embed feature.
+- Some editors put embeds in a sandboxed frame. If that frame lacks `allow-same-origin`, the app can't save settings and Private mode can't show pages; Full mode still works.
+- To change its size, edit `height:85vh;min-height:520px` at the start of the block.
+
 ### Load it from a CDN (jsDelivr)
 
 The whole app is also built as one script, [`dist/simple-proxy.js`](dist/simple-proxy.js). Any page that loads it becomes the app, so you can host it on a CDN:
@@ -79,7 +92,7 @@ The whole app is also built as one script, [`dist/simple-proxy.js`](dist/simple-
 
 ### Changing index.html
 
-`index.html` and `dist/simple-proxy.js` are built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
+`index.html`, `dist/embed.html` and `dist/simple-proxy.js` are built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
 
 The Wisp relay and WebSockets need the server's dependencies, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
 
