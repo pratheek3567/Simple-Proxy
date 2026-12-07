@@ -1,13 +1,18 @@
 #!/usr/bin/env node
-// Builds the app from src/app.html, with libcurl.js baked in, in two forms:
+// Builds the app from src/app.html, with libcurl.js baked in, in these forms:
 //   index.html             one self-contained file (USB drive, Desktop, GitHub Pages)
+//   dist/embed.html        one <iframe> block to paste into a web page's HTML editor
 //   dist/simple-proxy.js   the same app as one script, for CDNs such as jsDelivr,
 //                          which serve .html files as plain text but .js files properly.
 //                          Any page that loads it becomes the app.
+//   dist/data-url.txt      the whole app as one data: link, to paste into the address bar
+//   dist/open.html         a launcher: opens the app in an about:blank tab or as a
+//                          blob: link, or copies the data: link
 // Usage: npm run build
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'src', 'app.html'), 'utf8');
@@ -94,3 +99,106 @@ ${appCode}
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist', 'simple-proxy.js'), js);
 console.log(`dist/simple-proxy.js written (${mb(js)})`);
+
+/* ------------------------------------------- dist/data-url.txt, dist/open.html */
+
+// A data: link has to stay under 2 MB for Chrome, and the app is bigger than that,
+// so the link holds the app gzipped, plus a few lines that unpack it and write it
+// into the page. The launcher carries the same packed copy.
+const packed = zlib.gzipSync(Buffer.from(out), { level: 9 }).toString('base64');
+const UNPACK = 'function __spUnpack(z){var b=atob(z),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);' +
+  "return new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text();}";
+const loaderHead = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' +
+  '<body style="margin:0;background:#0f1115;color:#c9d1d9;font:15px system-ui,sans-serif">' +
+  '<p id="__spMsg" style="margin:40px">Starting Simple Proxy...</p><script>var __spZ="';
+const loaderTail = '";</script><script>' + UNPACK +
+  '__spUnpack(__spZ).then(function(h){__spZ=null;document.open();document.write(h);document.close();},' +
+  'function(e){document.getElementById("__spMsg").textContent="This browser can\'t unpack Simple Proxy ("+e+"). Use a recent Chrome, Edge, Firefox or Safari.";});</script>';
+// Base64 is safe in a data: link as it is; only the few lines around it need escaping.
+const dataPrefix = 'data:text/html;charset=utf-8,';
+const dataUrl = dataPrefix + encodeURIComponent(loaderHead) + packed + encodeURIComponent(loaderTail);
+if (dataUrl.length > 2 * 1024 * 1024) throw new Error('the data: link is over 2 MB, too long for Chrome');
+fs.writeFileSync(path.join(root, 'dist', 'data-url.txt'), dataUrl);
+console.log(`dist/data-url.txt written (${mb(dataUrl)})`);
+
+const launcher = `<!DOCTYPE html>
+<!-- Built by tools/build.js. Opens Simple Proxy in an about:blank tab or as a blob: link,
+     or copies it as a data: link. https://github.com/pratheek3567/Simple-Proxy -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Simple Proxy</title>
+<style>
+  body { margin: 0; background: #0f1115; color: #c9d1d9; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 560px; margin: 10vh auto; padding: 0 20px; }
+  h1 { font-size: 22px; margin: 0 0 6px; color: #fff; }
+  p { margin: 0 0 18px; color: #8b949e; }
+  button { display: block; width: 100%; text-align: left; margin: 0 0 10px; padding: 12px 14px; border: 1px solid #30363d;
+           border-radius: 8px; background: #161b22; color: #fff; font: inherit; cursor: pointer; }
+  button:hover { border-color: #58a6ff; }
+  button small { display: block; color: #8b949e; }
+  #msg { min-height: 1.5em; color: #58a6ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Open Simple Proxy</h1>
+  <p>The whole app is inside this file. Pick how to open it.</p>
+  <button type="button" id="blank">Open in an about:blank tab<small>A new tab whose address shows about:blank.</small></button>
+  <button type="button" id="blob">Open as a blob: link<small>A new tab with a blob: address.</small></button>
+  <button type="button" id="data">Copy the data: link<small>Paste it into the address bar of any tab. Browsers don't let a page open data: links itself.</small></button>
+  <p id="msg"></p>
+</main>
+<script>var __spZ="${packed}";</script>
+<script>
+${UNPACK}
+(function () {
+  var msg = document.getElementById('msg');
+  function say(t) { msg.textContent = t; }
+  function failed(e) { say("This browser can't unpack Simple Proxy (" + e + "). Use a recent Chrome, Edge, Firefox or Safari."); }
+  // The tab has to be opened straight from the click, or popup blockers stop it.
+  function newTab() {
+    var w = window.open('about:blank', '_blank');
+    if (!w) say('Your browser blocked the new tab. Allow pop-ups for this page and try again.');
+    return w;
+  }
+  document.getElementById('blank').onclick = function () {
+    var w = newTab(); if (!w) return;
+    say('Opening...');
+    __spUnpack(__spZ).then(function (h) {
+      w.document.open(); w.document.write(h); w.document.close();
+      say('Opened in a new about:blank tab.');
+    }, function (e) { w.close(); failed(e); });
+  };
+  document.getElementById('blob').onclick = function () {
+    var w = newTab(); if (!w) return;
+    say('Opening...');
+    __spUnpack(__spZ).then(function (h) {
+      // Not revoked: the app keeps working after this tab closes, but reloading the
+      // blob: tab needs this tab to still be open.
+      w.location.href = URL.createObjectURL(new Blob([h], { type: 'text/html' }));
+      say('Opened as a blob: link in a new tab. Keep this tab open if you want to reload that one.');
+    }, function (e) { w.close(); failed(e); });
+  };
+  document.getElementById('data').onclick = function () {
+    var link = ${JSON.stringify(dataPrefix + encodeURIComponent(loaderHead))} + __spZ + ${JSON.stringify(encodeURIComponent(loaderTail))};
+    function done() { say('Copied (' + (link.length / 1048576).toFixed(1) + ' MB). Paste it into the address bar and press Enter.'); }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(link).then(done, fallback);
+    else fallback();
+    function fallback() {
+      var t = document.createElement('textarea');
+      t.value = link; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      t.remove();
+      if (ok) done(); else say("Couldn't copy here. Use dist/data-url.txt from the project instead.");
+    }
+  };
+})();
+</script>
+</body>
+</html>
+`;
+fs.writeFileSync(path.join(root, 'dist', 'open.html'), launcher);
+console.log(`dist/open.html written (${mb(launcher)})`);
