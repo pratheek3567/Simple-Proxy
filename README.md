@@ -38,8 +38,12 @@ There are two modes, picked on the home screen:
 
 | Mode | How it works | Good for |
 |---|---|---|
-| **Private** (default) | curl inside the file fetches each page and does the HTTPS encryption itself. The server only relays encrypted data (the "Wisp" relay at `/wisp/`), so it can't read your pages. Pages are rebuilt without their JavaScript; styles, images, links, forms and cookies go through curl. Pictures load as you scroll to them, and a page shows after at most 2.5 seconds even if a stylesheet is slow. No service worker. | Wikipedia, articles, docs, Hacker News, DuckDuckGo Lite |
+| **Private** (default) | curl inside the file fetches each page and does the HTTPS encryption itself. The server only relays encrypted data (the "Wisp" relay at `/wisp/`), so it can't read your pages. Pages run their own JavaScript (see below), and everything they load goes through curl: scripts, styles, pictures, fonts, `fetch`, WebSockets and cookies. No service worker. | Most sites, including ones built with JavaScript, like roblox.com |
 | **Full** | The server loads and rewrites each page, and the file shows it in a frame. Scripts run, including WebSockets (live chat and updates). | Sites that need JavaScript |
+
+**Site scripts in Private mode (beta):** each page runs in a sealed-off frame, so its scripts can't reach the app, your settings or other tabs. Before a script runs, the file rewrites it so that it sees the page's real address (`location`, `document.URL`, `history`), and a small helper in the frame hands every request to curl. Cookies stay in curl, as in a browser: scripts see the normal ones, but not `HttpOnly` ones. Turn **Run site scripts in Private mode** off on the home screen for a simpler, faster page without JavaScript.
+
+Things that don't work yet in Private mode: frames inside a page (they show as a link), service workers, and sites behind Cloudflare's "Just a moment…" or "Verify you are human" checks (rocketleague.com, for example). Those checks run in a frame and also look at the connection itself, and curl doesn't look like a browser to them. Full mode may get further on those sites.
 
 **Why it needs a relay:** web pages, including ones opened from a file, can't open internet connections by themselves, and browsers block reading other sites' pages. So the file always needs a relay that's online somewhere. It's set to the Render server by default; **Change server** points it at another one, such as `http://localhost:8080`. The file itself works offline — only the browsing needs the internet.
 
@@ -234,7 +238,7 @@ Any host that runs Node.js or Docker works. You need a host that runs a server. 
 
 The web proxy rewrites links, images, stylesheets, forms and JavaScript requests so that they stay inside the proxy. It also catches addresses that scripts set later (image and link properties, `setAttribute`, `srcset`, beacons, `EventSource`, workers), keeps cookies that scripts set separate per site, and passes WebSockets through. It works well for most news sites, articles, documentation, wikis and search results.
 
-Very complex web apps may not work fully, including sites with Google or Microsoft logins, YouTube, and streaming or video-call sites. They use techniques that simple link rewriting can't handle, such as service workers and strict security checks. The forward proxy mode has none of these limits, because it passes traffic through without changing it.
+Very complex web apps may not work fully, including sites with Google or Microsoft logins, YouTube, and streaming or video-call sites. Games that need their own app, such as Roblox and Rocket League, can't be played through any web proxy: their websites load, but the games run in a desktop or console app. They use techniques that simple link rewriting can't handle, such as service workers and strict security checks. The forward proxy mode has none of these limits, because it passes traffic through without changing it.
 
 ## Use it responsibly
 
