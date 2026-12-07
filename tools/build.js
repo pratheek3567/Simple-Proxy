@@ -6,6 +6,7 @@
 //                          which serve .html files as plain text but .js files properly.
 //                          Any page that loads it becomes the app.
 //   dist/data-url.txt      the whole app as one data: link, to paste into the address bar
+//   dist/data-url-short.txt a 1 KB data: link that downloads the app (needs internet)
 //   dist/open.html         a launcher: opens the app in an about:blank tab or as a
 //                          blob: link, or copies the data: link
 // Usage: npm run build
@@ -120,6 +121,21 @@ const dataUrl = dataPrefix + encodeURIComponent(loaderHead) + packed + encodeURI
 if (dataUrl.length > 2 * 1024 * 1024) throw new Error('the data: link is over 2 MB, too long for Chrome');
 fs.writeFileSync(path.join(root, 'dist', 'data-url.txt'), dataUrl);
 console.log(`dist/data-url.txt written (${mb(dataUrl)})`);
+
+// A short data: link that downloads the app instead of carrying it, small enough
+// for a Google Doc, a note or a chat message. It needs the internet, and tries a
+// second copy if the first site is blocked.
+const short = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' +
+  '<body style="margin:0;background:#0f1115;color:#c9d1d9;font:15px system-ui,sans-serif">' +
+  '<p id="m" style="margin:40px">Loading Simple Proxy...</p><script>' +
+  'var u=["https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/index.html",' +
+  '"https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/index.html"];' +
+  '(function t(i){if(i>=u.length){document.getElementById("m").textContent="Couldn\'t download Simple Proxy. Check the internet connection, or use dist/data-url.txt, which needs no download.";return;}' +
+  'fetch(u[i]).then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(h){if(h.indexOf("simpleProxy")<0)throw 0;document.open();document.write(h);document.close();},function(){t(i+1);});})(0);' +
+  '</script>';
+const shortUrl = dataPrefix + encodeURIComponent(short);
+fs.writeFileSync(path.join(root, 'dist', 'data-url-short.txt'), shortUrl);
+console.log(`dist/data-url-short.txt written (${shortUrl.length} characters)`);
 
 const launcher = `<!DOCTYPE html>
 <!-- Built by tools/build.js. Opens Simple Proxy in an about:blank tab or as a blob: link,

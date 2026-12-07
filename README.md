@@ -47,6 +47,21 @@ A few sites refuse to work inside a frame in Full mode, for example some sign-in
 
 **If you run the server on your own computer:** some antivirus programs, such as Norton, scan HTTPS by intercepting it with their own certificate. curl in Private mode doesn't trust that certificate, so every HTTPS site fails with "error code 60". Use the Render server, Full mode, or turn off that antivirus feature.
 
+### Host it anywhere static files work
+
+The app is plain files with no build step, no service worker and nothing to install, so any static host works. It also runs as a local file (`file://`).
+
+| Where | How |
+|---|---|
+| **USB drive, Desktop, any folder** | Copy `index.html` there and double-click it. |
+| **GitHub Pages** | In the repository's **Settings → Pages**, pick **Deploy from a branch**, branch `main`, folder `/ (root)`. The app is at `https://<user>.github.io/Simple-Proxy/`. (`.nojekyll` makes Pages serve the files as they are.) |
+| **Vercel** | Import the repository. `vercel.json` tells Vercel to skip the install and build steps and serve the files as they are. Without it, Vercel would serve only the `public/` folder, which holds the server's own pages. |
+| **Netlify** | Import the repository, or drag the folder onto Netlify Drop. `netlify.toml` serves the files as they are. |
+| **Cloudflare Pages, Neocities, any web host** | Upload `index.html` (rename it if you like). On Cloudflare Pages, leave the build command empty and set the output folder to `/`. |
+| **Google Sites** | **Insert → Embed → By URL** with the app's address on GitHub Pages, Vercel or Netlify. Or **Embed code** with the contents of [`dist/embed.html`](dist/embed.html), or, smaller, the one line from [`cdn.html`](cdn.html) that loads the app from jsDelivr. |
+| **Google Docs** | A Doc can't run a web page. Put a link to the app's address on GitHub Pages, Vercel or Netlify in it. Or paste in the short `data:` link from [`dist/data-url-short.txt`](dist/data-url-short.txt) (1 KB) for people to copy into the address bar. The full `data:` link is too long for a Doc, which holds about a million characters. |
+| **A note, chat or email** | The short `data:` link works anywhere text does. It downloads the app (from jsDelivr, or GitHub if jsDelivr is blocked), so it needs the internet. [`dist/data-url.txt`](dist/data-url.txt) carries the whole app and needs no download. |
+
 ### Renaming it or putting it inside another page
 
 You can rename `index.html` to anything ending in `.html`. In Chrome and Edge your settings, bookmarks and history carry over; some other browsers treat a renamed file as new, so you'd connect again.
@@ -118,7 +133,7 @@ Things to know:
 
 ### Changing index.html
 
-`index.html`, `dist/embed.html`, `dist/simple-proxy.js`, `dist/data-url.txt` and `dist/open.html` are built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
+`index.html`, `dist/embed.html`, `dist/simple-proxy.js`, `dist/data-url.txt`, `dist/data-url-short.txt` and `dist/open.html` are built from [`src/app.html`](src/app.html). Edit that file, then run `npm run build` to bake libcurl.js (from [`vendor/libcurl.js`](vendor/libcurl.js)) back in. libcurl.js is by ading2210 and licensed under the LGPL-3.0-or-later.
 
 The Wisp relay and WebSockets need the server's dependencies, so run `npm install` once if you start the server yourself. `start.bat`/`start.sh` and Render do this automatically.
 

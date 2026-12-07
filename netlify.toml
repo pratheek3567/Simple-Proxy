@@ -1,0 +1,4 @@
+# Netlify: serve the files as they are. index.html is already built.
+[build]
+  publish = "."
+  command = ""
