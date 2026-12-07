@@ -41,7 +41,13 @@ There are two modes, picked on the home screen:
 | **Private** (default) | curl inside the file fetches each page and does the HTTPS encryption itself. The server only relays encrypted data (the "Wisp" relay at `/wisp/`), so it can't read your pages. Pages are rebuilt without their JavaScript; styles, images, links, forms and cookies go through curl. Pictures load as you scroll to them, and a page shows after at most 2.5 seconds even if a stylesheet is slow. No service worker. | Wikipedia, articles, docs, Hacker News, DuckDuckGo Lite |
 | **Full** | The server loads and rewrites each page, and the file shows it in a frame. Scripts run, including WebSockets (live chat and updates). | Sites that need JavaScript |
 
-**Why it still needs a server:** web pages, including ones opened from a file, can't open internet connections by themselves, and browsers block reading other sites' pages. So the file always needs a relay that's online somewhere. It's set to the Render server by default; **Change server** points it at another one, such as `http://localhost:8080`. The file itself works offline — only the browsing needs the internet.
+**Why it needs a relay:** web pages, including ones opened from a file, can't open internet connections by themselves, and browsers block reading other sites' pages. So the file always needs a relay that's online somewhere. It's set to the Render server by default; **Change server** points it at another one, such as `http://localhost:8080`. The file itself works offline — only the browsing needs the internet.
+
+**Using it without your own server:** Private mode works with any [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) relay, not just the one in your server. Your server is a Wisp relay too (at `/wisp/`). On the setup screen (**Change server**), fill in **Relay for Private mode**. Pick one of the public relays run by Mercury Workshop, the makers of Wisp and libcurl.js (`wss://wisp.mercurywork.shop/` or `wss://anura.pro/`), or type any other `wss://` address. Leave the server empty if you don't have one.
+
+- A public relay can't read your pages: curl does the HTTPS encryption inside the file. It can see which sites you visit, and the content of plain `http://` pages.
+- Full mode always needs your own server, so it's turned off when there isn't one.
+- Public relays are run by other people and can go down or change. If one stops working, pick the other, or go back to your own server.
 
 A few sites refuse to work inside a frame in Full mode, for example some sign-in pages.
 
