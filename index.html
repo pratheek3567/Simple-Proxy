@@ -99,6 +99,8 @@
   .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }
   .note { color:var(--muted); font-size:13px; margin:8px 0 0; }
   .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  .scripts { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--muted); font-size:13px; cursor:pointer; }
+  .scripts input { margin:0; }
   .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);
                  border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }
   .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }
@@ -193,6 +195,8 @@
         <label><input type="radio" name="mode" value="server">
           <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>
       </div>
+      <label class="scripts" title="Pages run their own JavaScript, with everything they load going through curl in this file. Turn it off for simple, fast pages without scripts.">
+        <input type="checkbox" id="scriptsToggle"> Run site scripts in Private mode (beta)</label>
       <div class="row">
         <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading curl…</span></div>
         <label>Search with <select id="engine"></select></label>
@@ -1756,7 +1760,7 @@ return api;
   var LIBCURL_CDN = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.js';
 
   var KEY = {
-    server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode', relay: 'simpleProxyCurl.relay',
+    server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode', relay: 'simpleProxyCurl.relay', scripts: 'simpleProxyCurl.scripts',
     engine: 'simpleProxyCurl.engine', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
   };
   var ENGINES = {
@@ -1806,6 +1810,7 @@ return api;
   var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
   var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
   var relayCustom = normalizeRelay(load(KEY.relay)); // '' = use the server's own relay
+  var runScripts = load(KEY.scripts) !== '0';         // Private mode runs site scripts (on unless turned off)
   var configured = (!!server || !!relayCustom) && token !== null;
   var serverHost = server.replace(/^https?:\/\//, '');
   if (!server && mode === 'server') mode = 'curl';   // Full mode needs a server
@@ -1992,13 +1997,61 @@ return api;
     'Accept-Language': (navigator.languages || [navigator.language]).join(',') + ';q=0.9'
   };
 
+  /* Cookies. curl writes a request's cookies to its file when the request is done,
+     and a file holds all the cookies, so requests running at the same time would
+     overwrite each other's. Each request gets its own file instead, and what it
+     changed is merged into this one jar. */
+  var JAR_MARK = '# simple-proxy: request still running';
+  var cookieJar = '';          // Netscape cookie file text
+  var jarPending = [];         // [{ file, start }] files of requests not yet merged
+  function cookieKey(line) {
+    var c = line.replace(/^#HttpOnly_/, '').split('\t');
+    return c.length >= 7 && (line[0] !== '#' || /^#HttpOnly_/.test(line)) ? c[0] + '\t' + c[2] + '\t' + c[5] : null;
+  }
+  function jarMap(text) {
+    var m = new Map();
+    text.split('\n').forEach(function (l) { var k = cookieKey(l); if (k) m.set(k, l); });
+    return m;
+  }
+  function readJarFile(file) {
+    var keep = session.cookie_filename;
+    session.cookie_filename = file;
+    try { return session.export_cookies(); } catch (e) { return ''; } finally { session.cookie_filename = keep; }
+  }
+  // Merges the cookie changes of requests that are done into cookieJar.
+  function collectCookies() {
+    if (!session) return;
+    jarPending = jarPending.filter(function (p) {
+      var out = readJarFile(p.file);
+      // still running (curl leaves the file alone when there are no cookies at all, so give up after a while)
+      if (out.indexOf(JAR_MARK) >= 0) return Date.now() - p.time < 120000;
+      var before = jarMap(p.start), after = jarMap(out), all = jarMap(cookieJar);
+      after.forEach(function (l, k) { if (before.get(k) !== l) all.set(k, l); });
+      before.forEach(function (l, k) { if (!after.has(k)) all.delete(k); });
+      cookieJar = Array.from(all.values()).join('\n') + (all.size ? '\n' : '');
+      return false;
+    });
+  }
+  // A new cookie file for the next request, holding the jar as it is now.
+  function jarFile() {
+    collectCookies();
+    session.options.cookie_jar = cookieJar + JAR_MARK + '\n';
+    session.import_cookies();
+    jarPending.push({ file: session.cookie_filename, start: cookieJar, time: Date.now() });
+    return session.cookie_filename;
+  }
+
   async function curlFetch(url, opts, retried) {
     await startCurl();
     await ensureRelay();   // tickets last 15 minutes; this also renews them in time
     opts = opts || {};
     var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
     try {
-      var r = await session.fetch(url, { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow' });
+      var params = { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow',
+                     credentials: opts.credentials || 'include' };
+      var body = await libcurl.HTTPSession.create_options(params);
+      var jar = params.credentials === 'omit' ? null : jarFile();   // right before the request starts
+      var r = await session.request_async(new URL(url).href, params, body);
       relayUsed = true;
       return r;
     } catch (err) {
@@ -2119,6 +2172,7 @@ return api;
     if (i < 0) return;
     t.navId++;
     freeBlobs(t);
+    closeDoc(t);
     if (t.frame) t.frame.remove();
     t.el.remove();
     tabs.splice(i, 1);
@@ -2136,11 +2190,13 @@ return api;
     render();
   }
 
-  // Makes sure the tab has the right kind of frame for its mode.
-  function frameFor(t) {
-    var want = t.mode === 'server' ? 'server' : 'curl';
+  // Makes sure the tab has the right kind of frame: 'server' (Full mode), 'curl'
+  // (Private mode, a page without its scripts, which this file reaches into) or
+  // 'curl-js' (Private mode with the page's scripts, sealed off from this file).
+  function frameFor(t, kind) {
+    var want = kind || (t.mode === 'server' ? 'server' : runScripts ? 'curl-js' : 'curl');
     if (t.frame && t.frame.dataset.kind === want) return t.frame;
-    if (t.frame) t.frame.remove();
+    if (t.frame) { closeDoc(t); t.frame.remove(); }
     var f = document.createElement('iframe');
     f.dataset.kind = want;
     f.title = 'Website';
@@ -2149,6 +2205,12 @@ return api;
       f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture');
       f.setAttribute('allowfullscreen', '');
       f.addEventListener('load', function () { setLoading(t, ''); });
+    } else if (want === 'curl-js') {
+      // No allow-same-origin: the page gets a blank origin of its own, so its
+      // scripts can't reach this file, its settings or other tabs.
+      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock');
+      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad');
+      f.setAttribute('allowfullscreen', '');
     } else {
       f.setAttribute('sandbox', 'allow-same-origin allow-forms');
     }
@@ -2198,11 +2260,13 @@ return api;
     $('starBtn').innerHTML = on ? '&#9733;' : '&#9734;';
     $('starBtn').title = on ? 'Remove bookmark' : 'Bookmark this page';
     var m = onHome ? mode : t.mode;
+    var js = onHome ? runScripts : t.frame && t.frame.dataset.kind === 'curl-js';
     $('badge').textContent = m === 'server' ? 'Full' : '🔒 Private';
     $('badge').className = 'badge' + (m === 'server' ? '' : ' private');
     $('badge').title = m === 'server'
       ? 'The server loads and rewrites this page. Scripts run.'
-      : 'Fetched by curl in this page. HTTPS is encrypted here, so the relay server can\'t read it. Scripts don\'t run.';
+      : 'Fetched by curl in this page. HTTPS is encrypted here, so the relay server can\'t read it. ' +
+        (js ? 'The page\'s scripts run, and everything they load goes through curl too.' : 'Scripts don\'t run.');
   }
 
   /* ------------------------------------------------------- home screen */
@@ -2211,6 +2275,7 @@ return api;
     t = t || active();
     t.navId++;
     freeBlobs(t);
+    closeDoc(t);
     if (t.frame) { t.frame.remove(); t.frame = null; }
     // Keep back/forward: "back" from home returns to the last page.
     t.url = ''; t.title = ''; t.loading = '';
@@ -2229,6 +2294,7 @@ return api;
   function syncModeRadios() {
     var r = document.querySelector('input[name=mode][value="' + mode + '"]');
     if (r) r.checked = true;
+    $('scriptsToggle').checked = runScripts;
   }
 
   function updateStatus() {
@@ -2256,6 +2322,12 @@ return api;
       updateBar();
       $('urlInput').focus();
     });
+  });
+
+  $('scriptsToggle').addEventListener('change', function () {
+    runScripts = this.checked;
+    store(KEY.scripts, runScripts ? '1' : '0');
+    updateBar();
   });
 
   Object.keys(ENGINES).forEach(function (k) {
@@ -2341,9 +2413,17 @@ return api;
     if (t.pos < t.hist.length - 1) { frameFor(t); goTo(t, t.pos + 1); }
   }
 
-  function goTo(t, i) {
+  function goTo(t, i, force) {
+    var from = t.hist[t.pos];
     t.pos = i;
     var entry = t.hist[i];
+    // Entries the page made itself with pushState: the page handles them (popstate).
+    if (!force && t.mode !== 'server' && t.doc && entry.doc === t.doc.id && from && from.doc === t.doc.id && t.frame) {
+      t.url = entry.url;
+      t.frame.contentWindow.postMessage({ sp: t.doc.token, op: 'pop', url: entry.url, key: entry.key || 0 }, '*');
+      render();
+      return;
+    }
     if (t.mode === 'server') {
       t.expect = entry.url;
       t.url = entry.url;
@@ -2362,7 +2442,7 @@ return api;
   function reload(t) {
     t = t || active();
     if (!t.frame || t.pos < 0) return;
-    goTo(t, t.pos);
+    goTo(t, t.pos, true);
   }
 
   /* ------------------------------------------------- Full (server) mode */
@@ -2433,6 +2513,7 @@ return api;
 
   async function go(t, req, push) {
     var my = ++t.navId;
+    var referrer = req.referrer || (t.url !== req.url ? t.url : '');
     t.url = req.url;
     setLoading(t, curlReady ? 'Loading…' : 'Starting curl…');
     var slow = setTimeout(function () { if (my === t.navId && t.loading) setLoading(t, slowText()); }, 7000);
@@ -2458,7 +2539,8 @@ return api;
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
         var html = await r.text();
         if (my !== t.navId) return;
-        await renderHtml(t, html, finalUrl, my);
+        if (runScripts) await renderScripted(t, html, finalUrl, my, referrer);
+        else await renderHtml(t, html, finalUrl, my);
       } else {
         var blob = await r.blob();
         if (my !== t.navId) return;
@@ -2519,7 +2601,8 @@ return api;
   }
 
   function setFrame(t, html, onReady) {
-    var frame = frameFor(t);
+    closeDoc(t);
+    var frame = frameFor(t, 'curl');
     frame.onload = function () {
       frame.onload = null;
       var doc = frame.contentDocument;
@@ -2801,6 +2884,1313 @@ return api;
     doc.addEventListener('keydown', function (e) {
       if (handleKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey })) { e.preventDefault(); e.stopPropagation(); }
     }, true);
+  }
+
+  /* ------------------------------------- Private mode with the page's scripts */
+
+  // The page is written into a sandboxed frame with its own blank origin, together
+  // with spRuntime (below), which passes everything it loads to curl here. Its
+  // scripts are rewritten by spRewrite (below) so they see the page's real address.
+
+  var siteStore = {};     // each site's localStorage, by origin, while this file is open
+  var docCount = 0;
+  var PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; " +
+    "style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; " +
+    "connect-src blob: data:; worker-src blob: data:; frame-src blob: data:; child-src blob: data:; form-action 'none'";
+
+  function closeDoc(t) {
+    if (!t.doc) return;
+    t.doc.sockets.forEach(function (ws) { try { ws.close(); } catch (e) {} });
+    t.doc = null;
+  }
+
+  function isJsType(type) { return !type || /^(text|application)\/(x-)?(java|ecma)script$|^text\/(jscript|livescript)$/.test(type); }
+  function safeScript(code) { return code.replace(/<\/(script)/gi, '<\\/$1'); }
+  var UNSAFE_JSON = new RegExp('[<' + String.fromCharCode(0x2028, 0x2029) + ']', 'g');
+  function safeJson(o) { return JSON.stringify(o).replace(UNSAFE_JSON, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); }); }
+
+  // Cookies scripts on a page can see. curl keeps the real ones, HttpOnly included.
+  function jarLines() {
+    collectCookies();
+    return cookieJar.split('\n');
+  }
+  function pageCookies(url) {
+    var u; try { u = new URL(url); } catch (e) { return []; }
+    var now = Date.now() / 1000;
+    return jarLines().filter(function (l) { return l && l[0] !== '#'; }).map(function (l) { return l.split('\t'); })
+      .filter(function (c) {
+        if (c.length < 7) return false;
+        var d = c[0].replace(/^\./, '');
+        var match = c[1] === 'TRUE' ? (u.hostname === d || u.hostname.endsWith('.' + d)) : u.hostname === d;
+        return match && (c[3] !== 'TRUE' || u.protocol === 'https:') && (c[4] === '0' || Number(c[4]) > now);
+      }).map(function (c) { return { n: c[5], v: c[6], p: c[2] }; });
+  }
+  // A cookie set by a page's script (document.cookie = ...), added to curl's cookies.
+  function setJsCookie(url, str) {
+    if (!session) return;
+    var u = new URL(url), parts = str.split(';'), nv = parts.shift(), eq = nv.indexOf('=');
+    var name = eq < 0 ? '' : nv.slice(0, eq).trim(), value = eq < 0 ? nv.trim() : nv.slice(eq + 1).trim();
+    var domain = '', path = u.pathname.replace(/\/[^/]*$/, '') || '/', expires = 0, secure = false;
+    parts.forEach(function (p) {
+      var kv = p.split('='), k = kv[0].trim().toLowerCase(), v = kv.slice(1).join('=').trim();
+      if (k === 'domain' && v) domain = v.replace(/^\./, '').toLowerCase();
+      else if (k === 'path' && v) path = v;
+      else if (k === 'max-age' && v !== '') expires = Math.floor(Date.now() / 1000) + Number(v);
+      else if (k === 'expires' && !expires) { var when = Date.parse(v); if (!isNaN(when)) expires = Math.floor(when / 1000); }
+      else if (k === 'secure') secure = true;
+    });
+    if (domain && !(u.hostname === domain || u.hostname.endsWith('.' + domain))) return;   // not this site's to set
+    var host = domain ? '.' + domain : u.hostname;
+    var lines = jarLines().filter(function (l) {
+      var c = l.replace(/^#HttpOnly_/, '').split('\t');
+      return l && !(c.length >= 7 && c[0] === host && c[2] === path && c[5] === name);
+    });
+    if (!(expires && expires * 1000 <= Date.now())) {
+      lines.push([host, domain ? 'TRUE' : 'FALSE', path, secure ? 'TRUE' : 'FALSE', expires || 0, name, value].join('\t'));
+    }
+    cookieJar = lines.filter(Boolean).join('\n') + '\n';
+  }
+
+  // Fetches a stylesheet with its addresses made absolute and its @imports inlined.
+  // The page's runtime then loads the pictures and fonts in it.
+  async function cssAbsolute(t, u, depth) {
+    try {
+      var r = await curlFetch(u, { headers: { Accept: 'text/css,*/*;q=0.1' } });
+      if (!r.ok) return '';
+      var base = r.url || u, css = await r.text(), imports = [];
+      css = css.replace(/@import\s+(?:url\()?\s*['"]?([^'")\s;]+)['"]?\s*\)?([^;]*);/gi, function (m, x) {
+        var a = abs(x, base);
+        if (a && depth < 2) imports.push(a);
+        return '';
+      });
+      css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, function (m, q, x) {
+        if (/^(data|blob):|^#/i.test(x)) return m;
+        var a = abs(x, base);
+        return a ? 'url("' + a + '")' : m;
+      });
+      var parts = await Promise.all(imports.map(function (a) { return cssAbsolute(t, a, depth + 1); }));
+      return (parts.join('\n') + '\n' + css).replace(/<\/(style)/gi, '<\\/$1');
+    } catch (e) { return null; }
+  }
+
+  // Fetches a page's JavaScript modules and everything they import, rewritten.
+  async function crawlModules(roots, known, imports) {
+    var out = {}, seen = new Set(known || []), queue = [], count = 0;
+    roots.forEach(function (u) { if (!seen.has(u)) { seen.add(u); queue.push(u); } });
+    while (queue.length && count < 600) {
+      var batch = queue.splice(0, 8);
+      count += batch.length;
+      await Promise.all(batch.map(async function (u) {
+        try {
+          var r = await curlFetch(u, { headers: { Accept: '*/*' } });
+          if (!r.ok) return;
+          var deps = [];
+          out[u] = spRewrite(await r.text(), { base: r.url || u, module: true, imports: imports, deps: deps });
+          deps.forEach(function (x) { if (!seen.has(x)) { seen.add(x); queue.push(x); } });
+        } catch (e) {}
+      }));
+    }
+    return out;
+  }
+
+  async function renderScripted(t, html, base, my, referrer) {
+    freeBlobs(t);
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var refresh = null;
+    doc.querySelectorAll('meta[http-equiv]').forEach(function (m) {
+      var h = (m.getAttribute('http-equiv') || '').toLowerCase();
+      if (h === 'refresh') {
+        var mm = /^\s*(\d+)\s*(?:[;,]\s*(?:url\s*=\s*)?['"]?([^'"]*))?/i.exec(m.getAttribute('content') || '');
+        if (mm) refresh = { delay: Number(mm[1]), url: mm[2] ? abs(mm[2], base) : null };
+        m.remove();
+      } else if (h === 'content-security-policy' || h === 'x-frame-options') m.remove();
+    });
+    doc.querySelectorAll('base, noscript, script[nomodule], link[rel~="preload"], link[rel~="modulepreload"], link[rel~="prefetch"], ' +
+      'link[rel~="preconnect"], link[rel~="dns-prefetch"], link[rel~="manifest"]').forEach(function (el) { el.remove(); });
+    doc.querySelectorAll('iframe, frame, object, embed, applet').forEach(function (el) {
+      var src = abs(el.getAttribute('src') || el.getAttribute('data') || '', base);
+      var a = doc.createElement('a');
+      a.textContent = src ? '[embedded content: ' + src + ']' : '[embedded content]';
+      if (src) a.setAttribute('href', src);
+      el.replaceWith(a);
+    });
+    doc.querySelectorAll('*').forEach(function (el) {
+      for (var i = el.attributes.length - 1; i >= 0; i--) {
+        var at = el.attributes[i], n = at.name.toLowerCase();
+        if (n === 'integrity' || n === 'nonce' || n === 'ping') el.removeAttribute(at.name);
+        else if (n.slice(0, 2) === 'on') el.setAttribute(at.name, spRewrite(at.value, { base: base }));
+      }
+    });
+    var imports = {};
+    doc.querySelectorAll('script[type="importmap"]').forEach(function (s) {
+      try {
+        var m = JSON.parse(s.textContent).imports || {};
+        Object.keys(m).forEach(function (k) { imports[k] = abs(m[k], base); });
+      } catch (e) {}
+      s.remove();
+    });
+
+    // Scripts: fetched through curl, rewritten, and written into the page where they
+    // were, so they run in order. defer and async ones go at the end of the page.
+    var add = makeQueue(t, 8, my), later = [], roots = [];
+    var jobs = Array.from(doc.querySelectorAll('script')).map(function (s) {
+      var type = (s.getAttribute('type') || '').trim().toLowerCase();
+      var src = s.getAttribute('src'), u = src ? abs(src, base) : null;
+      if (type === 'module') {
+        s.removeAttribute('src');
+        if (u) { roots.push(u); s.textContent = 'import ' + JSON.stringify(u) + ';'; }
+        else {
+          var deps = [];
+          s.textContent = safeScript(spRewrite(s.textContent, { base: base, module: true, imports: imports, deps: deps }));
+          roots.push.apply(roots, deps);
+        }
+        return null;
+      }
+      if (!isJsType(type)) return null;
+      if (!u) { s.textContent = safeScript(spRewrite(s.textContent, { base: base })); return null; }
+      s.removeAttribute('src');
+      s.setAttribute('data-sp-src', u);
+      if (s.hasAttribute('defer') || s.hasAttribute('async')) later.push(s);
+      s.removeAttribute('defer'); s.removeAttribute('async');
+      return new Promise(function (done) {
+        add(function () {
+          return curlFetch(u, { headers: { Accept: '*/*' } })
+            .then(function (r) { return r.ok ? r.text().then(function (code) { return [code, r.url || u]; }) : null; })
+            .then(function (res) { s.textContent = res ? safeScript(spRewrite(res[0], { base: res[1] })) : ''; },
+                  function () { s.textContent = ''; })
+            .then(done);
+        });
+      });
+    }).filter(Boolean);
+
+    // Stylesheets: written in as <style>, waiting at most 2.5 seconds for them.
+    // Any still missing stay as links, and the page's runtime loads them.
+    var cssJobs = [];
+    doc.querySelectorAll('link[rel~="stylesheet"][href]').forEach(function (link) {
+      var u = abs(link.getAttribute('href'), base);
+      if (!u || !isHttp(u)) return;
+      link.setAttribute('href', u);
+      cssJobs.push(cssAbsolute(t, u, 0).then(function (css) {
+        if (css == null || !link.parentNode) return;
+        var st = doc.createElement('style');
+        if (link.getAttribute('media')) st.setAttribute('media', link.getAttribute('media'));
+        st.textContent = css;
+        link.replaceWith(st);
+      }));
+    });
+
+    setLoading(t, 'Loading the page\'s scripts…');
+    var modsJob = crawlModules(roots, [], imports);
+    await Promise.all([Promise.all(jobs), Promise.race([Promise.all(cssJobs), sleep(2500)]), modsJob]);
+    var modules = await modsJob;
+    if (my !== t.navId) return;
+    later.forEach(function (s) { doc.body.appendChild(s); });
+
+    var frame = frameFor(t, 'curl-js');
+    var pageUrl = new URL(base);
+    t.doc = { id: ++docCount, token: Math.random().toString(36).slice(2) + Date.now().toString(36), origin: pageUrl.origin, sockets: new Map() };
+    if (t.hist[t.pos]) { t.hist[t.pos].doc = t.doc.id; t.hist[t.pos].key = 0; }
+    var cfg = { token: t.doc.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
+                storage: siteStore[pageUrl.origin] || {}, modules: modules, imports: imports, refresh: refresh };
+    var csp = doc.createElement('meta');
+    csp.setAttribute('http-equiv', 'Content-Security-Policy');
+    csp.setAttribute('content', PAGE_CSP);
+    var baseEl = doc.createElement('base');
+    baseEl.setAttribute('href', base);
+    var rt = doc.createElement('script');
+    rt.textContent = '(' + spRuntime.toString() + ')(' + safeJson(cfg) + ',' + spRewrite.toString() + ');';
+    doc.head.insertBefore(rt, doc.head.firstChild);
+    doc.head.insertBefore(baseEl, rt);
+    doc.head.insertBefore(csp, baseEl);
+
+    t.title = doc.title || '';
+    titleVisit(base, t.title);
+    render();
+    frame.onload = null;
+    frame.srcdoc = (doc.doctype ? '<!DOCTYPE html>' : '') + doc.documentElement.outerHTML;
+  }
+
+  /* -------- requests from pages */
+
+  function reply(t, win, id, data, transfer) {
+    data.sp = t.doc.token; data.op = 'reply'; data.id = id;
+    try { win.postMessage(data, '*', transfer || []); } catch (e) {}
+  }
+
+  async function frameFetch(t, d, win) {
+    var doc = t.doc;
+    try {
+      var page = new URL(d.page || t.url), target = new URL(d.url);
+      var cross = page.origin !== target.origin;
+      var headers = {};
+      Object.keys(d.headers || {}).forEach(function (k) {
+        if (!/^(host|cookie|connection|content-length|origin|referer|user-agent|accept-encoding|keep-alive|transfer-encoding)$/i.test(k)) headers[k] = d.headers[k];
+      });
+      headers['Referer'] = page.href.split('#')[0];
+      if (!d.asset && (cross || !/^(GET|HEAD)$/.test(d.method))) headers['Origin'] = page.origin;
+      // Like a browser: requests to other sites carry their cookies only when the page asks.
+      var credentials = d.asset ? 'include' : d.credentials === 'omit' || (cross && d.credentials !== 'include') ? 'omit' : 'include';
+      var r = await curlFetch(d.url, { method: d.method, headers: headers, body: d.body || undefined, credentials: credentials });
+      var buf = await r.arrayBuffer();
+      if (t.doc !== doc) return;
+      if (cross && !d.asset) {
+        // Like a browser: another site's answer is only readable if that site allows it.
+        var allow = r.headers.get('access-control-allow-origin');
+        var ok = credentials === 'include'
+          ? allow === page.origin && r.headers.get('access-control-allow-credentials') === 'true'
+          : allow === '*' || allow === page.origin;
+        if (!ok) { reply(t, win, d.id, { error: 'Failed to fetch' }); return; }
+      }
+      var hs = [];
+      r.headers.forEach(function (v, k) { if (!/^set-cookie2?$/i.test(k)) hs.push([k, v]); });
+      reply(t, win, d.id, { status: r.status, statusText: r.statusText, url: r.url || d.url, redirected: !!r.redirected,
+                            headers: hs, body: buf, cookies: pageCookies(t.url) }, [buf]);
+    } catch (err) {
+      if (t.doc === doc) reply(t, win, d.id, { error: 'Failed to fetch' });
+    }
+  }
+
+  async function frameSocket(t, d, win) {
+    var doc = t.doc;
+    function send(m) {
+      if (t.doc !== doc) return;
+      m.sp = doc.token; m.op = 'ws'; m.wid = d.wid;
+      try { win.postMessage(m, '*'); } catch (e) {}
+    }
+    try {
+      await startCurl();
+      await ensureRelay();
+      if (t.doc !== doc) return;
+      var page = new URL(d.page || t.url);
+      var ws = new libcurl.WebSocket(d.url, d.protocols && d.protocols.length ? d.protocols : null,
+                                     { headers: { Origin: page.origin, 'User-Agent': navigator.userAgent } });
+      ws.binaryType = 'arraybuffer';
+      doc.sockets.set(d.wid, ws);
+      ws.onopen = function () { send({ type: 'open', protocol: '' }); };
+      ws.onmessage = function (ev) { send({ type: 'message', data: ev.data }); };
+      ws.onerror = function () { send({ type: 'error' }); };
+      ws.onclose = function (ev) { doc.sockets.delete(d.wid); send({ type: 'close', code: ev.code || 1000, reason: ev.reason || '', clean: true }); };
+    } catch (e) {
+      send({ type: 'error' });
+      send({ type: 'close', code: 1006 });
+    }
+  }
+
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || !d.sp || !d.op) return;
+    var t = tabForWindow(e.source);
+    if (!t || !t.doc || d.sp !== t.doc.token) return;
+    var doc = t.doc, win = e.source;
+    switch (d.op) {
+      case 'fetch': frameFetch(t, d, win); break;
+      case 'modules':
+        crawlModules([d.url], d.known, {}).then(function (m) { if (t.doc === doc) reply(t, win, d.id, { modules: m }); });
+        break;
+      case 'nav':
+        if (d.target === '_blank') { newTab(d.url, 'curl', false); break; }
+        go(t, { url: d.url, method: d.method, body: d.body, headers: d.headers, referrer: t.url }, !d.replace);
+        break;
+      case 'open': newTab(d.url, 'curl'); break;
+      case 'state':
+        try { if (new URL(d.url).origin !== doc.origin) break; } catch (err) { break; }
+        if (d.push) { pushHistory(t, { url: d.url, doc: doc.id, key: d.key }); addVisit(d.url, t.title); }
+        else if (t.hist[t.pos]) { t.hist[t.pos].url = d.url; t.hist[t.pos].key = d.key; }
+        t.url = d.url;
+        render();
+        break;
+      case 'title':
+        t.title = String(d.title || '');
+        if (t.title) titleVisit(t.url, t.title);
+        render();
+        break;
+      case 'cookie':
+        try { if (new URL(d.url).origin === doc.origin) setJsCookie(d.url, String(d.str)); } catch (err) {}
+        break;
+      case 'store': siteStore[doc.origin] = d.data; break;
+      case 'hist': if (d.n < 0) back(t); else forward(t); break;
+      case 'key': if (t.id === activeId) handleKey(d); break;
+      case 'ws-open': frameSocket(t, d, win); break;
+      case 'ws-send': { var ws = doc.sockets.get(d.wid); if (ws) try { ws.send(d.data); } catch (err) {} } break;
+      case 'ws-close': { var wc = doc.sockets.get(d.wid); if (wc) try { wc.close(d.code, d.reason); } catch (err) {} } break;
+    }
+  });
+
+  // Rewrites a page's JavaScript so it sees the page's real address instead of
+  // this file's: `location` becomes `__sp$location` and `top` becomes `__sp$top`
+  // (the runtime defines both), and import()/import.meta go through the runtime.
+  // A small tokenizer keeps text in strings, comments and regular expressions as it is.
+  // This function is also copied into each page, so it must not use anything outside itself.
+  function spRewrite(code, opts) {
+    opts = opts || {};
+    var base = opts.base || '';
+    var n = code.length, i = 0, last = 0, out = [];
+    var prev = null, prev2 = null;            // the last two tokens: { t: type, v: value, closed: kind }
+    var stack = [];                           // 'o' object, 'b' block, '(' / 'c' (if/while/for), '[', '`'
+    var usesMeta = false, jump = 0;
+    var REGEX_AFTER = ' return typeof instanceof in of new delete void throw case do else yield await extends ';
+    var OBJECT_AFTER = ' return typeof case yield await in of void delete throw var let const ';
+
+    function isDigit(c) { return c >= 48 && c <= 57; }
+    function isIdStart(c) { return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c === 36 || c === 95 || c > 127 || c === 92 || c === 35; }
+    function isIdPart(c) { return isIdStart(c) || isDigit(c); }
+    function skipSpace(j) {
+      while (j < n) {
+        var c = code.charCodeAt(j);
+        if (c === 32 || c === 9 || c === 10 || c === 13 || c === 11 || c === 12 || c === 160 || c === 0xFEFF || c === 0x2028 || c === 0x2029) { j++; continue; }
+        if (c === 47) {
+          var d = code.charCodeAt(j + 1);
+          if (d === 47) { j = code.indexOf('\n', j); if (j < 0) j = n; continue; }
+          if (d === 42) { j = code.indexOf('*/', j + 2); j = j < 0 ? n : j + 2; continue; }
+        }
+        break;
+      }
+      return j;
+    }
+    function edit(s, e, text) { out.push(code.slice(last, s), text); last = e; }
+    function skipString(j, q) {
+      j++;
+      while (j < n) {
+        var c = code.charCodeAt(j);
+        if (c === 92) { j += 2; continue; }
+        if (c === q) return j + 1;
+        if (c === 10) return j;
+        j++;
+      }
+      return n;
+    }
+    function skipRegex(j) {
+      j++;
+      var inClass = false;
+      while (j < n) {
+        var c = code.charCodeAt(j);
+        if (c === 92) { j += 2; continue; }
+        if (c === 10) return j;
+        if (inClass) { if (c === 93) inClass = false; }
+        else if (c === 91) inClass = true;
+        else if (c === 47) { j++; while (j < n && isIdPart(code.charCodeAt(j))) j++; return j; }
+        j++;
+      }
+      return n;
+    }
+    function scanTemplate(j) {               // returns [index, stoppedAtInterpolation]
+      while (j < n) {
+        var c = code.charCodeAt(j);
+        if (c === 92) { j += 2; continue; }
+        if (c === 96) return [j + 1, false];
+        if (c === 36 && code.charCodeAt(j + 1) === 123) { stack.push('`'); return [j + 2, true]; }
+        j++;
+      }
+      return [n, false];
+    }
+    function regexOK() {
+      if (!prev) return true;
+      if (prev.t === 'p') {
+        if (prev.v === ')') return prev.closed === 'c';
+        if (prev.v === '}') return prev.closed === 'b';
+        return !(prev.v === ']' || prev.v === '++' || prev.v === '--');
+      }
+      if (prev.t === 'id') return REGEX_AFTER.indexOf(' ' + prev.v + ' ') > -1;
+      return false;
+    }
+    function braceKind() {
+      if (!prev) return 'b';
+      if (prev.t === 'p') return (prev.v === ')' || prev.v === '=>' || prev.v === '}' || prev.v === ';' || prev.v === '{') ? 'b' : 'o';
+      if (prev.t === 'id') return OBJECT_AFTER.indexOf(' ' + prev.v + ' ') > -1 ? 'o' : 'b';
+      return 'b';
+    }
+    function resolveSpec(spec) {
+      var map = opts.imports || {}, best = '';
+      if (Object.prototype.hasOwnProperty.call(map, spec)) return map[spec];
+      for (var k in map) if (k.slice(-1) === '/' && spec.indexOf(k) === 0 && k.length > best.length) best = k;
+      if (best) return map[best] + spec.slice(best.length);
+      if (/^(\.{0,2}\/|[a-z][a-z0-9+.-]*:)/i.test(spec)) { try { return new URL(spec, base).href; } catch (e) { return null; } }
+      return null;
+    }
+
+    function onIdent(v, s, e) {
+      var pv = prev && prev.t === 'p' ? prev.v : null;
+      var member = pv === '.' || pv === '?.';
+      if (v === 'location' || v === 'top') {
+        if (member) {
+          if (v === 'location') edit(s, e, '__sp$location');
+          else if (prev2 && prev2.t === 'id' && (prev2.v === 'window' || prev2.v === 'self' || prev2.v === 'globalThis')) edit(s, e, '__sp$top');
+          return;
+        }
+        if (prev && prev.t === 'id' && (prev.v === 'get' || prev.v === 'set' || prev.v === 'static' || prev.v === 'async')) return;
+        var j = skipSpace(e), nx = code.charAt(j);
+        if (stack[stack.length - 1] === 'o' && (pv === '{' || pv === ',')) {
+          if (nx === ':' || nx === '(') return;                                       // a key or a method
+          if (nx === ',' || nx === '}' || nx === '=') { edit(s, e, v + ':__sp$' + v); return; }   // shorthand
+        }
+        if (pv === '{' || pv === ';' || pv === '}') {
+          if (nx === '(') return;                                                     // a class method
+          if (v === 'top' && nx === '=' && code.charAt(j + 1) !== '=') return;        // a class field
+        }
+        edit(s, e, '__sp$' + v);
+        return;
+      }
+      if (v === 'import' && !member) {
+        var k = skipSpace(e), ch = code.charAt(k);
+        if (ch === '(') { edit(s, k + 1, '__sp$import(' + JSON.stringify(base) + ','); return; }
+        if (ch === '.') {
+          var m = /^\.\s*meta\b/.exec(code.slice(k, k + 24));
+          if (m) { usesMeta = true; edit(s, k + m[0].length, '__sp$meta'); jump = k + m[0].length; }
+        }
+      }
+    }
+    function onString(s, e) {
+      if (!opts.module || !prev || prev.t !== 'id' || (prev.v !== 'from' && prev.v !== 'import')) return;
+      var u = resolveSpec(code.slice(s + 1, e - 1));
+      if (!u) return;
+      edit(s, e, JSON.stringify(u));
+      if (opts.deps) opts.deps.push(u);
+    }
+
+    while (true) {
+      i = skipSpace(i);
+      if (i >= n) break;
+      var c = code.charCodeAt(i), s = i, tok;
+      if (c === 35 && i === 0 && code.charCodeAt(1) === 33) { i = code.indexOf('\n'); if (i < 0) i = n; continue; }
+      if (isIdStart(c)) {
+        i++;
+        while (i < n) { var d = code.charCodeAt(i); if (isIdPart(d)) i++; else break; }
+        var v = code.slice(s, i);
+        onIdent(v, s, i);
+        tok = { t: 'id', v: v };
+        if (jump) { i = jump; jump = 0; tok = { t: 'id', v: 'meta' }; }
+      } else if (c === 34 || c === 39) {
+        i = skipString(i, c);
+        onString(s, i);
+        tok = { t: 'str' };
+      } else if (c === 96) {
+        var r = scanTemplate(i + 1); i = r[0];
+        tok = r[1] ? { t: 'p', v: '${' } : { t: 'tmpl' };
+      } else if (isDigit(c) || (c === 46 && isDigit(code.charCodeAt(i + 1)))) {
+        var hex = c === 48 && (code.charCodeAt(i + 1) | 32) === 120;
+        i++;
+        while (i < n) {
+          var d2 = code.charCodeAt(i);
+          if (isIdPart(d2) || d2 === 46) i++;
+          else if ((d2 === 43 || d2 === 45) && !hex && (code.charCodeAt(i - 1) | 32) === 101) i++;
+          else break;
+        }
+        tok = { t: 'num' };
+      } else if (c === 47 && regexOK()) {
+        i = skipRegex(i);
+        tok = { t: 'rx' };
+      } else {
+        var c2 = code.charCodeAt(i + 1), pv2;
+        if (c === 46 && c2 === 46 && code.charCodeAt(i + 2) === 46) { pv2 = '...'; i += 3; }
+        else if (c === 63 && c2 === 46 && !isDigit(code.charCodeAt(i + 2))) { pv2 = '?.'; i += 2; }
+        else if ((c === 43 && c2 === 43) || (c === 45 && c2 === 45)) { pv2 = c === 43 ? '++' : '--'; i += 2; }
+        else if (c === 61 && c2 === 62) { pv2 = '=>'; i += 2; }
+        else if (c === 63 && c2 === 63) { pv2 = '??'; i += 2; }
+        else if (c === 38 && c2 === 38) { pv2 = '&&'; i += 2; }
+        else if (c === 124 && c2 === 124) { pv2 = '||'; i += 2; }
+        else { pv2 = code.charAt(i); i++; }
+        tok = { t: 'p', v: pv2 };
+        if (pv2 === '{') stack.push(braceKind());
+        else if (pv2 === '(') stack.push(prev && prev.t === 'id' && /^(if|while|for|with)$/.test(prev.v) ? 'c' : '(');
+        else if (pv2 === '[') stack.push('[');
+        else if (pv2 === ')' || pv2 === ']') tok.closed = stack.pop();
+        else if (pv2 === '}') {
+          var top = stack.pop();
+          if (top === '`') {
+            var r2 = scanTemplate(i); i = r2[0];
+            tok = r2[1] ? { t: 'p', v: '${' } : { t: 'tmpl' };
+          } else tok.closed = top;
+        }
+      }
+      prev2 = prev; prev = tok;
+    }
+    out.push(code.slice(last));
+    var result = out.join('');
+    if (usesMeta) result = 'var __sp$meta={url:' + JSON.stringify(base) + ',resolve:function(s){return new URL(s,' + JSON.stringify(base) + ').href}};' + result;
+    return result;
+  }
+
+  // Runs first inside each page shown with its scripts. The page is in a sandboxed
+  // frame with its own blank origin, so it can't reach this file or its settings, and
+  // a content security policy stops it loading anything from the internet itself.
+  // This runtime gives the page its real address (location, history, cookies,
+  // storage) and passes everything it loads (fetch, XHR, WebSockets, scripts,
+  // styles, images) to curl in this file. Copied into each page, so it must not use
+  // anything outside itself.
+  function spRuntime(CFG, spRewrite) {
+    'use strict';
+    var W = window, D = document, P = W.parent, token = CFG.token;
+    var cur = new URL(CFG.url);
+    var baseEl = D.querySelector('base');
+    var OP = Object.prototype, defProp = Object.defineProperty;
+    var setAttr = Element.prototype.setAttribute, getAttr = Element.prototype.getAttribute,
+      removeAttr = Element.prototype.removeAttribute, hasAttr = Element.prototype.hasAttribute;
+    var textDesc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+    function setText(el, v) { textDesc.set.call(el, v); }
+    function getText(el) { return textDesc.get.call(el); }
+
+    /* -------- talking to this file */
+    var nextId = 1, waits = new Map();
+    function post(m, transfer) { m.sp = token; try { P.postMessage(m, '*', transfer || []); } catch (e) {} }
+    function call(op, m, transfer) {
+      return new Promise(function (res, rej) {
+        var id = nextId++;
+        waits.set(id, { res: res, rej: rej });
+        m.op = op; m.id = id;
+        post(m, transfer);
+      });
+    }
+    W.addEventListener('message', function (e) {
+      var d = e.data;
+      if (e.source !== P || !d || d.sp !== token) return;
+      e.stopImmediatePropagation();
+      if (d.op === 'reply') {
+        var w = waits.get(d.id);
+        if (!w) return;
+        waits.delete(d.id);
+        if (d.cookies) cookies = d.cookies;
+        if (d.error) w.rej(new TypeError(d.error)); else w.res(d);
+      } else if (d.op === 'ws') wsEvent(d);
+      else if (d.op === 'pop') popTo(d);
+    }, true);
+
+    function absU(u, base) { try { return new URL(String(u).trim(), base || cur.href).href; } catch (e) { return null; } }
+    function isHttp(u) { return /^https?:/i.test(u || ''); }
+
+    /* -------- location */
+    function nav(u, o) {
+      o = o || {};
+      var a;
+      try { a = new URL(String(u), cur.href); } catch (e) { return; }
+      if (a.protocol === 'javascript:') { runJs(decodeURIComponent(a.href.slice(11))); return; }
+      if (!isHttp(a.href)) return;
+      if (!o.method && !o.reload && !o.target && a.hash && a.href.split('#')[0] === cur.href.split('#')[0]) {
+        var old = cur.href;
+        cur = a; if (baseEl) baseEl.href = cur.href;
+        key++; states.set(key, null); curKey = key; curState = null;
+        post({ op: 'state', url: cur.href, push: true, key: key });
+        var el = D.getElementById(decodeURIComponent(a.hash.slice(1))) || D.getElementsByName(decodeURIComponent(a.hash.slice(1)))[0];
+        if (el) el.scrollIntoView();
+        if (old !== cur.href) W.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: old, newURL: cur.href }));
+        return;
+      }
+      post({ op: 'nav', url: a.href, replace: !!o.replace, method: o.method, body: o.body, headers: o.headers, target: o.target });
+    }
+    function runJs(code) { try { (0, eval)(spRewrite(code, { base: cur.href })); } catch (e) { console.error(e); } }
+    var L = {};
+    ['href', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'].forEach(function (k) {
+      defProp(L, k, {
+        enumerable: true,
+        get: function () { return cur[k]; },
+        set: function (v) { if (k === 'href') { nav(v); return; } var a = new URL(cur.href); a[k] = v; nav(a.href); }
+      });
+    });
+    defProp(L, 'origin', { enumerable: true, get: function () { return cur.origin; } });
+    defProp(L, 'ancestorOrigins', { get: function () { return { length: 0, item: function () { return null; }, contains: function () { return false; } }; } });
+    L.assign = function (u) { nav(u); };
+    L.replace = function (u) { nav(u, { replace: true }); };
+    L.reload = function () { nav(cur.href, { replace: true, reload: true }); };
+    L.toString = function () { return cur.href; };
+    L.valueOf = function () { return L; };
+    if (typeof Symbol !== 'undefined') L[Symbol.toPrimitive] = function () { return cur.href; };
+    W.__sp$L = L;
+    // The rewritten page code says __sp$location and __sp$top. On the window and
+    // document they mean the page's address and the page's own window; on anything
+    // else they fall back to the object's own property.
+    defProp(OP, '__sp$location', {
+      configurable: true,
+      get: function () { return this === W || this === D ? L : this.location; },
+      set: function (v) { if (this === W || this === D) nav(v); else this.location = v; }
+    });
+    defProp(OP, '__sp$top', {
+      configurable: true,
+      get: function () { return this === W ? W : this.top; },
+      set: function () {}
+    });
+    defProp(W, 'parent', { configurable: true, get: function () { return W; } });
+    defProp(W, 'opener', { configurable: true, get: function () { return null; }, set: function () {} });
+    defProp(W, 'origin', { configurable: true, get: function () { return cur.origin; } });
+    var DP = Document.prototype;
+    defProp(DP, 'URL', { configurable: true, get: function () { return cur.href; } });
+    defProp(DP, 'documentURI', { configurable: true, get: function () { return cur.href; } });
+    defProp(DP, 'referrer', { configurable: true, get: function () { return CFG.referrer || ''; } });
+    defProp(DP, 'domain', { configurable: true, get: function () { return cur.hostname; }, set: function () {} });
+
+    /* -------- cookies (curl keeps the real ones; this is the page's view of them) */
+    var cookies = CFG.cookies || [];          // [{ n, v, p }] for this site, without HttpOnly ones
+    defProp(DP, 'cookie', {
+      configurable: true,
+      get: function () {
+        return cookies.filter(function (c) { return cur.pathname.indexOf(c.p) === 0; })
+          .map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; ');
+      },
+      set: function (v) {
+        v = String(v);
+        var parts = v.split(';'), nv = parts.shift(), eq = nv.indexOf('=');
+        var name = eq < 0 ? '' : nv.slice(0, eq).trim(), value = eq < 0 ? nv.trim() : nv.slice(eq + 1).trim();
+        var path = '/', gone = false;
+        parts.forEach(function (p) {
+          var kv = p.split('='), k = kv[0].trim().toLowerCase(), val = kv.slice(1).join('=').trim();
+          if (k === 'path' && val) path = val;
+          if (k === 'max-age' && Number(val) <= 0) gone = true;
+          if (k === 'expires' && Date.parse(val) < Date.now()) gone = true;
+        });
+        cookies = cookies.filter(function (c) { return !(c.n === name && c.p === path); });
+        if (!gone) cookies.push({ n: name, v: value, p: path });
+        post({ op: 'cookie', url: cur.href, str: v });
+      }
+    });
+    defProp(Navigator.prototype, 'cookieEnabled', { configurable: true, get: function () { return true; } });
+
+    /* -------- storage (the frame has no real storage of its own) */
+    function makeStorage(data, local) {
+      var map = new Map(Object.keys(data || {}).map(function (k) { return [k, data[k]]; })), timer = 0;
+      function save() {
+        if (!local || timer) return;
+        timer = setTimeout(function () {
+          timer = 0;
+          var o = {}; map.forEach(function (v, k) { o[k] = v; });
+          post({ op: 'store', data: o });
+        }, 300);
+      }
+      var api = {
+        getItem: function (k) { k = String(k); return map.has(k) ? map.get(k) : null; },
+        setItem: function (k, v) { map.set(String(k), String(v)); save(); },
+        removeItem: function (k) { map.delete(String(k)); save(); },
+        clear: function () { map.clear(); save(); },
+        key: function (i) { var ks = Array.from(map.keys()); return i < ks.length ? ks[i] : null; },
+        get length() { return map.size; }
+      };
+      return new Proxy(api, {
+        get: function (t, k) { if (k in t) return t[k]; return typeof k === 'string' && map.has(k) ? map.get(k) : undefined; },
+        set: function (t, k, v) { if (k in t) return true; api.setItem(k, v); return true; },
+        deleteProperty: function (t, k) { api.removeItem(k); return true; },
+        has: function (t, k) { return k in t || map.has(k); },
+        ownKeys: function () { return Array.from(map.keys()); },
+        getOwnPropertyDescriptor: function (t, k) {
+          return map.has(k) ? { value: map.get(k), enumerable: true, configurable: true, writable: true } : undefined;
+        }
+      });
+    }
+    var ls = makeStorage(CFG.storage, true), ss = makeStorage({}, false);
+    defProp(W, 'localStorage', { configurable: true, get: function () { return ls; } });
+    defProp(W, 'sessionStorage', { configurable: true, get: function () { return ss; } });
+    function failingRequest() {
+      var req = new EventTarget();
+      req.readyState = 'done'; req.result = undefined; req.onerror = null; req.onsuccess = null; req.onupgradeneeded = null; req.onblocked = null;
+      req.error = new DOMException("This page can't keep a database here", 'UnknownError');
+      setTimeout(function () { var ev = new Event('error'); if (req.onerror) req.onerror(ev); req.dispatchEvent(ev); });
+      return req;
+    }
+    defProp(W, 'indexedDB', { configurable: true, get: function () {
+      return { open: failingRequest, deleteDatabase: failingRequest, databases: function () { return Promise.resolve([]); },
+               cmp: function (a, b) { return a < b ? -1 : a > b ? 1 : 0; } };
+    } });
+
+    /* -------- fetch */
+    function toResponse(d) {
+      var status = d.status, nullBody = [101, 103, 204, 205, 304].indexOf(status) > -1;
+      var r = new Response(nullBody ? null : d.body, {
+        status: status >= 200 && status <= 599 ? status : 200, statusText: d.statusText || '', headers: d.headers || []
+      });
+      defProp(r, 'url', { value: d.url });
+      defProp(r, 'redirected', { value: !!d.redirected });
+      if (!(status >= 200 && status <= 599)) defProp(r, 'status', { value: status });
+      return r;
+    }
+    function spFetch(input, init) {
+      var req;
+      try {
+        if (!(input instanceof Request)) input = absU(input instanceof URL ? input.href : input) || String(input);
+        req = new Request(input, init);
+      } catch (e) { return Promise.reject(e); }
+      if (!isHttp(req.url)) {
+        if (/^(blob|data):/i.test(req.url)) return realFetch(req);
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      var signal = req.signal;
+      if (signal && signal.aborted) return Promise.reject(signal.reason || new DOMException('The operation was aborted.', 'AbortError'));
+      var p = (req.method === 'GET' || req.method === 'HEAD' ? Promise.resolve(null) : req.arrayBuffer()).then(function (body) {
+        var headers = {};
+        req.headers.forEach(function (v, k) { headers[k] = v; });
+        return call('fetch', { url: req.url, method: req.method, headers: headers, body: body, credentials: req.credentials, page: cur.href },
+          body ? [body] : []);
+      }).then(toResponse);
+      if (!signal) return p;
+      return new Promise(function (res, rej) {
+        signal.addEventListener('abort', function () { rej(signal.reason || new DOMException('The operation was aborted.', 'AbortError')); });
+        p.then(res, rej);
+      });
+    }
+    var realFetch = W.fetch.bind(W);
+    W.fetch = spFetch;
+    function asset(u) {            // images, fonts and the like, without the page's own rules
+      return call('fetch', { url: u, method: 'GET', headers: { accept: '*/*' }, asset: true, page: cur.href }).then(function (d) {
+        if (d.status >= 400) throw new Error('HTTP ' + d.status);
+        return d;
+      });
+    }
+    var sendBeaconReal = navigator.sendBeacon;
+    navigator.sendBeacon = function (u, data) { spFetch(u, { method: 'POST', body: data, keepalive: true }).catch(function () {}); return true; };
+
+    /* -------- XMLHttpRequest */
+    function XHR() {
+      var x = new EventTarget();
+      Object.setPrototypeOf(x, XHR.prototype);
+      x.readyState = 0; x.status = 0; x.statusText = ''; x.response = ''; x.responseText = ''; x.responseXML = null;
+      x.responseURL = ''; x.responseType = ''; x.timeout = 0; x.withCredentials = false; x.upload = new EventTarget();
+      x._h = {}; x._rh = null;
+      return x;
+    }
+    XHR.prototype = Object.create(EventTarget.prototype);
+    XHR.prototype.constructor = XHR;
+    ['UNSENT', 'OPENED', 'HEADERS_RECEIVED', 'LOADING', 'DONE'].forEach(function (k, i) { XHR[k] = i; XHR.prototype[k] = i; });
+    ['readystatechange', 'loadstart', 'progress', 'load', 'error', 'abort', 'timeout', 'loadend'].forEach(function (k) { XHR.prototype['on' + k] = null; });
+    XHR.prototype.open = function (m, u, async) {
+      this._m = String(m).toUpperCase(); this._u = absU(u instanceof URL ? u.href : u); this._async = async !== false;
+      this._h = {}; this._rh = null; this._gen = (this._gen || 0) + 1;
+      this.status = 0; this.response = ''; this.responseText = '';
+      this._set(1);
+    };
+    XHR.prototype.setRequestHeader = function (k, v) { k = String(k).toLowerCase(); this._h[k] = this._h[k] ? this._h[k] + ', ' + v : String(v); };
+    XHR.prototype.getResponseHeader = function (k) { return this._rh ? this._rh.get(k) : null; };
+    XHR.prototype.getAllResponseHeaders = function () {
+      if (!this._rh) return '';
+      var s = ''; this._rh.forEach(function (v, k) { s += k + ': ' + v + '\r\n'; }); return s;
+    };
+    XHR.prototype.overrideMimeType = function () {};
+    XHR.prototype._fire = function (type, loaded) {
+      var ev = type === 'readystatechange' ? new Event(type) : new ProgressEvent(type, { loaded: loaded || 0, total: loaded || 0, lengthComputable: !!loaded });
+      var h = this['on' + type];
+      if (typeof h === 'function') { try { h.call(this, ev); } catch (e) { setTimeout(function () { throw e; }); } }
+      this.dispatchEvent(ev);
+    };
+    XHR.prototype._set = function (s) { this.readyState = s; this._fire('readystatechange'); };
+    XHR.prototype.abort = function () {
+      this._gen++;
+      if (this.readyState > 0 && this.readyState < 4) { this._set(4); this._fire('abort'); this._fire('loadend'); }
+      this.readyState = 0;
+    };
+    XHR.prototype.send = function (body) {
+      var x = this, gen = this._gen, done = false;
+      if (!this._async) throw new DOMException('Synchronous requests are not supported here.', 'NetworkError');
+      var init = { method: this._m, headers: this._h, credentials: this.withCredentials ? 'include' : 'same-origin' };
+      if (body != null && this._m !== 'GET' && this._m !== 'HEAD') init.body = body instanceof Document ? new XMLSerializer().serializeToString(body) : body;
+      this._fire('loadstart');
+      var timer = this.timeout ? setTimeout(function () {
+        if (done || gen !== x._gen) return; done = true; x._gen++; x._set(4); x._fire('timeout'); x._fire('loadend');
+      }, this.timeout) : 0;
+      spFetch(this._u, init).then(function (r) {
+        if (done || gen !== x._gen) return;
+        x.status = r.status; x.statusText = r.statusText; x.responseURL = r.url; x._rh = r.headers;
+        x._set(2); x._set(3);
+        return r.arrayBuffer().then(function (buf) {
+          if (done || gen !== x._gen) return;
+          done = true; clearTimeout(timer);
+          var type = r.headers.get('content-type') || '', t = x.responseType, text = null;
+          if (!t || t === 'text' || t === 'json' || t === 'document') text = new TextDecoder().decode(buf);
+          x.responseText = text == null ? '' : text;
+          if (!t || t === 'text') x.response = text;
+          else if (t === 'json') { try { x.response = JSON.parse(text); } catch (e) { x.response = null; } }
+          else if (t === 'arraybuffer') x.response = buf;
+          else if (t === 'blob') x.response = new Blob([buf], { type: type });
+          else if (t === 'document') x.response = x.responseXML = new DOMParser().parseFromString(text, /xml/.test(type) ? 'application/xml' : 'text/html');
+          x._set(4); x._fire('progress', buf.byteLength); x._fire('load', buf.byteLength); x._fire('loadend', buf.byteLength);
+        });
+      }).catch(function () {
+        if (done || gen !== x._gen) return;
+        done = true; clearTimeout(timer);
+        x._set(4); x._fire('error'); x._fire('loadend');
+      });
+    };
+    W.XMLHttpRequest = XHR;
+
+    /* -------- WebSocket */
+    var sockets = new Map(), nextWs = 1;
+    function WS(url, protocols) {
+      var s = new EventTarget();
+      Object.setPrototypeOf(s, WS.prototype);
+      var u = new URL(String(url), cur.href);
+      if (u.protocol === 'http:') u.protocol = 'ws:';
+      if (u.protocol === 'https:') u.protocol = 'wss:';
+      if (!/^wss?:$/.test(u.protocol)) throw new DOMException("The URL's scheme must be either 'ws' or 'wss'.", 'SyntaxError');
+      s.url = u.href; s.readyState = 0; s.protocol = ''; s.extensions = ''; s.bufferedAmount = 0; s.binaryType = 'blob';
+      s._id = nextWs++;
+      sockets.set(s._id, s);
+      post({ op: 'ws-open', wid: s._id, url: s.url, protocols: protocols == null ? [] : [].concat(protocols), page: cur.href });
+      return s;
+    }
+    WS.prototype = Object.create(EventTarget.prototype);
+    WS.prototype.constructor = WS;
+    ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k, i) { WS[k] = i; WS.prototype[k] = i; });
+    ['open', 'message', 'error', 'close'].forEach(function (k) { WS.prototype['on' + k] = null; });
+    WS.prototype.send = function (data) {
+      if (this.readyState === 0) throw new DOMException('Still in CONNECTING state.', 'InvalidStateError');
+      if (this.readyState !== 1) return;
+      var id = this._id;
+      if (typeof data === 'string') post({ op: 'ws-send', wid: id, data: data });
+      else if (data instanceof Blob) data.arrayBuffer().then(function (b) { post({ op: 'ws-send', wid: id, data: b }, [b]); });
+      else {
+        var b = ArrayBuffer.isView(data) ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data.slice(0);
+        post({ op: 'ws-send', wid: id, data: b }, [b]);
+      }
+    };
+    WS.prototype.close = function (code, reason) {
+      if (this.readyState >= 2) return;
+      this.readyState = 2;
+      post({ op: 'ws-close', wid: this._id, code: code, reason: reason });
+    };
+    function wsFire(s, ev) { var h = s['on' + ev.type]; if (typeof h === 'function') { try { h.call(s, ev); } catch (e) { setTimeout(function () { throw e; }); } } s.dispatchEvent(ev); }
+    function wsEvent(d) {
+      var s = sockets.get(d.wid);
+      if (!s) return;
+      if (d.type === 'open') { s.readyState = 1; s.protocol = d.protocol || ''; wsFire(s, new Event('open')); }
+      else if (d.type === 'message') {
+        var data = d.data;
+        if (typeof data !== 'string' && s.binaryType === 'blob') data = new Blob([data]);
+        wsFire(s, new MessageEvent('message', { data: data, origin: new URL(s.url).origin }));
+      } else if (d.type === 'error') wsFire(s, new Event('error'));
+      else if (d.type === 'close') {
+        s.readyState = 3; sockets.delete(d.wid);
+        wsFire(s, new CloseEvent('close', { code: d.code || 1006, reason: d.reason || '', wasClean: !!d.clean }));
+      }
+    }
+    W.WebSocket = WS;
+
+    /* -------- history */
+    var key = 0, curKey = 0, curState = null, states = new Map([[0, null]]);
+    var HP = History.prototype;
+    defProp(HP, 'state', { configurable: true, get: function () { return curState; } });
+    function changeState(state, url, push) {
+      var u = url == null || url === '' ? cur : new URL(String(url), cur.href);
+      if (u.origin !== cur.origin) {
+        throw new DOMException("A history state object with URL '" + u.href + "' cannot be created in a document with origin '" + cur.origin + "'.", 'SecurityError');
+      }
+      try { curState = state === undefined ? null : structuredClone(state); } catch (e) { curState = state; }
+      cur = new URL(u.href);
+      if (baseEl) baseEl.href = cur.href;
+      if (push) key++;
+      curKey = push ? key : curKey;
+      states.set(curKey, curState);
+      post({ op: 'state', url: cur.href, push: push, key: curKey });
+    }
+    HP.pushState = function (s, t, u) { changeState(s, u, true); };
+    HP.replaceState = function (s, t, u) { changeState(s, u, false); };
+    HP.back = function () { post({ op: 'hist', n: -1 }); };
+    HP.forward = function () { post({ op: 'hist', n: 1 }); };
+    HP.go = function (n) { n = Number(n) || 0; if (n) post({ op: 'hist', n: n }); else L.reload(); };
+    function popTo(d) {
+      var old = cur.href;
+      cur = new URL(d.url);
+      if (baseEl) baseEl.href = cur.href;
+      curKey = d.key || 0;
+      curState = states.has(curKey) ? states.get(curKey) : null;
+      W.dispatchEvent(new PopStateEvent('popstate', { state: curState }));
+      if (old.split('#')[0] === cur.href.split('#')[0] && old !== cur.href) {
+        W.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: old, newURL: cur.href }));
+      }
+    }
+
+    /* -------- windows */
+    W.open = function (u) {
+      var a = u == null || u === '' ? null : absU(u);
+      if (a && isHttp(a)) post({ op: 'open', url: a });
+      return { closed: false, close: function () { this.closed = true; }, focus: function () {}, blur: function () {},
+               postMessage: function () {}, document: null, location: { href: a || 'about:blank' } };
+    };
+
+    /* -------- page resources: loaded through curl, shown from this frame's own blob: links */
+    var blobs = new Map(), originals = new WeakMap(), handled = new WeakSet();
+    var waiting = [], running = 0;
+    function queued(fn) {
+      return new Promise(function (res, rej) {
+        waiting.push(function () { return fn().then(res, rej); });
+        pump();
+      });
+    }
+    function pump() {
+      while (running < 8 && waiting.length) {
+        running++;
+        waiting.shift()().catch(function () {}).then(function () { running--; pump(); });
+      }
+    }
+    function blobFor(u) {
+      if (!blobs.has(u)) {
+        blobs.set(u, queued(function () { return asset(u); }).then(function (d) {
+          var type = (d.headers || []).filter(function (h) { return h[0] === 'content-type'; }).map(function (h) { return h[1]; })[0] || '';
+          return URL.createObjectURL(new Blob([d.body], { type: type }));
+        }));
+        blobs.get(u).catch(function () {});
+      }
+      return blobs.get(u);
+    }
+    function remember(el, attr, u) { var m = originals.get(el); if (!m) originals.set(el, m = {}); m[attr] = u; }
+    function original(el, attr) { var m = originals.get(el); return m && Object.prototype.hasOwnProperty.call(m, attr) ? m[attr] : undefined; }
+    function fire(el, type) { el.dispatchEvent(new Event(type)); }
+    function pickSrcset(v) {
+      var list = String(v).split(/,\s+/).map(function (c) {
+        var p = c.trim().split(/\s+/);
+        return { u: p[0], w: parseFloat(p[1]) || (p[1] && /x$/.test(p[1]) ? parseFloat(p[1]) * 600 : 600) };
+      }).filter(function (c) { return c.u; });
+      if (!list.length) return null;
+      var want = (W.innerWidth || 1000) * (W.devicePixelRatio || 1);
+      list.sort(function (a, b) { return a.w - b.w; });
+      for (var i = 0; i < list.length; i++) if (list[i].w >= want) return list[i].u;
+      return list[list.length - 1].u;
+    }
+
+    var URL_ATTRS = { IMG: ['src', 'srcset'], SOURCE: ['src', 'srcset'], VIDEO: ['src', 'poster'], AUDIO: ['src'], LINK: ['href'],
+                      SCRIPT: ['src'], IFRAME: ['src'], EMBED: ['src'], OBJECT: ['data'], INPUT: ['src'], TRACK: ['src'] };
+    function isUrlAttr(el, name) { var a = URL_ATTRS[el.tagName]; return !!a && a.indexOf(name) > -1; }
+
+    // Returns true when the runtime takes over loading this attribute.
+    function handleAttr(el, name, value) {
+      if (value == null) return false;
+      value = String(value);
+      var raw = value.trim();
+      if (!raw || /^(data|blob|about|javascript):/i.test(raw)) return false;
+      var tag = el.tagName;
+      if (name === 'srcset') {
+        remember(el, 'srcset', value);
+        var pick = pickSrcset(value), pu = pick && absU(pick);
+        if (pu && isHttp(pu)) loadInto(el, tag === 'SOURCE' ? 'srcset' : 'src', pu, 'srcset');
+        return true;
+      }
+      var u = absU(raw);
+      if (!u || !isHttp(u)) return false;
+      remember(el, name, u);
+      if (tag === 'SCRIPT' || tag === 'IFRAME' || tag === 'EMBED' || tag === 'OBJECT') return true;
+      if (tag === 'LINK') { if (el.isConnected) linkConnected(el); return true; }
+      loadInto(el, name, u, name);
+      return true;
+    }
+    function loadInto(el, attr, u, key) {
+      blobFor(u).then(function (b) {
+        if (original(el, key) === undefined) return;
+        setAttr.call(el, attr, b);
+        if (attr === 'src' && key === 'srcset') removeAttr.call(el, 'srcset');
+      }, function () { fire(el, 'error'); });
+    }
+
+    // Stylesheets: url(...) and @import inside them load through curl too.
+    var URL_RE = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
+    function rewriteCss(css, base, depth) {
+      var urls = [], imports = [];
+      css = css.replace(/@import\s+(?:url\()?\s*['"]?([^'")\s;]+)['"]?\s*\)?([^;]*);/gi, function (m, u) {
+        var a = absU(u, base);
+        if (a && isHttp(a) && depth < 3) imports.push(a);
+        return '';
+      });
+      css.replace(URL_RE, function (m, q, u) { var a = absU(u, base); if (a && isHttp(a) && urls.indexOf(a) < 0) urls.push(a); return m; });
+      var map = new Map();
+      return Promise.all(urls.slice(0, 200).map(function (u) {
+        return blobFor(u).then(function (b) { map.set(u, b); }, function () {});
+      })).then(function () {
+        css = css.replace(URL_RE, function (m, q, u) {
+          var a = absU(u, base);
+          if (!a || !isHttp(a)) return m;
+          return map.has(a) ? 'url("' + map.get(a) + '")' : 'none';
+        });
+        return Promise.all(imports.map(function (u) { return cssText(u, depth + 1); }));
+      }).then(function (parts) { return parts.join('\n') + '\n' + css; });
+    }
+    function cssText(u, depth) {
+      return queued(function () { return asset(u); }).then(function (d) {
+        return rewriteCss(new TextDecoder().decode(d.body), d.url || u, depth || 0);
+      }).catch(function () { return ''; });
+    }
+    function linkConnected(el) {
+      var u = original(el, 'href');
+      if (!u || handled.has(el)) return;
+      var rel = (getAttr.call(el, 'rel') || '').toLowerCase();
+      if (!/stylesheet/.test(rel)) return;
+      handled.add(el);
+      cssText(u).then(function (css) {
+        setAttr.call(el, 'href', URL.createObjectURL(new Blob([css], { type: 'text/css' })));
+      });
+    }
+    var styleDone = new WeakMap();
+    function fixStyle(el) {
+      var text = getText(el);
+      if (!/url\(|@import/i.test(text) || styleDone.get(el) === text) return;
+      styleDone.set(el, text);
+      rewriteCss(text, cur.href, 0).then(function (css) {
+        if (getText(el) !== text) return;
+        styleDone.set(el, css);
+        setText(el, css);
+      });
+    }
+    var attrDone = new WeakMap();
+    function fixStyleAttr(el) {
+      var v = getAttr.call(el, 'style');
+      if (!v || !/url\(\s*['"]?(https?:|\/|\.)/i.test(v) || attrDone.get(el) === v) return;
+      attrDone.set(el, v);
+      rewriteCss(v, cur.href, 9).then(function (css) {
+        css = css.trim();
+        if (getAttr.call(el, 'style') !== v) return;
+        attrDone.set(el, css);
+        setAttr.call(el, 'style', css);
+      });
+    }
+
+    // Property setters such as img.src = ... and el.setAttribute('src', ...).
+    function hookProp(proto, prop, attr) {
+      var d = proto && Object.getOwnPropertyDescriptor(proto, prop);
+      if (!d || !d.set) return;
+      defProp(proto, prop, {
+        configurable: true, enumerable: d.enumerable,
+        get: function () {
+          var o = original(this, attr);
+          if (o === undefined && attr === 'src' && this.tagName === 'SCRIPT') o = getAttr.call(this, 'data-sp-src') || undefined;
+          return o !== undefined ? o : d.get.call(this);
+        },
+        set: function (v) { if (!handleAttr(this, attr, v)) d.set.call(this, v); }
+      });
+    }
+    [[W.HTMLImageElement, 'src'], [W.HTMLImageElement, 'srcset'], [W.HTMLSourceElement, 'src'], [W.HTMLSourceElement, 'srcset'],
+     [W.HTMLMediaElement, 'src'], [W.HTMLVideoElement, 'poster'], [W.HTMLLinkElement, 'href'], [W.HTMLScriptElement, 'src'],
+     [W.HTMLIFrameElement, 'src'], [W.HTMLEmbedElement, 'src'], [W.HTMLObjectElement, 'data'], [W.HTMLInputElement, 'src'],
+     [W.HTMLTrackElement, 'src']].forEach(function (p) { if (p[0]) hookProp(p[0].prototype, p[1], p[1]); });
+    Element.prototype.setAttribute = function (name, value) {
+      var n = String(name).toLowerCase();
+      if (isUrlAttr(this, n) && handleAttr(this, n, value)) return;
+      if (n.slice(0, 2) === 'on') value = spRewrite(String(value), { base: cur.href });
+      if (n === 'rel' && this.tagName === 'LINK') { setAttr.call(this, name, value); if (this.isConnected) linkConnected(this); return; }
+      return setAttr.call(this, name, value);
+    };
+    Element.prototype.getAttribute = function (name) {
+      var n = String(name).toLowerCase();
+      if (isUrlAttr(this, n)) { var o = original(this, n); if (o !== undefined) return o; }
+      return getAttr.call(this, name);
+    };
+
+    // Scripts the page adds: their code is fetched through curl and rewritten first.
+    function isJsType(t) { return !t || /^(text|application)\/(x-)?(java|ecma)script$|^text\/(jscript|livescript)$/.test(t); }
+    var textHooked = new WeakSet();
+    function rewriteFor(s, code) {
+      var type = (getAttr.call(s, 'type') || '').trim().toLowerCase();
+      if (type === 'module') return spRewrite(code, { base: cur.href, module: true, imports: CFG.imports });
+      return isJsType(type) ? spRewrite(code, { base: cur.href }) : code;
+    }
+    var scriptText = new Map(), chain = Promise.resolve();
+    function getScript(u) {
+      if (!scriptText.has(u)) {
+        scriptText.set(u, asset(u).then(function (d) { return spRewrite(new TextDecoder().decode(d.body), { base: d.url || u }); }));
+      }
+      return scriptText.get(u);
+    }
+    function prepScript(s) {
+      if (handled.has(s)) return;
+      handled.add(s);
+      var type = (getAttr.call(s, 'type') || '').trim().toLowerCase();
+      var src = original(s, 'src');
+      if (src === undefined && hasAttr.call(s, 'src')) { src = absU(getAttr.call(s, 'src')); if (src) remember(s, 'src', src); }
+      if (src) removeAttr.call(s, 'src');
+      if (type === 'module') {
+        if (src) {
+          setAttr.call(s, 'type', 'text/sp-wait');
+          W.__sp$import(cur.href, src).then(function () { fire(s, 'load'); }, function (e) { console.error(e); fire(s, 'error'); });
+        } else if (getText(s) && !textHooked.has(s)) setText(s, rewriteFor(s, getText(s)));
+        return;
+      }
+      if (!isJsType(type)) return;
+      if (!src) { if (getText(s) && !textHooked.has(s)) setText(s, rewriteFor(s, getText(s))); textHooked.add(s); return; }
+      setAttr.call(s, 'type', 'text/sp-wait');
+      var ordered = s.async === false && hasAttr.call(s, 'data-sp-ordered');
+      var job = getScript(src);
+      function run(code) {
+        if (type) setAttr.call(s, 'type', type); else removeAttr.call(s, 'type');
+        textHooked.add(s);
+        setText(s, code);
+        fire(s, 'load');
+      }
+      function fail() { fire(s, 'error'); }
+      if (ordered) chain = chain.then(function () { return job.then(run, fail); }); else job.then(run, fail);
+    }
+    ['text', 'textContent', 'innerText', 'innerHTML'].forEach(function (p) {
+      var proto = W.HTMLScriptElement.prototype, d;
+      for (var o = proto; o && !d; o = Object.getPrototypeOf(o)) d = Object.getOwnPropertyDescriptor(o, p);
+      if (!d || !d.set) return;
+      defProp(proto, p, {
+        configurable: true,
+        get: function () { return d.get.call(this); },
+        set: function (v) {
+          if (v != null && String(v)) { v = rewriteFor(this, String(v)); textHooked.add(this); }
+          d.set.call(this, v);
+        }
+      });
+    });
+    var asyncDesc = Object.getOwnPropertyDescriptor(W.HTMLScriptElement.prototype, 'async');
+    if (asyncDesc && asyncDesc.set) defProp(W.HTMLScriptElement.prototype, 'async', {
+      configurable: true, get: function () { return asyncDesc.get.call(this); },
+      set: function (v) { if (v === false) setAttr.call(this, 'data-sp-ordered', ''); asyncDesc.set.call(this, v); }
+    });
+    function beforeInsert(nodes, parent) {
+      for (var i = 0; i < nodes.length; i++) {
+        var nd = nodes[i];
+        if (!nd || typeof nd !== 'object') continue;
+        if (nd.nodeType === 1) {
+          if (nd.tagName === 'SCRIPT') prepScript(nd);
+          else if (nd.querySelectorAll) nd.querySelectorAll('script').forEach(prepScript);
+        } else if (nd.nodeType === 11) nd.querySelectorAll('script').forEach(prepScript);
+        else if (nd.nodeType === 3 && parent && parent.tagName === 'SCRIPT' && !textHooked.has(parent)) nd.data = rewriteFor(parent, nd.data);
+      }
+    }
+    function wrapInsert(proto, name, nodeArgs) {
+      var real = proto[name];
+      if (typeof real !== 'function') return;
+      proto[name] = function () {
+        var list = nodeArgs === 'all' ? Array.prototype.slice.call(arguments) : [arguments[nodeArgs]];
+        beforeInsert(list, this);
+        return real.apply(this, arguments);
+      };
+    }
+    wrapInsert(Node.prototype, 'appendChild', 0);
+    wrapInsert(Node.prototype, 'insertBefore', 0);
+    wrapInsert(Node.prototype, 'replaceChild', 0);
+    wrapInsert(Element.prototype, 'append', 'all');
+    wrapInsert(Element.prototype, 'prepend', 'all');
+    wrapInsert(Element.prototype, 'before', 'all');
+    wrapInsert(Element.prototype, 'after', 'all');
+    wrapInsert(Element.prototype, 'replaceWith', 'all');
+    wrapInsert(Element.prototype, 'insertAdjacentElement', 1);
+    wrapInsert(DocumentFragment.prototype, 'append', 'all');
+    wrapInsert(Document.prototype, 'append', 'all');
+
+    // Modules: the page's own modules come rewritten from this file; each import of
+    // an address maps to a blob: copy through an import map.
+    var modules = new Map(), importing = new Map();
+    function addModules(map) {
+      var entries = {}, any = false;
+      Object.keys(map || {}).forEach(function (u) {
+        if (modules.has(u)) return;
+        var b = URL.createObjectURL(new Blob([map[u]], { type: 'text/javascript' }));
+        modules.set(u, b); entries[u] = b; any = true;
+      });
+      if (!any) return;
+      var s = D.createElement('script');
+      handled.add(s);
+      setAttr.call(s, 'type', 'importmap');
+      setText(s, JSON.stringify({ imports: entries }));
+      (D.head || D.documentElement).appendChild(s);
+    }
+    function resolveSpec(spec, base) {
+      var map = CFG.imports || {}, best = '';
+      if (Object.prototype.hasOwnProperty.call(map, spec)) return map[spec];
+      for (var k in map) if (k.slice(-1) === '/' && spec.indexOf(k) === 0 && k.length > best.length) best = k;
+      if (best) return map[best] + spec.slice(best.length);
+      return absU(spec, base);
+    }
+    W.__sp$import = function (base, spec) {
+      var u = resolveSpec(String(spec), base);
+      if (!u || !isHttp(u)) return import(spec);
+      if (modules.has(u)) return import(u);
+      if (!importing.has(u)) {
+        importing.set(u, call('modules', { url: u, known: Array.from(modules.keys()) }).then(function (d) { addModules(d.modules); }));
+      }
+      return importing.get(u).then(function () { return import(u); });
+    };
+    addModules(CFG.modules);
+
+    // Code made at run time with new Function(...) is rewritten too.
+    var RealFunction = W.Function;
+    function fixArgs(args) {
+      args = Array.prototype.slice.call(args);
+      if (args.length) args[args.length - 1] = spRewrite(String(args[args.length - 1]), { base: cur.href });
+      return args;
+    }
+    W.Function = new Proxy(RealFunction, {
+      apply: function (t, self, args) { return Reflect.apply(t, self, fixArgs(args)); },
+      construct: function (t, args) { return Reflect.construct(t, fixArgs(args)); }
+    });
+
+    // Elements written into the page's HTML (by the parser or innerHTML).
+    function check(el) {
+      var tag = el.tagName;
+      if (tag === 'STYLE') { fixStyle(el); return; }
+      if (tag === 'SCRIPT') return;
+      if (hasAttr.call(el, 'style')) fixStyleAttr(el);
+      var attrs = URL_ATTRS[tag];
+      if (!attrs) return;
+      attrs.forEach(function (a) {
+        var v = getAttr.call(el, a);
+        if (v && !/^(blob|data):/i.test(v.trim()) && handleAttr(el, a, v)) removeAttr.call(el, a);
+      });
+      if (tag === 'LINK') linkConnected(el);
+    }
+    function scan(nd) {
+      if (nd.nodeType !== 1) { if (nd.nodeType === 3 && nd.parentNode && nd.parentNode.tagName === 'STYLE') fixStyle(nd.parentNode); return; }
+      check(nd);
+      if (nd.firstElementChild) nd.querySelectorAll('img,source,video,audio,link,input,track,style,[style]').forEach(check);
+    }
+    new MutationObserver(function (records) {
+      records.forEach(function (r) {
+        if (r.type === 'childList') { r.addedNodes.forEach(scan); if (r.target.tagName === 'STYLE') fixStyle(r.target); }
+        else if (r.type === 'attributes') {
+          var el = r.target, n = r.attributeName;
+          if (n === 'style') fixStyleAttr(el);
+          else if (isUrlAttr(el, n) && el.tagName !== 'SCRIPT') {
+            var v = getAttr.call(el, n);
+            if (v && !/^(blob|data):/i.test(v.trim()) && handleAttr(el, n, v)) removeAttr.call(el, n);
+          }
+        }
+      });
+    }).observe(D, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset', 'href', 'poster', 'data', 'style'] });
+
+    /* -------- links, forms and keys */
+    function onClick(e) {
+      if (e.defaultPrevented || e.button > 1) return;
+      var a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
+      if (!a) return;
+      var raw = getAttr.call(a, 'href');
+      if (raw == null) return;
+      if (/^\s*javascript:/i.test(raw)) { e.preventDefault(); runJs(decodeURIComponent(raw.replace(/^\s*javascript:/i, ''))); return; }
+      if (/^\s*(blob|data):/i.test(raw)) return;                 // downloads the page made itself
+      var u = absU(raw);
+      e.preventDefault();
+      if (!u || !isHttp(u)) return;
+      var newTab = e.button === 1 || e.ctrlKey || e.metaKey || (getAttr.call(a, 'target') || '').toLowerCase() === '_blank';
+      nav(u, { target: newTab ? '_blank' : '' });
+    }
+    W.addEventListener('click', onClick);
+    W.addEventListener('auxclick', onClick);
+    function submitForm(form, submitter) {
+      var g = function (n) { return (submitter && getAttr.call(submitter, 'form' + n)) || getAttr.call(form, n) || ''; };
+      var method = (g('method') || 'get').toLowerCase(), action = absU(g('action') || cur.href);
+      var target = (g('target') || '').toLowerCase() === '_blank' ? '_blank' : '';
+      var fd = new FormData(form, submitter || undefined), params = new URLSearchParams();
+      if (method === 'post' && (g('enctype') || '').toLowerCase() === 'multipart/form-data') {
+        var r = new Request('https://x.invalid/', { method: 'POST', body: fd });
+        r.arrayBuffer().then(function (b) {
+          nav(action, { method: 'POST', body: b, headers: { 'content-type': r.headers.get('content-type') }, target: target });
+        });
+        return;
+      }
+      fd.forEach(function (v, k) { params.append(k, typeof v === 'string' ? v : v.name); });
+      if (method === 'post') nav(action, { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' }, target: target });
+      else { var u = new URL(action); u.search = params.toString(); nav(u.href, { target: target }); }
+    }
+    W.addEventListener('submit', function (e) { if (e.defaultPrevented) return; e.preventDefault(); submitForm(e.target, e.submitter); });
+    HTMLFormElement.prototype.submit = function () { submitForm(this, null); };
+    W.addEventListener('keydown', function (e) {
+      var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
+      var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||
+        (alt && !ctrl && /^(ArrowLeft|ArrowRight|t|T|w|W|[1-9])$/.test(k));
+      if (!hit) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
+    }, true);
+
+    /* -------- title and start-up */
+    var lastTitle = null;
+    function titleCheck() { if (D.title !== lastTitle) { lastTitle = D.title; post({ op: 'title', title: D.title }); } }
+    setInterval(titleCheck, 1000);
+    D.addEventListener('DOMContentLoaded', function () {
+      titleCheck();
+      post({ op: 'ready' });
+      if (cur.hash) { var el = D.getElementById(decodeURIComponent(cur.hash.slice(1))); if (el) el.scrollIntoView(); }
+    });
+    if (CFG.refresh) setTimeout(function () { nav(CFG.refresh.url || cur.href, { replace: true }); }, CFG.refresh.delay * 1000);
   }
 
   /* ------------------------------------------------- keyboard shortcuts */
