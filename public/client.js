@@ -186,13 +186,28 @@
   document.addEventListener('keydown', function (e) {
     if (window.parent === window) return;
     var k = e.key;
-    var mine = (e.altKey && !e.ctrlKey && /^(ArrowLeft|ArrowRight|[lLtTwW1-9])$/.test(k)) ||
+    var mine = (e.altKey && !e.ctrlKey && /^(ArrowLeft|ArrowRight|[lLtTwWvVfFiIbBqQzZ1-9])$/.test(k)) ||
       (e.ctrlKey && !e.altKey && (k === 'l' || k === 'L'));
     if (!mine) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     window.parent.postMessage({ type: 'simple-proxy:key', key: k, alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey }, '*');
   }, true);
+
+  // Alt+I in index.html: developer tools (Eruda) in this page, loaded through the proxy.
+  var eruda = 0, erudaShown = false;
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (e.source !== window.parent || !d || d.type !== 'simple-proxy:inspect' || String(d.src).indexOf('https://') !== 0) return;
+    if (eruda === 1) return;
+    if (eruda === 2 && window.eruda) { erudaShown = !erudaShown; try { if (erudaShown) window.eruda.show(); else window.eruda.hide(); } catch (err) {} return; }
+    eruda = 1;
+    var s = document.createElement('script');
+    s.src = wrap(String(d.src));
+    s.onload = function () { try { window.eruda.init(); window.eruda.show(); eruda = 2; erudaShown = true; } catch (err) { eruda = 0; } };
+    s.onerror = function () { eruda = 0; };
+    (document.body || document.documentElement).appendChild(s);
+  });
 
   /* ---- links and forms ---- */
 
