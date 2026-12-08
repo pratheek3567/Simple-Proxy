@@ -1287,12 +1287,39 @@
       if (r.ok && text) return '';
       return offline !== undefined ? offline : "The server couldn't check the password (" + (text || 'error ' + r.status) + '). Try again.';
     } catch (e) {
+      // Some computers (filters, extensions, antivirus) block that request but let the
+      // relay connect. Then the relay itself checks the password: it only opens for the right one.
+      var viaRelay = await checkByRelay(s, key);
+      if (viaRelay !== null) return viaRelay;
       return offline !== undefined ? offline
         : "Couldn't reach the server to check the password. Check your internet connection and the server's address, then try again.";
     } finally {
       clearTimeout(wait);
       $('setupWait').hidden = true;
     }
+  }
+  // '' = the relay opened with this password, a message = it refused, null = it couldn't be reached either.
+  function relayOpens(url) {
+    return new Promise(function (resolve) {
+      var ws, done = false;
+      function end(v) { if (done) return; done = true; clearTimeout(limit); try { ws.close(); } catch (e) {} resolve(v); }
+      var limit = setTimeout(function () { end(null); }, 75000);
+      try { ws = new WebSocket(url); } catch (e) { end(null); return; }
+      ws.onopen = function () { end(true); };
+      ws.onerror = ws.onclose = function () { end(false); };
+    });
+  }
+  async function checkByRelay(s, key) {
+    var base = s.replace(/^http/, 'ws') + '/wisp/';
+    // Without any password first: if that opens, the server has no password set.
+    // (This doesn't count as a wrong password on the server.)
+    var open = await relayOpens(base);
+    if (open === true) return "This server has no password set, so it can't lock this file. Set PROXY_PASSWORD on the server first.";
+    if (open === null) return null;
+    var ok = await relayOpens(base + key + '/');
+    if (ok === true) return '';
+    if (ok === null) return null;
+    return "Couldn't log in: the password is wrong, or this computer can't reach the server.";
   }
 
   function askSavePassword() {
