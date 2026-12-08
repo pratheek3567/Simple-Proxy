@@ -1086,6 +1086,7 @@
   // 'curl-js' (Private mode with the page's scripts, sealed off from this file).
   function frameFor(t, kind) {
     var want = kind || (t.mode === 'server' ? 'server' : runScripts ? 'curl-js' : 'curl');
+    if (want === 'curl-js' && bootKind === 'srcdoc') want = 'curl-js-srcdoc';
     if (t.frame && t.frame.dataset.kind === want) return t.frame;
     if (t.frame) { closeDoc(t); t.frame.remove(); }
     var f = document.createElement('iframe');
@@ -1101,6 +1102,12 @@
       // scripts can't reach this file, its settings or other tabs.
       // allow-same-origin here keeps the data: page's own (blank) origin, which can't reach this file.
       f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock allow-presentation');
+      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad');
+      f.setAttribute('allowfullscreen', '');
+    } else if (want === 'curl-js-srcdoc') {
+      // Where data: and blob: pages are blocked: the page is written straight into the frame.
+      // No allow-same-origin, so it gets a blank origin of its own and can't reach this file.
+      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock allow-presentation');
       f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad');
       f.setAttribute('allowfullscreen', '');
     } else {
@@ -1153,7 +1160,7 @@
     $('starBtn').innerHTML = on ? '&#9733;' : '&#9734;';
     $('starBtn').title = on ? 'Remove bookmark' : 'Bookmark this page';
     var m = onHome ? mode : t.mode;
-    var js = onHome ? runScripts : t.frame && t.frame.dataset.kind === 'curl-js';
+    var js = onHome ? runScripts : t.frame && /^curl-js/.test(t.frame.dataset.kind);
     if (m === 'server') $('badge').textContent = 'Full';
     else $('badge').innerHTML = PRIVATE_ICON + '<span>Private</span>';
     $('badge').className = 'badge' + (m === 'server' ? '' : ' private');
@@ -1920,6 +1927,40 @@
     'removeEventListener("message",f);try{location.replace(URL.createObjectURL(new Blob([d.spDoc],{type:"text/html"})))}' +
     'catch(x){document.open();document.write(d.spDoc);document.close()}}});' +
     'parent.postMessage({spBoot:1},"*")<' + '/script>');
+  // Some computers block data: or blob: pages (a school or work browser policy, or a
+  // filter extension: "Your organization doesn't allow you to view this site"). The
+  // first page checks once whether the start page works; if not, pages are written
+  // straight into their frames instead.
+  var bootKind = load('simpleProxyCurl.boot') === 'srcdoc' ? 'srcdoc' : 'url';
+  var bootCheck = null;
+  function checkBoot() {
+    if (bootCheck) return bootCheck;
+    bootCheck = new Promise(function (resolve) {
+      if (bootKind === 'srcdoc') { resolve(bootKind); return; }
+      var f = document.createElement('iframe'), asked = false;
+      f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      f.setAttribute('aria-hidden', 'true');
+      f.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden';
+      function done(ok) {
+        window.removeEventListener('message', on);
+        clearTimeout(timer);
+        f.remove();
+        if (!ok) { bootKind = 'srcdoc'; if (DEBUG) console.log('[simple-proxy] data:/blob: pages blocked here; writing pages into frames'); }
+        resolve(bootKind);
+      }
+      function on(e) {
+        var d = e.data;
+        if (e.source !== f.contentWindow || !d || typeof d !== 'object') return;
+        if (d.spBoot && !asked) { asked = true; f.contentWindow.postMessage({ spDoc: '<!DOCTYPE html><script>parent.postMessage({spBootOk:1},"*")<' + '/script>' }, '*'); }
+        else if (d.spBootOk) done(true);
+      }
+      window.addEventListener('message', on);
+      var timer = setTimeout(function () { done(false); }, 6000);
+      document.body.appendChild(f);
+      f.src = BOOT_URL;
+    });
+    return bootCheck;
+  }
   var PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; " +
     "style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; " +
     "connect-src blob: data:; worker-src blob: data:; frame-src blob: data:; child-src blob: data:; form-action 'none'";
@@ -2162,7 +2203,7 @@
     var cfg = { token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
                 storage: siteStore[docInfo.origin] || {}, modules: modules, imports: imports, refresh: refresh,
                 depth: docInfo.depth, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
-                topUrl: top.url, topOrigin: top.origin, boot: BOOT_URL };
+                topUrl: top.url, topOrigin: top.origin, boot: bootKind === 'url' ? BOOT_URL : '' };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -2193,9 +2234,10 @@
     freeBlobs(t);
     var doc = newDoc(t, base, null);
     setLoading(t, 'Loading the page\'s scripts…');
+    await checkBoot();
     var out = await buildDoc(t, html, base, function () { return my !== t.navId; }, referrer, doc);
     if (!out || my !== t.navId) return;
-    var frame = frameFor(t, 'curl-js');
+    var frame = frameFor(t);
     closeDoc(t);
     t.doc = doc;
     doc.send = function (m, transfer) { try { frame.contentWindow.postMessage(m, '*', transfer || []); } catch (e) {} };
@@ -2204,6 +2246,7 @@
     titleVisit(base, t.title);
     render();
     frame.onload = null;
+    if (bootKind === 'srcdoc') { frame.srcdoc = out.html; return; }
     frame.removeAttribute('srcdoc');
     t.pendingDoc = out.html;           // sent when the start page says it's ready
     frame.src = BOOT_URL;
@@ -3317,6 +3360,7 @@
       if (!fr || frameOf.get(fr.el) !== d.fid) { if (p) p.close(); return; }
       fr.url = d.url || fr.url; fr.origin = d.origin || fr.origin; fr.token = d.token; fr.port = p || null;
       fr.pending = d.html; fr.loads = 0;
+      if (!CFG.boot) { fr.pending = null; setAttr.call(fr.el, 'srcdoc', d.html); return; }   // start pages blocked here
       removeAttr.call(fr.el, 'srcdoc');
       // Each level's start page differs a little: Chrome won't load a frame with the same address as one around it.
       setAttr.call(fr.el, 'src', CFG.boot + encodeURIComponent('<!--' + (depth + 1) + '-->'));
