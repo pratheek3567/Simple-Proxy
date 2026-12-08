@@ -23,6 +23,11 @@ What the file has:
 - **Tabs.** Click **+** for a new tab, **×** to close one. Middle-click or Ctrl+click a link in Private mode to open it in a background tab.
 - **Bookmarks and history.** Click **☆** in the toolbar to bookmark a page. Bookmarks and your last 100 pages are listed on the home screen, with a **Clear history** button. They're stored in this browser only, never on the server.
 - **Search like a browser.** Anything that isn't a web address is searched, the way a browser's address bar does it (`node.js` and `3.14` are searched; `github.com/x` is opened). While you type, the address bar and the home screen's box suggest searches from DuckDuckGo and matching bookmarks and history; use ↑ / ↓ and Enter, or click one. Pick the search engine on the home screen: DuckDuckGo (default), DuckDuckGo Lite, Brave Search, Startpage, Bing or Google. If a search engine answers with a robot check instead of results, the search moves on to Brave Search, then Startpage, by itself.
+- **VPN.** Click **VPN** in the toolbar or on the home screen, or press **Alt+V** to turn it on or off at once (pages open in Private mode load again through the new route). Your own IP is never shown to sites anyway: they see the relay's address. With the VPN on, Private mode's traffic goes file → relay → VPN → site, so sites see the VPN's address and the relay sees only encrypted data going to the VPN. Choose how it connects:
+  - **My VPN (SOCKS5)**, the default: the SOCKS5 server from your VPN's website (Mullvad, NordVPN, Private Internet Access, Surfshark and others offer one), as `host:port`, with its username and password if it has them. `socks5://`, `socks4a://` and `http://` addresses work too. Site names are looked up by the VPN as well.
+  - **Free public proxies**: the file picks a working free SOCKS5 proxy from public lists and changes to another when one stops working. Free, but slow (finding one can take a minute) and run by strangers. They can't read your pages, since HTTPS is encrypted in the file, but they can see which sites you visit.
+
+  If the VPN is on but not working (wrong address or password), pages don't load and say why. Nothing is sent without it. **What sites see** shows the address sites see right now. **Switch between public relays** spreads your traffic over several public relays and moves to the next one when one fails, and **New route** changes the relay (and the free proxy) at once. The VPN works in Private mode. Full mode pages are loaded by the server, without it. The VPN's login is kept in this browser only.
 - **Keyboard shortcuts**, which also work while a site has focus:
 
   | Keys | Does |
@@ -30,6 +35,7 @@ What the file has:
   | Alt+L or Ctrl+L | Go to the address bar |
   | Alt+← / Alt+→ | Back / forward |
   | Alt+T / Alt+W | New tab / close tab |
+  | Alt+V | VPN on / off |
   | Alt+1 … Alt+9 | Switch to tab 1 … 8, or the last tab |
 
 - **A wake-up message.** A free Render server sleeps after 15 minutes without visitors and takes up to a minute to start. If the server is slow to answer, the file says it's waking up. Pages start loading right away either way, so it also works on computers where an extension or antivirus blocks that check.
