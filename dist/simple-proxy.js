@@ -1529,8 +1529,8 @@ return api;
 })()
 ;(function () {
   'use strict';
-  var CSS = "\n  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;\n          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }\n  * { box-sizing: border-box; }\n  html, body { height:100%; }\n  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;\n         display:flex; flex-direction:column; }\n  [hidden] { display:none !important; }\n\n  /* tabs and toolbar */\n  #chrome { flex:none; background:var(--card); border-bottom:1px solid var(--line); }\n  .tabs { display:flex; align-items:flex-end; gap:2px; padding:6px 8px 0; overflow-x:auto; scrollbar-width:thin; }\n  .tab { display:flex; align-items:center; gap:6px; min-width:0; width:200px; flex:0 1 200px; padding:6px 6px 6px 12px;\n         border-radius:9px 9px 0 0; color:var(--muted); font-size:13px; cursor:pointer; user-select:none; border:1px solid transparent;\n         border-bottom:0; }\n  .tab:hover { background:#1f232c; color:var(--text); }\n  .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }\n  .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }\n  .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }\n  .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n               animation:spin .8s linear infinite; flex:none; }\n  #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }\n  #newTab:hover { color:var(--text); filter:none; }\n  .bar { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--bg); }\n  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;\n                     line-height:1; font-weight:500; }\n  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }\n  .bar button.icon:disabled { opacity:.35; background:transparent; }\n  #starBtn.on { color:var(--warn); }\n  .bar form { flex:1; display:flex; min-width:0; }\n  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--card); }\n  /* suggestions under the address bar and the start page's box */\n  .suggest { position:fixed; z-index:60; background:var(--card); border:1px solid var(--line); border-radius:10px;\n             box-shadow:0 10px 28px rgba(0,0,0,.45); padding:4px; max-height:60vh; overflow:auto; }\n  .suggest div { display:flex; align-items:center; gap:10px; padding:7px 12px; border-radius:7px; cursor:pointer; font-size:14px;\n                 white-space:nowrap; min-width:0; }\n  .suggest div.on, .suggest div:hover { background:#232733; }\n  .suggest .k { flex:none; width:16px; text-align:center; color:var(--muted); }\n  .suggest .s { overflow:hidden; text-overflow:ellipsis; }\n  .suggest .u { margin-left:auto; padding-left:12px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; max-width:45%; }\n  .badge { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted);\n           display:inline-flex; align-items:center; gap:5px; }\n  .badge.private { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }\n  .badge svg { width:13px; height:13px; flex:none; }\n  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px; }\n  .modal .box { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; max-width:400px; width:100%;\n                box-shadow:0 20px 60px rgba(0,0,0,.5); }\n  .modal .icon { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;\n                 background:rgba(91,140,255,.14); color:var(--accent); margin-bottom:12px; }\n  .modal .icon svg { width:22px; height:22px; }\n  .modal h3 { margin:0 0 8px; font-size:18px; }\n  .modal p { margin:0 0 18px; color:var(--muted); font-size:14px; }\n  .modal .btns { display:flex; gap:10px; justify-content:flex-end; }\n  .modal .btns button { padding:10px 18px; font-size:15px; }\n  .wake { background:#3a3220; color:#f3dca0; font-size:14px; padding:8px 14px; display:flex; align-items:center; gap:10px; }\n  .wake .spinner { width:16px; height:16px; border-width:2px; }\n\n  /* home screen */\n  #stage { position:relative; flex:1; min-height:0; }\n  #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }\n  main { width:100%; max-width:680px; }\n  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }\n  p.sub { color:var(--muted); margin:0 0 24px; }\n  form.big { display:flex; gap:10px; }\n  input[type=text], input[type=password] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);\n          background:var(--card); color:var(--text); font-size:16px; outline:none; font-family:inherit; }\n  input:focus { border-color:var(--accent); }\n  select { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px;\n           font:inherit; font-size:14px; }\n  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;\n           font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }\n  button:hover { filter:brightness(1.1); }\n  button:disabled { opacity:.5; cursor:default; filter:none; }\n  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:6px 12px; font-size:13px; }\n  button.ghost:hover { color:var(--text); border-color:var(--muted); }\n  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }\n  .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;\n                  padding:6px 14px; font-size:14px; font-weight:500; }\n  .quick button:hover { color:var(--text); border-color:var(--muted); }\n  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px;\n         padding-top:16px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }\n  .status { display:flex; align-items:center; gap:8px; min-width:0; }\n  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }\n  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }\n  .setup { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }\n  .setup h2 { font-size:20px; margin:0 0 6px; }\n  .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }\n  .setup .fields { display:flex; flex-direction:column; gap:10px; }\n  .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }\n  .note { color:var(--muted); font-size:13px; margin:8px 0 0; }\n  .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }\n  .scripts { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--muted); font-size:13px; cursor:pointer; }\n  .scripts input { margin:0; }\n  .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);\n                 border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }\n  .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }\n  .modes input { margin-top:3px; accent-color:var(--accent); }\n  .modes b { display:block; color:var(--text); font-weight:600; }\n  .list h3 { font-size:14px; font-weight:600; color:var(--muted); margin:0; text-transform:uppercase; letter-spacing:.5px; }\n  .list .head { display:flex; align-items:center; justify-content:space-between; margin:26px 0 8px; }\n  .list ul { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }\n  .list li { display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; }\n  .list li:first-child { border-top:0; }\n  .list li:hover { background:var(--card); }\n  .list a { flex:1; min-width:0; color:var(--text); text-decoration:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .list a span { color:var(--muted); margin-left:8px; }\n  .list .when { color:var(--muted); font-size:12px; white-space:nowrap; }\n  .list .del { background:transparent; border:0; color:var(--muted); padding:0 4px; font-size:15px; font-weight:400; }\n  .list .del:hover { color:var(--bad); filter:none; }\n  .list .empty { color:var(--muted); font-size:14px; margin:0; }\n  .keys { color:var(--muted); font-size:13px; margin-top:26px; }\n  kbd { font:12px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px;\n        padding:0 5px; color:var(--text); }\n\n  /* pages */\n  .frames { position:absolute; inset:0; background:#fff; }\n  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }\n  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;\n             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }\n  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n             animation:spin .8s linear infinite; }\n  @keyframes spin { to { transform:rotate(360deg); } }\n  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:4; }\n";
-  var BODY = "<div id=\"chrome\" hidden>\n  <div class=\"tabs\" id=\"tabs\"><button type=\"button\" id=\"newTab\" title=\"New tab (Alt+T)\">+</button></div>\n  <div class=\"bar\">\n    <button type=\"button\" class=\"icon\" id=\"homeBtn\" title=\"Home\">&#8962;</button>\n    <button type=\"button\" class=\"icon\" id=\"backBtn\" title=\"Back (Alt+&#8592;)\">&#8592;</button>\n    <button type=\"button\" class=\"icon\" id=\"fwdBtn\" title=\"Forward (Alt+&#8594;)\">&#8594;</button>\n    <button type=\"button\" class=\"icon\" id=\"reloadBtn\" title=\"Reload\">&#8635;</button>\n    <form id=\"barForm\"><input type=\"text\" id=\"barInput\" autocomplete=\"off\" placeholder=\"example.com or search words\"></form>\n    <button type=\"button\" class=\"icon\" id=\"starBtn\" title=\"Bookmark this page\">&#9734;</button>\n    <span class=\"badge\" id=\"badge\"></span>\n  </div>\n  <div class=\"wake\" id=\"wake\" hidden><div class=\"spinner\"></div>\n    <span>Waking up the server… Free Render servers sleep when nobody uses them and can take up to a minute to start.</span></div>\n</div>\n\n<div id=\"stage\">\n  <div id=\"home\">\n  <main>\n    <h1>Simple Proxy</h1>\n    <p class=\"sub\">Enter a web address or a search. Sites open right here in this file.</p>\n\n    <section class=\"setup\" id=\"setup\" hidden>\n      <h2 id=\"setupTitle\">Connect to your relay server</h2>\n      <p>This file reaches websites through a relay, because web pages can't open internet connections\n         on their own. Enter your Simple Proxy server's address and password. Leave the password empty if your server doesn't have one.</p>\n      <form id=\"setupForm\" class=\"fields\">\n        <input type=\"text\" id=\"serverInput\" placeholder=\"https://simple-proxy-xxxx.onrender.com (or empty)\" autocomplete=\"off\">\n        <input type=\"password\" id=\"passInput\" placeholder=\"Password\" autocomplete=\"current-password\">\n        <label class=\"note\" for=\"relayInput\">Relay for Private mode. Leave empty to use your server's relay, or pick a public Wisp relay\n          (then you don't need a server at all, but Full mode does):</label>\n        <input type=\"text\" id=\"relayInput\" list=\"relayList\" placeholder=\"Your server's relay\" autocomplete=\"off\">\n        <datalist id=\"relayList\">\n          <option value=\"wss://wisp.mercurywork.shop/\">Public relay by Mercury Workshop</option>\n          <option value=\"wss://anura.pro/\">Public relay by Mercury Workshop (Anura)</option>\n        </datalist>\n        <button type=\"submit\" id=\"setupBtn\">Connect</button>\n      </form>\n      <p class=\"note\">A public relay can't read your pages (curl encrypts HTTPS inside this file), but it can see which sites you visit.</p>\n      <p class=\"err\" id=\"setupErr\"></p>\n      <p class=\"note\" id=\"setupWait\" hidden>Checking the password… A sleeping server can take up to a minute to wake up.</p>\n      <p class=\"note\" id=\"saveNote\" hidden>This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so\n         you'll enter these again each time, and bookmarks and history last only until you close it.</p>\n    </section>\n\n    <div class=\"modal\" id=\"saveDialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"saveTitle\" hidden>\n      <div class=\"box\">\n        <div class=\"icon\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <circle cx=\"8\" cy=\"15\" r=\"4\"/><path d=\"m10.8 12.2 8.7-8.7M17 6l2.5 2.5M14.5 8.5 16.5 10.5\"/></svg></div>\n        <h3 id=\"saveTitle\">Save your password?</h3>\n        <p>If you save it, this file connects straight away next time you open it. If not, it asks for the password each time.\n           Only a key made from the password is kept, in this browser, not the password itself.</p>\n        <div class=\"btns\">\n          <button type=\"button\" class=\"ghost\" id=\"saveNo\">Not now</button>\n          <button type=\"button\" id=\"saveYes\">Save password</button>\n        </div>\n      </div>\n    </div>\n\n    <section id=\"app\" hidden>\n      <form class=\"big\" id=\"goForm\">\n        <input type=\"text\" id=\"urlInput\" placeholder=\"example.com or search words\" autocomplete=\"off\" required>\n        <button type=\"submit\" id=\"goBtn\">Go</button>\n      </form>\n      <div class=\"quick\">\n        <button type=\"button\" data-url=\"https://en.wikipedia.org/wiki/Main_Page\">Wikipedia</button>\n        <button type=\"button\" data-url=\"https://news.ycombinator.com\">Hacker News</button>\n        <button type=\"button\" data-url=\"https://lite.duckduckgo.com/lite/\">DuckDuckGo Lite</button>\n        <button type=\"button\" data-url=\"https://example.com\">example.com</button>\n      </div>\n      <div class=\"modes\">\n        <label><input type=\"radio\" name=\"mode\" value=\"curl\" checked>\n          <span><b>Private</b>curl in this file encrypts everything. Most sites work.</span></label>\n        <label><input type=\"radio\" name=\"mode\" value=\"server\">\n          <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>\n      </div>\n      <label class=\"scripts\" title=\"Pages run their own JavaScript, with everything they load going through curl in this file. Turn it off for simple, fast pages without scripts.\">\n        <input type=\"checkbox\" id=\"scriptsToggle\"> Run site scripts in Private mode (beta)</label>\n      <div class=\"row\">\n        <div class=\"status\"><span class=\"dot\" id=\"dot\"></span><span id=\"statusText\">Loading curl…</span></div>\n        <label>Search with <select id=\"engine\"></select></label>\n        <button type=\"button\" class=\"ghost\" id=\"changeBtn\">Change server</button>\n      </div>\n\n      <div class=\"list\">\n        <div class=\"head\"><h3>Bookmarks</h3></div>\n        <ul id=\"bookmarks\"></ul><p class=\"empty\" id=\"noBookmarks\">Press &#9734; in the toolbar to bookmark a page.</p>\n      </div>\n      <div class=\"list\">\n        <div class=\"head\"><h3>History</h3><button type=\"button\" class=\"ghost\" id=\"clearHistory\">Clear history</button></div>\n        <ul id=\"history\"></ul><p class=\"empty\" id=\"noHistory\">Pages you visit will show up here. History stays in this browser.</p>\n      </div>\n      <p class=\"keys\">Shortcuts: <kbd>Alt</kbd>+<kbd>L</kbd> address bar · <kbd>Alt</kbd>+<kbd>&#8592;</kbd>/<kbd>&#8594;</kbd> back/forward ·\n        <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switch tab</p>\n    </section>\n  </main>\n  </div>\n\n  <div class=\"frames\" id=\"frames\" hidden>\n    <div class=\"progress\" id=\"progress\" style=\"width:0\"></div>\n    <!-- One frame per tab is added here.\n         Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.\n         allow-forms lets this page catch form submissions and send them through curl.\n         Full mode frames show the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->\n    <div class=\"loading\" id=\"loading\" hidden><div class=\"spinner\"></div><div id=\"loadingText\">Loading…</div></div>\n  </div>\n</div>";
+  var CSS = "\n  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;\n          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }\n  * { box-sizing: border-box; }\n  html, body { height:100%; }\n  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;\n         display:flex; flex-direction:column; }\n  [hidden] { display:none !important; }\n\n  /* tabs and toolbar */\n  #chrome { flex:none; background:var(--card); border-bottom:1px solid var(--line); }\n  .tabs { display:flex; align-items:flex-end; gap:2px; padding:6px 8px 0; overflow-x:auto; scrollbar-width:thin; }\n  .tab { display:flex; align-items:center; gap:6px; min-width:0; width:200px; flex:0 1 200px; padding:6px 6px 6px 12px;\n         border-radius:9px 9px 0 0; color:var(--muted); font-size:13px; cursor:pointer; user-select:none; border:1px solid transparent;\n         border-bottom:0; }\n  .tab:hover { background:#1f232c; color:var(--text); }\n  .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }\n  .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }\n  .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }\n  .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n               animation:spin .8s linear infinite; flex:none; }\n  #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }\n  #newTab:hover { color:var(--text); filter:none; }\n  .bar { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--bg); }\n  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;\n                     line-height:1; font-weight:500; }\n  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }\n  .bar button.icon:disabled { opacity:.35; background:transparent; }\n  #starBtn.on { color:var(--warn); }\n  .bar form { flex:1; display:flex; min-width:0; }\n  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--card); }\n  /* suggestions under the address bar and the start page's box */\n  .suggest { position:fixed; z-index:60; background:var(--card); border:1px solid var(--line); border-radius:10px;\n             box-shadow:0 10px 28px rgba(0,0,0,.45); padding:4px; max-height:60vh; overflow:auto; }\n  .suggest div { display:flex; align-items:center; gap:10px; padding:7px 12px; border-radius:7px; cursor:pointer; font-size:14px;\n                 white-space:nowrap; min-width:0; }\n  .suggest div.on, .suggest div:hover { background:#232733; }\n  .suggest .k { flex:none; width:16px; text-align:center; color:var(--muted); }\n  .suggest .s { overflow:hidden; text-overflow:ellipsis; }\n  .suggest .u { margin-left:auto; padding-left:12px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; max-width:45%; }\n  .badge { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted);\n           display:inline-flex; align-items:center; gap:5px; }\n  .badge.private { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }\n  .badge svg { width:13px; height:13px; flex:none; }\n  /* VPN button and panel */\n  .vpnbtn { font-size:12px; font-weight:600; white-space:nowrap; padding:3px 9px; border-radius:999px; border:1px solid var(--line);\n            background:transparent; color:var(--muted); display:inline-flex; align-items:center; gap:5px; cursor:pointer; }\n  .vpnbtn:hover { color:var(--text); border-color:var(--muted); filter:none; }\n  .vpnbtn .d { width:7px; height:7px; border-radius:50%; background:#5a6070; }\n  .vpnbtn.on { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }\n  .vpnbtn.on .d { background:var(--ok); box-shadow:0 0 6px var(--ok); }\n  .vpnbtn.wait .d { background:var(--warn); }\n  .vpnpanel { position:fixed; z-index:55; width:340px; max-width:calc(100vw - 16px); background:var(--card); border:1px solid var(--line);\n              border-radius:14px; padding:14px; box-shadow:0 14px 40px rgba(0,0,0,.5); font-size:14px; }\n  .vpnpanel .vh { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }\n  .vpnpanel .vh b { font-size:16px; }\n  .vpnpanel label { display:block; margin:10px 0 4px; color:var(--muted); font-size:13px; }\n  .vpnpanel label.chk { display:flex; gap:8px; align-items:center; color:var(--text); }\n  .vpnpanel input[type=text], .vpnpanel input[type=password], .vpnpanel select { width:100%; padding:7px 10px; font-size:14px; margin-top:4px; }\n  .vpnpanel .two { display:flex; gap:6px; }\n  .vpnpanel .vrow { display:flex; gap:6px; margin-top:12px; }\n  .vpnpanel .note { font-size:12px; margin:6px 0 0; }\n  .vpnpanel .ip { margin-top:10px; font-size:13px; color:var(--text); }\n  .switch { position:relative; width:42px; height:24px; flex:none; }\n  .switch input { opacity:0; width:0; height:0; position:absolute; }\n  .switch span { position:absolute; inset:0; background:#3a4050; border-radius:999px; transition:.15s; cursor:pointer; }\n  .switch span::after { content:''; position:absolute; left:3px; top:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:.15s; }\n  .switch input:checked + span { background:var(--ok); }\n  .switch input:checked + span::after { transform:translateX(18px); }\n  .switch input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }\n  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px; }\n  .modal .box { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; max-width:400px; width:100%;\n                box-shadow:0 20px 60px rgba(0,0,0,.5); }\n  .modal .icon { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;\n                 background:rgba(91,140,255,.14); color:var(--accent); margin-bottom:12px; }\n  .modal .icon svg { width:22px; height:22px; }\n  .modal h3 { margin:0 0 8px; font-size:18px; }\n  .modal p { margin:0 0 18px; color:var(--muted); font-size:14px; }\n  .modal .btns { display:flex; gap:10px; justify-content:flex-end; }\n  .modal .btns button { padding:10px 18px; font-size:15px; }\n  .wake { background:#3a3220; color:#f3dca0; font-size:14px; padding:8px 14px; display:flex; align-items:center; gap:10px; }\n  .wake .spinner { width:16px; height:16px; border-width:2px; }\n\n  /* home screen */\n  #stage { position:relative; flex:1; min-height:0; }\n  #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }\n  main { width:100%; max-width:680px; }\n  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }\n  p.sub { color:var(--muted); margin:0 0 24px; }\n  form.big { display:flex; gap:10px; }\n  input[type=text], input[type=password] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);\n          background:var(--card); color:var(--text); font-size:16px; outline:none; font-family:inherit; }\n  input:focus { border-color:var(--accent); }\n  select { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px;\n           font:inherit; font-size:14px; }\n  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;\n           font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }\n  button:hover { filter:brightness(1.1); }\n  button:disabled { opacity:.5; cursor:default; filter:none; }\n  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:6px 12px; font-size:13px; }\n  button.ghost:hover { color:var(--text); border-color:var(--muted); }\n  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }\n  .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;\n                  padding:6px 14px; font-size:14px; font-weight:500; }\n  .quick button:hover { color:var(--text); border-color:var(--muted); }\n  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px;\n         padding-top:16px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }\n  .status { display:flex; align-items:center; gap:8px; min-width:0; }\n  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }\n  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }\n  .setup { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }\n  .setup h2 { font-size:20px; margin:0 0 6px; }\n  .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }\n  .setup .fields { display:flex; flex-direction:column; gap:10px; }\n  .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }\n  .note { color:var(--muted); font-size:13px; margin:8px 0 0; }\n  .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }\n  .scripts { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--muted); font-size:13px; cursor:pointer; }\n  .scripts input { margin:0; }\n  .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);\n                 border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }\n  .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }\n  .modes input { margin-top:3px; accent-color:var(--accent); }\n  .modes b { display:block; color:var(--text); font-weight:600; }\n  .list h3 { font-size:14px; font-weight:600; color:var(--muted); margin:0; text-transform:uppercase; letter-spacing:.5px; }\n  .list .head { display:flex; align-items:center; justify-content:space-between; margin:26px 0 8px; }\n  .list ul { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }\n  .list li { display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; }\n  .list li:first-child { border-top:0; }\n  .list li:hover { background:var(--card); }\n  .list a { flex:1; min-width:0; color:var(--text); text-decoration:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .list a span { color:var(--muted); margin-left:8px; }\n  .list .when { color:var(--muted); font-size:12px; white-space:nowrap; }\n  .list .del { background:transparent; border:0; color:var(--muted); padding:0 4px; font-size:15px; font-weight:400; }\n  .list .del:hover { color:var(--bad); filter:none; }\n  .list .empty { color:var(--muted); font-size:14px; margin:0; }\n  .keys { color:var(--muted); font-size:13px; margin-top:26px; }\n  kbd { font:12px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px;\n        padding:0 5px; color:var(--text); }\n\n  /* pages */\n  .frames { position:absolute; inset:0; background:#fff; }\n  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }\n  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;\n             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }\n  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n             animation:spin .8s linear infinite; }\n  @keyframes spin { to { transform:rotate(360deg); } }\n  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:4; }\n";
+  var BODY = "<div id=\"chrome\" hidden>\n  <div class=\"tabs\" id=\"tabs\"><button type=\"button\" id=\"newTab\" title=\"New tab (Alt+T)\">+</button></div>\n  <div class=\"bar\">\n    <button type=\"button\" class=\"icon\" id=\"homeBtn\" title=\"Home\">&#8962;</button>\n    <button type=\"button\" class=\"icon\" id=\"backBtn\" title=\"Back (Alt+&#8592;)\">&#8592;</button>\n    <button type=\"button\" class=\"icon\" id=\"fwdBtn\" title=\"Forward (Alt+&#8594;)\">&#8594;</button>\n    <button type=\"button\" class=\"icon\" id=\"reloadBtn\" title=\"Reload\">&#8635;</button>\n    <form id=\"barForm\"><input type=\"text\" id=\"barInput\" autocomplete=\"off\" placeholder=\"example.com or search words\"></form>\n    <button type=\"button\" class=\"icon\" id=\"starBtn\" title=\"Bookmark this page\">&#9734;</button>\n    <button type=\"button\" class=\"vpnbtn\" id=\"vpnBtn\" title=\"VPN (Alt+V turns it on or off)\"><span class=\"d\"></span>VPN</button>\n    <span class=\"badge\" id=\"badge\"></span>\n  </div>\n  <div class=\"wake\" id=\"wake\" hidden><div class=\"spinner\"></div>\n    <span>Waking up the server… Free Render servers sleep when nobody uses them and can take up to a minute to start.</span></div>\n</div>\n\n<div class=\"vpnpanel\" id=\"vpnPanel\" hidden role=\"dialog\" aria-label=\"VPN\">\n  <div class=\"vh\"><b>VPN</b><label class=\"switch\" title=\"Alt+V\"><input type=\"checkbox\" id=\"vpnOn\" aria-label=\"VPN on\"><span></span></label></div>\n  <p class=\"note\" id=\"vpnState\"></p>\n  <label for=\"vpnType\">Connect through</label>\n  <select id=\"vpnType\">\n    <option value=\"socks\">My VPN (SOCKS5)</option>\n    <option value=\"public\">Free public proxies</option>\n  </select>\n  <div id=\"vpnSocks\">\n    <label for=\"vpnAddr\">Your VPN's SOCKS5 server</label>\n    <input type=\"text\" id=\"vpnAddr\" placeholder=\"host:port, e.g. nl.socks.example.com:1080\" autocomplete=\"off\" spellcheck=\"false\">\n    <div class=\"two\">\n      <input type=\"text\" id=\"vpnUser\" placeholder=\"Username (if any)\" autocomplete=\"off\" spellcheck=\"false\">\n      <input type=\"password\" id=\"vpnPass\" placeholder=\"Password (if any)\" autocomplete=\"off\">\n    </div>\n    <p class=\"note\">From your VPN's website (Mullvad, NordVPN, Private Internet Access, Surfshark and others list a SOCKS5 server). Kept in this browser only.</p>\n  </div>\n  <p class=\"note\" id=\"vpnPublicNote\" hidden>Picks a working free proxy from public lists and changes to another when it stops working.\n    Free proxies are slow and run by strangers: they can't read your pages (HTTPS is encrypted in this file) but can see which sites you visit.</p>\n  <label class=\"chk\"><input type=\"checkbox\" id=\"vpnRotate\"> Switch between public relays</label>\n  <div class=\"vrow\">\n    <button type=\"button\" class=\"ghost\" id=\"vpnCheck\">What sites see</button>\n    <button type=\"button\" class=\"ghost\" id=\"vpnNew\" title=\"Use another relay (and another free proxy)\">New route</button>\n  </div>\n  <p class=\"ip\" id=\"vpnIp\"></p>\n  <p class=\"note\">Works in Private mode. Full mode pages are loaded by the server, without the VPN.</p>\n</div>\n\n<div id=\"stage\">\n  <div id=\"home\">\n  <main>\n    <h1>Simple Proxy</h1>\n    <p class=\"sub\">Enter a web address or a search. Sites open right here in this file.</p>\n\n    <section class=\"setup\" id=\"setup\" hidden>\n      <h2 id=\"setupTitle\">Connect to your relay server</h2>\n      <p>This file reaches websites through a relay, because web pages can't open internet connections\n         on their own. Enter your Simple Proxy server's address and password. Leave the password empty if your server doesn't have one.</p>\n      <form id=\"setupForm\" class=\"fields\">\n        <input type=\"text\" id=\"serverInput\" placeholder=\"https://simple-proxy-xxxx.onrender.com (or empty)\" autocomplete=\"off\">\n        <input type=\"password\" id=\"passInput\" placeholder=\"Password\" autocomplete=\"current-password\">\n        <label class=\"note\" for=\"relayInput\">Relay for Private mode. Leave empty to use your server's relay, or pick a public Wisp relay\n          (then you don't need a server at all, but Full mode does):</label>\n        <input type=\"text\" id=\"relayInput\" list=\"relayList\" placeholder=\"Your server's relay\" autocomplete=\"off\">\n        <datalist id=\"relayList\">\n          <option value=\"wss://wisp.mercurywork.shop/\">Public relay by Mercury Workshop</option>\n          <option value=\"wss://anura.pro/\">Public relay by Mercury Workshop (Anura)</option>\n        </datalist>\n        <button type=\"submit\" id=\"setupBtn\">Connect</button>\n      </form>\n      <p class=\"note\">A public relay can't read your pages (curl encrypts HTTPS inside this file), but it can see which sites you visit.</p>\n      <p class=\"err\" id=\"setupErr\"></p>\n      <p class=\"note\" id=\"setupWait\" hidden>Checking the password… A sleeping server can take up to a minute to wake up.</p>\n      <p class=\"note\" id=\"saveNote\" hidden>This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so\n         you'll enter these again each time, and bookmarks and history last only until you close it.</p>\n    </section>\n\n    <div class=\"modal\" id=\"saveDialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"saveTitle\" hidden>\n      <div class=\"box\">\n        <div class=\"icon\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <circle cx=\"8\" cy=\"15\" r=\"4\"/><path d=\"m10.8 12.2 8.7-8.7M17 6l2.5 2.5M14.5 8.5 16.5 10.5\"/></svg></div>\n        <h3 id=\"saveTitle\">Save your password?</h3>\n        <p>If you save it, this file connects straight away next time you open it. If not, it asks for the password each time.\n           Only a key made from the password is kept, in this browser, not the password itself.</p>\n        <div class=\"btns\">\n          <button type=\"button\" class=\"ghost\" id=\"saveNo\">Not now</button>\n          <button type=\"button\" id=\"saveYes\">Save password</button>\n        </div>\n      </div>\n    </div>\n\n    <section id=\"app\" hidden>\n      <form class=\"big\" id=\"goForm\">\n        <input type=\"text\" id=\"urlInput\" placeholder=\"example.com or search words\" autocomplete=\"off\" required>\n        <button type=\"submit\" id=\"goBtn\">Go</button>\n      </form>\n      <div class=\"quick\">\n        <button type=\"button\" data-url=\"https://en.wikipedia.org/wiki/Main_Page\">Wikipedia</button>\n        <button type=\"button\" data-url=\"https://news.ycombinator.com\">Hacker News</button>\n        <button type=\"button\" data-url=\"https://lite.duckduckgo.com/lite/\">DuckDuckGo Lite</button>\n        <button type=\"button\" data-url=\"https://example.com\">example.com</button>\n      </div>\n      <div class=\"modes\">\n        <label><input type=\"radio\" name=\"mode\" value=\"curl\" checked>\n          <span><b>Private</b>curl in this file encrypts everything. Most sites work.</span></label>\n        <label><input type=\"radio\" name=\"mode\" value=\"server\">\n          <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>\n      </div>\n      <label class=\"scripts\" title=\"Pages run their own JavaScript, with everything they load going through curl in this file. Turn it off for simple, fast pages without scripts.\">\n        <input type=\"checkbox\" id=\"scriptsToggle\"> Run site scripts in Private mode (beta)</label>\n      <div class=\"row\">\n        <div class=\"status\"><span class=\"dot\" id=\"dot\"></span><span id=\"statusText\">Loading curl…</span></div>\n        <label>Search with <select id=\"engine\"></select></label>\n        <button type=\"button\" class=\"vpnbtn\" id=\"vpnHome\" title=\"VPN (Alt+V turns it on or off)\"><span class=\"d\"></span>VPN</button>\n        <button type=\"button\" class=\"ghost\" id=\"changeBtn\">Change server</button>\n      </div>\n\n      <div class=\"list\">\n        <div class=\"head\"><h3>Bookmarks</h3></div>\n        <ul id=\"bookmarks\"></ul><p class=\"empty\" id=\"noBookmarks\">Press &#9734; in the toolbar to bookmark a page.</p>\n      </div>\n      <div class=\"list\">\n        <div class=\"head\"><h3>History</h3><button type=\"button\" class=\"ghost\" id=\"clearHistory\">Clear history</button></div>\n        <ul id=\"history\"></ul><p class=\"empty\" id=\"noHistory\">Pages you visit will show up here. History stays in this browser.</p>\n      </div>\n      <p class=\"keys\">Shortcuts: <kbd>Alt</kbd>+<kbd>L</kbd> address bar · <kbd>Alt</kbd>+<kbd>&#8592;</kbd>/<kbd>&#8594;</kbd> back/forward ·\n        <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switch tab</p>\n    </section>\n  </main>\n  </div>\n\n  <div class=\"frames\" id=\"frames\" hidden>\n    <div class=\"progress\" id=\"progress\" style=\"width:0\"></div>\n    <!-- One frame per tab is added here.\n         Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.\n         allow-forms lets this page catch form submissions and send them through curl.\n         Full mode frames show the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->\n    <div class=\"loading\" id=\"loading\" hidden><div class=\"spinner\"></div><div id=\"loadingText\">Loading…</div></div>\n  </div>\n</div>";
   function start() {
     if (window.__simpleProxyApp) return;
     window.__simpleProxyApp = true;
@@ -1556,7 +1556,7 @@ return api;
 
   var KEY = {
     server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode', relay: 'simpleProxyCurl.relay', scripts: 'simpleProxyCurl.scripts',
-    engine: 'simpleProxyCurl.engine', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
+    engine: 'simpleProxyCurl.engine', vpn: 'simpleProxyCurl.vpn', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
   };
   var ENGINES = {
     ddg: ['DuckDuckGo', 'https://html.duckduckgo.com/html/?q='],
@@ -1611,6 +1611,13 @@ return api;
   var relayCustom = normalizeRelay(load(KEY.relay)); // '' = use the server's own relay
   var runScripts = load(KEY.scripts) !== '0';         // Private mode runs site scripts (on unless turned off)
   var configured = (!!server || !!relayCustom) && token !== null;
+  // VPN: Private mode's requests can go out through a SOCKS5 or HTTP proxy (your VPN's,
+  // or a free public one), so sites see that address instead of the relay's.
+  var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
+  vpn = { on: !!vpn.on, type: vpn.type === 'public' ? 'public' : 'socks', addr: String(vpn.addr || ''),
+          user: String(vpn.user || ''), pass: String(vpn.pass || ''), rotate: !!vpn.rotate };
+  var PUBLIC_RELAYS = ['wss://wisp.mercurywork.shop/', 'wss://anura.pro/'];
+  var relayIdx = Math.floor(Math.random() * 64);   // with "switch between public relays": where to start
   var serverHost = server.replace(/^https?:\/\//, '');
   if (!server && mode === 'server') mode = 'curl';   // Full mode needs a server
 
@@ -1627,7 +1634,10 @@ return api;
       return u.href;
     } catch (e) { return ''; }
   }
-  function relayHost() { return relayCustom ? new URL(relayCustom).host : serverHost; }
+  function relayHost() {
+    if (relay) { try { return new URL(relay).host; } catch (e) {} }
+    return relayCustom ? new URL(relayCustom).host : serverHost;
+  }
 
   function normalizeServer(s) {
     s = (s || '').trim();
@@ -1727,7 +1737,8 @@ return api;
   // If this browser can't make that request (something on the computer blocks
   // it), the key goes in the relay's address instead, like older versions did.
   async function relayUrl() {
-    if (relayCustom) { ticketAt = Date.now(); return relayCustom; } // a public relay needs no ticket
+    var target = vpn.rotate ? rotTarget() : relayCustom;
+    if (target) { ticketAt = Date.now(); return target; }          // a public relay needs no ticket
     var ws = server.replace(/^http/, 'ws') + '/wisp/';
     var direct = token ? ws + token + '/' : ws;
     var r, text;
@@ -1755,7 +1766,21 @@ return api;
 
   var relayUsed = false;                     // has curl connected with the current ticket yet?
 
-  function useRelay(url) { relay = url; relayUsed = false; libcurl.set_websocket(url); }
+  function useRelay(url) {
+    var moved = relay && hostOf(relay) !== hostOf(url);
+    relay = url; relayUsed = false; libcurl.set_websocket(url);
+    if (moved) freshSession();
+  }
+  function hostOf(u) { try { return new URL(u).host; } catch (e) { return u; } }
+  // curl keeps connections open to reuse them. After a change of route (another relay,
+  // the VPN on or off) new requests must not ride on old connections, so they get a new
+  // session. The old one closes a little later, once what it is loading has finished.
+  function freshSession() {
+    if (!session) return;
+    var old = session;
+    session = new libcurl.HTTPSession({ enable_cookies: true });
+    setTimeout(function () { try { old.close(); } catch (e) {} }, 120000);
+  }
 
   function refreshTicket() {
     if (!refreshing) {
@@ -1845,15 +1870,22 @@ return api;
     await ensureRelay();   // tickets last 15 minutes; this also renews them in time
     opts = opts || {};
     var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
+    var proxy = await vpnProxy();    // with the VPN on and not working, nothing goes out without it
     try {
       var params = { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow',
                      credentials: opts.credentials || 'include' };
+      if (proxy) params.proxy = proxy;
       var body = await libcurl.HTTPSession.create_options(params);
       var jar = params.credentials === 'omit' ? null : jarFile();   // right before the request starts
       var r = await session.request_async(new URL(url).href, params, body);
       relayUsed = true;
       return r;
     } catch (err) {
+      // A free proxy that stopped working: change to another one.
+      if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
+      if (proxy && vpn.type === 'socks') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
+      // Switching between public relays: try the next one.
+      if (vpn.rotate && !retried) { relayIdx++; awake = null; await refreshTicket(); return curlFetch(url, opts, true); }
       // The server may have restarted (it forgets tickets when it sleeps). Try once more with a new ticket.
       if (retried || Date.now() - ticketAt < 30000) throw err;
       awake = null;
@@ -1861,6 +1893,248 @@ return api;
       return curlFetch(url, opts, true);
     }
   }
+
+  /* --------------------------------------------------------------- VPN */
+
+  // Your VPN's server as curl wants it: socks5h:// (the VPN looks up names too, so
+  // nothing about the sites you visit leaks outside it), with the login if any.
+  function socksUrl() {
+    var a = vpn.addr.trim();
+    if (!a) return null;
+    var m = /^(socks5h?|socks4a?|http):\/\//i.exec(a);
+    var scheme = m ? m[1].toLowerCase() : 'socks5h';
+    if (scheme === 'socks5') scheme = 'socks5h';
+    if (scheme === 'socks4') scheme = 'socks4a';
+    var rest = (m ? a.slice(m[0].length) : a).replace(/[/?#].*$/, '');
+    var login = '';
+    var at = rest.lastIndexOf('@');
+    if (at > -1) { login = rest.slice(0, at + 1); rest = rest.slice(at + 1); }
+    if (!/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/i.test(rest)) return null;
+    if (!/:\d{1,5}$/.test(rest)) rest += scheme === 'http' ? ':8080' : ':1080';
+    if (!login && vpn.user) login = encodeURIComponent(vpn.user) + (vpn.pass ? ':' + encodeURIComponent(vpn.pass) : '') + '@';
+    return scheme + '://' + login + rest;
+  }
+  function vpnHost() { var u = vpn.type === 'socks' ? socksUrl() : freeProxy; return u ? u.replace(/^[a-z0-9]+:\/\/([^@]*@)?/i, '') : ''; }
+
+  // The proxy for the next request, or null with the VPN off. With the VPN on but not
+  // usable this throws, so nothing is sent without it.
+  async function vpnProxy() {
+    if (!vpn.on) return null;
+    if (vpn.type === 'socks') {
+      var u = socksUrl();
+      if (!u) throw new Error("The VPN is on, but it doesn't have your VPN's server address yet. Add it with the VPN button, or turn the VPN off");
+      return u;
+    }
+    return pickFree();
+  }
+
+  // One plain request through curl, with or without a proxy, that gives up after ms.
+  async function rawCurl(url, proxy, ms) {
+    await startCurl();
+    await ensureRelay();
+    var ctrl = new AbortController();
+    var params = { method: 'GET', headers: Object.assign({}, BROWSER_HEADERS), redirect: 'follow', credentials: 'omit', signal: ctrl.signal };
+    if (proxy) params.proxy = proxy;
+    var timer;
+    try {
+      return await Promise.race([
+        libcurl.HTTPSession.create_options(params)
+          .then(function (body) { return session.request_async(url, params, body); })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }),
+        new Promise(function (res, rej) { timer = setTimeout(function () { ctrl.abort(); rej(new Error('No answer')); }, ms || 8000); })
+      ]);
+    } finally { clearTimeout(timer); }
+  }
+
+  // Free public proxies: lists that volunteers keep up to date, tried a few at a time.
+  var FREE_LISTS = ['https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt',
+                    'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt'];
+  var freeList = null, freeProxy = null, freeSpare = [], freeBad = {}, picking = null, exitInfo = null;
+  async function loadFreeList() {
+    var texts = await Promise.all(FREE_LISTS.map(function (u) { return rawCurl(u, null, 20000).catch(function () { return ''; }); }));
+    var seen = {}, out = [];
+    texts.join('\n').replace(/(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})/g, function (_, ip, port) {
+      var p = 'socks5h://' + ip + ':' + port;
+      if (!seen[p]) { seen[p] = 1; out.push(p); }
+    });
+    for (var i = out.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var x = out[i]; out[i] = out[j]; out[j] = x; }
+    return out;
+  }
+  function traceInfo(text) {
+    var ip = /^ip=(.*)$/m.exec(text), loc = /^loc=(.*)$/m.exec(text);
+    return ip ? { ip: ip[1].trim(), loc: loc ? loc[1].trim() : '' } : null;
+  }
+  function pickFree(again) {
+    if (freeProxy && !again) return Promise.resolve(freeProxy);
+    if (picking) return picking;
+    if (again && freeProxy) { freeBad[freeProxy] = 1; freeProxy = null; }
+    while (!freeProxy && freeSpare.length) { var sp = freeSpare.shift(); if (!freeBad[sp]) freeProxy = sp; }
+    if (freeProxy) { drawVpn(); return Promise.resolve(freeProxy); }
+    drawVpn();
+    picking = (async function () {
+      if (!freeList || !freeList.length) freeList = await loadFreeList();
+      var list = freeList.filter(function (p) { return !freeBad[p]; });
+      if (!list.length) { freeList = null; freeBad = {}; throw new Error("Couldn't get the list of free proxies. Try again, or use your own VPN"); }
+      for (var i = 0; i < list.length && i < 288; i += 24) {
+        var batch = list.slice(i, i + 24);
+        // The first to answer is used; others that answer later are kept as spares.
+        var won = await new Promise(function (resolve) {
+          var left = batch.length, done = false;
+          batch.forEach(function (p) {
+            rawCurl('https://www.cloudflare.com/cdn-cgi/trace', p, 7000).then(function (t) {
+              var info = traceInfo(t);
+              if (!info) throw new Error('bad');
+              if (!done) { done = true; resolve({ p: p, info: info }); }
+              else if (freeSpare.indexOf(p) < 0) freeSpare.push(p);
+              if (--left === 0 && !done) resolve(null);
+            }).catch(function () { freeBad[p] = 1; if (--left === 0 && !done) { done = true; resolve(null); } });
+          });
+        });
+        if (won) { freeProxy = won.p; exitInfo = won.info; return freeProxy; }
+      }
+      throw new Error('None of the free proxies answered right now. Try "New route", or use your own VPN');
+    })();
+    picking.then(function () { picking = null; drawVpn(); }, function () { picking = null; drawVpn(); });
+    return picking;
+  }
+  function dropFree(p) {
+    freeBad[p] = 1;
+    if (freeProxy !== p) return;
+    freeProxy = null; exitInfo = null;
+    while (!freeProxy && freeSpare.length) { var sp = freeSpare.shift(); if (!freeBad[sp]) freeProxy = sp; }
+    drawVpn();
+  }
+
+  function relayPool() {
+    var list = [relayCustom || (server ? '' : null)].concat(PUBLIC_RELAYS), out = [];
+    list.forEach(function (r) { if (r !== null && out.indexOf(r) < 0) out.push(r); });
+    return out;
+  }
+  function rotTarget() { var p = relayPool(); return p[relayIdx % p.length]; }
+
+  // Pages open in Private mode load again, through the VPN or without it.
+  function reloadPrivateTabs() {
+    tabs.forEach(function (t) { if (t.frame && t.mode !== 'server' && t.pos >= 0) reload(t); });
+  }
+  function setVpnOn(on) {
+    if (on && vpn.type === 'socks' && !socksUrl()) {
+      vpn.on = false;
+      openVpnPanel();
+      $('vpnState').textContent = "Add your VPN's SOCKS5 server first (host:port).";
+      $('vpnAddr').focus();
+      drawVpn(true);
+      return;
+    }
+    vpn.on = !!on;
+    exitInfo = null;
+    freshSession();
+    store(KEY.vpn, JSON.stringify(vpn));
+    if (vpn.on && vpn.type === 'public') pickFree().catch(function () {});
+    drawVpn();
+    reloadPrivateTabs();
+  }
+  function drawVpn(keepNote) {
+    var waiting = vpn.on && vpn.type === 'public' && !freeProxy;
+    ['vpnBtn', 'vpnHome'].forEach(function (id) {
+      var b = $(id);
+      b.classList.toggle('on', vpn.on && !waiting);
+      b.classList.toggle('wait', waiting);
+      b.lastChild.textContent = vpn.on ? 'VPN on' : 'VPN';
+      b.setAttribute('aria-pressed', vpn.on ? 'true' : 'false');
+    });
+    $('vpnOn').checked = vpn.on;
+    $('vpnType').value = vpn.type;
+    $('vpnSocks').hidden = vpn.type !== 'socks';
+    $('vpnPublicNote').hidden = vpn.type !== 'public';
+    $('vpnRotate').checked = vpn.rotate;
+    if (document.activeElement !== $('vpnAddr')) $('vpnAddr').value = vpn.addr;
+    if (document.activeElement !== $('vpnUser')) $('vpnUser').value = vpn.user;
+    if (document.activeElement !== $('vpnPass')) $('vpnPass').value = vpn.pass;
+    if (keepNote) return;
+    $('vpnState').textContent = !vpn.on ? "Off. Sites see the relay's address, never yours."
+      : vpn.type === 'socks' ? 'On. Private mode goes through your VPN at ' + vpnHost() + '.'
+      : picking || waiting ? 'On. Finding a working free proxy… Pages wait for it.'
+      : 'On. Private mode goes through the free proxy ' + vpnHost() + '.';
+  }
+  function placePanel(btn) {
+    var r = btn.getBoundingClientRect(), p = $('vpnPanel'), w = Math.min(340, window.innerWidth - 16);
+    p.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+    p.style.top = (r.bottom + 6) + 'px';
+  }
+  var panelFrom = null;
+  function openVpnPanel(btn) {
+    btn = btn || (!$('chrome').hidden ? $('vpnBtn') : $('vpnHome'));
+    panelFrom = btn;
+    placePanel(btn);
+    $('vpnPanel').hidden = false;
+    drawVpn();
+  }
+  function closeVpnPanel() { $('vpnPanel').hidden = true; panelFrom = null; }
+  ['vpnBtn', 'vpnHome'].forEach(function (id) {
+    $(id).addEventListener('click', function () { if (panelFrom === this) closeVpnPanel(); else openVpnPanel(this); });
+  });
+  document.addEventListener('mousedown', function (e) {
+    if ($('vpnPanel').hidden || $('vpnPanel').contains(e.target) || e.target.closest('.vpnbtn')) return;
+    closeVpnPanel();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('vpnPanel').hidden) closeVpnPanel(); });
+  window.addEventListener('resize', function () { if (panelFrom) placePanel(panelFrom); });
+  $('vpnOn').addEventListener('change', function () { setVpnOn(this.checked); });
+  $('vpnType').addEventListener('change', function () {
+    vpn.type = this.value === 'public' ? 'public' : 'socks';
+    if (vpn.on && vpn.type === 'socks' && !socksUrl()) vpn.on = false;
+    store(KEY.vpn, JSON.stringify(vpn));
+    setVpnOn(vpn.on);
+    if (vpn.type === 'socks' && !socksUrl()) $('vpnAddr').focus();
+    // Start looking for a free proxy now, so turning the VPN on is instant.
+    if (vpn.type === 'public' && curlReady) pickFree().catch(function () {});
+  });
+  ['vpnAddr', 'vpnUser', 'vpnPass'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      vpn.addr = $('vpnAddr').value.trim(); vpn.user = $('vpnUser').value; vpn.pass = $('vpnPass').value;
+      store(KEY.vpn, JSON.stringify(vpn));
+      if (vpn.addr && !socksUrl()) { $('vpnState').textContent = "That doesn't look like a server address. Use host:port, like nl.socks.example.com:1080."; return; }
+      if (vpn.on) setVpnOn(true); else drawVpn();
+    });
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); if (!vpn.on && socksUrl()) setVpnOn(true); } });
+  });
+  $('vpnRotate').addEventListener('change', function () {
+    vpn.rotate = this.checked;
+    store(KEY.vpn, JSON.stringify(vpn));
+    if (curlReady) { awake = null; refreshTicket().then(updateStatus, function () {}); }
+  });
+  $('vpnNew').addEventListener('click', function () {
+    relayIdx++;
+    exitInfo = null;
+    $('vpnIp').textContent = 'Changing route…';
+    var steps = [curlReady ? refreshTicket() : Promise.resolve()];
+    if (vpn.on && vpn.type === 'public') steps.push(pickFree(true));
+    Promise.all(steps).then(function () {
+      if (curlReady) updateStatus();
+      $('vpnIp').textContent = 'New route: relay ' + relayHost() + (vpn.on && vpn.type === 'public' ? ', proxy ' + vpnHost() : '') + '.';
+      reloadPrivateTabs();
+    }, function (e) { $('vpnIp').textContent = e.message; drawVpn(); });
+  });
+  // Asks Cloudflare's trace page which address it sees, through the same route as pages.
+  $('vpnCheck').addEventListener('click', function () {
+    $('vpnIp').textContent = 'Checking…';
+    function attempt(n) {
+      return vpnProxy().then(function (p) {
+        return rawCurl('https://www.cloudflare.com/cdn-cgi/trace', p, 15000).catch(function (e) {
+          if (p && vpn.type === 'public' && n < 3) { dropFree(p); return attempt(n + 1); }   // a free proxy that died
+          throw e;
+        });
+      });
+    }
+    attempt(0).then(function (t) {
+      var info = traceInfo(t);
+      if (!info) throw new Error('No answer');
+      exitInfo = info;
+      $('vpnIp').textContent = 'Sites see ' + info.ip + (info.loc ? ' (' + info.loc + ')' : '') + ': ' +
+        (vpn.on ? (vpn.type === 'socks' ? 'your VPN' : 'the free proxy') : 'the relay ' + relayHost()) + ', not you.';
+    }).catch(function (e) { $('vpnIp').textContent = "Couldn't check: " + (e && e.message || e); });
+  });
+  drawVpn();
 
   /* ----------------------------------------------- history and bookmarks */
 
@@ -3175,8 +3449,11 @@ return api;
       await ensureRelay();
       if (!doc.alive) return;
       var page = new URL(d.page || doc.url);
-      var ws = new libcurl.WebSocket(d.url, d.protocols && d.protocols.length ? d.protocols : null,
-                                     { headers: { Origin: page.origin, 'User-Agent': navigator.userAgent } });
+      var wsOpts = { headers: { Origin: page.origin, 'User-Agent': navigator.userAgent } };
+      var wsProxy = await vpnProxy();
+      if (wsProxy) wsOpts.proxy = wsProxy;
+      if (!doc.alive) return;
+      var ws = new libcurl.WebSocket(d.url, d.protocols && d.protocols.length ? d.protocols : null, wsOpts);
       ws.binaryType = 'arraybuffer';
       doc.sockets.set(d.wid, ws);
       ws.onopen = function () { send({ type: 'open', protocol: '' }); };
@@ -4684,6 +4961,7 @@ return api;
       focusAddress(); return true;
     }
     if (!k.alt || k.ctrl) return false;
+    if (key === 'v' || key === 'V') { setVpnOn(!vpn.on); return true; }
     if (key === 'ArrowLeft') { back(); return true; }
     if (key === 'ArrowRight') { forward(); return true; }
     if (key === 't' || key === 'T') { newTab(); return true; }

@@ -72,6 +72,32 @@
            display:inline-flex; align-items:center; gap:5px; }
   .badge.private { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }
   .badge svg { width:13px; height:13px; flex:none; }
+  /* VPN button and panel */
+  .vpnbtn { font-size:12px; font-weight:600; white-space:nowrap; padding:3px 9px; border-radius:999px; border:1px solid var(--line);
+            background:transparent; color:var(--muted); display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
+  .vpnbtn:hover { color:var(--text); border-color:var(--muted); filter:none; }
+  .vpnbtn .d { width:7px; height:7px; border-radius:50%; background:#5a6070; }
+  .vpnbtn.on { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }
+  .vpnbtn.on .d { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+  .vpnbtn.wait .d { background:var(--warn); }
+  .vpnpanel { position:fixed; z-index:55; width:340px; max-width:calc(100vw - 16px); background:var(--card); border:1px solid var(--line);
+              border-radius:14px; padding:14px; box-shadow:0 14px 40px rgba(0,0,0,.5); font-size:14px; }
+  .vpnpanel .vh { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  .vpnpanel .vh b { font-size:16px; }
+  .vpnpanel label { display:block; margin:10px 0 4px; color:var(--muted); font-size:13px; }
+  .vpnpanel label.chk { display:flex; gap:8px; align-items:center; color:var(--text); }
+  .vpnpanel input[type=text], .vpnpanel input[type=password], .vpnpanel select { width:100%; padding:7px 10px; font-size:14px; margin-top:4px; }
+  .vpnpanel .two { display:flex; gap:6px; }
+  .vpnpanel .vrow { display:flex; gap:6px; margin-top:12px; }
+  .vpnpanel .note { font-size:12px; margin:6px 0 0; }
+  .vpnpanel .ip { margin-top:10px; font-size:13px; color:var(--text); }
+  .switch { position:relative; width:42px; height:24px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; position:absolute; }
+  .switch span { position:absolute; inset:0; background:#3a4050; border-radius:999px; transition:.15s; cursor:pointer; }
+  .switch span::after { content:''; position:absolute; left:3px; top:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:.15s; }
+  .switch input:checked + span { background:var(--ok); }
+  .switch input:checked + span::after { transform:translateX(18px); }
+  .switch input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
   .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px; }
   .modal .box { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; max-width:400px; width:100%;
                 box-shadow:0 20px 60px rgba(0,0,0,.5); }
@@ -164,10 +190,39 @@
     <button type="button" class="icon" id="reloadBtn" title="Reload">&#8635;</button>
     <form id="barForm"><input type="text" id="barInput" autocomplete="off" placeholder="example.com or search words"></form>
     <button type="button" class="icon" id="starBtn" title="Bookmark this page">&#9734;</button>
+    <button type="button" class="vpnbtn" id="vpnBtn" title="VPN (Alt+V turns it on or off)"><span class="d"></span>VPN</button>
     <span class="badge" id="badge"></span>
   </div>
   <div class="wake" id="wake" hidden><div class="spinner"></div>
     <span>Waking up the server… Free Render servers sleep when nobody uses them and can take up to a minute to start.</span></div>
+</div>
+
+<div class="vpnpanel" id="vpnPanel" hidden role="dialog" aria-label="VPN">
+  <div class="vh"><b>VPN</b><label class="switch" title="Alt+V"><input type="checkbox" id="vpnOn" aria-label="VPN on"><span></span></label></div>
+  <p class="note" id="vpnState"></p>
+  <label for="vpnType">Connect through</label>
+  <select id="vpnType">
+    <option value="socks">My VPN (SOCKS5)</option>
+    <option value="public">Free public proxies</option>
+  </select>
+  <div id="vpnSocks">
+    <label for="vpnAddr">Your VPN's SOCKS5 server</label>
+    <input type="text" id="vpnAddr" placeholder="host:port, e.g. nl.socks.example.com:1080" autocomplete="off" spellcheck="false">
+    <div class="two">
+      <input type="text" id="vpnUser" placeholder="Username (if any)" autocomplete="off" spellcheck="false">
+      <input type="password" id="vpnPass" placeholder="Password (if any)" autocomplete="off">
+    </div>
+    <p class="note">From your VPN's website (Mullvad, NordVPN, Private Internet Access, Surfshark and others list a SOCKS5 server). Kept in this browser only.</p>
+  </div>
+  <p class="note" id="vpnPublicNote" hidden>Picks a working free proxy from public lists and changes to another when it stops working.
+    Free proxies are slow and run by strangers: they can't read your pages (HTTPS is encrypted in this file) but can see which sites you visit.</p>
+  <label class="chk"><input type="checkbox" id="vpnRotate"> Switch between public relays</label>
+  <div class="vrow">
+    <button type="button" class="ghost" id="vpnCheck">What sites see</button>
+    <button type="button" class="ghost" id="vpnNew" title="Use another relay (and another free proxy)">New route</button>
+  </div>
+  <p class="ip" id="vpnIp"></p>
+  <p class="note">Works in Private mode. Full mode pages are loaded by the server, without the VPN.</p>
 </div>
 
 <div id="stage">
@@ -235,6 +290,7 @@
       <div class="row">
         <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading curl…</span></div>
         <label>Search with <select id="engine"></select></label>
+        <button type="button" class="vpnbtn" id="vpnHome" title="VPN (Alt+V turns it on or off)"><span class="d"></span>VPN</button>
         <button type="button" class="ghost" id="changeBtn">Change server</button>
       </div>
 
@@ -275,7 +331,7 @@
 
   var KEY = {
     server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode', relay: 'simpleProxyCurl.relay', scripts: 'simpleProxyCurl.scripts',
-    engine: 'simpleProxyCurl.engine', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
+    engine: 'simpleProxyCurl.engine', vpn: 'simpleProxyCurl.vpn', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
   };
   var ENGINES = {
     ddg: ['DuckDuckGo', 'https://html.duckduckgo.com/html/?q='],
@@ -330,6 +386,13 @@
   var relayCustom = normalizeRelay(load(KEY.relay)); // '' = use the server's own relay
   var runScripts = load(KEY.scripts) !== '0';         // Private mode runs site scripts (on unless turned off)
   var configured = (!!server || !!relayCustom) && token !== null;
+  // VPN: Private mode's requests can go out through a SOCKS5 or HTTP proxy (your VPN's,
+  // or a free public one), so sites see that address instead of the relay's.
+  var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
+  vpn = { on: !!vpn.on, type: vpn.type === 'public' ? 'public' : 'socks', addr: String(vpn.addr || ''),
+          user: String(vpn.user || ''), pass: String(vpn.pass || ''), rotate: !!vpn.rotate };
+  var PUBLIC_RELAYS = ['wss://wisp.mercurywork.shop/', 'wss://anura.pro/'];
+  var relayIdx = Math.floor(Math.random() * 64);   // with "switch between public relays": where to start
   var serverHost = server.replace(/^https?:\/\//, '');
   if (!server && mode === 'server') mode = 'curl';   // Full mode needs a server
 
@@ -346,7 +409,10 @@
       return u.href;
     } catch (e) { return ''; }
   }
-  function relayHost() { return relayCustom ? new URL(relayCustom).host : serverHost; }
+  function relayHost() {
+    if (relay) { try { return new URL(relay).host; } catch (e) {} }
+    return relayCustom ? new URL(relayCustom).host : serverHost;
+  }
 
   function normalizeServer(s) {
     s = (s || '').trim();
@@ -446,7 +512,8 @@
   // If this browser can't make that request (something on the computer blocks
   // it), the key goes in the relay's address instead, like older versions did.
   async function relayUrl() {
-    if (relayCustom) { ticketAt = Date.now(); return relayCustom; } // a public relay needs no ticket
+    var target = vpn.rotate ? rotTarget() : relayCustom;
+    if (target) { ticketAt = Date.now(); return target; }          // a public relay needs no ticket
     var ws = server.replace(/^http/, 'ws') + '/wisp/';
     var direct = token ? ws + token + '/' : ws;
     var r, text;
@@ -474,7 +541,21 @@
 
   var relayUsed = false;                     // has curl connected with the current ticket yet?
 
-  function useRelay(url) { relay = url; relayUsed = false; libcurl.set_websocket(url); }
+  function useRelay(url) {
+    var moved = relay && hostOf(relay) !== hostOf(url);
+    relay = url; relayUsed = false; libcurl.set_websocket(url);
+    if (moved) freshSession();
+  }
+  function hostOf(u) { try { return new URL(u).host; } catch (e) { return u; } }
+  // curl keeps connections open to reuse them. After a change of route (another relay,
+  // the VPN on or off) new requests must not ride on old connections, so they get a new
+  // session. The old one closes a little later, once what it is loading has finished.
+  function freshSession() {
+    if (!session) return;
+    var old = session;
+    session = new libcurl.HTTPSession({ enable_cookies: true });
+    setTimeout(function () { try { old.close(); } catch (e) {} }, 120000);
+  }
 
   function refreshTicket() {
     if (!refreshing) {
@@ -564,15 +645,22 @@
     await ensureRelay();   // tickets last 15 minutes; this also renews them in time
     opts = opts || {};
     var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
+    var proxy = await vpnProxy();    // with the VPN on and not working, nothing goes out without it
     try {
       var params = { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow',
                      credentials: opts.credentials || 'include' };
+      if (proxy) params.proxy = proxy;
       var body = await libcurl.HTTPSession.create_options(params);
       var jar = params.credentials === 'omit' ? null : jarFile();   // right before the request starts
       var r = await session.request_async(new URL(url).href, params, body);
       relayUsed = true;
       return r;
     } catch (err) {
+      // A free proxy that stopped working: change to another one.
+      if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
+      if (proxy && vpn.type === 'socks') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
+      // Switching between public relays: try the next one.
+      if (vpn.rotate && !retried) { relayIdx++; awake = null; await refreshTicket(); return curlFetch(url, opts, true); }
       // The server may have restarted (it forgets tickets when it sleeps). Try once more with a new ticket.
       if (retried || Date.now() - ticketAt < 30000) throw err;
       awake = null;
@@ -580,6 +668,248 @@
       return curlFetch(url, opts, true);
     }
   }
+
+  /* --------------------------------------------------------------- VPN */
+
+  // Your VPN's server as curl wants it: socks5h:// (the VPN looks up names too, so
+  // nothing about the sites you visit leaks outside it), with the login if any.
+  function socksUrl() {
+    var a = vpn.addr.trim();
+    if (!a) return null;
+    var m = /^(socks5h?|socks4a?|http):\/\//i.exec(a);
+    var scheme = m ? m[1].toLowerCase() : 'socks5h';
+    if (scheme === 'socks5') scheme = 'socks5h';
+    if (scheme === 'socks4') scheme = 'socks4a';
+    var rest = (m ? a.slice(m[0].length) : a).replace(/[/?#].*$/, '');
+    var login = '';
+    var at = rest.lastIndexOf('@');
+    if (at > -1) { login = rest.slice(0, at + 1); rest = rest.slice(at + 1); }
+    if (!/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/i.test(rest)) return null;
+    if (!/:\d{1,5}$/.test(rest)) rest += scheme === 'http' ? ':8080' : ':1080';
+    if (!login && vpn.user) login = encodeURIComponent(vpn.user) + (vpn.pass ? ':' + encodeURIComponent(vpn.pass) : '') + '@';
+    return scheme + '://' + login + rest;
+  }
+  function vpnHost() { var u = vpn.type === 'socks' ? socksUrl() : freeProxy; return u ? u.replace(/^[a-z0-9]+:\/\/([^@]*@)?/i, '') : ''; }
+
+  // The proxy for the next request, or null with the VPN off. With the VPN on but not
+  // usable this throws, so nothing is sent without it.
+  async function vpnProxy() {
+    if (!vpn.on) return null;
+    if (vpn.type === 'socks') {
+      var u = socksUrl();
+      if (!u) throw new Error("The VPN is on, but it doesn't have your VPN's server address yet. Add it with the VPN button, or turn the VPN off");
+      return u;
+    }
+    return pickFree();
+  }
+
+  // One plain request through curl, with or without a proxy, that gives up after ms.
+  async function rawCurl(url, proxy, ms) {
+    await startCurl();
+    await ensureRelay();
+    var ctrl = new AbortController();
+    var params = { method: 'GET', headers: Object.assign({}, BROWSER_HEADERS), redirect: 'follow', credentials: 'omit', signal: ctrl.signal };
+    if (proxy) params.proxy = proxy;
+    var timer;
+    try {
+      return await Promise.race([
+        libcurl.HTTPSession.create_options(params)
+          .then(function (body) { return session.request_async(url, params, body); })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }),
+        new Promise(function (res, rej) { timer = setTimeout(function () { ctrl.abort(); rej(new Error('No answer')); }, ms || 8000); })
+      ]);
+    } finally { clearTimeout(timer); }
+  }
+
+  // Free public proxies: lists that volunteers keep up to date, tried a few at a time.
+  var FREE_LISTS = ['https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt',
+                    'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt'];
+  var freeList = null, freeProxy = null, freeSpare = [], freeBad = {}, picking = null, exitInfo = null;
+  async function loadFreeList() {
+    var texts = await Promise.all(FREE_LISTS.map(function (u) { return rawCurl(u, null, 20000).catch(function () { return ''; }); }));
+    var seen = {}, out = [];
+    texts.join('\n').replace(/(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})/g, function (_, ip, port) {
+      var p = 'socks5h://' + ip + ':' + port;
+      if (!seen[p]) { seen[p] = 1; out.push(p); }
+    });
+    for (var i = out.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var x = out[i]; out[i] = out[j]; out[j] = x; }
+    return out;
+  }
+  function traceInfo(text) {
+    var ip = /^ip=(.*)$/m.exec(text), loc = /^loc=(.*)$/m.exec(text);
+    return ip ? { ip: ip[1].trim(), loc: loc ? loc[1].trim() : '' } : null;
+  }
+  function pickFree(again) {
+    if (freeProxy && !again) return Promise.resolve(freeProxy);
+    if (picking) return picking;
+    if (again && freeProxy) { freeBad[freeProxy] = 1; freeProxy = null; }
+    while (!freeProxy && freeSpare.length) { var sp = freeSpare.shift(); if (!freeBad[sp]) freeProxy = sp; }
+    if (freeProxy) { drawVpn(); return Promise.resolve(freeProxy); }
+    drawVpn();
+    picking = (async function () {
+      if (!freeList || !freeList.length) freeList = await loadFreeList();
+      var list = freeList.filter(function (p) { return !freeBad[p]; });
+      if (!list.length) { freeList = null; freeBad = {}; throw new Error("Couldn't get the list of free proxies. Try again, or use your own VPN"); }
+      for (var i = 0; i < list.length && i < 288; i += 24) {
+        var batch = list.slice(i, i + 24);
+        // The first to answer is used; others that answer later are kept as spares.
+        var won = await new Promise(function (resolve) {
+          var left = batch.length, done = false;
+          batch.forEach(function (p) {
+            rawCurl('https://www.cloudflare.com/cdn-cgi/trace', p, 7000).then(function (t) {
+              var info = traceInfo(t);
+              if (!info) throw new Error('bad');
+              if (!done) { done = true; resolve({ p: p, info: info }); }
+              else if (freeSpare.indexOf(p) < 0) freeSpare.push(p);
+              if (--left === 0 && !done) resolve(null);
+            }).catch(function () { freeBad[p] = 1; if (--left === 0 && !done) { done = true; resolve(null); } });
+          });
+        });
+        if (won) { freeProxy = won.p; exitInfo = won.info; return freeProxy; }
+      }
+      throw new Error('None of the free proxies answered right now. Try "New route", or use your own VPN');
+    })();
+    picking.then(function () { picking = null; drawVpn(); }, function () { picking = null; drawVpn(); });
+    return picking;
+  }
+  function dropFree(p) {
+    freeBad[p] = 1;
+    if (freeProxy !== p) return;
+    freeProxy = null; exitInfo = null;
+    while (!freeProxy && freeSpare.length) { var sp = freeSpare.shift(); if (!freeBad[sp]) freeProxy = sp; }
+    drawVpn();
+  }
+
+  function relayPool() {
+    var list = [relayCustom || (server ? '' : null)].concat(PUBLIC_RELAYS), out = [];
+    list.forEach(function (r) { if (r !== null && out.indexOf(r) < 0) out.push(r); });
+    return out;
+  }
+  function rotTarget() { var p = relayPool(); return p[relayIdx % p.length]; }
+
+  // Pages open in Private mode load again, through the VPN or without it.
+  function reloadPrivateTabs() {
+    tabs.forEach(function (t) { if (t.frame && t.mode !== 'server' && t.pos >= 0) reload(t); });
+  }
+  function setVpnOn(on) {
+    if (on && vpn.type === 'socks' && !socksUrl()) {
+      vpn.on = false;
+      openVpnPanel();
+      $('vpnState').textContent = "Add your VPN's SOCKS5 server first (host:port).";
+      $('vpnAddr').focus();
+      drawVpn(true);
+      return;
+    }
+    vpn.on = !!on;
+    exitInfo = null;
+    freshSession();
+    store(KEY.vpn, JSON.stringify(vpn));
+    if (vpn.on && vpn.type === 'public') pickFree().catch(function () {});
+    drawVpn();
+    reloadPrivateTabs();
+  }
+  function drawVpn(keepNote) {
+    var waiting = vpn.on && vpn.type === 'public' && !freeProxy;
+    ['vpnBtn', 'vpnHome'].forEach(function (id) {
+      var b = $(id);
+      b.classList.toggle('on', vpn.on && !waiting);
+      b.classList.toggle('wait', waiting);
+      b.lastChild.textContent = vpn.on ? 'VPN on' : 'VPN';
+      b.setAttribute('aria-pressed', vpn.on ? 'true' : 'false');
+    });
+    $('vpnOn').checked = vpn.on;
+    $('vpnType').value = vpn.type;
+    $('vpnSocks').hidden = vpn.type !== 'socks';
+    $('vpnPublicNote').hidden = vpn.type !== 'public';
+    $('vpnRotate').checked = vpn.rotate;
+    if (document.activeElement !== $('vpnAddr')) $('vpnAddr').value = vpn.addr;
+    if (document.activeElement !== $('vpnUser')) $('vpnUser').value = vpn.user;
+    if (document.activeElement !== $('vpnPass')) $('vpnPass').value = vpn.pass;
+    if (keepNote) return;
+    $('vpnState').textContent = !vpn.on ? "Off. Sites see the relay's address, never yours."
+      : vpn.type === 'socks' ? 'On. Private mode goes through your VPN at ' + vpnHost() + '.'
+      : picking || waiting ? 'On. Finding a working free proxy… Pages wait for it.'
+      : 'On. Private mode goes through the free proxy ' + vpnHost() + '.';
+  }
+  function placePanel(btn) {
+    var r = btn.getBoundingClientRect(), p = $('vpnPanel'), w = Math.min(340, window.innerWidth - 16);
+    p.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+    p.style.top = (r.bottom + 6) + 'px';
+  }
+  var panelFrom = null;
+  function openVpnPanel(btn) {
+    btn = btn || (!$('chrome').hidden ? $('vpnBtn') : $('vpnHome'));
+    panelFrom = btn;
+    placePanel(btn);
+    $('vpnPanel').hidden = false;
+    drawVpn();
+  }
+  function closeVpnPanel() { $('vpnPanel').hidden = true; panelFrom = null; }
+  ['vpnBtn', 'vpnHome'].forEach(function (id) {
+    $(id).addEventListener('click', function () { if (panelFrom === this) closeVpnPanel(); else openVpnPanel(this); });
+  });
+  document.addEventListener('mousedown', function (e) {
+    if ($('vpnPanel').hidden || $('vpnPanel').contains(e.target) || e.target.closest('.vpnbtn')) return;
+    closeVpnPanel();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('vpnPanel').hidden) closeVpnPanel(); });
+  window.addEventListener('resize', function () { if (panelFrom) placePanel(panelFrom); });
+  $('vpnOn').addEventListener('change', function () { setVpnOn(this.checked); });
+  $('vpnType').addEventListener('change', function () {
+    vpn.type = this.value === 'public' ? 'public' : 'socks';
+    if (vpn.on && vpn.type === 'socks' && !socksUrl()) vpn.on = false;
+    store(KEY.vpn, JSON.stringify(vpn));
+    setVpnOn(vpn.on);
+    if (vpn.type === 'socks' && !socksUrl()) $('vpnAddr').focus();
+    // Start looking for a free proxy now, so turning the VPN on is instant.
+    if (vpn.type === 'public' && curlReady) pickFree().catch(function () {});
+  });
+  ['vpnAddr', 'vpnUser', 'vpnPass'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      vpn.addr = $('vpnAddr').value.trim(); vpn.user = $('vpnUser').value; vpn.pass = $('vpnPass').value;
+      store(KEY.vpn, JSON.stringify(vpn));
+      if (vpn.addr && !socksUrl()) { $('vpnState').textContent = "That doesn't look like a server address. Use host:port, like nl.socks.example.com:1080."; return; }
+      if (vpn.on) setVpnOn(true); else drawVpn();
+    });
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); if (!vpn.on && socksUrl()) setVpnOn(true); } });
+  });
+  $('vpnRotate').addEventListener('change', function () {
+    vpn.rotate = this.checked;
+    store(KEY.vpn, JSON.stringify(vpn));
+    if (curlReady) { awake = null; refreshTicket().then(updateStatus, function () {}); }
+  });
+  $('vpnNew').addEventListener('click', function () {
+    relayIdx++;
+    exitInfo = null;
+    $('vpnIp').textContent = 'Changing route…';
+    var steps = [curlReady ? refreshTicket() : Promise.resolve()];
+    if (vpn.on && vpn.type === 'public') steps.push(pickFree(true));
+    Promise.all(steps).then(function () {
+      if (curlReady) updateStatus();
+      $('vpnIp').textContent = 'New route: relay ' + relayHost() + (vpn.on && vpn.type === 'public' ? ', proxy ' + vpnHost() : '') + '.';
+      reloadPrivateTabs();
+    }, function (e) { $('vpnIp').textContent = e.message; drawVpn(); });
+  });
+  // Asks Cloudflare's trace page which address it sees, through the same route as pages.
+  $('vpnCheck').addEventListener('click', function () {
+    $('vpnIp').textContent = 'Checking…';
+    function attempt(n) {
+      return vpnProxy().then(function (p) {
+        return rawCurl('https://www.cloudflare.com/cdn-cgi/trace', p, 15000).catch(function (e) {
+          if (p && vpn.type === 'public' && n < 3) { dropFree(p); return attempt(n + 1); }   // a free proxy that died
+          throw e;
+        });
+      });
+    }
+    attempt(0).then(function (t) {
+      var info = traceInfo(t);
+      if (!info) throw new Error('No answer');
+      exitInfo = info;
+      $('vpnIp').textContent = 'Sites see ' + info.ip + (info.loc ? ' (' + info.loc + ')' : '') + ': ' +
+        (vpn.on ? (vpn.type === 'socks' ? 'your VPN' : 'the free proxy') : 'the relay ' + relayHost()) + ', not you.';
+    }).catch(function (e) { $('vpnIp').textContent = "Couldn't check: " + (e && e.message || e); });
+  });
+  drawVpn();
 
   /* ----------------------------------------------- history and bookmarks */
 
@@ -1894,8 +2224,11 @@
       await ensureRelay();
       if (!doc.alive) return;
       var page = new URL(d.page || doc.url);
-      var ws = new libcurl.WebSocket(d.url, d.protocols && d.protocols.length ? d.protocols : null,
-                                     { headers: { Origin: page.origin, 'User-Agent': navigator.userAgent } });
+      var wsOpts = { headers: { Origin: page.origin, 'User-Agent': navigator.userAgent } };
+      var wsProxy = await vpnProxy();
+      if (wsProxy) wsOpts.proxy = wsProxy;
+      if (!doc.alive) return;
+      var ws = new libcurl.WebSocket(d.url, d.protocols && d.protocols.length ? d.protocols : null, wsOpts);
       ws.binaryType = 'arraybuffer';
       doc.sockets.set(d.wid, ws);
       ws.onopen = function () { send({ type: 'open', protocol: '' }); };
@@ -3403,6 +3736,7 @@
       focusAddress(); return true;
     }
     if (!k.alt || k.ctrl) return false;
+    if (key === 'v' || key === 'V') { setVpnOn(!vpn.on); return true; }
     if (key === 'ArrowLeft') { back(); return true; }
     if (key === 'ArrowRight') { forward(); return true; }
     if (key === 't' || key === 'T') { newTab(); return true; }
