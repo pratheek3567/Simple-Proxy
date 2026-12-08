@@ -267,12 +267,12 @@
           (the password is still checked with your server first):&lt;/label&gt;
         &lt;input type=&quot;text&quot; id=&quot;relayInput&quot; list=&quot;relayList&quot; placeholder=&quot;Your server's relay&quot; autocomplete=&quot;off&quot;&gt;
         &lt;datalist id=&quot;relayList&quot;&gt;
-          &lt;option value=&quot;wss://wisp.mercurywork.shop/&quot;&gt;Public relay by Mercury Workshop&lt;/option&gt;
-          &lt;option value=&quot;wss://anura.pro/&quot;&gt;Public relay by Mercury Workshop (Anura)&lt;/option&gt;
+          &lt;option value=&quot;wss://wisp.mercurywork.shop/&quot;&gt;Public relay 1&lt;/option&gt;
+          &lt;option value=&quot;wss://anura.pro/&quot;&gt;Public relay 2&lt;/option&gt;
         &lt;/datalist&gt;
         &lt;button type=&quot;submit&quot; id=&quot;setupBtn&quot;&gt;Connect&lt;/button&gt;
       &lt;/form&gt;
-      &lt;p class=&quot;note&quot;&gt;A public relay can't read your pages (curl encrypts HTTPS inside this file), but it can see which sites you visit.&lt;/p&gt;
+      &lt;p class=&quot;note&quot;&gt;A public relay can't read your pages (pages are encrypted inside this file), but it can see which sites you visit.&lt;/p&gt;
       &lt;p class=&quot;err&quot; id=&quot;setupErr&quot;&gt;&lt;/p&gt;
       &lt;p class=&quot;note&quot; id=&quot;setupWait&quot; hidden&gt;Checking the password… A sleeping server can take up to a minute to wake up.&lt;/p&gt;
       &lt;p class=&quot;note&quot; id=&quot;saveNote&quot; hidden&gt;This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so
@@ -306,14 +306,14 @@
       &lt;/div&gt;
       &lt;div class=&quot;modes&quot;&gt;
         &lt;label&gt;&lt;input type=&quot;radio&quot; name=&quot;mode&quot; value=&quot;curl&quot; checked&gt;
-          &lt;span&gt;&lt;b&gt;Private&lt;/b&gt;curl in this file encrypts everything. Most sites work.&lt;/span&gt;&lt;/label&gt;
+          &lt;span&gt;&lt;b&gt;Private&lt;/b&gt;Everything is encrypted in this file. Most sites work.&lt;/span&gt;&lt;/label&gt;
         &lt;label&gt;&lt;input type=&quot;radio&quot; name=&quot;mode&quot; value=&quot;server&quot;&gt;
           &lt;span&gt;&lt;b&gt;Full&lt;/b&gt;The server loads pages. JavaScript sites work.&lt;/span&gt;&lt;/label&gt;
       &lt;/div&gt;
-      &lt;label class=&quot;scripts&quot; title=&quot;Pages run their own JavaScript, with everything they load going through curl in this file. Turn it off for simple, fast pages without scripts.&quot;&gt;
+      &lt;label class=&quot;scripts&quot; title=&quot;Pages run their own JavaScript, with everything they load going through this file. Turn it off for simple, fast pages without scripts.&quot;&gt;
         &lt;input type=&quot;checkbox&quot; id=&quot;scriptsToggle&quot;&gt; Run site scripts in Private mode (beta)&lt;/label&gt;
       &lt;div class=&quot;row&quot;&gt;
-        &lt;div class=&quot;status&quot;&gt;&lt;span class=&quot;dot&quot; id=&quot;dot&quot;&gt;&lt;/span&gt;&lt;span id=&quot;statusText&quot;&gt;Loading curl…&lt;/span&gt;&lt;/div&gt;
+        &lt;div class=&quot;status&quot;&gt;&lt;span class=&quot;dot&quot; id=&quot;dot&quot;&gt;&lt;/span&gt;&lt;span id=&quot;statusText&quot;&gt;Starting…&lt;/span&gt;&lt;/div&gt;
         &lt;label&gt;Search with &lt;select id=&quot;engine&quot;&gt;&lt;/select&gt;&lt;/label&gt;
         &lt;button type=&quot;button&quot; class=&quot;vpnbtn&quot; id=&quot;vpnHome&quot; title=&quot;VPN (Alt+V turns it on or off)&quot;&gt;&lt;span class=&quot;d&quot;&gt;&lt;/span&gt;VPN&lt;/button&gt;
         &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;changeBtn&quot;&gt;Change server&lt;/button&gt;
@@ -2051,7 +2051,7 @@ return api;
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       s.src = src; s.onload = resolve;
-      s.onerror = function () { reject(new Error(&quot;Couldn't download libcurl.js. Check your internet connection.&quot;)); };
+      s.onerror = function () { reject(new Error(&quot;Couldn't start the proxy. Check your internet connection.&quot;)); };
       document.head.appendChild(s);
     });
   }
@@ -2688,8 +2688,8 @@ return api;
     $('badge').className = 'badge' + (m === 'server' ? '' : ' private');
     $('badge').title = m === 'server'
       ? 'The server loads and rewrites this page. Scripts run.'
-      : 'Fetched by curl in this page. HTTPS is encrypted here, so the relay server can\'t read it. ' +
-        (js ? 'The page\'s scripts run, and everything they load goes through curl too.' : 'Scripts don\'t run.');
+      : 'Fetched and encrypted in this page, so the relay server can\'t read it. ' +
+        (js ? 'The page\'s scripts run, and everything they load is encrypted here too.' : 'Scripts don\'t run.');
   }
 
   /* ------------------------------------------------------- home screen */
@@ -2729,9 +2729,9 @@ return api;
       });
       return;
     }
-    setStatus('warn', 'Starting curl…');
+    setStatus('warn', 'Starting…');
     startCurl().then(function () {
-      setStatus('ok', 'Private mode · curl ' + (libcurl.version &amp;&amp; libcurl.version.lib || '') + ' built in · relay ' + relayHost());
+      setStatus('ok', 'Private mode · ready · relay ' + relayHost());
     }, function (e) { setStatus('bad', e.message); });
   }
 
@@ -3058,7 +3058,7 @@ return api;
     var my = ++t.navId;
     var referrer = req.referrer || (t.url !== req.url ? t.url : '');
     t.url = req.url;
-    setLoading(t, curlReady ? 'Loading…' : 'Starting curl…');
+    setLoading(t, curlReady ? 'Loading…' : 'Starting…');
     var slow = setTimeout(function () { if (my === t.navId &amp;&amp; t.loading) setLoading(t, slowText()); }, 7000);
 
     try {
