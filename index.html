@@ -259,12 +259,12 @@
     <section class="setup" id="setup" hidden>
       <h2 id="setupTitle">Connect to your relay server</h2>
       <p>This file reaches websites through a relay, because web pages can't open internet connections
-         on their own. Enter your Simple Proxy server's address and password. Leave the password empty if your server doesn't have one.</p>
+         on their own. Enter your Simple Proxy server's address and its password. Without the right password, nothing opens.</p>
       <form id="setupForm" class="fields">
         <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com (or empty)" autocomplete="off">
         <input type="password" id="passInput" placeholder="Password" autocomplete="current-password">
-        <label class="note" for="relayInput">Relay for Private mode. Leave empty to use your server's relay, or pick a public Wisp relay
-          (then you don't need a server at all, but Full mode does):</label>
+        <label class="note" for="relayInput">Relay for Private mode. Leave empty to use your server's relay, or pick a public relay
+          (the password is still checked with your server first):</label>
         <input type="text" id="relayInput" list="relayList" placeholder="Your server's relay" autocomplete="off">
         <datalist id="relayList">
           <option value="wss://wisp.mercurywork.shop/">Public relay by Mercury Workshop</option>
@@ -1934,7 +1934,8 @@ return api;
   var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
   var relayCustom = normalizeRelay(load(KEY.relay)); // '' = use the server's own relay
   var runScripts = load(KEY.scripts) !== '0';         // Private mode runs site scripts (on unless turned off)
-  var configured = (!!server || !!relayCustom) && token !== null;
+  // Nothing works until the server has accepted the password: no server, no password, no browsing.
+  var configured = !!server && !!token;
   // VPN: Private mode's requests can go out through a SOCKS5 or HTTP proxy (your VPN's,
   // or a free public one), so sites see that address instead of the relay's.
   var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
@@ -2764,22 +2765,21 @@ return api;
     var s = normalizeServer(raw), r = normalizeRelay(rawRelay);
     if (raw && !s) { $('setupErr').textContent = "The server doesn't look like a web address."; return; }
     if (rawRelay && !r) { $('setupErr').textContent = "The relay doesn't look like a wss:// address."; return; }
-    if (!s && !r) { $('setupErr').textContent = 'Enter your server, or pick a public relay.'; return; }
-    $('setupErr').textContent = '';
+    if (!s) { $('setupErr').textContent = "Enter your server's address."; $('serverInput').focus(); return; }
     var pw = $('passInput').value;
-    var key = pw ? await sha256hex('simple-proxy:' + pw) : '';
-    if (s) {
-      $('setupBtn').disabled = true;
-      $('setupBtn').textContent = 'Checking…';
-      var problem = await checkPassword(s, key);
-      $('setupBtn').disabled = false;
-      $('setupBtn').textContent = 'Connect';
-      if (problem) { $('setupErr').textContent = problem; $('passInput').focus(); return; }
-    }
+    if (!pw) { $('setupErr').textContent = 'Enter the password.'; $('passInput').focus(); return; }
+    $('setupErr').textContent = '';
+    var key = await sha256hex('simple-proxy:' + pw);
+    $('setupBtn').disabled = true;
+    $('setupBtn').textContent = 'Checking…';
+    var problem = await checkPassword(s, key);
+    $('setupBtn').disabled = false;
+    $('setupBtn').textContent = 'Connect';
+    if (problem) { $('setupErr').textContent = problem; $('passInput').focus(); return; }
     store(KEY.relay, r || null);
     store(KEY.server, s);
     // The password is asked each time the file is opened, unless it's saved.
-    var keep = !pw || !canStore ? true : await askSavePassword();
+    var keep = !canStore ? true : await askSavePassword();
     store(KEY.token, keep ? key : null);
     if (canReload && keep) { location.reload(); return; } // start again with the new server
     // Can't save or reload here (a reload would forget it, or come back empty): switch over in place.
@@ -2791,8 +2791,9 @@ return api;
     if (curlReady) curlReady.then(refreshTicket, function () {});
   });
 
-  // Returns why the password doesn't work, or '' when it does (or can't be checked from here).
-  async function checkPassword(s, key) {
+  // Returns why the password doesn't work, or '' only when the server said it's right.
+  // offline: what to return when the server can't be reached (for a saved password).
+  async function checkPassword(s, key, offline) {
     var wait = setTimeout(function () { $('setupWait').hidden = false; }, 2500);
     try {
       var ctrl = new AbortController();
@@ -2802,11 +2803,14 @@ return api;
       });
       var text = (await r.text()).trim();
       clearTimeout(limit);
-      if (r.status === 401) return key ? 'Wrong password.' : 'This server needs a password.';
+      if (r.status === 401) return 'Wrong password.';
       if (r.status === 429) return text || 'Too many wrong passwords. Try again in a few minutes.';
-      return '';
+      if (r.ok && text === 'open') return "This server has no password set, so it can't lock this file. Set PROXY_PASSWORD on the server first.";
+      if (r.ok && text) return '';
+      return offline !== undefined ? offline : "The server couldn't check the password (" + (text || 'error ' + r.status) + '). Try again.';
     } catch (e) {
-      return '';   // couldn't reach it from here; pages will say if the password is wrong
+      return offline !== undefined ? offline
+        : "Couldn't reach the server to check the password. Check your internet connection and the server's address, then try again.";
     } finally {
       clearTimeout(wait);
       $('setupWait').hidden = true;
@@ -3758,6 +3762,20 @@ return api;
   // Set localStorage simpleProxyCurl.debug to 1 to log what pages load, in the console.
   var DEBUG = load('simpleProxyCurl.debug') === '1';
 
+  // Like a browser: another site's answer is only readable if that site allows it.
+  function corsOk(r, page, credentials) {
+    var allow = r.headers.get('access-control-allow-origin');
+    return credentials === 'include'
+      ? allow === page.origin && r.headers.get('access-control-allow-credentials') === 'true'
+      : allow === '*' || allow === page.origin;
+  }
+  function joinBytes(parts, size) {
+    if (parts.length === 1 && parts[0].byteOffset === 0 && parts[0].byteLength === parts[0].buffer.byteLength) return parts[0];
+    var out = new Uint8Array(size), at = 0;
+    parts.forEach(function (p) { out.set(p, at); at += p.byteLength; });
+    return out;
+  }
+
   async function frameFetch(t, doc, d) {
     try {
       var page = new URL(d.page || doc.url), target = new URL(d.url);
@@ -3771,25 +3789,49 @@ return api;
       // Like a browser: requests to other sites carry their cookies only when the page asks.
       var credentials = d.asset ? 'include' : d.credentials === 'omit' || (cross && d.credentials !== 'include') ? 'omit' : 'include';
       var r = await curlFetch(d.url, { method: d.method, headers: headers, body: d.body || undefined, credentials: credentials });
-      var buf = await r.arrayBuffer();
+      if (!doc.alive) return;
+      var hs = [];
+      r.headers.forEach(function (v, k) { if (!/^set-cookie2?$/i.test(k)) hs.push([k, v]); });
+      if (cross && !d.asset && !corsOk(r, page, credentials)) { reply(doc, d.id, { error: 'Failed to fetch' }); return; }
+      var head = { status: r.status, statusText: r.statusText, url: r.url || d.url, redirected: !!r.redirected, headers: hs };
+      // Big downloads (game data, videos) are handed to the page as they arrive, so
+      // its progress bars move. Quick answers still go in one piece.
+      var justSearched = t.lastSearch && Date.now() - t.lastSearch.at < 60000;   // read whole, to spot robot checks
+      var buf, canStream = !d.asset && !justSearched && r.body && r.body.getReader && [101, 103, 204, 205, 304].indexOf(r.status) < 0;
+      if (canStream) {
+        var reader = r.body.getReader(), parts = [], size = 0, total = 0, started = Date.now(), streaming = false, flushedAt = 0;
+        var flush = function () {
+          if (!parts.length) return;
+          var chunk = joinBytes(parts, size);
+          parts = []; size = 0; flushedAt = Date.now();
+          reply(doc, d.id, { part: chunk.buffer }, [chunk.buffer]);
+        };
+        for (;;) {
+          var x = await reader.read();
+          if (x.done) break;
+          if (!doc.alive) { try { reader.cancel(); } catch (e) {} return; }
+          parts.push(x.value); size += x.value.byteLength; total += x.value.byteLength;
+          if (!streaming && Date.now() - started > 400) {
+            streaming = true;
+            reply(doc, d.id, Object.assign({ stream: true, cookies: pageCookies(doc.url) }, head));
+            flush();
+          } else if (streaming && (size >= 1048576 || Date.now() - flushedAt > 150)) flush();
+        }
+        if (streaming) {
+          flush();
+          reply(doc, d.id, { end: true });
+          if (DEBUG) console.log('[simple-proxy]', d.method, d.url.slice(0, 200), r.status, total + ' bytes streamed');
+          return;
+        }
+        buf = joinBytes(parts, size).buffer;
+      } else buf = await r.arrayBuffer();
       if (DEBUG) console.log('[simple-proxy]', d.method, d.url.slice(0, 200), r.status, buf.byteLength + ' bytes', d.asset ? 'asset' : '');
       if (!doc.alive) return;
       // A search engine whose page asks its server for data and gets a robot check
       // back (Brave does this): the search moves on to the next engine.
       if (!d.asset && !doc.parent && t.lastSearch && Date.now() - t.lastSearch.at < 60000 && hostOf(d.url) === t.lastSearch.host &&
           buf.byteLength < 400000 && looksBlocked(new TextDecoder().decode(buf), r.url || d.url) && nextSearch(t, t.lastSearch.search)) return;
-      if (cross && !d.asset) {
-        // Like a browser: another site's answer is only readable if that site allows it.
-        var allow = r.headers.get('access-control-allow-origin');
-        var ok = credentials === 'include'
-          ? allow === page.origin && r.headers.get('access-control-allow-credentials') === 'true'
-          : allow === '*' || allow === page.origin;
-        if (!ok) { reply(doc, d.id, { error: 'Failed to fetch' }); return; }
-      }
-      var hs = [];
-      r.headers.forEach(function (v, k) { if (!/^set-cookie2?$/i.test(k)) hs.push([k, v]); });
-      reply(doc, d.id, { status: r.status, statusText: r.statusText, url: r.url || d.url, redirected: !!r.redirected,
-                         headers: hs, body: buf, cookies: pageCookies(doc.url) }, [buf]);
+      reply(doc, d.id, Object.assign({ body: buf, cookies: pageCookies(doc.url) }, head), [buf]);
     } catch (err) {
       if (DEBUG) console.log('[simple-proxy] FAILED', d.method, d.url.slice(0, 200), err && err.message);
       reply(doc, d.id, { error: 'Failed to fetch' });
@@ -4143,6 +4185,7 @@ return api;
     }
     // Developer tools (Eruda), loaded into the page on Alt+I and toggled after that.
     var eruda = 0, erudaShown = false;
+    var streams = new Map();       // request id -> the stream its parts go into
     function inspectPage(src) {
       if (eruda === 1) return;
       if (eruda === 2 && W.eruda) { erudaShown = !erudaShown; try { if (erudaShown) W.eruda.show(); else W.eruda.hide(); } catch (e) {} return; }
@@ -4161,10 +4204,24 @@ return api;
       if (!d || d.sp !== token) return;
       if (d.op === 'frame-doc') { frameDoc(d, ports && ports[0]); return; }
       if (d.op === 'reply') {
+        // A download handed over as it arrives: the headers first, then parts, then the end.
+        var sc = streams.get(d.id);
+        if (sc) {
+          try {
+            if (d.part) sc.enqueue(new Uint8Array(d.part));
+            else if (d.end) { streams.delete(d.id); sc.close(); }
+            else if (d.error) { streams.delete(d.id); sc.error(new TypeError(d.error)); }
+          } catch (e) { streams.delete(d.id); }
+          return;
+        }
         var w = waits.get(d.id);
         if (!w) return;
         waits.delete(d.id);
         if (d.cookies) cookies = d.cookies;
+        if (d.stream && !d.error) {
+          var id = d.id;
+          d.body = new ReadableStream({ start: function (c) { streams.set(id, c); }, cancel: function () { streams.delete(id); } });
+        }
         if (d.error) w.rej(new TypeError(d.error)); else w.res(d);
       } else if (d.op === 'ws') wsEvent(d);
       else if (d.op === 'pop') popTo(d);
@@ -5604,7 +5661,7 @@ return api;
     $('home').hidden = false;
     $('setup').hidden = false;
     $('saveNote').hidden = canStore;
-    $('serverInput').value = server || (relayCustom ? '' : DEFAULT_SERVER);
+    $('serverInput').value = server || DEFAULT_SERVER;
     $('relayInput').value = relayCustom;
     // Set up before, but the password wasn't saved: just ask for it.
     var known = load(KEY.server) !== null && !!server;
@@ -5624,7 +5681,20 @@ return api;
     updateStatus();
   }
 
-  if (!configured) showSetup(); else showApp();
+  if (!configured) showSetup();
+  else {
+    showApp();
+    // A saved password is checked again in the background. If the server now says
+    // no (the password was changed), the file locks itself until the new one is entered.
+    checkPassword(server, token, '').then(function (problem) {
+      if (!problem) return;
+      store(KEY.token, null);
+      token = null; configured = false;
+      tabs.slice().forEach(function (t) { try { closeTab(t); } catch (e) {} });
+      showSetup();
+      $('setupErr').textContent = problem === 'Wrong password.' ? 'The password has changed. Enter the new one.' : problem;
+    });
+  }
 })();
 </script>
 </body>
