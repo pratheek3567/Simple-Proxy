@@ -14,7 +14,7 @@ It does two things on the same port:
 1. On GitHub, open `index.html` and click the **Download raw file** button (the down arrow at the top right of the file).
 2. Save it anywhere and double-click it.
 3. The first time, enter your server's address (already filled in) and password, then click **Connect**. The file checks the password, then asks whether to save it. If you save it, the file connects straight away next time. If not, it asks for the password each time you open it. Only a key made from the password is kept, in your browser, not the password itself. **Change server** forgets it.
-4. Type a site or a search and click **Go**.
+4. Type a site, or just ask something ("how tall is mount everest"), and press Enter.
 
 Sites always open **inside the file**, below a toolbar with Home, Back, Forward, Reload and an address bar. Your tab never goes to the site itself.
 
@@ -22,7 +22,7 @@ What the file has:
 
 - **Tabs.** Click **+** for a new tab, **×** to close one. Middle-click or Ctrl+click a link in Private mode to open it in a background tab.
 - **Bookmarks and history.** Click **☆** in the toolbar to bookmark a page. Bookmarks and your last 100 pages are listed on the home screen, with a **Clear history** button. They're stored in this browser only, never on the server.
-- **Search engine.** Pick DuckDuckGo, DuckDuckGo Lite, Brave Search, Startpage, Bing or Google on the home screen.
+- **Search like a browser.** Anything that isn't a web address is searched, the way a browser's address bar does it (`node.js` and `3.14` are searched; `github.com/x` is opened). While you type, the address bar and the home screen's box suggest searches from DuckDuckGo and matching bookmarks and history; use ↑ / ↓ and Enter, or click one. Pick the search engine on the home screen: DuckDuckGo (default), DuckDuckGo Lite, Brave Search, Startpage, Bing or Google. If a search engine answers with a robot check instead of results, the search moves on to Brave Search, then Startpage, by itself.
 - **Keyboard shortcuts**, which also work while a site has focus:
 
   | Keys | Does |
@@ -43,9 +43,9 @@ There are two modes, picked on the home screen:
 
 **Site scripts in Private mode (beta):** each page runs in a sealed-off frame, so its scripts can't reach the app, your settings or other tabs. Before a script runs, the file rewrites it so that it sees the page's real address (`location`, `document.URL`, `history`), and a small helper in the frame hands every request to curl. Cookies stay in curl, as in a browser: scripts see the normal ones, but not `HttpOnly` ones. Turn **Run site scripts in Private mode** off on the home screen for a simpler, faster page without JavaScript.
 
-Frames inside a page (embedded videos, maps, widgets, sign-in boxes) load the same way: each is sealed off on its own, loaded through curl, and can talk to the page around it with `postMessage` as it would on the real site.
+Frames inside a page (embedded videos, maps, widgets, sign-in boxes) load the same way: each is sealed off on its own, loaded through curl, and can talk to the page around it with `postMessage` as it would on the real site. Web workers (background scripts, which Google Maps uses to draw the map) run too, with their requests going through curl.
 
-Things that don't work yet in Private mode: service workers, playing protected video (Netflix and similar), and plugins (`<object>`, `<embed>`, which show as a link). Cloudflare's "Just a moment…" and "Verify you are human" checks sometimes pass and sometimes don't: besides running scripts, they look at the connection itself, and curl doesn't always look like a browser to them. Full mode may get further on those sites.
+Things that don't work yet in Private mode: service workers, playing protected video (Netflix and similar), and plugins (`<object>`, `<embed>`, which show as a link). YouTube's site loads, but YouTube refuses to play videos to the addresses of public relays and hosting companies ("Sign in to confirm you're not a bot"), and Google Search does the same with a reCAPTCHA. That depends on the relay's address, not on the file: a relay run on a home connection (`node server.js` on your own computer) usually isn't blocked. Cloudflare's "Just a moment…" and "Verify you are human" checks sometimes pass and sometimes don't: besides running scripts, they look at the connection itself, and curl doesn't always look like a browser to them. Full mode may get further on those sites.
 
 **Why it needs a relay:** web pages, including ones opened from a file, can't open internet connections by themselves, and browsers block reading other sites' pages. So the file always needs a relay that's online somewhere. It's set to the Render server by default; **Change server** points it at another one, such as `http://localhost:8080`. The file itself works offline — only the browsing needs the internet.
 

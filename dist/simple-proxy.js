@@ -1529,7 +1529,7 @@ return api;
 })()
 ;(function () {
   'use strict';
-  var CSS = "\n  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;\n          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }\n  * { box-sizing: border-box; }\n  html, body { height:100%; }\n  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;\n         display:flex; flex-direction:column; }\n  [hidden] { display:none !important; }\n\n  /* tabs and toolbar */\n  #chrome { flex:none; background:var(--card); border-bottom:1px solid var(--line); }\n  .tabs { display:flex; align-items:flex-end; gap:2px; padding:6px 8px 0; overflow-x:auto; scrollbar-width:thin; }\n  .tab { display:flex; align-items:center; gap:6px; min-width:0; width:200px; flex:0 1 200px; padding:6px 6px 6px 12px;\n         border-radius:9px 9px 0 0; color:var(--muted); font-size:13px; cursor:pointer; user-select:none; border:1px solid transparent;\n         border-bottom:0; }\n  .tab:hover { background:#1f232c; color:var(--text); }\n  .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }\n  .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }\n  .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }\n  .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n               animation:spin .8s linear infinite; flex:none; }\n  #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }\n  #newTab:hover { color:var(--text); filter:none; }\n  .bar { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--bg); }\n  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;\n                     line-height:1; font-weight:500; }\n  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }\n  .bar button.icon:disabled { opacity:.35; background:transparent; }\n  #starBtn.on { color:var(--warn); }\n  .bar form { flex:1; display:flex; min-width:0; }\n  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--card); }\n  .badge { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted);\n           display:inline-flex; align-items:center; gap:5px; }\n  .badge.private { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }\n  .badge svg { width:13px; height:13px; flex:none; }\n  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px; }\n  .modal .box { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; max-width:400px; width:100%;\n                box-shadow:0 20px 60px rgba(0,0,0,.5); }\n  .modal .icon { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;\n                 background:rgba(91,140,255,.14); color:var(--accent); margin-bottom:12px; }\n  .modal .icon svg { width:22px; height:22px; }\n  .modal h3 { margin:0 0 8px; font-size:18px; }\n  .modal p { margin:0 0 18px; color:var(--muted); font-size:14px; }\n  .modal .btns { display:flex; gap:10px; justify-content:flex-end; }\n  .modal .btns button { padding:10px 18px; font-size:15px; }\n  .wake { background:#3a3220; color:#f3dca0; font-size:14px; padding:8px 14px; display:flex; align-items:center; gap:10px; }\n  .wake .spinner { width:16px; height:16px; border-width:2px; }\n\n  /* home screen */\n  #stage { position:relative; flex:1; min-height:0; }\n  #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }\n  main { width:100%; max-width:680px; }\n  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }\n  p.sub { color:var(--muted); margin:0 0 24px; }\n  form.big { display:flex; gap:10px; }\n  input[type=text], input[type=password] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);\n          background:var(--card); color:var(--text); font-size:16px; outline:none; font-family:inherit; }\n  input:focus { border-color:var(--accent); }\n  select { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px;\n           font:inherit; font-size:14px; }\n  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;\n           font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }\n  button:hover { filter:brightness(1.1); }\n  button:disabled { opacity:.5; cursor:default; filter:none; }\n  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:6px 12px; font-size:13px; }\n  button.ghost:hover { color:var(--text); border-color:var(--muted); }\n  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }\n  .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;\n                  padding:6px 14px; font-size:14px; font-weight:500; }\n  .quick button:hover { color:var(--text); border-color:var(--muted); }\n  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px;\n         padding-top:16px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }\n  .status { display:flex; align-items:center; gap:8px; min-width:0; }\n  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }\n  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }\n  .setup { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }\n  .setup h2 { font-size:20px; margin:0 0 6px; }\n  .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }\n  .setup .fields { display:flex; flex-direction:column; gap:10px; }\n  .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }\n  .note { color:var(--muted); font-size:13px; margin:8px 0 0; }\n  .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }\n  .scripts { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--muted); font-size:13px; cursor:pointer; }\n  .scripts input { margin:0; }\n  .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);\n                 border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }\n  .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }\n  .modes input { margin-top:3px; accent-color:var(--accent); }\n  .modes b { display:block; color:var(--text); font-weight:600; }\n  .list h3 { font-size:14px; font-weight:600; color:var(--muted); margin:0; text-transform:uppercase; letter-spacing:.5px; }\n  .list .head { display:flex; align-items:center; justify-content:space-between; margin:26px 0 8px; }\n  .list ul { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }\n  .list li { display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; }\n  .list li:first-child { border-top:0; }\n  .list li:hover { background:var(--card); }\n  .list a { flex:1; min-width:0; color:var(--text); text-decoration:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .list a span { color:var(--muted); margin-left:8px; }\n  .list .when { color:var(--muted); font-size:12px; white-space:nowrap; }\n  .list .del { background:transparent; border:0; color:var(--muted); padding:0 4px; font-size:15px; font-weight:400; }\n  .list .del:hover { color:var(--bad); filter:none; }\n  .list .empty { color:var(--muted); font-size:14px; margin:0; }\n  .keys { color:var(--muted); font-size:13px; margin-top:26px; }\n  kbd { font:12px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px;\n        padding:0 5px; color:var(--text); }\n\n  /* pages */\n  .frames { position:absolute; inset:0; background:#fff; }\n  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }\n  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;\n             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }\n  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n             animation:spin .8s linear infinite; }\n  @keyframes spin { to { transform:rotate(360deg); } }\n  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:4; }\n";
+  var CSS = "\n  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;\n          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }\n  * { box-sizing: border-box; }\n  html, body { height:100%; }\n  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;\n         display:flex; flex-direction:column; }\n  [hidden] { display:none !important; }\n\n  /* tabs and toolbar */\n  #chrome { flex:none; background:var(--card); border-bottom:1px solid var(--line); }\n  .tabs { display:flex; align-items:flex-end; gap:2px; padding:6px 8px 0; overflow-x:auto; scrollbar-width:thin; }\n  .tab { display:flex; align-items:center; gap:6px; min-width:0; width:200px; flex:0 1 200px; padding:6px 6px 6px 12px;\n         border-radius:9px 9px 0 0; color:var(--muted); font-size:13px; cursor:pointer; user-select:none; border:1px solid transparent;\n         border-bottom:0; }\n  .tab:hover { background:#1f232c; color:var(--text); }\n  .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }\n  .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }\n  .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }\n  .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n               animation:spin .8s linear infinite; flex:none; }\n  #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }\n  #newTab:hover { color:var(--text); filter:none; }\n  .bar { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--bg); }\n  .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;\n                     line-height:1; font-weight:500; }\n  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }\n  .bar button.icon:disabled { opacity:.35; background:transparent; }\n  #starBtn.on { color:var(--warn); }\n  .bar form { flex:1; display:flex; min-width:0; }\n  .bar input[type=text] { padding:8px 12px; font-size:14px; border-radius:9px; background:var(--card); }\n  /* suggestions under the address bar and the start page's box */\n  .suggest { position:fixed; z-index:60; background:var(--card); border:1px solid var(--line); border-radius:10px;\n             box-shadow:0 10px 28px rgba(0,0,0,.45); padding:4px; max-height:60vh; overflow:auto; }\n  .suggest div { display:flex; align-items:center; gap:10px; padding:7px 12px; border-radius:7px; cursor:pointer; font-size:14px;\n                 white-space:nowrap; min-width:0; }\n  .suggest div.on, .suggest div:hover { background:#232733; }\n  .suggest .k { flex:none; width:16px; text-align:center; color:var(--muted); }\n  .suggest .s { overflow:hidden; text-overflow:ellipsis; }\n  .suggest .u { margin-left:auto; padding-left:12px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; max-width:45%; }\n  .badge { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted);\n           display:inline-flex; align-items:center; gap:5px; }\n  .badge.private { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }\n  .badge svg { width:13px; height:13px; flex:none; }\n  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px; }\n  .modal .box { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; max-width:400px; width:100%;\n                box-shadow:0 20px 60px rgba(0,0,0,.5); }\n  .modal .icon { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;\n                 background:rgba(91,140,255,.14); color:var(--accent); margin-bottom:12px; }\n  .modal .icon svg { width:22px; height:22px; }\n  .modal h3 { margin:0 0 8px; font-size:18px; }\n  .modal p { margin:0 0 18px; color:var(--muted); font-size:14px; }\n  .modal .btns { display:flex; gap:10px; justify-content:flex-end; }\n  .modal .btns button { padding:10px 18px; font-size:15px; }\n  .wake { background:#3a3220; color:#f3dca0; font-size:14px; padding:8px 14px; display:flex; align-items:center; gap:10px; }\n  .wake .spinner { width:16px; height:16px; border-width:2px; }\n\n  /* home screen */\n  #stage { position:relative; flex:1; min-height:0; }\n  #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }\n  main { width:100%; max-width:680px; }\n  h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }\n  p.sub { color:var(--muted); margin:0 0 24px; }\n  form.big { display:flex; gap:10px; }\n  input[type=text], input[type=password] { flex:1; min-width:0; padding:14px 16px; border-radius:12px; border:1px solid var(--line);\n          background:var(--card); color:var(--text); font-size:16px; outline:none; font-family:inherit; }\n  input:focus { border-color:var(--accent); }\n  select { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px;\n           font:inherit; font-size:14px; }\n  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;\n           font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }\n  button:hover { filter:brightness(1.1); }\n  button:disabled { opacity:.5; cursor:default; filter:none; }\n  button.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; padding:6px 12px; font-size:13px; }\n  button.ghost:hover { color:var(--text); border-color:var(--muted); }\n  .quick { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }\n  .quick button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px;\n                  padding:6px 14px; font-size:14px; font-weight:500; }\n  .quick button:hover { color:var(--text); border-color:var(--muted); }\n  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px;\n         padding-top:16px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }\n  .status { display:flex; align-items:center; gap:8px; min-width:0; }\n  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }\n  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }\n  .setup { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }\n  .setup h2 { font-size:20px; margin:0 0 6px; }\n  .setup p { color:var(--muted); margin:0 0 16px; font-size:15px; }\n  .setup .fields { display:flex; flex-direction:column; gap:10px; }\n  .err { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:1em; }\n  .note { color:var(--muted); font-size:13px; margin:8px 0 0; }\n  .modes { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }\n  .scripts { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--muted); font-size:13px; cursor:pointer; }\n  .scripts input { margin:0; }\n  .modes label { flex:1; min-width:220px; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line);\n                 border-radius:12px; cursor:pointer; font-size:14px; color:var(--muted); }\n  .modes label:has(input:checked) { border-color:var(--accent); color:var(--text); }\n  .modes input { margin-top:3px; accent-color:var(--accent); }\n  .modes b { display:block; color:var(--text); font-weight:600; }\n  .list h3 { font-size:14px; font-weight:600; color:var(--muted); margin:0; text-transform:uppercase; letter-spacing:.5px; }\n  .list .head { display:flex; align-items:center; justify-content:space-between; margin:26px 0 8px; }\n  .list ul { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }\n  .list li { display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; }\n  .list li:first-child { border-top:0; }\n  .list li:hover { background:var(--card); }\n  .list a { flex:1; min-width:0; color:var(--text); text-decoration:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n  .list a span { color:var(--muted); margin-left:8px; }\n  .list .when { color:var(--muted); font-size:12px; white-space:nowrap; }\n  .list .del { background:transparent; border:0; color:var(--muted); padding:0 4px; font-size:15px; font-weight:400; }\n  .list .del:hover { color:var(--bad); filter:none; }\n  .list .empty { color:var(--muted); font-size:14px; margin:0; }\n  .keys { color:var(--muted); font-size:13px; margin-top:26px; }\n  kbd { font:12px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px;\n        padding:0 5px; color:var(--text); }\n\n  /* pages */\n  .frames { position:absolute; inset:0; background:#fff; }\n  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }\n  .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;\n             background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }\n  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;\n             animation:spin .8s linear infinite; }\n  @keyframes spin { to { transform:rotate(360deg); } }\n  .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:4; }\n";
   var BODY = "<div id=\"chrome\" hidden>\n  <div class=\"tabs\" id=\"tabs\"><button type=\"button\" id=\"newTab\" title=\"New tab (Alt+T)\">+</button></div>\n  <div class=\"bar\">\n    <button type=\"button\" class=\"icon\" id=\"homeBtn\" title=\"Home\">&#8962;</button>\n    <button type=\"button\" class=\"icon\" id=\"backBtn\" title=\"Back (Alt+&#8592;)\">&#8592;</button>\n    <button type=\"button\" class=\"icon\" id=\"fwdBtn\" title=\"Forward (Alt+&#8594;)\">&#8594;</button>\n    <button type=\"button\" class=\"icon\" id=\"reloadBtn\" title=\"Reload\">&#8635;</button>\n    <form id=\"barForm\"><input type=\"text\" id=\"barInput\" autocomplete=\"off\" placeholder=\"example.com or search words\"></form>\n    <button type=\"button\" class=\"icon\" id=\"starBtn\" title=\"Bookmark this page\">&#9734;</button>\n    <span class=\"badge\" id=\"badge\"></span>\n  </div>\n  <div class=\"wake\" id=\"wake\" hidden><div class=\"spinner\"></div>\n    <span>Waking up the server… Free Render servers sleep when nobody uses them and can take up to a minute to start.</span></div>\n</div>\n\n<div id=\"stage\">\n  <div id=\"home\">\n  <main>\n    <h1>Simple Proxy</h1>\n    <p class=\"sub\">Enter a web address or a search. Sites open right here in this file.</p>\n\n    <section class=\"setup\" id=\"setup\" hidden>\n      <h2 id=\"setupTitle\">Connect to your relay server</h2>\n      <p>This file reaches websites through a relay, because web pages can't open internet connections\n         on their own. Enter your Simple Proxy server's address and password. Leave the password empty if your server doesn't have one.</p>\n      <form id=\"setupForm\" class=\"fields\">\n        <input type=\"text\" id=\"serverInput\" placeholder=\"https://simple-proxy-xxxx.onrender.com (or empty)\" autocomplete=\"off\">\n        <input type=\"password\" id=\"passInput\" placeholder=\"Password\" autocomplete=\"current-password\">\n        <label class=\"note\" for=\"relayInput\">Relay for Private mode. Leave empty to use your server's relay, or pick a public Wisp relay\n          (then you don't need a server at all, but Full mode does):</label>\n        <input type=\"text\" id=\"relayInput\" list=\"relayList\" placeholder=\"Your server's relay\" autocomplete=\"off\">\n        <datalist id=\"relayList\">\n          <option value=\"wss://wisp.mercurywork.shop/\">Public relay by Mercury Workshop</option>\n          <option value=\"wss://anura.pro/\">Public relay by Mercury Workshop (Anura)</option>\n        </datalist>\n        <button type=\"submit\" id=\"setupBtn\">Connect</button>\n      </form>\n      <p class=\"note\">A public relay can't read your pages (curl encrypts HTTPS inside this file), but it can see which sites you visit.</p>\n      <p class=\"err\" id=\"setupErr\"></p>\n      <p class=\"note\" id=\"setupWait\" hidden>Checking the password… A sleeping server can take up to a minute to wake up.</p>\n      <p class=\"note\" id=\"saveNote\" hidden>This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so\n         you'll enter these again each time, and bookmarks and history last only until you close it.</p>\n    </section>\n\n    <div class=\"modal\" id=\"saveDialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"saveTitle\" hidden>\n      <div class=\"box\">\n        <div class=\"icon\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <circle cx=\"8\" cy=\"15\" r=\"4\"/><path d=\"m10.8 12.2 8.7-8.7M17 6l2.5 2.5M14.5 8.5 16.5 10.5\"/></svg></div>\n        <h3 id=\"saveTitle\">Save your password?</h3>\n        <p>If you save it, this file connects straight away next time you open it. If not, it asks for the password each time.\n           Only a key made from the password is kept, in this browser, not the password itself.</p>\n        <div class=\"btns\">\n          <button type=\"button\" class=\"ghost\" id=\"saveNo\">Not now</button>\n          <button type=\"button\" id=\"saveYes\">Save password</button>\n        </div>\n      </div>\n    </div>\n\n    <section id=\"app\" hidden>\n      <form class=\"big\" id=\"goForm\">\n        <input type=\"text\" id=\"urlInput\" placeholder=\"example.com or search words\" autocomplete=\"off\" required>\n        <button type=\"submit\" id=\"goBtn\">Go</button>\n      </form>\n      <div class=\"quick\">\n        <button type=\"button\" data-url=\"https://en.wikipedia.org/wiki/Main_Page\">Wikipedia</button>\n        <button type=\"button\" data-url=\"https://news.ycombinator.com\">Hacker News</button>\n        <button type=\"button\" data-url=\"https://lite.duckduckgo.com/lite/\">DuckDuckGo Lite</button>\n        <button type=\"button\" data-url=\"https://example.com\">example.com</button>\n      </div>\n      <div class=\"modes\">\n        <label><input type=\"radio\" name=\"mode\" value=\"curl\" checked>\n          <span><b>Private</b>curl in this file encrypts everything. Most sites work.</span></label>\n        <label><input type=\"radio\" name=\"mode\" value=\"server\">\n          <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>\n      </div>\n      <label class=\"scripts\" title=\"Pages run their own JavaScript, with everything they load going through curl in this file. Turn it off for simple, fast pages without scripts.\">\n        <input type=\"checkbox\" id=\"scriptsToggle\"> Run site scripts in Private mode (beta)</label>\n      <div class=\"row\">\n        <div class=\"status\"><span class=\"dot\" id=\"dot\"></span><span id=\"statusText\">Loading curl…</span></div>\n        <label>Search with <select id=\"engine\"></select></label>\n        <button type=\"button\" class=\"ghost\" id=\"changeBtn\">Change server</button>\n      </div>\n\n      <div class=\"list\">\n        <div class=\"head\"><h3>Bookmarks</h3></div>\n        <ul id=\"bookmarks\"></ul><p class=\"empty\" id=\"noBookmarks\">Press &#9734; in the toolbar to bookmark a page.</p>\n      </div>\n      <div class=\"list\">\n        <div class=\"head\"><h3>History</h3><button type=\"button\" class=\"ghost\" id=\"clearHistory\">Clear history</button></div>\n        <ul id=\"history\"></ul><p class=\"empty\" id=\"noHistory\">Pages you visit will show up here. History stays in this browser.</p>\n      </div>\n      <p class=\"keys\">Shortcuts: <kbd>Alt</kbd>+<kbd>L</kbd> address bar · <kbd>Alt</kbd>+<kbd>&#8592;</kbd>/<kbd>&#8594;</kbd> back/forward ·\n        <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switch tab</p>\n    </section>\n  </main>\n  </div>\n\n  <div class=\"frames\" id=\"frames\" hidden>\n    <div class=\"progress\" id=\"progress\" style=\"width:0\"></div>\n    <!-- One frame per tab is added here.\n         Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.\n         allow-forms lets this page catch form submissions and send them through curl.\n         Full mode frames show the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->\n    <div class=\"loading\" id=\"loading\" hidden><div class=\"spinner\"></div><div id=\"loadingText\">Loading…</div></div>\n  </div>\n</div>";
   function start() {
     if (window.__simpleProxyApp) return;
@@ -2007,7 +2007,8 @@ return api;
     } else if (want === 'curl-js') {
       // No allow-same-origin: the page gets a blank origin of its own, so its
       // scripts can't reach this file, its settings or other tabs.
-      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock');
+      // allow-same-origin here keeps the data: page's own (blank) origin, which can't reach this file.
+      f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock allow-presentation');
       f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad');
       f.setAttribute('allowfullscreen', '');
     } else {
@@ -2223,10 +2224,24 @@ return api;
 
   /* --------------------------------------------------------- navigation */
 
+  // Words that end like a file ("node.js", "notes.txt") are searched, not visited.
+  var NOT_TLD = /^(js|mjs|json|txt|exe|html?|css|jpe?g|png|gif|webp|mp3|mp4|pdf|docx?|xlsx?|pptx?|csv|py|java|cpp|ts|tsx|jsx)$/i;
+  function looksLikeAddress(input) {
+    if (/\s/.test(input)) return false;
+    if (/^localhost(:\d+)?([/?#]|$)/i.test(input)) return true;
+    var host = input.split(/[/?#]/)[0].replace(/:\d+$/, '');
+    if (host.indexOf('@') > -1) return false;      // an email address: search it
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
+    var labels = host.split('.');
+    if (labels.length < 2 || labels.some(function (l) { return !l; })) return false;
+    var tld = labels[labels.length - 1];
+    if (!/^([a-z]{2,63}|xn--[a-z0-9-]+)$/i.test(tld)) return false;
+    return !(NOT_TLD.test(tld) && input.indexOf('/') < 0);
+  }
   function toUrl(input) {
     input = input.trim();
     if (/^https?:\/\//i.test(input)) return input;
-    if (/^[^\s]+\.[^\s]{2,}$/.test(input) || /^localhost(:\d+)?(\/|$)/i.test(input)) {
+    if (looksLikeAddress(input)) {
       return (/^(localhost|127\.|\d+\.\d+\.\d+\.\d+)/.test(input) ? 'http://' : 'https://') + input;
     }
     return ENGINES[engine][1] + encodeURIComponent(input);
@@ -2240,8 +2255,18 @@ return api;
     frameFor(t);
     render();
     var url = toUrl(input);
+    var search = url.indexOf(ENGINES[engine][1]) === 0 ? { q: input.trim(), tried: [engine] } : null;
     if (t.mode === 'server') openServer(t, url);
-    else go(t, { url: url }, true);
+    else go(t, { url: url, search: search }, true);
+  }
+
+  // When a search engine answers with a robot check instead of results (they do that
+  // to some relay addresses), the search moves on to the next engine by itself.
+  var FALLBACK = ['ddg', 'brave', 'startpage', 'ddglite'];
+  function looksBlocked(html) {
+    var head = html.slice(0, 300000);
+    return /anomaly-modal|bots use DuckDuckGo too|unusual traffic from your computer|g-recaptcha|pow-captcha|challenge-platform|cf-turnstile/i.test(head) ||
+      /<title>\s*(captcha|are you a robot\??|attention required![^<]*|just a moment\.*|access denied)\s*<\/title>/i.test(head);
   }
 
   function pushHistory(t, entry) {
@@ -2387,6 +2412,14 @@ return api;
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
         var html = await r.text();
         if (my !== t.navId) return;
+        if (req.search && looksBlocked(html)) {
+          var next = FALLBACK.filter(function (k) { return req.search.tried.indexOf(k) < 0; })[0];
+          if (next) {
+            req.search.tried.push(next);
+            go(t, { url: ENGINES[next][1] + encodeURIComponent(req.search.q), search: req.search }, false);
+            return;
+          }
+        }
         if (runScripts) await renderScripted(t, html, finalUrl, my, referrer);
         else await renderHtml(t, html, finalUrl, my);
       } else {
@@ -2742,6 +2775,14 @@ return api;
 
   var siteStore = {};     // each site's localStorage, by origin, while this file is open
   var docCount = 0;
+  // Pages start as this tiny data: document, which then gets the page written into it.
+  // A data: document has a blank origin of its own, so it can't reach this file, yet
+  // blank frames the page makes inside it belong to it, as they would on the real site.
+  var BOOT_URL = 'data:text/html;charset=utf-8,' + encodeURIComponent('<!DOCTYPE html><script>' +
+    'addEventListener("message",function f(e){var d=e.data;if(e.source===parent&&d&&typeof d.spDoc==="string"){' +
+    'removeEventListener("message",f);try{location.replace(URL.createObjectURL(new Blob([d.spDoc],{type:"text/html"})))}' +
+    'catch(x){document.open();document.write(d.spDoc);document.close()}}});' +
+    'parent.postMessage({spBoot:1},"*")<' + '/script>');
   var PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; " +
     "style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; " +
     "connect-src blob: data:; worker-src blob: data:; frame-src blob: data:; child-src blob: data:; form-action 'none'";
@@ -2866,6 +2907,8 @@ return api;
   async function buildDoc(t, html, base, stale, referrer, docInfo) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var refresh = null;
+    // Scripts run here, so <noscript> parts (often "turn on JavaScript" redirects) go first.
+    doc.querySelectorAll('noscript').forEach(function (el) { el.remove(); });
     doc.querySelectorAll('meta[http-equiv]').forEach(function (m) {
       var h = (m.getAttribute('http-equiv') || '').toLowerCase();
       if (h === 'refresh') {
@@ -2932,14 +2975,23 @@ return api;
       if (!u) { s.textContent = safeScript(spRewrite(s.textContent, { base: base })); return null; }
       s.removeAttribute('src');
       s.setAttribute('data-sp-src', u);
-      if (s.hasAttribute('defer') || s.hasAttribute('async')) later.push(s);
+      // defer and async scripts stay where they are (pages look them up by id) and run
+      // when the page has been read, before DOMContentLoaded, as in a browser.
+      if (s.hasAttribute('defer') || s.hasAttribute('async')) {
+        later.push(s);
+        s.setAttribute('data-sp-type', s.getAttribute('type') || '');
+        s.setAttribute('type', 'text/sp-later');
+      }
       s.removeAttribute('defer'); s.removeAttribute('async');
       return add(function () {
         if (stale()) return Promise.resolve();
         return curlFetch(u, { headers: { Accept: '*/*', Referer: base.split('#')[0] } })
-          .then(function (r) { return r.ok ? r.text().then(function (code) { return [code, r.url || u]; }) : null; })
+          .then(function (r) {
+            if (DEBUG) console.log('[simple-proxy] script', u, r.status);
+            return r.ok ? r.text().then(function (code) { return [code, r.url || u]; }) : null;
+          })
           .then(function (res) { s.textContent = res ? safeScript(spRewrite(res[0], { base: res[1] })) : ''; },
-                function () { s.textContent = ''; });
+                function (err) { if (DEBUG) console.log('[simple-proxy] script failed', u, err && err.message); s.textContent = ''; });
       });
     }).filter(Boolean);
 
@@ -2963,13 +3015,17 @@ return api;
     await Promise.all([Promise.all(jobs), Promise.race([Promise.all(cssJobs), sleep(2500)]), modsJob]);
     var modules = await modsJob;
     if (stale()) return null;
-    later.forEach(function (s) { doc.body.appendChild(s); });
+    if (later.length) {
+      var runLater = doc.createElement('script');
+      runLater.textContent = 'window.__sp$runLater && __sp$runLater();';
+      doc.body.appendChild(runLater);
+    }
 
     var top = rootDoc(docInfo), par = docInfo.parent;
     var cfg = { token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
                 storage: siteStore[docInfo.origin] || {}, modules: modules, imports: imports, refresh: refresh,
                 depth: docInfo.depth, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
-                topUrl: top.url, topOrigin: top.origin };
+                topUrl: top.url, topOrigin: top.origin, boot: BOOT_URL };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -3011,7 +3067,9 @@ return api;
     titleVisit(base, t.title);
     render();
     frame.onload = null;
-    frame.srcdoc = out.html;
+    frame.removeAttribute('srcdoc');
+    t.pendingDoc = out.html;           // sent when the start page says it's ready
+    frame.src = BOOT_URL;
   }
 
   // A frame inside a page (or a page that frame moves to): fetched and built like a
@@ -3069,6 +3127,9 @@ return api;
     doc.send(data, transfer);
   }
 
+  // Set localStorage simpleProxyCurl.debug to 1 to log what pages load, in the console.
+  var DEBUG = load('simpleProxyCurl.debug') === '1';
+
   async function frameFetch(t, doc, d) {
     try {
       var page = new URL(d.page || doc.url), target = new URL(d.url);
@@ -3083,6 +3144,7 @@ return api;
       var credentials = d.asset ? 'include' : d.credentials === 'omit' || (cross && d.credentials !== 'include') ? 'omit' : 'include';
       var r = await curlFetch(d.url, { method: d.method, headers: headers, body: d.body || undefined, credentials: credentials });
       var buf = await r.arrayBuffer();
+      if (DEBUG) console.log('[simple-proxy]', d.method, d.url.slice(0, 200), r.status, buf.byteLength + ' bytes', d.asset ? 'asset' : '');
       if (!doc.alive) return;
       if (cross && !d.asset) {
         // Like a browser: another site's answer is only readable if that site allows it.
@@ -3097,6 +3159,7 @@ return api;
       reply(doc, d.id, { status: r.status, statusText: r.statusText, url: r.url || d.url, redirected: !!r.redirected,
                          headers: hs, body: buf, cookies: pageCookies(doc.url) }, [buf]);
     } catch (err) {
+      if (DEBUG) console.log('[simple-proxy] FAILED', d.method, d.url.slice(0, 200), err && err.message);
       reply(doc, d.id, { error: 'Failed to fetch' });
     }
   }
@@ -3174,6 +3237,11 @@ return api;
 
   window.addEventListener('message', function (e) {
     var d = e.data;
+    if (d && d.spBoot) {
+      var bt = tabForWindow(e.source);
+      if (bt && bt.pendingDoc != null) { e.source.postMessage({ spDoc: bt.pendingDoc }, '*'); bt.pendingDoc = null; }
+      return;
+    }
     if (!d || typeof d !== 'object' || !d.sp || !d.op) return;
     var t = tabForWindow(e.source);
     if (t && t.doc) handleDoc(t, t.doc, d);
@@ -3293,14 +3361,35 @@ return api;
         edit(s, e, '__sp$' + v);
         return;
       }
-      if (v === 'import' && !member) {
+      if (v === 'import' && !member && pv !== '#') {
         var k = skipSpace(e), ch = code.charAt(k);
-        if (ch === '(') { edit(s, k + 1, '__sp$import(' + JSON.stringify(base) + ','); return; }
+        if (ch === '(') {
+          // A method named import (class { static import(a) {...} }) is not a dynamic import.
+          if (prev && prev.t === 'id' && (prev.v === 'get' || prev.v === 'set' || prev.v === 'static' || prev.v === 'async')) return;
+          if (isMethodDef(k)) return;
+          edit(s, k + 1, '__sp$import(' + JSON.stringify(base) + ',');
+          return;
+        }
         if (ch === '.') {
           var m = /^\.\s*meta\b/.exec(code.slice(k, k + 24));
           if (m) { usesMeta = true; edit(s, k + m[0].length, '__sp$meta'); jump = k + m[0].length; }
         }
       }
+    }
+    // True when the ( at j closes on the same line with a { right after: a method's body.
+    function isMethodDef(j) {
+      var depth = 0, q = 0;
+      for (var x = j; x < n && x < j + 2000; x++) {
+        var ch = code.charCodeAt(x);
+        if (q) { if (ch === 92) x++; else if (ch === q) q = 0; continue; }
+        if (ch === 34 || ch === 39 || ch === 96) q = ch;
+        else if (ch === 40) depth++;
+        else if (ch === 41 && --depth === 0) {
+          for (x++; x < n; x++) { ch = code.charCodeAt(x); if (ch !== 32 && ch !== 9) break; }
+          return ch === 123;
+        }
+      }
+      return false;
     }
     function onString(s, e) {
       if (!opts.module || !prev || prev.t !== 'id' || (prev.v !== 'from' && prev.v !== 'import')) return;
@@ -3430,6 +3519,11 @@ return api;
       var d = e.data, src = msgSource.call(e);
       if (!d || typeof d !== 'object') return;
       if (d.spHello) { if (frameHello(src, d.spHello)) e.stopImmediatePropagation(); return; }
+      if (d.spBoot) {
+        var bf = frameByWin(src);
+        if (bf && bf.pending != null) { src.postMessage({ spDoc: bf.pending }, '*'); bf.pending = null; e.stopImmediatePropagation(); }
+        return;
+      }
       if (d.spFrom && src) { senders.set(src, String(d.spFrom)); e.stopImmediatePropagation(); return; }
       if (src !== P || d.sp !== token) return;
       e.stopImmediatePropagation();
@@ -3593,6 +3687,51 @@ return api;
                cmp: function (a, b) { return a < b ? -1 : a > b ? 1 : 0; } };
     } });
 
+    // Cache storage (used by sites for offline copies): kept in memory while the page is open.
+    var cacheStore = new Map();
+    function makeCache() {
+      var items = new Map();
+      function keyOf(r) { return typeof r === 'string' ? absU(r) : r.url; }
+      return {
+        match: function (r) { var v = items.get(keyOf(r)); return Promise.resolve(v ? v.clone() : undefined); },
+        matchAll: function (r) { var out = []; items.forEach(function (v, k) { if (!r || k === keyOf(r)) out.push(v.clone()); }); return Promise.resolve(out); },
+        put: function (r, res) { items.set(keyOf(r), res); return Promise.resolve(); },
+        add: function (r) { var c = this; return spFetch(r).then(function (res) { return c.put(r, res); }); },
+        addAll: function (list) { var c = this; return Promise.all(Array.from(list).map(function (r) { return c.add(r); })).then(function () {}); },
+        delete: function (r) { return Promise.resolve(items.delete(keyOf(r))); },
+        keys: function () { return Promise.resolve(Array.from(items.keys()).map(function (k) { return new Request(k); })); }
+      };
+    }
+    var cachesApi = {
+      open: function (n) { n = String(n); if (!cacheStore.has(n)) cacheStore.set(n, makeCache()); return Promise.resolve(cacheStore.get(n)); },
+      has: function (n) { return Promise.resolve(cacheStore.has(String(n))); },
+      delete: function (n) { return Promise.resolve(cacheStore.delete(String(n))); },
+      keys: function () { return Promise.resolve(Array.from(cacheStore.keys())); },
+      match: function (r) {
+        var list = Array.from(cacheStore.values());
+        return list.reduce(function (p, c) { return p.then(function (hit) { return hit || c.match(r); }); }, Promise.resolve(undefined));
+      }
+    };
+    defProp(W, 'caches', { configurable: true, get: function () { return cachesApi; } });
+    // Web Locks (navigator.locks), within this page only.
+    var held = new Map();
+    var locksApi = {
+      request: function (name, opts, cb) {
+        if (typeof opts === 'function') { cb = opts; opts = {}; }
+        opts = opts || {};
+        name = String(name);
+        var prevLock = held.get(name) || Promise.resolve();
+        if (opts.ifAvailable && held.has(name)) return Promise.resolve().then(function () { return cb(null); });
+        var run = prevLock.catch(function () {}).then(function () { return cb({ name: name, mode: opts.mode || 'exclusive' }); });
+        var mine = run.catch(function () {});
+        held.set(name, mine);
+        mine.then(function () { if (held.get(name) === mine) held.delete(name); });
+        return run;
+      },
+      query: function () { return Promise.resolve({ held: Array.from(held.keys()).map(function (n) { return { name: n, mode: 'exclusive' }; }), pending: [] }); }
+    };
+    try { defProp(Navigator.prototype, 'locks', { configurable: true, get: function () { return locksApi; } }); } catch (e) {}
+
     /* -------- fetch */
     function toResponse(d) {
       var status = d.status, nullBody = [101, 103, 204, 205, 304].indexOf(status) > -1;
@@ -3614,6 +3753,7 @@ return api;
         if (/^(blob|data):/i.test(req.url)) return realFetch(req);
         return Promise.reject(new TypeError('Failed to fetch'));
       }
+      wasmSiblings(req.url);
       var signal = req.signal;
       if (signal && signal.aborted) return Promise.reject(signal.reason || new DOMException('The operation was aborted.', 'AbortError'));
       var p = (req.method === 'GET' || req.method === 'HEAD' ? Promise.resolve(null) : req.arrayBuffer()).then(function (body) {
@@ -3959,9 +4099,10 @@ return api;
       var fr = frames.get(d.fid);
       if (!fr || frameOf.get(fr.el) !== d.fid) { if (p) p.close(); return; }
       fr.url = d.url || fr.url; fr.origin = d.origin || fr.origin; fr.token = d.token; fr.port = p || null;
-      ourSrcdoc.set(fr.el, d.html);
-      removeAttr.call(fr.el, 'src');
-      setAttr.call(fr.el, 'srcdoc', d.html);
+      fr.pending = d.html; fr.loads = 0;
+      removeAttr.call(fr.el, 'srcdoc');
+      // Each level's start page differs a little: Chrome won't load a frame with the same address as one around it.
+      setAttr.call(fr.el, 'src', CFG.boot + encodeURIComponent('<!--' + (depth + 1) + '-->'));
     }
     // A frame's runtime says hello when it starts; it gets its message channel back.
     function frameHello(src, tk) {
@@ -4006,8 +4147,202 @@ return api;
       wraps.set(real, w);
       return w;
     }
+    /* -------- Web workers */
+    // A worker can't load its script from the site, so it starts from a small script of
+    // ours. The page fetches the worker's code through curl, rewrites it and sends it in,
+    // with any importScripts files it names. The worker's fetch and XHR come back to the
+    // page over a message channel.
+    function workerBoot() {
+      'use strict';
+      var S = self, defProp = Object.defineProperty, queue = [], ready = false, port = null;
+      var nextId = 1, waits = new Map(), scripts = {}, cur = null, L = {};
+      var realFetch = S.fetch.bind(S), realImport = S.importScripts.bind(S);
+      S.addEventListener('message', function (e) {
+        if (!port && e.data && e.data.__spWorker && e.ports && e.ports[0]) {
+          e.stopImmediatePropagation();
+          port = e.ports[0];
+          port.onmessage = function (ev) {
+            var d = ev.data;
+            if (d.op === 'code') start(d);
+            else if (d.op === 'script') scripts[d.url] = d.code;
+            else if (d.op === 'reply') {
+              var w = waits.get(d.id);
+              if (w) { waits.delete(d.id); if (d.error) w.rej(new TypeError(d.error)); else w.res(d); }
+            }
+          };
+          return;
+        }
+        if (!ready) { e.stopImmediatePropagation(); queue.push(e); }
+      }, true);
+      function call(m, transfer) {
+        return new Promise(function (res, rej) { var id = nextId++; waits.set(id, { res: res, rej: rej }); m.op = 'fetch'; m.id = id; port.postMessage(m, transfer || []); });
+      }
+      function abs(u) { return new URL(u instanceof URL ? u.href : String(u), cur.href).href; }
+      function wfetch(input, init) {
+        var req;
+        try { if (!(input instanceof Request)) input = abs(input); req = new Request(input, init); } catch (e) { return Promise.reject(e); }
+        if (!/^https?:/i.test(req.url)) return realFetch(req);
+        return (req.method === 'GET' || req.method === 'HEAD' ? Promise.resolve(null) : req.arrayBuffer()).then(function (body) {
+          var h = {};
+          req.headers.forEach(function (v, k) { h[k] = v; });
+          return call({ url: req.url, method: req.method, headers: h, body: body, credentials: req.credentials }, body ? [body] : []);
+        }).then(function (d) {
+          var nb = [101, 103, 204, 205, 304].indexOf(d.status) > -1;
+          var r = new Response(nb ? null : d.body, { status: d.status >= 200 && d.status <= 599 ? d.status : 200, statusText: d.statusText || '', headers: d.headers || [] });
+          defProp(r, 'url', { value: d.url });
+          return r;
+        });
+      }
+      function WXHR() {
+        var x = new EventTarget();
+        Object.setPrototypeOf(x, WXHR.prototype);
+        x.readyState = 0; x.status = 0; x.statusText = ''; x.response = ''; x.responseText = ''; x.responseURL = '';
+        x.responseType = ''; x.timeout = 0; x.withCredentials = false; x.upload = new EventTarget(); x._h = {}; x._rh = null; x._gen = 0;
+        return x;
+      }
+      WXHR.prototype = Object.create(EventTarget.prototype);
+      WXHR.prototype.constructor = WXHR;
+      ['UNSENT', 'OPENED', 'HEADERS_RECEIVED', 'LOADING', 'DONE'].forEach(function (k, i) { WXHR[k] = i; WXHR.prototype[k] = i; });
+      WXHR.prototype.open = function (m, u) { this._m = String(m).toUpperCase(); this._u = abs(u); this._h = {}; this._rh = null; this._gen++; this._set(1); };
+      WXHR.prototype.setRequestHeader = function (k, v) { this._h[String(k).toLowerCase()] = String(v); };
+      WXHR.prototype.getResponseHeader = function (k) { return this._rh ? this._rh.get(k) : null; };
+      WXHR.prototype.getAllResponseHeaders = function () { var s = ''; if (this._rh) this._rh.forEach(function (v, k) { s += k + ': ' + v + '\r\n'; }); return s; };
+      WXHR.prototype.overrideMimeType = function () {};
+      WXHR.prototype._fire = function (type, n) {
+        var ev = type === 'readystatechange' ? new Event(type) : new ProgressEvent(type, { loaded: n || 0, total: n || 0 });
+        if (typeof this['on' + type] === 'function') { try { this['on' + type](ev); } catch (e) { setTimeout(function () { throw e; }); } }
+        this.dispatchEvent(ev);
+      };
+      WXHR.prototype._set = function (s) { this.readyState = s; this._fire('readystatechange'); };
+      WXHR.prototype.abort = function () { this._gen++; if (this.readyState > 0 && this.readyState < 4) { this._set(4); this._fire('abort'); this._fire('loadend'); } this.readyState = 0; };
+      WXHR.prototype.send = function (body) {
+        var x = this, gen = this._gen;
+        var init = { method: this._m, headers: this._h };
+        if (body != null && this._m !== 'GET' && this._m !== 'HEAD') init.body = body;
+        this._fire('loadstart');
+        wfetch(this._u, init).then(function (r) {
+          if (gen !== x._gen) return;
+          x.status = r.status; x.statusText = r.statusText; x.responseURL = r.url; x._rh = r.headers; x._set(2); x._set(3);
+          return r.arrayBuffer().then(function (buf) {
+            if (gen !== x._gen) return;
+            var t = x.responseType, text = (!t || t === 'text' || t === 'json') ? new TextDecoder().decode(buf) : '';
+            x.responseText = text;
+            x.response = t === 'arraybuffer' ? buf : t === 'blob' ? new Blob([buf]) : t === 'json' ? (function () { try { return JSON.parse(text); } catch (e) { return null; } })() : text;
+            x._set(4); x._fire('load', buf.byteLength); x._fire('loadend', buf.byteLength);
+          });
+        }).catch(function () { if (gen !== x._gen) return; x._set(4); x._fire('error'); x._fire('loadend'); });
+      };
+      function start(d) {
+        cur = new URL(d.url);
+        var extra = d.scripts || {};
+        Object.keys(extra).forEach(function (k) { if (extra[k] != null) scripts[k] = extra[k]; });
+        ['href', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash', 'origin'].forEach(function (k) {
+          defProp(L, k, { enumerable: true, get: function () { return cur[k]; } });
+        });
+        L.toString = function () { return cur.href; };
+        defProp(Object.prototype, '__sp$location', {
+          configurable: true,
+          get: function () { return this === S ? L : this.location; },
+          set: function (v) { if (this !== S) this.location = v; }
+        });
+        defProp(Object.prototype, '__sp$top', { configurable: true, get: function () { return this.top; }, set: function () {} });
+        S.__sp$import = function () { return Promise.reject(new TypeError('Modules are not supported in workers here.')); };
+        S.fetch = wfetch;
+        S.XMLHttpRequest = WXHR;
+        S.importScripts = function () {
+          for (var i = 0; i < arguments.length; i++) {
+            var u = abs(arguments[i]);
+            if (scripts[u] != null) (0, eval)(scripts[u]);
+            else if (/^(blob|data):/i.test(u)) realImport(u);
+            else throw new DOMException("Failed to load '" + u + "'.", 'NetworkError');
+          }
+        };
+        try { (0, eval)(d.code); } catch (err) { setTimeout(function () { throw err; }); }
+        ready = true;
+        queue.splice(0).forEach(function (e) { S.dispatchEvent(new MessageEvent('message', { data: e.data, ports: Array.from(e.ports || []) })); });
+      }
+    }
+    var RealWorker = W.Worker, workerUrl = null, workerPorts = [], sideScripts = {};
+    // Emscripten-built code fetches name.wasm and then importScripts a name.js or
+    // name.loader.js beside it. Those are fetched as soon as the .wasm is asked for.
+    function wasmSiblings(u) {
+      var m = /^(https?:[^?#]*)\.wasm(?:[?#]|$)/i.exec(u);
+      if (!m || !RealWorker) return;
+      [m[1] + '.loader.js', m[1] + '.js'].forEach(function (x) {
+        if (x in sideScripts) return;
+        sideScripts[x] = null;
+        spFetch(x).then(function (r) { return r.ok ? r.text() : null; }).then(function (code) {
+          if (code == null) { delete sideScripts[x]; return; }
+          sideScripts[x] = spRewrite(code, { base: x });
+          workerPorts.forEach(function (p) { p.postMessage({ op: 'script', url: x, code: sideScripts[x] }); });
+        }, function () { delete sideScripts[x]; });
+      });
+    }
+    function workerCode(u) {
+      return (isHttp(u) ? spFetch(u) : realFetch(u)).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+    }
+    function SpWorker(url, opts) {
+      if (!(this instanceof SpWorker)) throw new TypeError("Failed to construct 'Worker': Please use the 'new' operator.");
+      var u = absU(String(url));
+      if (!u) throw new DOMException("Failed to construct 'Worker': The URL '" + url + "' is invalid.", 'SyntaxError');
+      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(' + workerBoot + ')()'], { type: 'text/javascript' }));
+      var w = new RealWorker(workerUrl, { name: (opts && opts.name) || '' });
+      var ch = new MessageChannel(), base = isHttp(u) ? u : cur.href;
+      w.postMessage({ __spWorker: 1 }, [ch.port2]);
+      ch.port1.onmessage = function (ev) {
+        var d = ev.data;
+        if (!d || d.op !== 'fetch') return;
+        spFetch(d.url, { method: d.method, headers: d.headers, body: d.body, credentials: d.credentials }).then(function (r) {
+          return r.arrayBuffer().then(function (buf) {
+            var h = []; r.headers.forEach(function (v, k) { h.push([k, v]); });
+            ch.port1.postMessage({ op: 'reply', id: d.id, status: r.status, statusText: r.statusText, headers: h, url: r.url, body: buf }, [buf]);
+          });
+        }).catch(function (e) { ch.port1.postMessage({ op: 'reply', id: d.id, error: (e && e.message) || 'Failed to fetch' }); });
+      };
+      // Files named in importScripts("...") are fetched ahead, since importScripts can't wait.
+      var scripts = {};
+      Object.keys(sideScripts).forEach(function (k) { if (sideScripts[k] != null) scripts[k] = sideScripts[k]; });
+      function prefetch(code, from, level) {
+        var re = /importScripts\s*\(([^)]*)\)/g, m, list = [];
+        while ((m = re.exec(code))) m[1].replace(/(["'])((?:(?!\1)[^\\]|\\.)*)\1/g, function (_, q, s) { var x = absU(s, from); if (x && isHttp(x) && !(x in scripts)) list.push(x); });
+        return Promise.all(list.map(function (x) {
+          scripts[x] = null;
+          return workerCode(x).then(function (c) {
+            scripts[x] = spRewrite(c, { base: x });
+            if (level < 3) return prefetch(c, x, level + 1);
+          }, function () { delete scripts[x]; });
+        }));
+      }
+      workerCode(u).then(function (code) {
+        return prefetch(code, base, 0).then(function () {
+          ch.port1.postMessage({ op: 'code', url: base, code: spRewrite(code, { base: base }), scripts: scripts });
+        });
+      }).catch(function () { w.dispatchEvent(new Event('error')); });
+      workerPorts.push(ch.port1);
+      return w;
+    }
+    SpWorker.prototype = RealWorker ? RealWorker.prototype : Object.prototype;
+    if (RealWorker) W.Worker = SpWorker;
+
+    // Blank frames the page makes share its origin, and pages take "untouched" fetch,
+    // history and the like from them: those must go through curl and the page too.
+    function patchBlank(win) {
+      try {
+        if (!win || win === W || win.__sp$patched) return;
+        win.__sp$patched = true;
+        win.fetch = spFetch; win.XMLHttpRequest = XHR; win.WebSocket = WS; win.open = W.open;
+        if (RealWorker) win.Worker = SpWorker;
+        var hp = win.History.prototype;
+        ['pushState', 'replaceState', 'back', 'forward', 'go'].forEach(function (k) { hp[k] = HP[k]; });
+        defProp(hp, 'state', { configurable: true, get: function () { return curState; } });
+        defProp(win, 'localStorage', { configurable: true, get: function () { return ls; } });
+        defProp(win, 'sessionStorage', { configurable: true, get: function () { return ss; } });
+        if (win.Navigator) defProp(win.Navigator.prototype, 'sendBeacon', { configurable: true, value: navigator.sendBeacon });
+      } catch (e) {}
+    }
     function frameWin(el) {
       var real = realWin(el);
+      if (real && !frameOf.has(el)) patchBlank(real);
       if (!real || !frameOf.has(el)) return real;
       return wrapWin(real, {
         url: function () { var fr = frames.get(frameOf.get(el)); return fr ? fr.url : 'about:blank'; },
@@ -4015,7 +4350,19 @@ return api;
         parent: function () { return W; }, top: topWin
       });
     }
+    // The start page's own load event isn't the frame's: only the page written into it counts.
+    D.addEventListener('load', function (e) {
+      var el = e.target;
+      if (!el || el.tagName !== 'IFRAME' || !frameOf.has(el)) return;
+      var fr = frames.get(frameOf.get(el));
+      if (fr && fr.loads !== undefined && ++fr.loads % 2 === 1) e.stopImmediatePropagation();
+    }, true);
     defProp(W.HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, get: function () { return frameWin(this); } });
+    var cdDesc = Object.getOwnPropertyDescriptor(W.HTMLIFrameElement.prototype, 'contentDocument');
+    defProp(W.HTMLIFrameElement.prototype, 'contentDocument', { configurable: true, get: function () {
+      if (!frameOf.has(this)) patchBlank(realWin(this));
+      return cdDesc.get.call(this);
+    } });
     var sdDesc = Object.getOwnPropertyDescriptor(W.HTMLIFrameElement.prototype, 'srcdoc');
     if (sdDesc && sdDesc.set) defProp(W.HTMLIFrameElement.prototype, 'srcdoc', {
       configurable: true,
@@ -4109,7 +4456,11 @@ return api;
       function run(code) {
         if (type) setAttr.call(s, 'type', type); else removeAttr.call(s, 'type');
         textHooked.add(s);
-        setText(s, code);
+        // Like a browser: a script that doesn't parse reports its error, and still fires load.
+        try { setText(s, code); } catch (e) {
+          var err = new SyntaxError(e.message + ' (in ' + src + ')');
+          setTimeout(function () { throw err; });
+        }
         fire(s, 'load');
       }
       function fail() { fire(s, 'error'); }
@@ -4219,6 +4570,7 @@ return api;
       if (tag === 'SCRIPT') return;
       if (hasAttr.call(el, 'style')) fixStyleAttr(el);
       if (tag === 'IFRAME') {
+        if (!frameOf.has(el)) patchBlank(realWin(el));
         var fu = getAttr.call(el, 'data-sp-frame'), fsd = getAttr.call(el, 'data-sp-srcdoc'), sd = getAttr.call(el, 'srcdoc');
         if (fu != null) { removeAttr.call(el, 'data-sp-frame'); remember(el, 'src', fu); requestFrame(el, { url: fu }); return; }
         if (fsd != null) { removeAttr.call(el, 'data-sp-srcdoc'); requestFrame(el, { html: fsd }); return; }
@@ -4297,6 +4649,19 @@ return api;
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
     }, true);
 
+    // Scripts marked defer or async in the page's HTML (see buildDoc), in page order.
+    W.__sp$runLater = function () {
+      D.querySelectorAll('script[type="text/sp-later"]').forEach(function (s) {
+        var type = getAttr.call(s, 'data-sp-type');
+        removeAttr.call(s, 'data-sp-type');
+        if (type) setAttr.call(s, 'type', type); else removeAttr.call(s, 'type');
+        var code = getText(s);
+        setText(s, '');
+        try { setText(s, code); } catch (e) {}
+        fire(s, 'load');
+      });
+    };
+
     /* -------- title and start-up */
     var lastTitle = null;
     function titleCheck() { if (D.title !== lastTitle) { lastTitle = D.title; post({ op: 'title', title: D.title }); } }
@@ -4351,6 +4716,105 @@ return api;
   document.querySelectorAll('.quick button').forEach(function (b) {
     b.addEventListener('click', function () { open(b.getAttribute('data-url')); });
   });
+
+  /* -------------------------------------------------------- suggestions */
+  // As you type in the address bar or the start page's box: matching bookmarks and
+  // history, then search suggestions from DuckDuckGo (fetched through curl).
+  var suggestBox = document.createElement('div');
+  suggestBox.className = 'suggest'; suggestBox.hidden = true;
+  suggestBox.setAttribute('role', 'listbox');
+  document.body.appendChild(suggestBox);
+  var suggestCache = new Map(), suggestFor = null, suggestItems = [], suggestOn = -1, suggestTyped = '', suggestTimer = 0;
+
+  function fetchSuggestions(q) {
+    if (suggestCache.has(q)) return suggestCache.get(q);
+    var p = curlFetch('https://duckduckgo.com/ac/?type=list&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' }, credentials: 'omit' })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (d) { return Array.isArray(d) && Array.isArray(d[1]) ? d[1].map(String).slice(0, 7) : []; })
+      .catch(function () { suggestCache.delete(q); return []; });
+    suggestCache.set(q, p);
+    if (suggestCache.size > 200) suggestCache.delete(suggestCache.keys().next().value);
+    return p;
+  }
+  function localMatches(q) {
+    var low = q.toLowerCase(), seen = {}, out = [];
+    bookmarks.map(function (b) { return { kind: 'bookmark', url: b.url, title: b.title }; })
+      .concat(visits.map(function (v) { return { kind: 'history', url: v.url, title: v.title }; }))
+      .forEach(function (x) {
+        if (out.length >= 3 || seen[x.url]) return;
+        var u = x.url.replace(/^https?:\/\/(www\.)?/i, '');
+        if (u.toLowerCase().indexOf(low) === 0 || (x.title || '').toLowerCase().indexOf(low) > -1) { seen[x.url] = 1; out.push(x); }
+      });
+    return out;
+  }
+  function hideSuggest() { suggestBox.hidden = true; suggestItems = []; suggestOn = -1; suggestFor = null; clearTimeout(suggestTimer); }
+  function drawSuggest(input) {
+    suggestBox.textContent = '';
+    if (!suggestItems.length || document.activeElement !== input) { suggestBox.hidden = true; return; }
+    suggestItems.forEach(function (it, i) {
+      var row = document.createElement('div'), k = document.createElement('span'), s = document.createElement('span');
+      row.setAttribute('role', 'option');
+      if (i === suggestOn) row.className = 'on';
+      k.className = 'k'; k.textContent = it.kind === 'search' ? '⌕' : it.kind === 'bookmark' ? '☆' : '↺';
+      s.className = 's'; s.textContent = it.kind === 'search' ? it.text : (it.title || it.url);
+      row.appendChild(k); row.appendChild(s);
+      if (it.kind !== 'search') { var u = document.createElement('span'); u.className = 'u'; u.textContent = it.url.replace(/^https?:\/\//i, ''); row.appendChild(u); }
+      row.addEventListener('mousedown', function (e) { e.preventDefault(); pickSuggest(input, i); });
+      suggestBox.appendChild(row);
+    });
+    var r = input.getBoundingClientRect();
+    suggestBox.style.left = r.left + 'px';
+    suggestBox.style.top = (r.bottom + 4) + 'px';
+    suggestBox.style.width = r.width + 'px';
+    suggestBox.hidden = false;
+  }
+  function pickSuggest(input, i) {
+    var it = suggestItems[i];
+    if (!it) return;
+    hideSuggest();
+    input.value = it.kind === 'search' ? it.text : it.url;
+    input.blur();
+    open(input.value);
+  }
+  function updateSuggest(input) {
+    var q = input.value.trim();
+    suggestFor = input; suggestTyped = input.value; suggestOn = -1;
+    clearTimeout(suggestTimer);
+    if (!q || /^https?:\/\//i.test(q)) { suggestItems = []; drawSuggest(input); return; }
+    var local = localMatches(q);
+    suggestItems = local.slice();
+    drawSuggest(input);
+    suggestTimer = setTimeout(function () {
+      fetchSuggestions(q).then(function (list) {
+        if (suggestFor !== input || input.value.trim() !== q) return;
+        var keepOn = suggestOn;
+        suggestItems = local.concat(list.map(function (s) { return { kind: 'search', text: s }; }));
+        suggestOn = keepOn < local.length ? keepOn : -1;
+        drawSuggest(input);
+      });
+    }, 120);
+  }
+  function suggestKeys(input, e) {
+    if (suggestBox.hidden || suggestFor !== input || !suggestItems.length) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      var n = suggestItems.length;
+      suggestOn = e.key === 'ArrowDown' ? (suggestOn + 1 > n - 1 ? -1 : suggestOn + 1) : (suggestOn - 1 < -1 ? n - 1 : suggestOn - 1);
+      var it = suggestItems[suggestOn];
+      input.value = !it ? suggestTyped : it.kind === 'search' ? it.text : it.url;
+      drawSuggest(input);
+      e.preventDefault();
+      return true;
+    }
+    if (e.key === 'Escape') { input.value = suggestTyped; hideSuggest(); e.preventDefault(); e.stopImmediatePropagation(); return true; }
+    if (e.key === 'Enter') hideSuggest();
+    return false;
+  }
+  [$('barInput'), $('urlInput')].forEach(function (input) {
+    input.addEventListener('input', function () { updateSuggest(input); });
+    input.addEventListener('keydown', function (e) { suggestKeys(input, e); });
+    input.addEventListener('blur', function () { if (suggestFor === input) hideSuggest(); });
+  });
+  window.addEventListener('resize', hideSuggest);
   $('newTab').addEventListener('click', function () { newTab(); });
   $('homeBtn').addEventListener('click', function () { showHome(); });
   $('backBtn').addEventListener('click', function () { back(); });
