@@ -92,6 +92,12 @@
   .vpnpanel .vrow { display:flex; gap:6px; margin-top:12px; }
   .vpnpanel .note { font-size:12px; margin:6px 0 0; }
   .vpnpanel .ip { margin-top:10px; font-size:13px; color:var(--text); }
+  .linkbtn { background:none; border:0; padding:0; color:var(--accent); font:inherit; font-weight:400; cursor:pointer; text-decoration:underline; }
+  .linkbtn:hover { filter:none; }
+  body.full #chrome { display:none; }
+  #blackout { position:fixed; inset:0; z-index:2147483647; background:#000; cursor:none; outline:none; }
+  .toast { position:fixed; left:50%; top:14px; transform:translateX(-50%); z-index:60; background:rgba(20,22,28,.92); color:#fff;
+           border:1px solid var(--line); border-radius:999px; padding:7px 16px; font-size:13px; pointer-events:none; transition:opacity .4s; }
   .switch { position:relative; width:42px; height:24px; flex:none; }
   .switch input { opacity:0; width:0; height:0; position:absolute; }
   .switch span { position:absolute; inset:0; background:#3a4050; border-radius:999px; transition:.15s; cursor:pointer; }
@@ -226,6 +232,24 @@
   &lt;p class=&quot;note&quot;&gt;Works in Private mode. Full mode pages are loaded by the server, without the VPN.&lt;/p&gt;
 &lt;/div&gt;
 
+&lt;div class=&quot;vpnpanel&quot; id=&quot;hidePanel&quot; hidden role=&quot;dialog&quot; aria-label=&quot;Hide screen&quot;&gt;
+  &lt;div class=&quot;vh&quot;&gt;&lt;b&gt;Hide screen&lt;/b&gt;&lt;/div&gt;
+  &lt;label for=&quot;hideKey&quot;&gt;Shortcut&lt;/label&gt;
+  &lt;select id=&quot;hideKey&quot;&gt;
+    &lt;option value=&quot;b&quot;&gt;Alt+B&lt;/option&gt;
+    &lt;option value=&quot;q&quot;&gt;Alt+Q&lt;/option&gt;
+    &lt;option value=&quot;z&quot;&gt;Alt+Z&lt;/option&gt;
+  &lt;/select&gt;
+  &lt;label for=&quot;hideAction&quot;&gt;When you press it&lt;/label&gt;
+  &lt;select id=&quot;hideAction&quot;&gt;
+    &lt;option value=&quot;black&quot;&gt;Show a black screen&lt;/option&gt;
+    &lt;option value=&quot;url&quot;&gt;Go to a website&lt;/option&gt;
+  &lt;/select&gt;
+  &lt;input type=&quot;text&quot; id=&quot;hideUrl&quot; placeholder=&quot;e.g. classroom.google.com&quot; autocomplete=&quot;off&quot; spellcheck=&quot;false&quot; hidden&gt;
+  &lt;p class=&quot;note&quot; id=&quot;hideNote&quot;&gt;&lt;/p&gt;
+&lt;/div&gt;
+&lt;div id=&quot;blackout&quot; tabindex=&quot;-1&quot; hidden&gt;&lt;/div&gt;
+&lt;div class=&quot;toast&quot; id=&quot;toast&quot; hidden&gt;&lt;/div&gt;
 &lt;div id=&quot;stage&quot;&gt;
   &lt;div id=&quot;home&quot;&gt;
   &lt;main&gt;
@@ -304,7 +328,9 @@
         &lt;ul id=&quot;history&quot;&gt;&lt;/ul&gt;&lt;p class=&quot;empty&quot; id=&quot;noHistory&quot;&gt;Pages you visit will show up here. History stays in this browser.&lt;/p&gt;
       &lt;/div&gt;
       &lt;p class=&quot;keys&quot;&gt;Shortcuts: &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;L&lt;/kbd&gt; address bar · &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;&amp;#8592;&lt;/kbd&gt;/&lt;kbd&gt;&amp;#8594;&lt;/kbd&gt; back/forward ·
-        &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;T&lt;/kbd&gt; new tab · &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;W&lt;/kbd&gt; close tab · &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;1&lt;/kbd&gt;–&lt;kbd&gt;9&lt;/kbd&gt; switch tab&lt;/p&gt;
+        &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;T&lt;/kbd&gt; new tab · &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;W&lt;/kbd&gt; close tab · &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;1&lt;/kbd&gt;–&lt;kbd&gt;9&lt;/kbd&gt; switch tab ·
+        &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;V&lt;/kbd&gt; VPN · &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;F&lt;/kbd&gt; full screen · &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;I&lt;/kbd&gt; inspect ·
+        &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd id=&quot;hideKbd&quot;&gt;B&lt;/kbd&gt; &lt;button type=&quot;button&quot; class=&quot;linkbtn&quot; id=&quot;hideSet&quot; title=&quot;Choose what the shortcut does&quot;&gt;hide screen&lt;/button&gt;&lt;/p&gt;
     &lt;/section&gt;
   &lt;/main&gt;
   &lt;/div&gt;
@@ -1853,7 +1879,7 @@ return api;
 
   var KEY = {
     server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode', relay: 'simpleProxyCurl.relay', scripts: 'simpleProxyCurl.scripts',
-    engine: 'simpleProxyCurl.engine', vpn: 'simpleProxyCurl.vpn', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
+    engine: 'simpleProxyCurl.engine', vpn: 'simpleProxyCurl.vpn', hide: 'simpleProxyCurl.hide', full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
   };
   var ENGINES = {
     ddg: ['DuckDuckGo', 'https://html.duckduckgo.com/html/?q='],
@@ -1862,6 +1888,7 @@ return api;
     startpage: ['Startpage', 'https://www.startpage.com/do/search?query='],
     bing: ['Bing', 'https://www.bing.com/search?q='],
     google: ['Google', 'https://www.google.com/search?q='],
+    yahoo: ['Yahoo', 'https://search.yahoo.com/search?p='],
   };
   var MAX_HISTORY = 100;
   // The Private badge: a shield with a check mark.
@@ -2163,6 +2190,21 @@ return api;
   }
 
   async function curlFetch(url, opts, retried) {
+    // curl here fails HEAD requests (&quot;partial file&quot;), so ask for one byte instead
+    // and answer with the headers the whole file would have.
+    if (opts &amp;&amp; /^HEAD$/i.test(opts.method || '')) {
+      var g = await curlFetch(url, Object.assign({}, opts, { method: 'GET', headers: Object.assign({}, opts.headers, { Range: 'bytes=0-0' }) }), retried);
+      var hs = new Headers(g.headers), st = g.status;
+      if (st === 206) {
+        var total = /\/(\d+)\s*$/.exec(g.headers.get('content-range') || '');
+        st = 200; hs.delete('content-range');
+        if (total) hs.set('content-length', total[1]); else hs.delete('content-length');
+      }
+      var h = new Response(null, { status: st, statusText: st === 200 ? 'OK' : g.statusText, headers: hs });
+      Object.defineProperty(h, 'url', { value: g.url || url });
+      Object.defineProperty(h, 'redirected', { value: !!g.redirected });
+      return h;
+    }
     await startCurl();
     await ensureRelay();   // tickets last 15 minutes; this also renews them in time
     opts = opts || {};
@@ -2612,7 +2654,8 @@ return api;
     $('loading').hidden = !t.loading;
     if (t.loading) $('loadingText').textContent = t.loading;
     if (!t.loading) $('progress').style.width = '0';
-    document.title = (t.title ? t.title + ' · ' : '') + 'Simple Proxy';
+    var title = (t.title ? t.title + ' · ' : '') + 'Simple Proxy';
+    if ($('blackout').hidden) document.title = title; else titleBeforeHide = title;   // the black screen keeps a blank title
     if (onHome) { renderLists(); syncModeRadios(); }
     updateBar();
   }
@@ -2833,10 +2876,11 @@ return api;
 
   // When a search engine answers with a robot check instead of results (they do that
   // to some relay addresses), the search moves on to the next engine by itself.
-  var FALLBACK = ['ddg', 'brave', 'startpage', 'ddglite'];
-  function looksBlocked(html) {
+  var FALLBACK = ['ddg', 'bing', 'yahoo', 'startpage', 'brave', 'ddglite'];
+  function looksBlocked(html, url) {
+    if (url &amp;&amp; /\/sorry\/index|\/captcha\//i.test(url)) return true;
     var head = html.slice(0, 300000);
-    return /anomaly-modal|bots use DuckDuckGo too|unusual traffic from your computer|g-recaptcha|pow-captcha|challenge-platform|cf-turnstile/i.test(head) ||
+    return /sliderChallenge|&quot;location&quot;:&quot;\/captcha\/|page:&quot;\/captcha&quot;|anomaly-modal|bots use DuckDuckGo too|unusual traffic from your computer|g-recaptcha|pow-captcha|challenge-platform|cf-turnstile/i.test(head) ||
       /&lt;title&gt;\s*(captcha|are you a robot\??|attention required![^&lt;]*|just a moment\.*|access denied)\s*&lt;\/title&gt;/i.test(head);
   }
 
@@ -2955,7 +2999,24 @@ return api;
     if (total &amp;&amp; done &gt;= total) setTimeout(function () { $('progress').style.width = '0'; }, 400);
   }
 
+  // Moves a search on to the next engine it hasn't tried. False when all were tried.
+  function nextSearch(t, srch) {
+    var next = FALLBACK.filter(function (k) { return srch.tried.indexOf(k) &lt; 0; })[0];
+    if (!next) return false;
+    srch.tried.push(next);
+    t.lastSearch = null;
+    go(t, { url: ENGINES[next][1] + encodeURIComponent(srch.q), search: srch }, false);
+    return true;
+  }
+
   async function go(t, req, push) {
+    // A search engine's robot check can come a step later (Google moves the page to
+    // /sorry/, or asks for JavaScript): pages of the same engine within a minute of
+    // the search count as part of it.
+    var srch = req.search || null;
+    if (req.search) t.lastSearch = { search: req.search, at: Date.now(), host: hostOf(req.url) };
+    else if (t.lastSearch &amp;&amp; Date.now() - t.lastSearch.at &lt; 60000 &amp;&amp; hostOf(req.url) === t.lastSearch.host) srch = t.lastSearch.search;
+    if (srch &amp;&amp; !req.search &amp;&amp; /^https:\/\/(www\.)?google\.[^/]+\/(sorry\/|httpservice\/retry\/enablejs)/i.test(req.url) &amp;&amp; nextSearch(t, srch)) return;
     var my = ++t.navId;
     var referrer = req.referrer || (t.url !== req.url ? t.url : '');
     t.url = req.url;
@@ -2983,13 +3044,9 @@ return api;
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
         var html = await r.text();
         if (my !== t.navId) return;
-        if (req.search &amp;&amp; looksBlocked(html)) {
-          var next = FALLBACK.filter(function (k) { return req.search.tried.indexOf(k) &lt; 0; })[0];
-          if (next) {
-            req.search.tried.push(next);
-            go(t, { url: ENGINES[next][1] + encodeURIComponent(req.search.q), search: req.search }, false);
-            return;
-          }
+        if (srch &amp;&amp; looksBlocked(html, finalUrl)) {
+          if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
+          if (nextSearch(t, srch)) return;
         }
         if (runScripts) await renderScripted(t, html, finalUrl, my, referrer);
         else await renderHtml(t, html, finalUrl, my);
@@ -3717,6 +3774,10 @@ return api;
       var buf = await r.arrayBuffer();
       if (DEBUG) console.log('[simple-proxy]', d.method, d.url.slice(0, 200), r.status, buf.byteLength + ' bytes', d.asset ? 'asset' : '');
       if (!doc.alive) return;
+      // A search engine whose page asks its server for data and gets a robot check
+      // back (Brave does this): the search moves on to the next engine.
+      if (!d.asset &amp;&amp; !doc.parent &amp;&amp; t.lastSearch &amp;&amp; Date.now() - t.lastSearch.at &lt; 60000 &amp;&amp; hostOf(d.url) === t.lastSearch.host &amp;&amp;
+          buf.byteLength &lt; 400000 &amp;&amp; looksBlocked(new TextDecoder().decode(buf), r.url || d.url) &amp;&amp; nextSearch(t, t.lastSearch.search)) return;
       if (cross &amp;&amp; !d.asset) {
         // Like a browser: another site's answer is only readable if that site allows it.
         var allow = r.headers.get('access-control-allow-origin');
@@ -3803,6 +3864,7 @@ return api;
       case 'store': if (doc.origin) siteStore[doc.origin] = d.data; break;
       case 'hist': if (d.n &lt; 0) back(t); else forward(t); break;
       case 'key': if (t.id === activeId) handleKey(d); break;
+      case 'note': if (isTop &amp;&amp; t.id === activeId) toast(String(d.text || '')); break;
       case 'ws-open': frameSocket(t, doc, d); break;
       case 'ws-send': { var ws = doc.sockets.get(d.wid); if (ws) try { ws.send(d.data); } catch (err) {} } break;
       case 'ws-close': { var wc = doc.sockets.get(d.wid); if (wc) try { wc.close(d.code, d.reason); } catch (err) {} } break;
@@ -3919,7 +3981,9 @@ return api;
       if (v === 'location' || v === 'top') {
         if (member) {
           if (v === 'location') edit(s, e, '__sp$location');
-          else if (prev2 &amp;&amp; prev2.t === 'id' &amp;&amp; (prev2.v === 'window' || prev2.v === 'self' || prev2.v === 'globalThis')) edit(s, e, '__sp$top');
+          // Any x.top could be a window (ad code walks a.parent up to a.top), so it
+          // goes through __sp$top, which falls back to the real property. el.style.top stays.
+          else if (!(prev2 &amp;&amp; prev2.t === 'id' &amp;&amp; prev2.v === 'style')) edit(s, e, '__sp$top');
           return;
         }
         if (prev &amp;&amp; prev.t === 'id' &amp;&amp; (prev.v === 'get' || prev.v === 'set' || prev.v === 'static' || prev.v === 'async')) return;
@@ -4077,6 +4141,22 @@ return api;
         post(m, transfer);
       });
     }
+    // Developer tools (Eruda), loaded into the page on Alt+I and toggled after that.
+    var eruda = 0, erudaShown = false;
+    function inspectPage(src) {
+      if (eruda === 1) return;
+      if (eruda === 2 &amp;&amp; W.eruda) { erudaShown = !erudaShown; try { if (erudaShown) W.eruda.show(); else W.eruda.hide(); } catch (e) {} return; }
+      eruda = 1;
+      post({ op: 'note', text: 'Loading inspect tools…' });
+      var s = D.createElement('script');
+      s.src = src;
+      s.onload = function () {
+        try { W.eruda.init(); W.eruda.show(); eruda = 2; erudaShown = true; }
+        catch (e) { eruda = 0; post({ op: 'note', text: 'Inspect tools could not start on this page.' }); }
+      };
+      s.onerror = function () { eruda = 0; post({ op: 'note', text: 'Could not load the inspect tools.' }); };
+      (D.body || D.documentElement).appendChild(s);
+    }
     function inbound(d, ports) {
       if (!d || d.sp !== token) return;
       if (d.op === 'frame-doc') { frameDoc(d, ports &amp;&amp; ports[0]); return; }
@@ -4088,6 +4168,7 @@ return api;
         if (d.error) w.rej(new TypeError(d.error)); else w.res(d);
       } else if (d.op === 'ws') wsEvent(d);
       else if (d.op === 'pop') popTo(d);
+      else if (d.op === 'inspect') inspectPage(String(d.src));
     }
     W.addEventListener('message', function (e) {
       var d = e.data, src = msgSource.call(e);
@@ -4161,7 +4242,7 @@ return api;
     defProp(OP, '__sp$top', {
       configurable: true,
       get: function () { return this === W ? topWin() : this.top; },
-      set: function () {}
+      set: function (v) { if (this !== W &amp;&amp; this !== D) this.top = v; }
     });
     // A page sees itself as the top window. A frame inside it sees the page around it.
     defProp(W, 'parent', { configurable: true, get: function () { return depth ? parentWin() : W; } });
@@ -4819,7 +4900,7 @@ return api;
           get: function () { return this === S ? L : this.location; },
           set: function (v) { if (this !== S) this.location = v; }
         });
-        defProp(Object.prototype, '__sp$top', { configurable: true, get: function () { return this.top; }, set: function () {} });
+        defProp(Object.prototype, '__sp$top', { configurable: true, get: function () { return this.top; }, set: function (v) { if (this !== S) this.top = v; } });
         S.__sp$import = function () { return Promise.reject(new TypeError('Modules are not supported in workers here.')); };
         S.fetch = wfetch;
         S.XMLHttpRequest = WXHR;
@@ -5217,7 +5298,7 @@ return api;
     W.addEventListener('keydown', function (e) {
       var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
       var hit = ((alt || ctrl) &amp;&amp; !(alt &amp;&amp; ctrl) &amp;&amp; (k === 'l' || k === 'L')) ||
-        (alt &amp;&amp; !ctrl &amp;&amp; /^(ArrowLeft|ArrowRight|t|T|w|W|[1-9])$/.test(k));
+        (alt &amp;&amp; !ctrl &amp;&amp; /^(ArrowLeft|ArrowRight|[tTwWvVfFiIbBqQzZ1-9])$/.test(k));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
@@ -5248,17 +5329,134 @@ return api;
     if (CFG.refresh) setTimeout(function () { nav(CFG.refresh.url || cur.href, { replace: true }); }, CFG.refresh.delay * 1000);
   }
 
+  /* ---------------------------------- full screen, hide screen, inspect */
+
+  // A short message at the top of the window that fades away.
+  var toastTimer = null;
+  function toast(text) {
+    var el = $('toast');
+    el.textContent = text; el.hidden = false; el.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.style.opacity = '0'; toastTimer = setTimeout(function () { el.hidden = true; }, 400); }, 2600);
+  }
+
+  // Full screen (Alt+F): hides the tabs and toolbar and asks the browser for full screen.
+  // Remembered, so the file opens the same way next time.
+  var full = load(KEY.full) === '1';
+  function setFull(on, quiet) {
+    full = !!on;
+    store(KEY.full, full ? '1' : '0');
+    document.body.classList.toggle('full', full);
+    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (full &amp;&amp; !fsEl) {
+      var root = document.documentElement, req = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (req) try { var p = req.call(root); if (p &amp;&amp; p.catch) p.catch(function () {}); } catch (e) {}
+    } else if (!full &amp;&amp; fsEl) {
+      var ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (ex) try { var q = ex.call(document); if (q &amp;&amp; q.catch) q.catch(function () {}); } catch (e) {}
+    }
+    if (full &amp;&amp; !quiet) toast('Full screen. Press Alt+F to show the tabs again.');
+  }
+  function toggleFull() { setFull(!full); }
+  var wasFs = false;
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
+    document.addEventListener(ev, function () {
+      var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      // Leaving the browser's full screen (Esc) brings the tabs back too.
+      if (!fsEl &amp;&amp; wasFs &amp;&amp; full) setFull(false);
+      wasFs = !!fsEl;
+    });
+  });
+  if (full) { document.body.classList.add('full'); setTimeout(function () { toast('Full screen. Press Alt+F to show the tabs again.'); }, 600); }
+
+  // Hide screen (Alt+B by default): a black screen, pressed again to come back,
+  // or a jump to a website you chose. Remembered in this browser.
+  var hide = (function () { try { return JSON.parse(load(KEY.hide)) || {}; } catch (e) { return {}; } })();
+  if (['b', 'q', 'z'].indexOf(hide.key) &lt; 0) hide.key = 'b';
+  if (hide.action !== 'url') hide.action = 'black';
+  hide.url = typeof hide.url === 'string' ? hide.url : '';
+  var titleBeforeHide = null;
+  function saveHide() { store(KEY.hide, JSON.stringify(hide)); drawHide(); }
+  function drawHide() {
+    $('hideKey').value = hide.key; $('hideAction').value = hide.action; $('hideUrl').value = hide.url;
+    $('hideUrl').hidden = hide.action !== 'url';
+    $('hideKbd').textContent = hide.key.toUpperCase();
+    $('hideNote').textContent = hide.action === 'url'
+      ? 'Alt+' + hide.key.toUpperCase() + ' opens ' + (hide.url || 'the website above') + ' in the tab you are on.'
+      : 'Alt+' + hide.key.toUpperCase() + ' covers everything with black. Press it again to come back.';
+  }
+  function hideScreen() {
+    var b = $('blackout');
+    if (!b.hidden) {
+      b.hidden = true;
+      if (titleBeforeHide !== null) document.title = titleBeforeHide;
+      titleBeforeHide = null;
+      return;
+    }
+    closeHidePanel();
+    if (hide.action === 'url' &amp;&amp; hide.url.trim() &amp;&amp; configured) { open(hide.url.trim()); return; }
+    titleBeforeHide = document.title;
+    document.title = ' ';
+    b.hidden = false;
+    try { b.focus(); } catch (e) {}
+  }
+  $('blackout').addEventListener('keydown', function (e) {
+    if (handleKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey })) e.preventDefault();
+    e.stopPropagation();
+  });
+  var hidePanelOpen = false;
+  function openHidePanel() {
+    var btn = $('hideSet'), p = $('hidePanel'), r = btn.getBoundingClientRect(), w = Math.min(340, window.innerWidth - 16);
+    p.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    p.hidden = false;
+    var h = p.offsetHeight;
+    p.style.top = Math.max(8, r.top - h - 8 &lt; 8 ? r.bottom + 6 : r.top - h - 8) + 'px';
+    hidePanelOpen = true;
+    drawHide();
+  }
+  function closeHidePanel() { $('hidePanel').hidden = true; hidePanelOpen = false; }
+  $('hideSet').addEventListener('click', function () { if (hidePanelOpen) closeHidePanel(); else openHidePanel(); });
+  document.addEventListener('mousedown', function (e) {
+    if (!hidePanelOpen || $('hidePanel').contains(e.target) || e.target === $('hideSet')) return;
+    closeHidePanel();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' &amp;&amp; hidePanelOpen) closeHidePanel(); });
+  $('hideKey').addEventListener('change', function () { hide.key = this.value; saveHide(); });
+  $('hideAction').addEventListener('change', function () {
+    hide.action = this.value === 'url' ? 'url' : 'black'; saveHide();
+    if (hide.action === 'url' &amp;&amp; !hide.url) $('hideUrl').focus();
+  });
+  $('hideUrl').addEventListener('input', function () { hide.url = this.value; saveHide(); });
+  drawHide();
+
+  // Inspect (Alt+I): developer tools (Eruda) inside the page: elements, console,
+  // network, storage. Loaded through the proxy like the page's own scripts.
+  var ERUDA = 'https://cdn.jsdelivr.net/npm/eruda@3/eruda.js';
+  function inspect() {
+    var t = active();
+    if (!t || !t.frame) { toast('Open a page first, then press Alt+I to inspect it.'); return; }
+    if (t.mode === 'server') { try { t.frame.contentWindow.postMessage({ type: 'simple-proxy:inspect', src: ERUDA }, server); } catch (e) {} return; }
+    if (t.doc &amp;&amp; t.doc.alive) { t.frame.contentWindow.postMessage({ sp: t.doc.token, op: 'inspect', src: ERUDA }, '*'); return; }
+    toast('Inspect needs &quot;Run site scripts&quot; on (or Full mode). Turn it on from the home page.');
+  }
+
   /* ------------------------------------------------- keyboard shortcuts */
 
   // Returns true when the key was a shortcut (so the page shouldn't also get it).
   function handleKey(k) {
-    if (!configured) return false;
     var key = k.key;
+    if (k.alt &amp;&amp; !k.ctrl &amp;&amp; typeof key === 'string' &amp;&amp; key.length === 1) {
+      var low = key.toLowerCase();
+      if (low === hide.key) { hideScreen(); return true; }
+      if (low === 'f') { toggleFull(); return true; }
+    }
+    if (!configured) return false;
     if ((k.alt &amp;&amp; !k.ctrl &amp;&amp; (key === 'l' || key === 'L')) || (k.ctrl &amp;&amp; !k.alt &amp;&amp; (key === 'l' || key === 'L'))) {
       focusAddress(); return true;
     }
     if (!k.alt || k.ctrl) return false;
     if (key === 'v' || key === 'V') { setVpnOn(!vpn.on); return true; }
+    if (key === 'i' || key === 'I') { inspect(); return true; }
     if (key === 'ArrowLeft') { back(); return true; }
     if (key === 'ArrowRight') { forward(); return true; }
     if (key === 't' || key === 'T') { newTab(); return true; }
