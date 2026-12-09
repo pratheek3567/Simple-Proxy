@@ -55,7 +55,9 @@ swap('var proxy = await vpnProxy();', 'var proxy = null;');
 /* ---- fast downloads of the game's own files, kept in the browser after the first time ---- */
 swap('  async function curlFetch(url, opts, retried) {\n',
 `  var GAME_FILES = /^https:\\/\\/www\\.madalingames\\.com\\/wp-content\\/uploads\\/games\\/webgl\\//i;
-  var GAME_CACHE = 'msc2-files-v1';
+  var GAME_CACHE = 'msc2-files-v2';
+  // Copies saved by the first version could still be packed; throw them away.
+  try { if (window.caches) caches.delete('msc2-files-v1').catch(function () {}); } catch (e) {}
   async function gameCache() {
     try { return window.caches && window.isSecureContext ? await caches.open(GAME_CACHE) : null; } catch (e) { return null; }
   }
