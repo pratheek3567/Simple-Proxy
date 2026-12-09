@@ -763,24 +763,47 @@ function getGameFile(url, hops, ws, say) {
     if (enc === 'gzip' || enc === 'x-gzip') body = res.pipe(zlib.createGunzip());
     else if (enc === 'br') body = res.pipe(zlib.createBrotliDecompress());
     else if (enc === 'deflate') body = res.pipe(zlib.createInflate());
+    // Unity's ".gz" files are themselves gzip files, which sites often send without saying so
+    // (or compressed a second time). The game expects them unpacked, as a browser would give
+    // them when the site says "Content-Encoding: gzip", so unpack any gzip that's left.
+    const packed = /\.gz$/i.test(new URL(url).pathname);
     const headers = {};
     for (const k of ['content-type', 'last-modified', 'etag', 'cache-control']) if (res.headers[k]) headers[k] = res.headers[k];
-    if (body === res && res.headers['content-length']) headers['content-length'] = res.headers['content-length'];
+    if (body === res && !packed && res.headers['content-length']) headers['content-length'] = res.headers['content-length'];
+    if (packed) {
+      const p = new URL(url).pathname.toLowerCase();
+      headers['content-type'] = /\.wasm\.gz$/.test(p) ? 'application/wasm' : /\.js\.gz$/.test(p) ? 'application/javascript' : 'application/octet-stream';
+    }
     say({ status: res.statusCode, statusText: res.statusMessage || '', headers, url });
-    body.on('data', (chunk) => {
+    let out = null;            // a second unpacker, when what's left is still gzip
+    let finished = false;
+    const send = (chunk) => {
       if (ws.readyState !== 1) { res.destroy(); return; }
       ws.send(chunk);
       // Don't read faster than the page takes it.
-      if (ws.bufferedAmount > 8 * 1048576) {
+      if (ws.bufferedAmount > 8 * 1048576 && !body.isPaused()) {
         body.pause();
         const wait = setInterval(() => {
           if (ws.readyState !== 1) { clearInterval(wait); res.destroy(); }
           else if (ws.bufferedAmount < 2 * 1048576) { clearInterval(wait); body.resume(); }
         }, 50);
       }
+    };
+    const finish = () => { if (finished) return; finished = true; say({ end: true }); ws.close(); };
+    const broke = () => { if (finished) return; finished = true; say({ error: 'The download broke off.' }); ws.close(); };
+    let first = true;
+    body.on('data', (chunk) => {
+      if (first) {
+        first = false;
+        if (packed && chunk[0] === 0x1f && chunk[1] === 0x8b) {
+          out = zlib.createGunzip();
+          out.on('data', send); out.on('end', finish); out.on('error', broke);
+        }
+      }
+      if (out) out.write(chunk); else send(chunk);
     });
-    body.on('end', () => { say({ end: true }); ws.close(); });
-    body.on('error', () => { say({ error: 'The download broke off.' }); ws.close(); });
+    body.on('end', () => { if (out) out.end(); else finish(); });
+    body.on('error', broke);
   });
   r.on('timeout', () => r.destroy(new Error('timeout')));
   r.on('error', (e) => { say({ error: "Couldn't get the file: " + e.message }); ws.close(); });
