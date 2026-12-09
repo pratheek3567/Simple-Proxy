@@ -577,7 +577,7 @@ function adminData() {
   };
 }
 
-function handleAdmin(req, res) {
+async function handleAdmin(req, res) {
   const json = /[?&]format=json(&|$)/.test(req.url);
   // The tracker file opens from the computer, so it's another site as far as the browser is concerned.
   const nocache = { 'cache-control': 'no-store', ...(json ? { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' } : {}) };
@@ -588,6 +588,9 @@ function handleAdmin(req, res) {
   const m = /^Basic\s+(.+)$/i.exec(req.headers.authorization || '');
   let given = '';
   if (m) { const d = Buffer.from(m[1], 'base64').toString(); given = d.slice(d.indexOf(':') + 1); }
+  // The tracker file sends the password as a plain POST body: some computers' filters block
+  // requests from a file that carry a login header (the browser has to ask permission first).
+  else if (json && req.method === 'POST') given = (await readBody(req)).toString('utf8').slice(0, 1000);
   if (!given || !safeEqual(given, ADMIN_PASSWORD)) {
     if (given) recordFailure(req);
     res.writeHead(401, { ...(json ? {} : { 'www-authenticate': 'Basic realm="Simple Proxy admin", charset="UTF-8"' }), 'content-type': 'text/plain; charset=utf-8', ...nocache });
