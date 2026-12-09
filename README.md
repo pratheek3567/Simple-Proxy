@@ -49,10 +49,6 @@ These also work while a site has focus.
 | **Private** (default) | Most sites. Everything is encrypted inside the file. Turn off **Run site scripts** for simpler, faster pages. |
 | **Full** | Sites that don't work in Private mode. |
 
-## Admin page (server owner only)
-
-Set `ADMIN_PASSWORD` on the server (a different password from the one users share), then open `/__proxy/admin` on the server's address, for example `https://your-server.onrender.com/__proxy/admin`. It asks for the admin password (any user name) and shows who is using the server: each user's address and browser, whether they're online now, when they were last seen, and the names of the sites they opened. Private mode pages are encrypted, so only site names are seen, not what's on them. The list is kept in memory and starts empty when the server restarts.
-
 ## Keeping the server awake
 
 Free servers fall asleep after about 15 minutes without visitors, and the first page after that waits up to a minute. The repository visits the server every 10 minutes (`.github/workflows/keep-awake.yml`), so it stays awake. If your server has another address, change `SERVER` in that file.
