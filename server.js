@@ -8,7 +8,7 @@
  *      localhost:8080 and all of its traffic goes through this server.
  *
  * Settings come from environment variables (see README.md):
- *   PORT, HOST, PROXY_PASSWORD, ALLOW_PRIVATE
+ *   PORT, HOST, PROXY_PASSWORD, ADMIN_PASSWORD, ALLOW_PRIVATE
  */
 
 const http = require('http');
@@ -21,6 +21,7 @@ const { Readable } = require('stream');
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 const PASSWORD = process.env.PROXY_PASSWORD || '';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const ALLOW_PRIVATE = /^(1|true|yes)$/i.test(process.env.ALLOW_PRIVATE || '');
 const PREFIX = '/p/';
 const AUTH_COOKIE = '__proxy_auth';
@@ -342,6 +343,7 @@ async function handleTicket(req, res) {
     return sendText(res, 401, 'Wrong password.', undefined, cors);
   }
   recordSuccess(req);
+  userOf(req);
   sendText(res, 200, newTicket(), undefined, cors);
 }
 
@@ -379,6 +381,9 @@ async function handleWebProxy(req, res, target) {
     const r = refererTarget(headers.referer);
     if (r) headers.referer = r.href; else delete headers.referer;
   }
+
+  const dest = req.headers['sec-fetch-dest'];
+  if (dest === 'document' || dest === 'iframe' || (!dest && /text\/html/.test(req.headers.accept || ''))) noteSite(userOf(req), target.hostname);
 
   const method = req.method.toUpperCase();
   const body = method === 'GET' || method === 'HEAD' ? undefined : await readBody(req);
@@ -456,6 +461,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*' });
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
+  if (pathname === '/__proxy/admin') return handleAdmin(req, res);
 
   if (!isLoggedIn(req)) {
     // Show the login page here and come back to this address afterwards.
@@ -483,6 +489,97 @@ async function handleRequest(req, res) {
   }
 
   return handleStray(req, res);
+}
+
+/* ------------------------------------------------------------ admin page */
+
+// Who uses this server and which sites they open, kept in memory (it starts empty
+// again when the server restarts). Shown at /__proxy/admin to whoever knows
+// ADMIN_PASSWORD. Private mode keeps pages encrypted, so only site names are seen.
+const MAX_USERS = 1000, MAX_SITES = 300;
+const usage = new Map();
+function userOf(req) {
+  const address = clientAddress(req);
+  let u = usage.get(address);
+  if (!u) {
+    if (usage.size >= MAX_USERS) usage.delete([...usage.values()].sort((a, b) => a.last - b.last)[0].address);
+    u = { address, n: (userOf.count = (userOf.count || 0) + 1), agent: '', first: Date.now(), last: Date.now(), connections: 0, open: 0, sites: new Map() };
+    usage.set(address, u);
+  }
+  u.last = Date.now();
+  if (req.headers['user-agent']) u.agent = String(req.headers['user-agent']).slice(0, 300);
+  return u;
+}
+function noteSite(u, host) {
+  if (!u || !host) return;
+  host = String(host).toLowerCase().replace(/^www\./, '');
+  const s = u.sites.get(host) || { count: 0, first: Date.now(), last: 0 };
+  s.count++; s.last = Date.now();
+  u.sites.delete(host); u.sites.set(host, s);          // most recent last
+  if (u.sites.size > MAX_SITES) u.sites.delete(u.sites.keys().next().value);
+  u.last = Date.now();
+}
+function browserName(agent) {
+  const os = /CrOS/.test(agent) ? 'Chromebook' : /Windows/.test(agent) ? 'Windows' : /iPhone|iPad/.test(agent) ? 'iPhone/iPad'
+    : /Mac OS X/.test(agent) ? 'Mac' : /Android/.test(agent) ? 'Android' : /Linux/.test(agent) ? 'Linux' : '';
+  const br = /Edg\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /Firefox\//.test(agent) ? 'Firefox'
+    : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : '';
+  return [br, os].filter(Boolean).join(' on ') || 'Unknown browser';
+}
+function ago(t) {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' d ago';
+}
+const escHtml = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function adminPage() {
+  const users = [...usage.values()].sort((a, b) => (b.open > 0) - (a.open > 0) || b.last - a.last);
+  const online = users.filter((u) => u.open > 0).length;
+  const rows = users.map((u) => {
+    const sites = [...u.sites.entries()].sort((a, b) => b[1].last - a[1].last);
+    const top = [...u.sites.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, 6).map(([h]) => escHtml(h)).join(', ');
+    return `<tr><td><b>User ${u.n}</b><div class=dim>${escHtml(u.address)}</div></td>
+      <td>${u.open > 0 ? '<span class=on>● online</span>' : '<span class=dim>offline</span>'}<div class=dim>last seen ${ago(u.last)}</div></td>
+      <td>${escHtml(browserName(u.agent))}<div class=dim>first seen ${ago(u.first)}</div></td>
+      <td>${u.connections}</td>
+      <td>${top || '<span class=dim>none yet</span>'}${sites.length ? `<details><summary>All ${sites.length} sites, newest first</summary><ul>` +
+        sites.map(([h, s]) => `<li>${escHtml(h)} <span class=dim>· ${s.count}× · ${ago(s.last)}</span></li>`).join('') + '</ul></details>' : ''}</td></tr>`;
+  }).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="20"><title>Simple Proxy · Admin</title><style>
+body{margin:0;background:#0f1115;color:#e6e8ee;font:14px system-ui,sans-serif}main{max-width:1100px;margin:0 auto;padding:28px 20px}
+h1{font-size:22px;margin:0 0 4px}.dim{color:#8a93a6;font-size:12px}.on{color:#4ade80}
+.cards{display:flex;gap:12px;margin:18px 0}.card{background:#171a21;border:1px solid #262b36;border-radius:10px;padding:12px 16px}.card b{font-size:22px;display:block}
+table{width:100%;border-collapse:collapse;background:#171a21;border:1px solid #262b36;border-radius:10px;overflow:hidden}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid #262b36}th{color:#8a93a6;font-weight:600;font-size:12px}
+details{margin-top:6px}summary{cursor:pointer;color:#8ab4ff;font-size:12px}ul{margin:6px 0 0;padding-left:18px;max-height:260px;overflow:auto}
+</style></head><body><main><h1>Simple Proxy · Admin</h1>
+<div class=dim>Updates every 20 seconds. Kept in memory, so it starts empty when the server restarts or wakes up.
+Private mode pages are encrypted: only the names of the sites are seen, not what's on them.</div>
+<div class=cards><div class=card><b>${online}</b>online now</div><div class=card><b>${users.length}</b>users seen</div></div>
+${users.length ? `<table><tr><th>User</th><th>Status</th><th>Browser</th><th>Connections</th><th>Sites (most used)</th></tr>${rows}</table>`
+    : '<p class=dim>Nobody has used the server since it started.</p>'}
+</main></body></html>`;
+}
+
+function handleAdmin(req, res) {
+  const nocache = { 'cache-control': 'no-store' };
+  if (!ADMIN_PASSWORD) return sendText(res, 503, 'The admin page is off. Set ADMIN_PASSWORD on the server to turn it on.', undefined, nocache);
+  const locked = lockedMinutes(req);
+  if (locked) return sendText(res, 429, lockedText(locked), undefined, nocache);
+  const m = /^Basic\s+(.+)$/i.exec(req.headers.authorization || '');
+  let given = '';
+  if (m) { const d = Buffer.from(m[1], 'base64').toString(); given = d.slice(d.indexOf(':') + 1); }
+  if (!given || !safeEqual(given, ADMIN_PASSWORD)) {
+    if (given) recordFailure(req);
+    res.writeHead(401, { 'www-authenticate': 'Basic realm="Simple Proxy admin", charset="UTF-8"', 'content-type': 'text/plain; charset=utf-8', ...nocache });
+    return res.end('Enter the admin password (any user name).');
+  }
+  recordSuccess(req);
+  sendText(res, 200, adminPage(), 'text/html; charset=utf-8', nocache);
 }
 
 /* --------------------------------------------------------- forward proxy */
@@ -566,6 +663,7 @@ function handleConnect(req, clientSocket, head) {
 // the HTTPS encryption itself, so this server only passes encrypted data along.
 // It's optional: without `npm install`, everything else still works.
 let wisp = null;
+const socketUser = new WeakMap();   // relay connection -> user, for the admin page
 try {
   wisp = require('@mercuryworkshop/wisp-js/server').server;
   Object.assign(wisp.options, {
@@ -576,6 +674,12 @@ try {
   });
   require('@mercuryworkshop/wisp-js/server').logging.set_level(
     require('@mercuryworkshop/wisp-js/server').logging.WARN);
+  // Note each site a relay user connects to, for the admin page.
+  const create = wisp.ServerConnection.prototype.create_stream;
+  wisp.ServerConnection.prototype.create_stream = function (id, type, hostname) {
+    try { noteSite(socketUser.get(this.ws && this.ws.ws && this.ws.ws._socket), hostname); } catch { /* not counted */ }
+    return create.apply(this, arguments);
+  };
 } catch { /* package not installed */ }
 
 /* ------------------------------------------------ WebSockets (Full mode) */
@@ -651,6 +755,10 @@ function handleUpgrade(req, socket, head) {
     }
     if (!ok) return socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
   }
+  const u = userOf(req);
+  u.connections++; u.open++;
+  socket.once('close', () => { u.open = Math.max(0, u.open - 1); u.last = Date.now(); });
+  socketUser.set(socket, u);
   wisp.routeRequest(req, socket, head);
 }
 
