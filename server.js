@@ -801,7 +801,13 @@ function getGameFile(url, hops, ws, say) {
           if (first) {
             first = false;
             const gz = chunk[0] === 0x1f && chunk[1] === 0x8b;
-            if (packed && depth < 3 && (gz || depth === 0)) {
+            // Already plain: the engine (\0asm), the game's data (UnityWebData), or text.
+            const plain = (chunk[0] === 0 && chunk[1] === 0x61 && chunk[2] === 0x73 && chunk[3] === 0x6d) ||
+              chunk.subarray(0, 12).toString('latin1') === 'UnityWebData' ||
+              (chunk[0] >= 0x09 && chunk[0] <= 0x7e && chunk[0] !== 0x0b && chunk[0] !== 0x0c);
+            // A hidden brotli layer is only guessed when the site labelled nothing.
+            const hiddenBr = depth === 0 && body === res && !gz && !plain;
+            if (packed && depth < 3 && (gz || hiddenBr)) {
               const z = gz ? zlib.createGunzip() : zlib.createBrotliDecompress();
               const inner = stage(depth + 1, onData, onEnd);
               z.on('data', (c) => inner.write(c)); z.on('end', () => inner.end()); z.on('error', broke);
