@@ -747,7 +747,8 @@ function getGameFile(url, hops, ws, say) {
   const r = (url.startsWith('http:') ? http : require('https')).get(url, {
     headers: {
       'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
-      accept: '*/*', 'accept-encoding': 'gzip, deflate, br', referer: url.replace(/[^/]*$/, ''),
+      // No extra compression on top: the game's files are already compressed.
+      accept: '*/*', 'accept-encoding': 'identity', referer: url.replace(/[^/]*$/, ''),
     },
     timeout: 30000,
   }, (res) => {
@@ -775,7 +776,6 @@ function getGameFile(url, hops, ws, say) {
       headers['content-type'] = /\.wasm\.gz$/.test(p) ? 'application/wasm' : /\.js\.gz$/.test(p) ? 'application/javascript' : 'application/octet-stream';
     }
     say({ status: res.statusCode, statusText: res.statusMessage || '', headers, url });
-    let out = null;            // a second unpacker, when what's left is still gzip
     let finished = false;
     const send = (chunk) => {
       if (ws.readyState !== 1) { res.destroy(); return; }
@@ -791,18 +791,31 @@ function getGameFile(url, hops, ws, say) {
     };
     const finish = () => { if (finished) return; finished = true; say({ end: true }); ws.close(); };
     const broke = () => { if (finished) return; finished = true; say({ error: 'The download broke off.' }); ws.close(); };
-    let first = true;
-    body.on('data', (chunk) => {
-      if (first) {
-        first = false;
-        if (packed && chunk[0] === 0x1f && chunk[1] === 0x8b) {
-          out = zlib.createGunzip();
-          out.on('data', send); out.on('end', finish); out.on('error', broke);
-        }
-      }
-      if (out) out.write(chunk); else send(chunk);
-    });
-    body.on('end', () => { if (out) out.end(); else finish(); });
+    // Unpacks layer by layer, going by each layer's first bytes rather than by labels:
+    // gzip (starts 1f 8b) is unpacked; for a .gz file whose outside isn't gzip, the outside is
+    // brotli that the site added without saying so. Stops when what's left isn't packed.
+    const stage = (depth, onData, onEnd) => {
+      let next = null, first = true;
+      return {
+        write(chunk) {
+          if (first) {
+            first = false;
+            const gz = chunk[0] === 0x1f && chunk[1] === 0x8b;
+            if (packed && depth < 3 && (gz || depth === 0)) {
+              const z = gz ? zlib.createGunzip() : zlib.createBrotliDecompress();
+              const inner = stage(depth + 1, onData, onEnd);
+              z.on('data', (c) => inner.write(c)); z.on('end', () => inner.end()); z.on('error', broke);
+              next = z;
+            }
+          }
+          if (next) next.write(chunk); else onData(chunk);
+        },
+        end() { if (next) next.end(); else onEnd(); },
+      };
+    };
+    const top = stage(0, send, finish);
+    body.on('data', (chunk) => top.write(chunk));
+    body.on('end', () => top.end());
     body.on('error', broke);
   });
   r.on('timeout', () => r.destroy(new Error('timeout')));
