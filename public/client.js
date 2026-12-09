@@ -186,7 +186,7 @@
   document.addEventListener('keydown', function (e) {
     if (window.parent === window) return;
     var k = e.key;
-    var mine = (e.altKey && !e.ctrlKey && /^(ArrowLeft|ArrowRight|[lLtTwWvVfFiIbBqQzZ1-9])$/.test(k)) ||
+    var mine = (e.altKey && !e.ctrlKey && /^(ArrowLeft|ArrowRight|[lLtTwWvVfFiIhHbBqQzZ1-9])$/.test(k)) ||
       (e.ctrlKey && !e.altKey && (k === 'l' || k === 'L'));
     if (!mine) return;
     e.preventDefault();

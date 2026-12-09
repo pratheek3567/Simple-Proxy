@@ -91,7 +91,7 @@
   .vpnpanel .vrow { display:flex; gap:6px; margin-top:12px; }
   .vpnpanel .note { font-size:12px; margin:6px 0 0; }
   .vpnpanel .ip { margin-top:10px; font-size:13px; color:var(--text); }
-  .linkbtn { background:none; border:0; padding:0; color:var(--accent); font:inherit; font-weight:400; cursor:pointer; text-decoration:underline; }
+  .linkbtn { background:none; border:0; padding:0; color:inherit; font:inherit; font-weight:400; cursor:pointer; text-decoration:underline; }
   .linkbtn:hover { filter:none; }
   body.full #chrome { display:none; }
   #blackout { position:fixed; inset:0; z-index:2147483647; background:#000; cursor:none; outline:none; }
@@ -190,7 +190,7 @@
 <div id="chrome" hidden>
   <div class="tabs" id="tabs"><button type="button" id="newTab" title="New tab (Alt+T)">+</button></div>
   <div class="bar">
-    <button type="button" class="icon" id="homeBtn" title="Home">&#8962;</button>
+    <button type="button" class="icon" id="homeBtn" title="Home (Alt+H)">&#8962;</button>
     <button type="button" class="icon" id="backBtn" title="Back (Alt+&#8592;)">&#8592;</button>
     <button type="button" class="icon" id="fwdBtn" title="Forward (Alt+&#8594;)">&#8594;</button>
     <button type="button" class="icon" id="reloadBtn" title="Reload">&#8635;</button>
@@ -314,7 +314,6 @@
       <div class="row">
         <div class="status"><span class="dot" id="dot"></span><span id="statusText">Starting…</span></div>
         <label>Search with <select id="engine"></select></label>
-        <button type="button" class="vpnbtn" id="vpnHome" title="VPN (Alt+V turns it on or off)"><span class="d"></span>VPN</button>
         <button type="button" class="ghost" id="changeBtn">Change server</button>
       </div>
 
@@ -328,7 +327,7 @@
       </div>
       <p class="keys">Shortcuts: <kbd>Alt</kbd>+<kbd>L</kbd> address bar · <kbd>Alt</kbd>+<kbd>&#8592;</kbd>/<kbd>&#8594;</kbd> back/forward ·
         <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switch tab ·
-        <kbd>Alt</kbd>+<kbd>V</kbd> VPN · <kbd>Alt</kbd>+<kbd>F</kbd> full screen · <kbd>Alt</kbd>+<kbd>I</kbd> inspect ·
+        <kbd>Alt</kbd>+<kbd>H</kbd> home · <kbd>Alt</kbd>+<kbd>V</kbd> VPN · <kbd>Alt</kbd>+<kbd>F</kbd> full screen · <kbd>Alt</kbd>+<kbd>I</kbd> inspect ·
         <kbd>Alt</kbd>+<kbd id="hideKbd">B</kbd> <button type="button" class="linkbtn" id="hideSet" title="Choose what the shortcut does">hide screen</button></p>
     </section>
   </main>
@@ -414,6 +413,7 @@
   var runScripts = load(KEY.scripts) !== '0';         // Private mode runs site scripts (on unless turned off)
   // Nothing works until the server has accepted the password: no server, no password, no browsing.
   var configured = !!server && !!token;
+  var pwGate = null;   // set while a saved password is being confirmed
   // VPN: Private mode's requests can go out through a SOCKS5 or HTTP proxy (your VPN's,
   // or a free public one), so sites see that address instead of the relay's.
   var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
@@ -853,7 +853,7 @@
   }
   function drawVpn(keepNote) {
     var waiting = vpn.on && vpn.type === 'public' && !freeProxy;
-    ['vpnBtn', 'vpnHome'].forEach(function (id) {
+    ['vpnBtn'].forEach(function (id) {
       var b = $(id);
       b.classList.toggle('on', vpn.on && !waiting);
       b.classList.toggle('wait', waiting);
@@ -881,14 +881,14 @@
   }
   var panelFrom = null;
   function openVpnPanel(btn) {
-    btn = btn || (!$('chrome').hidden ? $('vpnBtn') : $('vpnHome'));
+    btn = btn || $('vpnBtn');
     panelFrom = btn;
     placePanel(btn);
     $('vpnPanel').hidden = false;
     drawVpn();
   }
   function closeVpnPanel() { $('vpnPanel').hidden = true; panelFrom = null; }
-  ['vpnBtn', 'vpnHome'].forEach(function (id) {
+  ['vpnBtn'].forEach(function (id) {
     $(id).addEventListener('click', function () { if (panelFrom === this) closeVpnPanel(); else openVpnPanel(this); });
   });
   document.addEventListener('mousedown', function (e) {
@@ -1393,10 +1393,14 @@
   // When a search engine answers with a robot check instead of results (they do that
   // to some relay addresses), the search moves on to the next engine by itself.
   var FALLBACK = ['ddg', 'bing', 'yahoo', 'startpage', 'brave', 'ddglite'];
-  function looksBlocked(html, url) {
-    if (url && /\/sorry\/index|\/captcha\//i.test(url)) return true;
+  function looksBlocked(html, url, isPage) {
+    if (url && /\/sorry\/index|\/captcha\/|search\.yahoo\.com\/_bv\//i.test(url)) return true;
+    if (isPage && html.trim().length < 200) return true;   // an empty page instead of results
     var head = html.slice(0, 300000);
-    return /sliderChallenge|"location":"\/captcha\/|page:"\/captcha"|anomaly-modal|bots use DuckDuckGo too|unusual traffic from your computer|g-recaptcha|pow-captcha|challenge-platform|cf-turnstile/i.test(head) ||
+    // Words that only robot checks use, then ones normal result pages can also mention
+    // (Bing's page lists "cf-turnstile" as a style name), counted only on small pages.
+    return /sliderChallenge|"location":"\/captcha\/|page:"\/captcha"|anomaly-modal|bots use DuckDuckGo too|unusual traffic from your computer|Access Temporarily Suspended/i.test(head) ||
+      (html.length < 60000 && /g-recaptcha|pow-captcha|challenge-platform|cf-turnstile/i.test(head)) ||
       /<title>\s*(captcha|are you a robot\??|attention required![^<]*|just a moment\.*|access denied)\s*<\/title>/i.test(head);
   }
 
@@ -1530,6 +1534,7 @@
     // /sorry/, or asks for JavaScript): pages of the same engine within a minute of
     // the search count as part of it.
     var srch = req.search || null;
+    if (DEBUG) console.log('[simple-proxy] go', req.url, req.search ? 'search tried=' + req.search.tried.join(',') : '');
     if (req.search) t.lastSearch = { search: req.search, at: Date.now(), host: hostOf(req.url) };
     else if (t.lastSearch && Date.now() - t.lastSearch.at < 60000 && hostOf(req.url) === t.lastSearch.host) srch = t.lastSearch.search;
     if (srch && !req.search && /^https:\/\/(www\.)?google\.[^/]+\/(sorry\/|httpservice\/retry\/enablejs)/i.test(req.url) && nextSearch(t, srch)) return;
@@ -1537,10 +1542,18 @@
     var referrer = req.referrer || (t.url !== req.url ? t.url : '');
     t.url = req.url;
     setLoading(t, curlReady ? 'Loading…' : 'Starting…');
+    // A saved password must be confirmed by the server before any page loads.
+    if (pwGate && !(await pwGate)) return;
     var slow = setTimeout(function () { if (my === t.navId && t.loading) setLoading(t, slowText()); }, 7000);
 
     try {
-      var r = await Promise.race([curlFetch(req.url, req), sleep(90000).then(function () {
+      // Ask like a browser opening a page, or some sites answer with data instead of the page.
+      var nav = Object.assign({}, req, { headers: Object.assign({
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'Upgrade-Insecure-Requests': '1', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': referrer ? 'cross-site' : 'none', 'Sec-Fetch-User': '?1',
+      }, req.headers || {}) });
+      var r = await Promise.race([curlFetch(req.url, nav), sleep(90000).then(function () {
         throw new Error('No answer after 90 seconds. The site or the relay server may be down');
       })]);
       if (my !== t.navId) return;
@@ -1560,7 +1573,7 @@
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
         var html = await r.text();
         if (my !== t.navId) return;
-        if (srch && looksBlocked(html, finalUrl)) {
+        if (srch && looksBlocked(html, finalUrl, !!req.search)) {
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
           if (nextSearch(t, srch)) return;
         }
@@ -1569,7 +1582,14 @@
       } else {
         var blob = await r.blob();
         if (my !== t.navId) return;
-        renderFile(t, blob, type, finalUrl);
+        // A search engine answering with something that isn't a page is blocking the search.
+        if (req.search && blob.size < 400000) {
+          if (DEBUG) console.log('[simple-proxy] search blocked (not a page)', finalUrl, type);
+          if (nextSearch(t, req.search)) return;
+        }
+        // Plain text and JSON show on the page, like in a browser.
+        var shown = /^(text\/plain|application\/(json|ld\+json)|text\/csv)/.test(type) && blob.size < 2000000 ? await blob.text() : undefined;
+        renderFile(t, blob, type, finalUrl, shown);
       }
     } catch (err) {
       if (my !== t.navId) return;
@@ -1611,12 +1631,14 @@
       '<h1 style="font-size:22px">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>', null);
   }
 
-  function renderFile(t, blob, type, url) {
+  function renderFile(t, blob, type, url, text) {
     freeBlobs(t);
     var u = blobUrl(t, blob);
     var name = decodeURIComponent((url.split(/[?#]/)[0].split('/').pop() || 'download'));
     var body = type.indexOf('image/') === 0
       ? '<img src="' + u + '" style="max-width:100%;display:block;margin:20px auto">'
+      : text !== undefined
+      ? '<pre style="white-space:pre-wrap;word-break:break-word;margin:12px;font:13px ui-monospace,monospace">' + esc(text) + '</pre>'
       : '<p style="font-family:system-ui;margin:40px">This is a file (' + esc(type || 'unknown type') + '). ' +
         '<a href="' + u + '" download="' + esc(name) + '">Save ' + esc(name) + '</a></p>';
     t.title = name;
@@ -1924,7 +1946,7 @@
   // blank frames the page makes inside it belong to it, as they would on the real site.
   var BOOT_URL = 'data:text/html;charset=utf-8,' + encodeURIComponent('<!DOCTYPE html><script>' +
     'addEventListener("message",function f(e){var d=e.data;if(e.source===parent&&d&&typeof d.spDoc==="string"){' +
-    'removeEventListener("message",f);try{location.replace(URL.createObjectURL(new Blob([d.spDoc],{type:"text/html"})))}' +
+    'removeEventListener("message",f);try{location.replace(URL.createObjectURL(new Blob([d.spDoc],{type:"text/html;charset=utf-8"})))}' +
     'catch(x){document.open();document.write(d.spDoc);document.close()}}});' +
     'parent.postMessage({spBoot:1},"*")<' + '/script>');
   // Some computers block data: or blob: pages (a school or work browser policy, or a
@@ -2734,17 +2756,29 @@
     // Developer tools (Eruda), loaded into the page on Alt+I and toggled after that.
     var eruda = 0, erudaShown = false;
     var streams = new Map();       // request id -> the stream its parts go into
-    function inspectPage(src) {
+    function inspectPage(src, code) {
       if (eruda === 1) return;
       if (eruda === 2 && W.eruda) { erudaShown = !erudaShown; try { if (erudaShown) W.eruda.show(); else W.eruda.hide(); } catch (e) {} return; }
       eruda = 1;
       post({ op: 'note', text: 'Loading inspect tools…' });
+      function start(tool) {
+        if (!tool || typeof tool.init !== 'function') throw new Error('not loaded');
+        W.eruda = tool;
+        // Shadow DOM keeps the page's styles out; some pages break it, so try without too.
+        try { tool.init({ useShadowDom: true }); } catch (e) { try { tool.destroy(); } catch (e2) {} tool.init({ useShadowDom: false }); }
+        tool.show(); eruda = 2; erudaShown = true;
+      }
+      function fail(e) { eruda = 0; post({ op: 'note', text: 'Inspect tools could not start on this page (' + String(e && e.message || e).slice(0, 80) + ').' }); }
+      if (code) {
+        // Run with module loaders hidden, so pages that use one (RequireJS, webpack)
+        // can't capture the tools instead of letting them start.
+        try { start(new Function('define', 'module', 'exports', 'require', code + '\n;return typeof eruda !== "undefined" ? eruda : self.eruda;').call(W)); }
+        catch (e) { fail(e); }
+        return;
+      }
       var s = D.createElement('script');
       s.src = src;
-      s.onload = function () {
-        try { W.eruda.init(); W.eruda.show(); eruda = 2; erudaShown = true; }
-        catch (e) { eruda = 0; post({ op: 'note', text: 'Inspect tools could not start on this page.' }); }
-      };
+      s.onload = function () { try { start(W.eruda); } catch (e) { fail(e); } };
       s.onerror = function () { eruda = 0; post({ op: 'note', text: 'Could not load the inspect tools.' }); };
       (D.body || D.documentElement).appendChild(s);
     }
@@ -2773,7 +2807,7 @@
         if (d.error) w.rej(new TypeError(d.error)); else w.res(d);
       } else if (d.op === 'ws') wsEvent(d);
       else if (d.op === 'pop') popTo(d);
-      else if (d.op === 'inspect') inspectPage(String(d.src));
+      else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
     }
     W.addEventListener('message', function (e) {
       var d = e.data, src = msgSource.call(e);
@@ -3865,23 +3899,44 @@
     }).observe(D, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset', 'href', 'poster', 'data', 'style'] });
 
     /* -------- links, forms and keys */
+    // Link clicks are caught first, before the page's own handlers: pages that stop the
+    // click from bubbling (Roblox) would otherwise let the frame open the real address,
+    // which a filter blocks. The real navigation is cancelled at once; the page still
+    // sees an uncancelled click, and if its code cancels it, the link isn't followed.
+    var EP = Event.prototype, realPD = EP.preventDefault;
+    var pdDesc = Object.getOwnPropertyDescriptor(EP, 'defaultPrevented');
+    var rvDesc = Object.getOwnPropertyDescriptor(EP, 'returnValue');
+    EP.preventDefault = function () { if (this.__spLink) this.__spLink.pagePD = true; return realPD.call(this); };
+    if (pdDesc && pdDesc.get) defProp(EP, 'defaultPrevented', { configurable: true, enumerable: true,
+      get: function () { return this.__spLink ? !!this.__spLink.pagePD : pdDesc.get.call(this); } });
+    if (rvDesc && rvDesc.get) defProp(EP, 'returnValue', { configurable: true, enumerable: true,
+      get: function () { return this.__spLink ? !this.__spLink.pagePD : rvDesc.get.call(this); },
+      set: function (v) { if (this.__spLink && v === false) this.__spLink.pagePD = true; rvDesc.set.call(this, v); } });
     function onClick(e) {
-      if (e.defaultPrevented || e.button > 1) return;
+      if (e.__spLink || e.button > 1) return;
+      if (pdDesc && pdDesc.get.call(e)) return;
       var a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
       if (!a) return;
       var raw = getAttr.call(a, 'href');
       if (raw == null) return;
-      if (/^\s*javascript:/i.test(raw)) { e.preventDefault(); runJs(decodeURIComponent(raw.replace(/^\s*javascript:/i, ''))); return; }
       if (/^\s*(blob|data):/i.test(raw)) return;                 // downloads the page made itself
-      var u = absU(raw);
-      e.preventDefault();
-      if (!u || !isHttp(u)) return;
+      var js = /^\s*javascript:/i.test(raw);
+      var u = js ? null : absU(raw);
+      var link = { pagePD: false };
+      try { defProp(e, '__spLink', { value: link, configurable: true }); } catch (x) { return; }
+      realPD.call(e);
       var tg = (getAttr.call(a, 'target') || '').toLowerCase();
       var newTab = e.button === 1 || e.ctrlKey || e.metaKey || tg === '_blank';
-      nav(u, { target: newTab ? '_blank' : tg === '_top' || tg === '_parent' ? tg : '' });
+      // After every handler of this click has run.
+      setTimeout(function () {
+        if (link.pagePD) return;
+        if (js) { runJs(decodeURIComponent(raw.replace(/^\s*javascript:/i, ''))); return; }
+        if (!u || !isHttp(u)) return;
+        nav(u, { target: newTab ? '_blank' : tg === '_top' || tg === '_parent' ? tg : '' });
+      }, 0);
     }
-    W.addEventListener('click', onClick);
-    W.addEventListener('auxclick', onClick);
+    W.addEventListener('click', onClick, true);
+    W.addEventListener('auxclick', onClick, true);
     function submitForm(form, submitter) {
       var g = function (n) { return (submitter && getAttr.call(submitter, 'form' + n)) || getAttr.call(form, n) || ''; };
       var method = (g('method') || 'get').toLowerCase(), action = absU(g('action') || cur.href);
@@ -3904,7 +3959,7 @@
     W.addEventListener('keydown', function (e) {
       var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
       var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||
-        (alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIbBqQzZ1-9])$/.test(k));
+        (alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIhHbBqQzZ1-9])$/.test(k));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
@@ -4038,11 +4093,29 @@
   // Inspect (Alt+I): developer tools (Eruda) inside the page: elements, console,
   // network, storage. Loaded through the proxy like the page's own scripts.
   var ERUDA = 'https://cdn.jsdelivr.net/npm/eruda@3/eruda.js';
+  // The tools are downloaded once and kept while the file is open, so pressing Alt+I
+  // again (or on another page) is instant.
+  var erudaCode = null, erudaLoading = null;
+  function getEruda() {
+    if (erudaCode) return Promise.resolve(erudaCode);
+    if (!erudaLoading) erudaLoading = curlFetch(ERUDA, {}).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).then(function (text) { erudaCode = text; return text; }, function (e) { erudaLoading = null; throw e; });
+    return erudaLoading;
+  }
   function inspect() {
     var t = active();
     if (!t || !t.frame) { toast('Open a page first, then press Alt+I to inspect it.'); return; }
     if (t.mode === 'server') { try { t.frame.contentWindow.postMessage({ type: 'simple-proxy:inspect', src: ERUDA }, server); } catch (e) {} return; }
-    if (t.doc && t.doc.alive) { t.frame.contentWindow.postMessage({ sp: t.doc.token, op: 'inspect', src: ERUDA }, '*'); return; }
+    if (t.doc && t.doc.alive) {
+      var doc = t.doc;
+      if (!erudaCode) toast('Loading inspect tools…');
+      getEruda().then(function (code) {
+        if (doc.alive && t.frame) t.frame.contentWindow.postMessage({ sp: doc.token, op: 'inspect', src: ERUDA, code: code }, '*');
+      }, function () { toast('Could not load the inspect tools. Check your connection.'); });
+      return;
+    }
     toast('Inspect needs "Run site scripts" on (or Full mode). Turn it on from the home page.');
   }
 
@@ -4063,6 +4136,7 @@
     if (!k.alt || k.ctrl) return false;
     if (key === 'v' || key === 'V') { setVpnOn(!vpn.on); return true; }
     if (key === 'i' || key === 'I') { inspect(); return true; }
+    if (key === 'h' || key === 'H') { showHome(); return true; }
     if (key === 'ArrowLeft') { back(); return true; }
     if (key === 'ArrowRight') { forward(); return true; }
     if (key === 't' || key === 'T') { newTab(); return true; }
@@ -4233,10 +4307,11 @@
   if (!configured) showSetup();
   else {
     showApp();
-    // A saved password is checked again in the background. If the server now says
-    // no (the password was changed), the file locks itself until the new one is entered.
-    checkPassword(server, token, '').then(function (problem) {
-      if (!problem) return;
+    // A saved password is checked with the server each time the file opens; pages wait
+    // for it. If the server says no (the password was changed) or can't confirm it,
+    // the file locks itself until the password is entered again.
+    pwGate = checkPassword(server, token, "Couldn't confirm your password with the server. Enter it again.").then(function (problem) {
+      if (!problem) { pwGate = null; return true; }
       store(KEY.token, null);
       token = null; configured = false;
       tabs.slice().forEach(function (t) { try { closeTab(t); } catch (e) {} });
