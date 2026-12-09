@@ -565,8 +565,23 @@ ${users.length ? `<table><tr><th>User</th><th>Status</th><th>Browser</th><th>Con
 </main></body></html>`;
 }
 
+// The same data for the admin tracker file, which keeps its own history across restarts.
+const STARTED = Date.now();
+function adminData() {
+  return {
+    started: STARTED, now: Date.now(),
+    users: [...usage.values()].map((u) => ({
+      address: u.address, browser: browserName(u.agent), first: u.first, last: u.last, connections: u.connections, online: u.open > 0,
+      sites: [...u.sites.entries()].map(([host, x]) => ({ host, count: x.count, first: x.first, last: x.last })),
+    })),
+  };
+}
+
 function handleAdmin(req, res) {
-  const nocache = { 'cache-control': 'no-store' };
+  const json = /[?&]format=json(&|$)/.test(req.url);
+  // The tracker file opens from the computer, so it's another site as far as the browser is concerned.
+  const nocache = { 'cache-control': 'no-store', ...(json ? { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' } : {}) };
+  if (req.method === 'OPTIONS') { res.writeHead(204, { ...nocache, 'access-control-allow-methods': 'GET' }); return res.end(); }
   if (!ADMIN_PASSWORD) return sendText(res, 503, 'The admin page is off. Set ADMIN_PASSWORD on the server to turn it on.', undefined, nocache);
   const locked = lockedMinutes(req);
   if (locked) return sendText(res, 429, lockedText(locked), undefined, nocache);
@@ -575,10 +590,11 @@ function handleAdmin(req, res) {
   if (m) { const d = Buffer.from(m[1], 'base64').toString(); given = d.slice(d.indexOf(':') + 1); }
   if (!given || !safeEqual(given, ADMIN_PASSWORD)) {
     if (given) recordFailure(req);
-    res.writeHead(401, { 'www-authenticate': 'Basic realm="Simple Proxy admin", charset="UTF-8"', 'content-type': 'text/plain; charset=utf-8', ...nocache });
+    res.writeHead(401, { ...(json ? {} : { 'www-authenticate': 'Basic realm="Simple Proxy admin", charset="UTF-8"' }), 'content-type': 'text/plain; charset=utf-8', ...nocache });
     return res.end('Enter the admin password (any user name).');
   }
   recordSuccess(req);
+  if (json) return sendText(res, 200, JSON.stringify(adminData()), 'application/json; charset=utf-8', nocache);
   sendText(res, 200, adminPage(), 'text/html; charset=utf-8', nocache);
 }
 
