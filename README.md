@@ -9,7 +9,7 @@ A private web browser in a single file. Open it, enter the password, and browse 
 3. Enter the server address (already filled in) and the password, then click **Connect**.
 4. Type a site, or just ask something ("how tall is mount everest"), and press Enter.
 
-**A password is required.** Without the right password the file doesn't open anything. After the password is accepted, the file asks whether to remember it on this computer. If you don't save it, the file asks for it each time it opens. If the password is changed, every saved copy locks itself until the new one is entered.
+**A password is required.** Without the right password the file doesn't open anything. After the password is accepted, the file asks whether to remember it on this computer. If you don't save it, the file asks for it each time it opens. A saved password is checked with the server every time the file opens: if the password was changed, or the server can't confirm it, the file asks for it again.
 
 ## What it can do
 
@@ -33,6 +33,7 @@ These also work while a site has focus.
 | Keys | Does |
 |---|---|
 | Alt+L or Ctrl+L | Go to the address bar |
+| Alt+H | Home |
 | Alt+← / Alt+→ | Back / forward |
 | Alt+T / Alt+W | New tab / close tab |
 | Alt+1 … Alt+9 | Switch to tab 1 … 8, or the last tab |
@@ -47,6 +48,14 @@ These also work while a site has focus.
 |---|---|
 | **Private** (default) | Most sites. Everything is encrypted inside the file. Turn off **Run site scripts** for simpler, faster pages. |
 | **Full** | Sites that don't work in Private mode. |
+
+## Admin page (server owner only)
+
+Set `ADMIN_PASSWORD` on the server (a different password from the one users share), then open `/__proxy/admin` on the server's address, for example `https://your-server.onrender.com/__proxy/admin`. It asks for the admin password (any user name) and shows who is using the server: each user's address and browser, whether they're online now, when they were last seen, and the names of the sites they opened. Private mode pages are encrypted, so only site names are seen, not what's on them. The list is kept in memory and starts empty when the server restarts.
+
+## Keeping the server awake
+
+Free servers fall asleep after about 15 minutes without visitors, and the first page after that waits up to a minute. The repository visits the server every 10 minutes (`.github/workflows/keep-awake.yml`), so it stays awake. If your server has another address, change `SERVER` in that file.
 
 ## Other ways to open it
 
