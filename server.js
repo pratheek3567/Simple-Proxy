@@ -23,6 +23,11 @@ const HOST = process.env.HOST || '0.0.0.0';
 const PASSWORD = process.env.PROXY_PASSWORD || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const ALLOW_PRIVATE = /^(1|true|yes)$/i.test(process.env.ALLOW_PRIVATE || '');
+// Public game pages (no password): the addresses they're allowed to run from, comma-separated,
+// e.g. https://my-game.netlify.app. Left empty, the game doors stay shut.
+const GAME_SITES = (process.env.GAME_SITES || '').split(',').map((s) => s.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean);
+// A downloaded copy opened from the computer has no address ("null"); allowed unless turned off.
+const GAME_FILES = !/^(0|false|no)$/i.test(process.env.GAME_ALLOW_FILES || '');
 const PREFIX = '/p/';
 const AUTH_COOKIE = '__proxy_auth';
 const LAST_COOKIE = '__proxy_last';
@@ -683,6 +688,104 @@ function handleConnect(req, clientSocket, head) {
 // It's optional: without `npm install`, everything else still works.
 let wisp = null;
 const socketUser = new WeakMap();   // relay connection -> user, for the admin page
+const gameSockets = new WeakSet();  // relay connections from a public game page
+
+/* ------------------------------------------- public game pages (no password) */
+
+// The game's own sites, and the multiplayer service it uses.
+const GAME_HOSTS = /(^|\.)(madalingames\.com|exitgames\.com|photonengine\.io|photonengine\.com)$/i;
+const gameHostOk = (h) => GAME_HOSTS.test(String(h || ''));
+// The game's files, which the server downloads itself for speed.
+const GAME_FILES_RE = process.env.GAME_FILES_TEST   // for testing against another address
+  ? new RegExp('^' + process.env.GAME_FILES_TEST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  : /^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i;
+
+/** Is this page allowed to use the game doors? Only from the owner's address (or a file). */
+function gameOriginOk(req) {
+  if (!GAME_SITES.length) return false;
+  const o = String(req.headers.origin || '').toLowerCase();
+  return (o === 'null' && GAME_FILES) || GAME_SITES.includes(o);
+}
+const refuse = (socket, code, text) => socket.end(`HTTP/1.1 ${code} ${text}\r\nContent-Length: 0\r\n\r\n`);
+
+function gameRelay(req, socket, head) {
+  if (!wisp) return socket.destroy();
+  if (!gameOriginOk(req)) return refuse(socket, 403, 'Forbidden');
+  const u = userOf(req);
+  u.connections++; u.open++;
+  socket.once('close', () => { u.open = Math.max(0, u.open - 1); u.last = Date.now(); });
+  socketUser.set(socket, u);
+  gameSockets.add(socket);
+  wisp.routeRequest(req, socket, head);
+}
+
+// Streams one of the game's files: the page sends {url}; the answer is a text message with the
+// status and headers, the file in binary messages, then {end:true}. The server does the HTTPS
+// work, so a 40 MB file doesn't have to be decrypted inside the page.
+let gameFileWs = null;
+function gameFile(req, socket, head) {
+  if (!WS) return socket.destroy();
+  if (!gameOriginOk(req)) return refuse(socket, 403, 'Forbidden');
+  gameFileWs = gameFileWs || new WS.WebSocketServer({ noServer: true, maxPayload: 8192 });
+  gameFileWs.handleUpgrade(req, socket, head, (ws) => {
+    let started = false;
+    const say = (o) => { try { ws.send(JSON.stringify(o)); } catch { /* gone */ } };
+    ws.on('error', () => {});
+    ws.on('message', (data) => {
+      if (started) return;
+      started = true;
+      let url;
+      try { url = String(JSON.parse(String(data)).url); } catch { url = ''; }
+      if (!GAME_FILES_RE.test(url)) { say({ error: 'Not a game file.' }); return ws.close(); }
+      getGameFile(url, 0, ws, say);
+    });
+  });
+}
+
+function getGameFile(url, hops, ws, say) {
+  const zlib = require('zlib');
+  const r = (url.startsWith('http:') ? http : require('https')).get(url, {
+    headers: {
+      'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+      accept: '*/*', 'accept-encoding': 'gzip, deflate, br', referer: url.replace(/[^/]*$/, ''),
+    },
+    timeout: 30000,
+  }, (res) => {
+    if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && hops < 3) {
+      res.resume();
+      const next = new URL(res.headers.location, url).href;
+      if (!GAME_FILES_RE.test(next)) { say({ error: 'Redirected away from the game.' }); return ws.close(); }
+      return getGameFile(next, hops + 1, ws, say);
+    }
+    // Send the file as the page would see it: decompressed, like a browser does.
+    const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+    let body = res;
+    if (enc === 'gzip' || enc === 'x-gzip') body = res.pipe(zlib.createGunzip());
+    else if (enc === 'br') body = res.pipe(zlib.createBrotliDecompress());
+    else if (enc === 'deflate') body = res.pipe(zlib.createInflate());
+    const headers = {};
+    for (const k of ['content-type', 'last-modified', 'etag', 'cache-control']) if (res.headers[k]) headers[k] = res.headers[k];
+    if (body === res && res.headers['content-length']) headers['content-length'] = res.headers['content-length'];
+    say({ status: res.statusCode, statusText: res.statusMessage || '', headers, url });
+    body.on('data', (chunk) => {
+      if (ws.readyState !== 1) { res.destroy(); return; }
+      ws.send(chunk);
+      // Don't read faster than the page takes it.
+      if (ws.bufferedAmount > 8 * 1048576) {
+        body.pause();
+        const wait = setInterval(() => {
+          if (ws.readyState !== 1) { clearInterval(wait); res.destroy(); }
+          else if (ws.bufferedAmount < 2 * 1048576) { clearInterval(wait); body.resume(); }
+        }, 50);
+      }
+    });
+    body.on('end', () => { say({ end: true }); ws.close(); });
+    body.on('error', () => { say({ error: 'The download broke off.' }); ws.close(); });
+  });
+  r.on('timeout', () => r.destroy(new Error('timeout')));
+  r.on('error', (e) => { say({ error: "Couldn't get the file: " + e.message }); ws.close(); });
+  ws.on('close', () => r.destroy());
+}
 try {
   wisp = require('@mercuryworkshop/wisp-js/server').server;
   Object.assign(wisp.options, {
@@ -696,8 +799,15 @@ try {
   // Note each site a relay user connects to, for the admin page.
   const create = wisp.ServerConnection.prototype.create_stream;
   wisp.ServerConnection.prototype.create_stream = function (id, type, hostname) {
-    try { noteSite(socketUser.get(this.ws && this.ws.ws && this.ws.ws._socket), hostname); } catch { /* not counted */ }
-    return create.apply(this, arguments);
+    const sock = this.ws && this.ws.ws && this.ws.ws._socket;
+    try { noteSite(socketUser.get(sock), hostname); } catch { /* not counted */ }
+    const made = create.apply(this, arguments);
+    // The public game relay only goes to the game's own sites.
+    if (gameSockets.has(sock) && !gameHostOk(hostname)) {
+      console.log('game relay refused', String(hostname).slice(0, 100));
+      this.close_stream(id, 0x48 /* host blocked */, true).catch(() => {});
+    }
+    return made;
   };
 } catch { /* package not installed */ }
 
@@ -787,6 +897,8 @@ function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
   if (req.url.startsWith(PREFIX)) return proxyWebSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/admin/') return adminSocket(req, socket, head);
+  if (req.url.split('?')[0] === '/wisp/game/') return gameRelay(req, socket, head);
+  if (req.url.split('?')[0] === '/wisp/gamefile/') return gameFile(req, socket, head);
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
   // password) also works, for browsers where the file can't ask for a ticket.
   const m = /^\/wisp\/(?:t\/([0-9a-f]{48})\/|([0-9a-f]{64})\/)?$/.exec(req.url.split('?')[0]);
