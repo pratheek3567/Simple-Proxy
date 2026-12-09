@@ -757,9 +757,36 @@ function proxyWebSocket(req, socket, head) {
  * Upgrades: Full-mode WebSockets at /p/..., and the Wisp relay at
  * /wisp/t/<ticket>/ (or /wisp/ when there's no password).
  */
+// The admin tracker file over a websocket, for school filters that block ordinary requests
+// to the server but let the relay's connection through. The first message is the password;
+// after that, any message asks for the data again.
+const adminWs = WS && new WS.WebSocketServer({ noServer: true, maxPayload: 4096 });
+function adminSocket(req, socket, head) {
+  if (!adminWs) return socket.destroy();
+  adminWs.handleUpgrade(req, socket, head, (ws) => {
+    let ok = false;
+    const answer = (o) => { try { ws.send(JSON.stringify(o)); } catch {} };
+    const timer = setTimeout(() => ws.close(), 15000);
+    ws.on('error', () => {});
+    ws.on('message', (data) => {
+      if (ok) return answer({ status: 200, data: adminData() });
+      clearTimeout(timer);
+      if (!ADMIN_PASSWORD) { answer({ status: 503 }); return ws.close(); }
+      const locked = lockedMinutes(req);
+      if (locked) { answer({ status: 429, text: lockedText(locked) }); return ws.close(); }
+      const given = String(data).slice(0, 1000);
+      if (!given || !safeEqual(given, ADMIN_PASSWORD)) { if (given) recordFailure(req); answer({ status: 401 }); return ws.close(); }
+      recordSuccess(req);
+      ok = true;
+      answer({ status: 200, data: adminData() });
+    });
+  });
+}
+
 function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
   if (req.url.startsWith(PREFIX)) return proxyWebSocket(req, socket, head);
+  if (req.url.split('?')[0] === '/wisp/admin/') return adminSocket(req, socket, head);
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
   // password) also works, for browsers where the file can't ask for a ticket.
   const m = /^\/wisp\/(?:t\/([0-9a-f]{48})\/|([0-9a-f]{64})\/)?$/.exec(req.url.split('?')[0]);
