@@ -3869,6 +3869,7 @@ return api;
   }
 
   async function frameFetch(t, doc, d) {
+    if (DEBUG) console.log('[simple-proxy] start', d.method, String(d.url).slice(0, 200), d.asset ? 'asset' : '');
     try {
       var page = new URL(d.page || doc.url), target = new URL(d.url);
       var cross = page.origin !== target.origin;
