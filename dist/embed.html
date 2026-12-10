@@ -55,6 +55,8 @@
   .bar { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--bg); }
   .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;
                      line-height:1; font-weight:500; }
+  svg.ico { width:18px; height:18px; display:block; }
+  #setOpenHome svg.ico { width:14px; height:14px; display:inline-block; vertical-align:-2px; margin-right:3px; }
   .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
   #setBtn.on { background:#232733; color:var(--accent); }
   .bar button.icon:disabled { opacity:.35; background:transparent; }
@@ -241,8 +243,8 @@
 &lt;div id=&quot;chrome&quot; hidden&gt;
   &lt;div class=&quot;tabs&quot; id=&quot;tabs&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;newTab&quot; title=&quot;New tab (Alt+T)&quot;&gt;+&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;bar&quot;&gt;
-    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;homeBtn&quot; title=&quot;Home (Alt+H)&quot;&gt;&amp;#8962;&lt;/button&gt;
-    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;setBtn&quot; title=&quot;Settings (Alt+S)&quot; aria-label=&quot;Settings&quot;&gt;&amp;#9881;&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;homeBtn&quot; title=&quot;Home (Alt+R). Alt+A goes back to the page.&quot; aria-label=&quot;Home&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;path d=&quot;M2.5 11.2 12 2.8l9.5 8.4&quot;/&gt;&lt;path d=&quot;M5.2 11.6 12 5.6l6.8 6V21H5.2z&quot;/&gt;&lt;path d=&quot;M10 21v-5.2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;18.4&quot; r=&quot;.75&quot; fill=&quot;currentColor&quot; stroke=&quot;none&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;setBtn&quot; title=&quot;Settings (Alt+S)&quot; aria-label=&quot;Settings&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path fill=&quot;currentColor&quot; fill-rule=&quot;evenodd&quot; d=&quot;M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;backBtn&quot; title=&quot;Back (Alt+&amp;#8592;)&quot;&gt;&amp;#8592;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;fwdBtn&quot; title=&quot;Forward (Alt+&amp;#8594;)&quot;&gt;&amp;#8594;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;reloadBtn&quot; title=&quot;Reload&quot;&gt;&amp;#8635;&lt;/button&gt;
@@ -359,7 +361,7 @@
       &lt;/div&gt;
       &lt;div class=&quot;row&quot;&gt;
         &lt;div class=&quot;status&quot;&gt;&lt;span class=&quot;dot&quot; id=&quot;dot&quot;&gt;&lt;/span&gt;&lt;span id=&quot;statusText&quot;&gt;Starting…&lt;/span&gt;&lt;/div&gt;
-        &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;setOpenHome&quot; title=&quot;Mode, search engine, shortcuts and more (Alt+S)&quot;&gt;&amp;#9881; Settings&lt;/button&gt;
+        &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;setOpenHome&quot; title=&quot;Mode, search engine, shortcuts and more (Alt+S)&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path fill=&quot;currentColor&quot; fill-rule=&quot;evenodd&quot; d=&quot;M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z&quot;/&gt;&lt;/svg&gt; Settings&lt;/button&gt;
       &lt;/div&gt;
 
       &lt;div class=&quot;list&quot;&gt;
@@ -385,7 +387,7 @@
         &lt;button type=&quot;button&quot; data-pane=&quot;general&quot; class=&quot;on&quot;&gt;General&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;keys&quot;&gt;Keyboard shortcuts&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;tech&quot;&gt;Technical&lt;/button&gt;
-        &lt;button type=&quot;button&quot; data-pane=&quot;exp&quot;&gt;Experimental&lt;/button&gt;
+        &lt;button type=&quot;button&quot; data-pane=&quot;exp&quot;&gt;Scramjet or Ultraviolet&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;about&quot;&gt;About&lt;/button&gt;
       &lt;/nav&gt;
       &lt;div class=&quot;spanes&quot;&gt;
@@ -419,7 +421,8 @@
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;T&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;New tab&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;W&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Close tab&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;1&lt;/kbd&gt;–&lt;kbd&gt;9&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Switch tab&lt;/span&gt;
-            &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;H&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Home&lt;/span&gt;
+            &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;R&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Home&lt;/span&gt;
+            &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;A&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Back to the page (from Home or Settings)&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;S&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Settings&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;V&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;VPN on or off&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;F&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Full screen&lt;/span&gt;
@@ -441,7 +444,7 @@
         &lt;/section&gt;
 
         &lt;section class=&quot;spane&quot; data-pane=&quot;exp&quot; hidden&gt;
-          &lt;h3&gt;Experimental &lt;span class=&quot;tag&quot;&gt;beta&lt;/span&gt;&lt;/h3&gt;
+          &lt;h3&gt;Scramjet or Ultraviolet &lt;span class=&quot;tag&quot;&gt;beta&lt;/span&gt;&lt;/h3&gt;
           &lt;p class=&quot;note&quot;&gt;Other page engines, run by your server. They can make some sites work that don't otherwise, but they're less tested.
              They use the server like Full mode, so they aren't encrypted inside this file.&lt;/p&gt;
           &lt;div class=&quot;scard&quot;&gt;
@@ -2181,6 +2184,19 @@ return api;
     if (!full &amp;&amp; relayCustom) return 'Still loading…';
     return 'Still loading… A sleeping free server can take up to a minute to wake up.';
   }
+  // Shows why a page is slow: the server asleep, or just the site. Asks the server first.
+  function showSlow(t, my, full, site) {
+    if (my !== t.navId || !t.loading) return;
+    if (!full &amp;&amp; relayCustom) { setLoading(t, 'Still loading…'); return; }
+    var ctrl = new AbortController(), lim = setTimeout(function () { ctrl.abort(); }, 4000);
+    fetch(server + '/__proxy/health', { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal })
+      .then(function () { return true; }, function () { return false; })
+      .then(function (up) {
+        clearTimeout(lim);
+        if (my !== t.navId || !t.loading) return;
+        setLoading(t, up ? 'Still loading… ' + (site || 'The site') + ' is slow to answer.' : slowText(full));
+      });
+  }
 
   /* ---------------------------------------------------------- libcurl */
 
@@ -2259,9 +2275,29 @@ return api;
   // When the server restarts (a sleeping free server does), it forgets its
   // tickets, and libcurl.js would wait forever on a refused relay. So when
   // curl's relay connection has gone away, get a new ticket before going on.
+  function relayConn() { return ((libcurl.wisp &amp;&amp; libcurl.wisp.wisp_connections) || {})[relay]; }
+  // Notes when the relay connection last brought anything back.
+  function watchConn(c) {
+    if (!c || !c.ws || c.ws.__spWatched) return;
+    c.ws.__spWatched = true; c.lastRx = Date.now();
+    c.ws.addEventListener('message', function () { c.lastRx = Date.now(); });
+  }
+  // School networks and a sleeping computer can cut a quiet connection without telling
+  // either end. Requests on it would wait forever, so drop it and open a new one.
+  function kickRelay() {
+    var c = relayConn();
+    if (DEBUG) console.log('[simple-proxy] reconnecting to the relay');
+    try { delete libcurl.wisp.wisp_connections[relay]; } catch (e) {}
+    if (c &amp;&amp; c.ws) try { c.ws.close(); } catch (e) {}
+    relayUsed = true;          // its ticket may be used up: get a new one
+    ticketAt = 0;
+    freshSession();
+  }
   function ensureRelay() {
-    var conns = (libcurl.wisp &amp;&amp; libcurl.wisp.wisp_connections) || {};
-    var c = conns[relay];
+    var c = relayConn();
+    watchConn(c);
+    // Nothing has come back for a minute: it may be cut. A new one takes a moment.
+    if (c &amp;&amp; c.connected &amp;&amp; c.lastRx &amp;&amp; Date.now() - c.lastRx &gt; 60000) { kickRelay(); c = null; }
     var alive = !!(c &amp;&amp; (c.connected || c.connecting));
     if (alive) relayUsed = true;
     // A ticket that was used but whose connection is gone may no longer be valid.
@@ -2727,6 +2763,7 @@ return api;
     t.navId++;
     freeBlobs(t);
     closeDoc(t);
+    discardParked(t);
     if (t.frame) t.frame.remove();
     t.el.remove();
     tabs.splice(i, 1);
@@ -2749,6 +2786,7 @@ return api;
   // (Private mode, a page without its scripts, which this file reaches into) or
   // 'curl-js' (Private mode with the page's scripts, sealed off from this file).
   function frameFor(t, kind) {
+    discardParked(t);
     var want = kind || (t.mode === 'server' ? 'server' : runScripts ? 'curl-js' : 'curl');
     if (want === 'curl-js' &amp;&amp; bootKind === 'srcdoc') want = 'curl-js-srcdoc';
     if (t.frame &amp;&amp; t.frame.dataset.kind === want) return t.frame;
@@ -2841,13 +2879,47 @@ return api;
 
   /* ------------------------------------------------------- home screen */
 
+  // A page left for Home is kept, hidden, so Alt+A brings it back at once, as it was.
+  // Opening anything else from Home lets it go.
+  function discardParked(t) {
+    var p = t.parked;
+    if (!p) return;
+    t.parked = null;
+    p.blobs.forEach(function (u) { URL.revokeObjectURL(u); });
+    if (p.doc) killDoc(p.doc);
+    p.frame.remove();
+  }
+  function backToPage(t) {
+    closeSettings();
+    t = t || active();
+    if (t.frame) return;                                // already on the page
+    var p = t.parked;
+    if (p &amp;&amp; t.navId === p.navId) {
+      t.parked = null;
+      t.frame = p.frame; t.doc = p.doc; t.blobs = p.blobs;
+      t.url = p.url; t.title = p.title; t.pos = p.pos;
+      t.frame.hidden = t.id !== activeId;
+      render();
+      try { t.frame.contentWindow.focus(); } catch (e) {}
+      return;
+    }
+    if (t.pos &gt;= 0) back(t);
+  }
+
   function showHome(t) {
     closeSettings();
     t = t || active();
+    discardParked(t);
     t.navId++;
-    freeBlobs(t);
-    closeDoc(t);
-    if (t.frame) { t.frame.remove(); t.frame = null; }
+    if (t.frame &amp;&amp; !t.loading) {
+      t.parked = { frame: t.frame, doc: t.doc, blobs: t.blobs, url: t.url, title: t.title, pos: t.pos, navId: t.navId };
+      t.frame.hidden = true;
+      t.frame = null; t.doc = null; t.blobs = [];
+    } else {
+      freeBlobs(t);
+      closeDoc(t);
+      if (t.frame) { t.frame.remove(); t.frame = null; }
+    }
     // Keep back/forward: &quot;back&quot; from home returns to the last page.
     t.url = ''; t.title = ''; t.loading = '';
     render();
@@ -3086,6 +3158,7 @@ return api;
 
   function back(t) {
     t = t || active();
+    if (!t.frame &amp;&amp; t.parked &amp;&amp; t.navId === t.parked.navId) return backToPage(t);   // the page left for Home
     if (!t.frame &amp;&amp; t.pos &gt;= 0) { frameFor(t); return goTo(t, t.pos); } // from home to the last page
     if (t.pos &gt; 0) goTo(t, t.pos - 1);
   }
@@ -3178,6 +3251,7 @@ return api;
     var d = e.data;
     if (!d || typeof d !== 'object') return;
     if (d.type === 'simple-proxy:key' &amp;&amp; e.origin === server) { handleKey(d); return; }
+    if (d.type === 'simple-proxy:note' &amp;&amp; e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
     if (e.origin !== server || d.type !== 'simple-proxy:location') return;
     var t = tabForWindow(e.source);
     if (!t || t.mode !== 'server') return;
@@ -3219,6 +3293,29 @@ return api;
     return true;
   }
 
+  // Loads a page, and doesn't wait on a connection that died: with no answer after a few
+  // seconds and nothing coming back from the relay, it reconnects and asks again. A search
+  // engine that stays silent is skipped for the next one.
+  async function pageFetch(t, my, req, nav) {
+    var gaveUp = function (ms) { return sleep(ms).then(function () { return null; }); };
+    var p = curlFetch(req.url, nav), started = Date.now();
+    p.catch(function () {});
+    var r = await Promise.race([p, gaveUp(req.search ? 7000 : 9000)]);
+    if (r || my !== t.navId) return r;
+    var c = relayConn();
+    if (!c || !c.connected || (c.lastRx || 0) &lt; started + 500) {
+      // Nothing at all came back: the connection is dead. Ask again on a new one.
+      kickRelay();
+      p = curlFetch(req.url, nav); p.catch(function () {});
+      r = await Promise.race([p, gaveUp(req.search ? 8000 : 15000)]);
+      if (r || my !== t.navId) return r;
+    }
+    if (req.search &amp;&amp; nextSearch(t, req.search)) return null;
+    r = await Promise.race([p, gaveUp(75000)]);
+    if (!r &amp;&amp; my === t.navId) throw new Error('No answer after 90 seconds. The site or the relay server may be down');
+    return r;
+  }
+
   async function go(t, req, push) {
     // A search engine's robot check can come a step later (Google moves the page to
     // /sorry/, or asks for JavaScript): pages of the same engine within a minute of
@@ -3234,7 +3331,7 @@ return api;
     setLoading(t, curlReady ? 'Loading…' : 'Starting…');
     // A saved password must be confirmed by the server before any page loads.
     if (pwGate &amp;&amp; !(await pwGate)) return;
-    var slow = setTimeout(function () { if (my === t.navId &amp;&amp; t.loading) setLoading(t, slowText()); }, 7000);
+    var slow = setTimeout(function () { showSlow(t, my, false, hostOf(req.url).replace(/^www./, '')); }, 7000);
 
     try {
       // Ask like a browser opening a page, or some sites answer with data instead of the page.
@@ -3243,9 +3340,8 @@ return api;
         'Upgrade-Insecure-Requests': '1', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate',
         'Sec-Fetch-Site': referrer ? 'cross-site' : 'none', 'Sec-Fetch-User': '?1',
       }, req.headers || {}) });
-      var r = await Promise.race([curlFetch(req.url, nav), sleep(90000).then(function () {
-        throw new Error('No answer after 90 seconds. The site or the relay server may be down');
-      })]);
+      var r = await pageFetch(t, my, req, nav);
+      if (!r) return;                    // moved on to another search engine
       if (my !== t.navId) return;
       var finalUrl = r.url || req.url;
       var type = (r.headers.get('content-type') || '').toLowerCase();
@@ -5875,6 +5971,10 @@ return api;
     // click from bubbling (Roblox) would otherwise let the frame open the real address,
     // which a filter blocks. The real navigation is cancelled at once; the page still
     // sees an uncancelled click, and if its code cancels it, the link isn't followed.
+    // Pages here can't use service workers, and in a sandboxed frame just reading
+    // navigator.serviceWorker throws, which breaks the inspect tools and some sites.
+    // Without it, pages see a browser without service workers and carry on.
+    try { W.navigator.serviceWorker; } catch (e) { try { delete W.Navigator.prototype.serviceWorker; } catch (x) {} }
     var EP = Event.prototype, realPD = EP.preventDefault;
     var pdDesc = Object.getOwnPropertyDescriptor(EP, 'defaultPrevented');
     var rvDesc = Object.getOwnPropertyDescriptor(EP, 'returnValue');
@@ -5931,7 +6031,7 @@ return api;
     W.addEventListener('keydown', function (e) {
       var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
       var hit = ((alt || ctrl) &amp;&amp; !(alt &amp;&amp; ctrl) &amp;&amp; (k === 'l' || k === 'L')) ||
-        (alt &amp;&amp; !ctrl &amp;&amp; /^(ArrowLeft|ArrowRight|[tTwWvVfFiIhHsSbBqQzZ1-9])$/.test(k));
+        (alt &amp;&amp; !ctrl &amp;&amp; /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
@@ -6098,7 +6198,8 @@ return api;
     if (!k.alt || k.ctrl) return false;
     if (key === 'v' || key === 'V') { setVpnOn(!vpn.on); return true; }
     if (key === 'i' || key === 'I') { inspect(); return true; }
-    if (key === 'h' || key === 'H') { showHome(); return true; }
+    if (key === 'r' || key === 'R') { showHome(); return true; }
+    if (key === 'a' || key === 'A') { backToPage(); return true; }
     if (key === 's' || key === 'S') { if (settingsOpen) closeSettings(); else openSettings(); return true; }
     if (key === 'ArrowLeft') { back(); return true; }
     if (key === 'ArrowRight') { forward(); return true; }

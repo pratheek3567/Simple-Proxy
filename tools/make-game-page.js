@@ -112,8 +112,8 @@ swap('  function handleKey(k) {\n',
     }
 `);
 // Alt+G reaches the launcher even while the game has the keyboard.
-swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIhHsSbBqQzZ1-9])$/.test(k))',
-     '(alt && !ctrl && /^(ArrowLeft|ArrowRight|[gGtTwWvVfFiIhHsSbBqQzZ1-9])$/.test(k))');
+swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k))',
+     '(alt && !ctrl && /^(ArrowLeft|ArrowRight|[gGtTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k))');
 swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0,');
 swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
   "else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');\n" +

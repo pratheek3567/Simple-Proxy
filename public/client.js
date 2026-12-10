@@ -186,7 +186,7 @@
   document.addEventListener('keydown', function (e) {
     if (window.parent === window) return;
     var k = e.key;
-    var mine = (e.altKey && !e.ctrlKey && /^(ArrowLeft|ArrowRight|[lLtTwWvVfFiIhHsSbBqQzZ1-9])$/.test(k)) ||
+    var mine = (e.altKey && !e.ctrlKey && /^(ArrowLeft|ArrowRight|[lLtTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k)) ||
       (e.ctrlKey && !e.altKey && (k === 'l' || k === 'L'));
     if (!mine) return;
     e.preventDefault();
@@ -202,10 +202,22 @@
     if (eruda === 1) return;
     if (eruda === 2 && window.eruda) { erudaShown = !erudaShown; try { if (erudaShown) window.eruda.show(); else window.eruda.hide(); } catch (err) {} return; }
     eruda = 1;
+    var note = function (text) { try { window.parent.postMessage({ type: 'simple-proxy:note', text: text }, '*'); } catch (err) {} };
+    note('Loading inspect tools…');
+    // In a sandboxed frame, just reading navigator.serviceWorker throws and stops the tools.
+    try { navigator.serviceWorker; } catch (err) { try { delete Navigator.prototype.serviceWorker; } catch (x) {} }
     var s = document.createElement('script');
     s.src = wrap(String(d.src));
-    s.onload = function () { try { window.eruda.init(); window.eruda.show(); eruda = 2; erudaShown = true; } catch (err) { eruda = 0; } };
-    s.onerror = function () { eruda = 0; };
+    s.onload = function () {
+      try {
+        var tool = window.eruda;
+        if (!tool || typeof tool.init !== 'function') throw new Error('not loaded');
+        // Shadow DOM keeps the page's styles out; some pages break it, so try without too.
+        try { tool.init({ useShadowDom: true }); } catch (err) { try { tool.destroy(); } catch (x) {} tool.init({ useShadowDom: false }); }
+        tool.show(); eruda = 2; erudaShown = true;
+      } catch (err) { eruda = 0; note('Inspect tools could not start on this page (' + String(err && err.message || err).slice(0, 80) + ').'); }
+    };
+    s.onerror = function () { eruda = 0; note('Could not load the inspect tools.'); };
     (document.body || document.documentElement).appendChild(s);
   });
 
