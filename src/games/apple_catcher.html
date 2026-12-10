@@ -343,6 +343,12 @@ var HANDLED_KEYS = {
 };
 
 window.addEventListener('keydown', function (e) {
+  // Alt shortcuts (Alt+A back to the page, Alt+R Home, ...) belong to the app around the game.
+  if (e.altKey && !e.ctrlKey && !e.metaKey) {
+    try { parent.postMessage({ type: 'apple-catcher:key', key: e.key, alt: true, ctrl: false }, '*'); } catch (x) {}
+    e.preventDefault();
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (HANDLED_KEYS[e.code]) e.preventDefault();
   if (!e.repeat) handleKeydown(e.code);
