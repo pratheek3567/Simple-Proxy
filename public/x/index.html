@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Starting…</title>
+<style>
+  html, body { height:100%; margin:0; }
+  body { background:#0f1115; color:#9aa1b2; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; box-sizing:border-box; }
+  .s { width:26px; height:26px; border:3px solid #2a2f3a; border-top-color:#5b8cff; border-radius:50%; margin:0 auto 12px;
+       animation:r .8s linear infinite; }
+  @keyframes r { to { transform:rotate(360deg); } }
+  b { color:#e8eaf0; } .bad { color:#ff7a7a; }
+  a { color:#5b8cff; }
+</style>
+</head>
+<body>
+<div><div class="s" id="spin"></div><div id="msg">Starting the engine…</div></div>
+<!-- Simple Proxy's launcher for its experimental engines. It's opened as
+     /x/#e=<scramjet|uv>&w=<relay address>&u=<page>. The relay address carries the
+     password key, so it stays in the # part, which browsers never send to a server. -->
+<script src="/x/baremux/index.js"></script>
+<script src="/x/uv/uv.bundle.js"></script>
+<script src="/x/uv.config.js"></script>
+<script src="/x/scram/scramjet.all.js"></script>
+<script>
+(async function () {
+  var msg = document.getElementById('msg');
+  function fail(text) {
+    document.getElementById('spin').remove();
+    msg.innerHTML = '<b>The experimental engine couldn’t start.</b><br><span class="bad"></span>' +
+      '<br><br>Turn it off in Settings → Experimental to use the normal modes.';
+    msg.querySelector('.bad').textContent = text;
+  }
+  var p = new URLSearchParams(location.hash.slice(1));
+  var engine = p.get('e'), relay = p.get('w'), url = p.get('u');
+  history.replaceState(null, '', location.pathname);   // the relay key leaves the address bar
+  if (!relay || !url || (engine !== 'uv' && engine !== 'scramjet')) return fail('This page was opened without a page to show.');
+  if (!/^wss?:\/\//.test(relay) || !/^https?:\/\//.test(url)) return fail('That address isn’t valid.');
+  if (!('serviceWorker' in navigator)) return fail('This browser blocks service workers here, and the engine needs one.');
+  // Scramjet's storage, with the tables it needs. An earlier start can leave it empty
+  // (then Scramjet can't start), so an empty one is replaced.
+  if (engine === 'scramjet') {
+    var STORES = ['config', 'cookies', 'redirectTrackers', 'referrerPolicies', 'publicSuffixList'];
+    var openDb = function () {
+      return new Promise(function (ok, no) {
+        var r = indexedDB.open('$scramjet', 1);
+        r.onupgradeneeded = function () { STORES.forEach(function (s) { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); }); };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { no(r.error); };
+      });
+    };
+    try {
+      var db = await openDb();
+      var missing = STORES.some(function (s) { return !db.objectStoreNames.contains(s); });
+      db.close();
+      if (missing) {
+        await new Promise(function (ok) { var d = indexedDB.deleteDatabase('$scramjet'); d.onsuccess = d.onerror = d.onblocked = ok; });
+        (await openDb()).close();
+      }
+    } catch (e) { return fail('This browser blocked the storage Scramjet needs (' + (e && e.message || e) + ').'); }
+  }
+  msg.textContent = 'Starting the service worker…';
+  try {
+    await navigator.serviceWorker.register('/x/sw.js', { scope: '/x/' });
+    await navigator.serviceWorker.ready;
+  } catch (e) {
+    return fail('The browser didn’t allow its service worker (' + (e && e.message || e) + '). ' +
+      'Browsers often block them in pages opened inside other pages.');
+  }
+  msg.textContent = 'Connecting to the relay…';
+  try {
+    var conn = new BareMux.BareMuxConnection('/x/baremux/worker.js');
+    await conn.setTransport('/x/libcurl/index.mjs', [{ wisp: relay }]);
+  } catch (e) { return fail('Couldn’t connect to the relay (' + (e && e.message || e) + ').'); }
+  var dest;
+  msg.textContent = 'Getting ' + (engine === 'uv' ? 'Ultraviolet' : 'Scramjet') + ' ready…';
+  if (engine === 'scramjet') {
+    var sj = new ($scramjetLoadController().ScramjetController)({
+      prefix: '/x/scram/service/',
+      files: { wasm: '/x/scram/scramjet.wasm.wasm', all: '/x/scram/scramjet.all.js', sync: '/x/scram/scramjet.sync.js' },
+    });
+    await sj.init();
+    dest = sj.encodeUrl(url);
+  } else {
+    dest = __uv$config.prefix + __uv$config.encodeUrl(url);
+  }
+  msg.textContent = 'Opening the page…';
+  location.replace(dest);
+})();
+</script>
+</body>
+</html>
