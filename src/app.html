@@ -55,6 +55,7 @@
   .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;
                      line-height:1; font-weight:500; }
   .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
+  #setBtn.on { background:#232733; color:var(--accent); }
   .bar button.icon:disabled { opacity:.35; background:transparent; }
   #starBtn.on { color:var(--warn); }
   .bar form { flex:1; display:flex; min-width:0; }
@@ -183,6 +184,55 @@
              animation:spin .8s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
   .progress { position:absolute; left:0; top:0; height:2px; background:var(--accent); transition:width .2s; z-index:4; }
+
+  /* GitHub link */
+  .titlerow { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .gh { display:inline-flex; align-items:center; gap:7px; color:var(--muted); text-decoration:none; font-size:13px; padding:6px 10px;
+        border:1px solid var(--line); border-radius:999px; white-space:nowrap; }
+  .gh:hover { color:var(--text); border-color:var(--muted); }
+  .gh svg { width:17px; height:17px; flex:none; }
+
+  /* settings */
+  #settingsPage { position:absolute; inset:0; overflow:auto; background:var(--bg); z-index:8; display:flex; justify-content:center;
+                  padding:5vh 24px 40px; }
+  #settingsPage .wrap { width:100%; max-width:820px; }
+  #settingsPage .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+  #settingsPage h2 { font-size:26px; margin:0; }
+  .sgrid { display:flex; gap:22px; align-items:flex-start; }
+  .snav { flex:none; width:170px; display:flex; flex-direction:column; gap:4px; position:sticky; top:0; }
+  .snav button { text-align:left; background:transparent; color:var(--muted); border:0; border-radius:9px; padding:9px 12px;
+                 font-size:14px; font-weight:500; }
+  .snav button:hover { background:var(--card); color:var(--text); filter:none; }
+  .snav button.on { background:var(--card); color:var(--text); box-shadow:inset 3px 0 0 var(--accent); }
+  .spanes { flex:1; min-width:0; }
+  .spane h3 { font-size:18px; margin:0 0 4px; }
+  .spane > p.note { margin:0 0 16px; }
+  .scard { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
+  .scard h4 { margin:0 0 10px; font-size:14px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; font-weight:600; }
+  .scard .modes { margin-top:0; }
+  .srow { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; font-size:14px; }
+  .srow + .srow { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+  .srow .what { min-width:0; flex:1; }
+  .srow .what b { display:block; font-weight:600; }
+  .srow .what span { color:var(--muted); font-size:13px; }
+  .kgrid { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; font-size:14px; align-items:center; }
+  .kgrid .k { white-space:nowrap; }
+  #hidePanel.inset { position:static; width:auto; max-width:none; box-shadow:none; border:0; padding:0; background:transparent; }
+  .tag { font-size:11px; font-weight:700; color:var(--warn); border:1px solid #5a4a20; border-radius:999px; padding:1px 7px; margin-left:6px;
+         text-transform:uppercase; letter-spacing:.4px; vertical-align:middle; }
+  @media (max-width:640px) { .sgrid { flex-direction:column; } .snav { width:100%; flex-direction:row; flex-wrap:wrap; position:static; } }
+
+  /* game while a page loads */
+  .playbtn { margin-top:6px; background:transparent; border:1px solid var(--line); color:var(--text); border-radius:999px; padding:7px 16px;
+             font-size:14px; font-weight:500; display:inline-flex; align-items:center; gap:8px; }
+  .playbtn:hover { border-color:var(--muted); filter:none; }
+  #gameBox { position:absolute; inset:0; z-index:9; background:#000; display:flex; flex-direction:column; }
+  #gameBox .gbar { display:flex; align-items:center; gap:10px; padding:6px 10px; background:var(--card); border-bottom:1px solid var(--line);
+                   font-size:13px; color:var(--muted); }
+  #gameBox .gbar b { color:var(--text); font-size:14px; }
+  #gameBox .gbar .grow { flex:1; }
+  #gameBox .gbar .ready { color:var(--ok); }
+  #gameBox iframe { position:relative; flex:1; width:100%; height:auto; background:#000; }
 </style>
 </head>
 <body>
@@ -191,6 +241,7 @@
   <div class="tabs" id="tabs"><button type="button" id="newTab" title="New tab (Alt+T)">+</button></div>
   <div class="bar">
     <button type="button" class="icon" id="homeBtn" title="Home (Alt+H)">&#8962;</button>
+    <button type="button" class="icon" id="setBtn" title="Settings (Alt+S)" aria-label="Settings">&#9881;</button>
     <button type="button" class="icon" id="backBtn" title="Back (Alt+&#8592;)">&#8592;</button>
     <button type="button" class="icon" id="fwdBtn" title="Forward (Alt+&#8594;)">&#8594;</button>
     <button type="button" class="icon" id="reloadBtn" title="Reload">&#8635;</button>
@@ -252,7 +303,9 @@
 <div id="stage">
   <div id="home">
   <main>
-    <h1>Simple Proxy</h1>
+    <div class="titlerow"><h1>Simple Proxy</h1>
+      <a class="gh" id="ghHome" href="https://github.com/pratheek3567/Simple-Proxy" target="_blank" rel="noopener noreferrer"
+         title="Simple Proxy on GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a></div>
     <p class="sub">Enter a web address or a search. Sites open right here in this file.</p>
 
     <section class="setup" id="setup" hidden>
@@ -303,18 +356,9 @@
         <button type="button" data-url="https://lite.duckduckgo.com/lite/">DuckDuckGo Lite</button>
         <button type="button" data-url="https://example.com">example.com</button>
       </div>
-      <div class="modes">
-        <label><input type="radio" name="mode" value="curl" checked>
-          <span><b>Private</b>Everything is encrypted in this file. Most sites work.</span></label>
-        <label><input type="radio" name="mode" value="server">
-          <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>
-      </div>
-      <label class="scripts" title="Pages run their own JavaScript, with everything they load going through this file. Turn it off for simple, fast pages without scripts.">
-        <input type="checkbox" id="scriptsToggle"> Run site scripts in Private mode (beta)</label>
       <div class="row">
         <div class="status"><span class="dot" id="dot"></span><span id="statusText">Starting…</span></div>
-        <label>Search with <select id="engine"></select></label>
-        <button type="button" class="ghost" id="changeBtn">Change server</button>
+        <button type="button" class="ghost" id="setOpenHome" title="Mode, search engine, shortcuts and more (Alt+S)">&#9881; Settings</button>
       </div>
 
       <div class="list">
@@ -325,12 +369,102 @@
         <div class="head"><h3>History</h3><button type="button" class="ghost" id="clearHistory">Clear history</button></div>
         <ul id="history"></ul><p class="empty" id="noHistory">Pages you visit will show up here. History stays in this browser.</p>
       </div>
-      <p class="keys">Shortcuts: <kbd>Alt</kbd>+<kbd>L</kbd> address bar · <kbd>Alt</kbd>+<kbd>&#8592;</kbd>/<kbd>&#8594;</kbd> back/forward ·
-        <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd> switch tab ·
-        <kbd>Alt</kbd>+<kbd>H</kbd> home · <kbd>Alt</kbd>+<kbd>V</kbd> VPN · <kbd>Alt</kbd>+<kbd>F</kbd> full screen · <kbd>Alt</kbd>+<kbd>I</kbd> inspect ·
-        <kbd>Alt</kbd>+<kbd id="hideKbd">B</kbd> <button type="button" class="linkbtn" id="hideSet" title="Choose what the shortcut does">hide screen</button></p>
+      <p class="keys">Shortcuts: <kbd>Alt</kbd>+<kbd>S</kbd> settings · <kbd>Alt</kbd>+<kbd id="hideKbd">B</kbd>
+        <button type="button" class="linkbtn" id="hideSet" title="Choose what the shortcut does">hide screen</button> ·
+        <button type="button" class="linkbtn" id="keysMore">all shortcuts</button></p>
     </section>
   </main>
+  </div>
+
+  <div id="settingsPage" hidden role="region" aria-label="Settings">
+  <div class="wrap">
+    <div class="top"><h2>Settings</h2><button type="button" id="setDone">Done</button></div>
+    <div class="sgrid">
+      <nav class="snav" id="snav">
+        <button type="button" data-pane="general" class="on">General</button>
+        <button type="button" data-pane="keys">Keyboard shortcuts</button>
+        <button type="button" data-pane="tech">Technical</button>
+        <button type="button" data-pane="exp">Experimental</button>
+        <button type="button" data-pane="about">About</button>
+      </nav>
+      <div class="spanes">
+        <section class="spane" data-pane="general">
+          <h3>General</h3><p class="note">How pages open. Changes apply to the next page you open.</p>
+          <div class="scard"><h4>Mode</h4>
+            <div class="modes">
+              <label><input type="radio" name="mode" value="curl" checked>
+                <span><b>Private</b>Everything is encrypted in this file. Most sites work.</span></label>
+              <label><input type="radio" name="mode" value="server">
+                <span><b>Full</b>The server loads pages. JavaScript sites work.</span></label>
+            </div>
+            <label class="scripts" title="Pages run their own JavaScript, with everything they load going through this file. Turn it off for simple, fast pages without scripts.">
+              <input type="checkbox" id="scriptsToggle"> Run site scripts in Private mode (beta)</label>
+          </div>
+          <div class="scard"><h4>Search</h4>
+            <div class="srow"><div class="what"><b>Search engine</b><span>Used when you type words instead of an address.</span></div>
+              <select id="engine" aria-label="Search engine"></select></div>
+          </div>
+          <div class="scard"><h4>Games</h4>
+            <div class="srow"><div class="what"><b>Game while pages load</b><span>Shows a button to play Apple Catcher while a site is loading.</span></div>
+              <label class="switch"><input type="checkbox" id="gameToggle" checked aria-label="Game while pages load"><span></span></label></div>
+          </div>
+        </section>
+
+        <section class="spane" data-pane="keys" hidden>
+          <h3>Keyboard shortcuts</h3><p class="note">They work everywhere in the app, including on open pages.</p>
+          <div class="scard"><div class="kgrid">
+            <span class="k"><kbd>Alt</kbd>+<kbd>L</kbd></span><span>Address bar</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>&#8592;</kbd> / <kbd>&#8594;</kbd></span><span>Back / forward</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>T</kbd></span><span>New tab</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>W</kbd></span><span>Close tab</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd></span><span>Switch tab</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>H</kbd></span><span>Home</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>S</kbd></span><span>Settings</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>V</kbd></span><span>VPN on or off</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>F</kbd></span><span>Full screen</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>I</kbd></span><span>Inspect the page</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd id="hideKbd2">B</kbd></span><span>Hide screen (choose what it does below)</span>
+          </div></div>
+          <div class="scard"><h4>Hide screen</h4><div id="hideSlot"></div></div>
+        </section>
+
+        <section class="spane" data-pane="tech" hidden>
+          <h3>Technical</h3><p class="note">Where this file connects.</p>
+          <div class="scard">
+            <div class="srow"><div class="what"><b>Server</b><span id="techServer"></span></div>
+              <button type="button" class="ghost" id="changeBtn">Change server</button></div>
+            <div class="srow"><div class="what"><b>Private-mode relay</b><span id="techRelay"></span></div></div>
+            <div class="srow"><div class="what"><b>Page engine</b><span>libcurl.js (curl compiled to WebAssembly), built into this file.</span></div></div>
+            <div class="srow"><div class="what"><b>VPN</b><span>Set from the VPN button in the toolbar (Alt+V).</span></div></div>
+          </div>
+        </section>
+
+        <section class="spane" data-pane="exp" hidden>
+          <h3>Experimental <span class="tag">beta</span></h3>
+          <p class="note">Other page engines, run by your server. They can make some sites work that don't otherwise, but they're less tested.
+             They use the server like Full mode, so they aren't encrypted inside this file.</p>
+          <div class="scard">
+            <div class="srow"><div class="what"><b>Page engine</b><span id="expNote">Built in: Private and Full modes from General.</span></div>
+              <select id="expEngine" aria-label="Experimental page engine">
+                <option value="">Off (use the mode from General)</option>
+                <option value="scramjet">Scramjet</option>
+                <option value="uv">Ultraviolet</option>
+              </select></div>
+          </div>
+        </section>
+
+        <section class="spane" data-pane="about" hidden>
+          <h3>About</h3><p class="note">Simple Proxy opens websites inside this page.</p>
+          <div class="scard">
+            <div class="srow"><div class="what"><b>Source code</b><span>Updates, instructions and the server.</span></div>
+              <a class="gh" href="https://github.com/pratheek3567/Simple-Proxy" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>pratheek3567/Simple-Proxy</span></a></div>
+            <div class="srow"><div class="what"><b>Apple Catcher</b><span>The game you can play while pages load.</span></div></div>
+            <div class="srow"><div class="what"><b>libcurl.js</b><span>By ading2210, LGPL-3.0-or-later.</span></div></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
   </div>
 
   <div class="frames" id="frames" hidden>
@@ -339,7 +473,13 @@
          Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.
          allow-forms lets this page catch form submissions and send them through curl.
          Full mode frames show the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->
-    <div class="loading" id="loading" hidden><div class="spinner"></div><div id="loadingText">Loading…</div></div>
+    <div class="loading" id="loading" hidden><div class="spinner"></div><div id="loadingText">Loading…</div>
+      <button type="button" class="playbtn" id="playBtn" title="Play Apple Catcher while the page loads">&#127822; Play Apple Catcher while you wait</button></div>
+  </div>
+
+  <div id="gameBox" hidden role="dialog" aria-label="Apple Catcher">
+    <div class="gbar"><b>&#127822; Apple Catcher</b><span class="grow"></span><span id="gameState"></span>
+      <button type="button" class="ghost" id="gameClose" title="Close the game (Esc)">Close game</button></div>
   </div>
 </div>
 
@@ -557,7 +697,7 @@
       ticketAt = Date.now();
       return direct;
     }
-    if (r.status === 401) throw new Error('Wrong password for ' + serverHost + '. Use "Change server" on the home screen to fix it');
+    if (r.status === 401) throw new Error('Wrong password for ' + serverHost + '. Use "Change server" in Settings (Alt+S) → Technical to fix it');
     if (r.status === 429) throw new Error(text || 'Too many wrong passwords. Try again in a few minutes');
     ticketAt = Date.now();
     if (!r.ok) return direct;
@@ -1072,6 +1212,7 @@
   }
 
   function switchTo(t) {
+    closeSettings();
     activeId = t.id;
     tabs.forEach(function (x) {
       x.el.classList.toggle('active', x === t);
@@ -1139,6 +1280,8 @@
     $('frames').hidden = onHome;
     $('loading').hidden = !t.loading;
     if (t.loading) $('loadingText').textContent = t.loading;
+    $('playBtn').hidden = !gameOn;
+    drawGameState();
     if (!t.loading) $('progress').style.width = '0';
     var title = (t.title ? t.title + ' · ' : '') + 'Simple Proxy';
     if ($('blackout').hidden) document.title = title; else titleBeforeHide = title;   // the black screen keeps a blank title
@@ -1161,9 +1304,12 @@
     $('starBtn').title = on ? 'Remove bookmark' : 'Bookmark this page';
     var m = onHome ? mode : t.mode;
     var js = onHome ? runScripts : t.frame && /^curl-js/.test(t.frame.dataset.kind);
-    if (m === 'server') $('badge').textContent = 'Full';
+    var ex = onHome ? (expEngine && server ? expEngine : null) : t.exp;
+    if (ex) $('badge').textContent = EXP_NAMES[ex];
+    else if (m === 'server') $('badge').textContent = 'Full';
     else $('badge').innerHTML = PRIVATE_ICON + '<span>Private</span>';
     $('badge').className = 'badge' + (m === 'server' ? '' : ' private');
+    if (ex) { $('badge').className = 'badge'; $('badge').title = EXP_NAMES[ex] + " (experimental) loads this page through your server's relay."; return; }
     $('badge').title = m === 'server'
       ? 'The server loads and rewrites this page. Scripts run.'
       : 'Fetched and encrypted in this page, so the relay server can\'t read it. ' +
@@ -1173,6 +1319,7 @@
   /* ------------------------------------------------------- home screen */
 
   function showHome(t) {
+    closeSettings();
     t = t || active();
     t.navId++;
     freeBlobs(t);
@@ -1221,7 +1368,7 @@
       if (t && !t.frame) t.mode = mode;
       updateStatus();
       updateBar();
-      $('urlInput').focus();
+      if (!settingsOpen) $('urlInput').focus();
     });
   });
 
@@ -1380,8 +1527,12 @@
   // Opens an address or search in the active tab.
   function open(input) {
     if (!input || !input.trim()) return;
+    closeSettings();
     var t = active();
-    if (!t.frame) t.mode = mode;     // from the home screen: use the chosen mode
+    if (!t.frame) {                  // from the home screen: use the chosen mode (or engine)
+      t.exp = expEngine && server ? expEngine : null;
+      t.mode = t.exp ? 'server' : mode;
+    }
     frameFor(t);
     render();
     var url = toUrl(input);
@@ -1439,6 +1590,7 @@
       // replace() navigates the frame without adding to the browser's own
       // history, so each tab keeps its own back/forward list.
       if (!server) return noServer(t, entry.url);
+      if (t.exp) return openExp(t, entry.url);
       var target = server + '/p/' + entry.url;
       try { t.frame.contentWindow.location.replace(target); } catch (e) { t.frame.src = target; }
       render();
@@ -1459,6 +1611,7 @@
   // tab stays on this file. Pages report their real address back for the bar.
   function openServer(t, url) {
     if (!server) return noServer(t, url);
+    if (t.exp) { pushHistory(t, { url: url }); return openExp(t, url); }
     var my = ++t.navId;
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Loading…');
@@ -1468,9 +1621,23 @@
     t.frame.src = server + '/go?url=' + encodeURIComponent(url);
   }
 
+  // Experimental engines (Settings → Experimental): Scramjet or Ultraviolet, served by
+  // the server under /x/ and run by a service worker there. They reach sites through
+  // the server's relay. The relay address (with the password key) goes in the # part,
+  // which the browser never sends to a server; the launcher removes it straight away.
+  var EXP_NAMES = { scramjet: 'Scramjet', uv: 'Ultraviolet' };
+  function openExp(t, url) {
+    ++t.navId;
+    t.url = url; t.title = ''; t.expect = null;
+    setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
+    var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
+    t.frame.src = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
+    render();
+  }
+
   function noServer(t, url) {
     t.url = url; t.title = ''; t.loading = false;
-    serverMessage(t, 'Full mode needs a server', 'This copy only has a Private-mode relay. Switch to Private mode on the home screen, ' +
+    serverMessage(t, 'Full mode needs a server', 'This copy only has a Private-mode relay. Switch to Private mode in Settings (Alt+S), ' +
       'or use "Change server" to add your Simple Proxy server.');
     render();
   }
@@ -1595,7 +1762,7 @@
       if (my !== t.navId) return;
       renderMessage(t, "Couldn't load that page",
         (err && err.message ? err.message : String(err)) +
-        '. If this keeps happening, check the server and password with "Change server" on the home screen.');
+        '. If this keeps happening, check the server and password with "Change server" in Settings (Alt+S) → Technical.');
     } finally {
       clearTimeout(slow);
       if (my === t.navId) setLoading(t, '');
@@ -1659,7 +1826,7 @@
         frame.srcdoc = '<!DOCTYPE html><meta charset="utf-8"><body style="font-family:system-ui;max-width:640px;margin:12vh auto;padding:0 20px;color:#222">' +
           '<h1 style="font-size:22px">Private mode can\'t show pages here</h1>' +
           '<p>This file is open inside another page whose frame is sandboxed without <code>allow-same-origin</code>, ' +
-          'and Private mode needs that. Use <b>Full</b> mode (on the home screen), open this file directly, ' +
+          'and Private mode needs that. Use <b>Full</b> mode (in Settings, Alt+S), open this file directly, ' +
           'or add <code>allow-same-origin</code> to that frame\'s <code>sandbox</code> attribute.</p></body>';
         return;
       }
@@ -4323,7 +4490,7 @@
   function drawHide() {
     $('hideKey').value = hide.key; $('hideAction').value = hide.action; $('hideUrl').value = hide.url;
     $('hideUrl').hidden = hide.action !== 'url';
-    $('hideKbd').textContent = hide.key.toUpperCase();
+    $('hideKbd').textContent = $('hideKbd2').textContent = hide.key.toUpperCase();
     $('hideNote').textContent = hide.action === 'url'
       ? 'Alt+' + hide.key.toUpperCase() + ' opens ' + (hide.url || 'the website above') + ' in the tab you are on.'
       : 'Alt+' + hide.key.toUpperCase() + ' covers everything with black. Press it again to come back.';
@@ -4347,23 +4514,13 @@
     if (handleKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey })) e.preventDefault();
     e.stopPropagation();
   });
-  var hidePanelOpen = false;
-  function openHidePanel() {
-    var btn = $('hideSet'), p = $('hidePanel'), r = btn.getBoundingClientRect(), w = Math.min(340, window.innerWidth - 16);
-    p.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
-    p.hidden = false;
-    var h = p.offsetHeight;
-    p.style.top = Math.max(8, r.top - h - 8 < 8 ? r.bottom + 6 : r.top - h - 8) + 'px';
-    hidePanelOpen = true;
-    drawHide();
-  }
-  function closeHidePanel() { $('hidePanel').hidden = true; hidePanelOpen = false; }
-  $('hideSet').addEventListener('click', function () { if (hidePanelOpen) closeHidePanel(); else openHidePanel(); });
-  document.addEventListener('mousedown', function (e) {
-    if (!hidePanelOpen || $('hidePanel').contains(e.target) || e.target === $('hideSet')) return;
-    closeHidePanel();
-  });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && hidePanelOpen) closeHidePanel(); });
+  // The hide-screen options live in Settings → Keyboard shortcuts.
+  $('hideSlot').appendChild($('hidePanel'));
+  $('hidePanel').classList.add('inset');
+  $('hidePanel').querySelector('.vh').remove();
+  $('hidePanel').hidden = false;
+  function closeHidePanel() {}
+  $('hideSet').addEventListener('click', function () { openSettings('keys'); });
   $('hideKey').addEventListener('change', function () { hide.key = this.value; saveHide(); });
   $('hideAction').addEventListener('change', function () {
     hide.action = this.value === 'url' ? 'url' : 'black'; saveHide();
@@ -4398,7 +4555,7 @@
       }, function () { toast('Could not load the inspect tools. Check your connection.'); });
       return;
     }
-    toast('Inspect needs "Run site scripts" on (or Full mode). Turn it on from the home page.');
+    toast('Inspect needs "Run site scripts" on (or Full mode). Turn it on in Settings (Alt+S).');
   }
 
   /* ------------------------------------------------- keyboard shortcuts */
@@ -4419,6 +4576,7 @@
     if (key === 'v' || key === 'V') { setVpnOn(!vpn.on); return true; }
     if (key === 'i' || key === 'I') { inspect(); return true; }
     if (key === 'h' || key === 'H') { showHome(); return true; }
+    if (key === 's' || key === 'S') { if (settingsOpen) closeSettings(); else openSettings(); return true; }
     if (key === 'ArrowLeft') { back(); return true; }
     if (key === 'ArrowRight') { forward(); return true; }
     if (key === 't' || key === 'T') { newTab(); return true; }
@@ -4552,6 +4710,113 @@
   window.addEventListener('resize', hideSuggest);
   $('newTab').addEventListener('click', function () { newTab(); });
   $('homeBtn').addEventListener('click', function () { showHome(); });
+
+  /* ------------------------------------------- a game while pages load */
+
+  // Apple Catcher is built into this file (the build puts it in GAME_APPLE as base64).
+  // It runs in its own sealed frame: scripts only, nothing else, no network.
+  var GAME_APPLE = '/*GAME_APPLE_B64*/';
+  var KEY_GAME = 'simpleProxyCurl.game';
+  var gameOn = load(KEY_GAME) !== '0';
+  var gameUrl = null;
+  function gameSource() {
+    if (gameUrl) return gameUrl;
+    if (!/^[A-Za-z0-9+/=]{100,}$/.test(GAME_APPLE)) return null;   // the unbuilt source file
+    var bin = atob(GAME_APPLE), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    // srcdoc works wherever this file is opened (file:, data:, inside other pages).
+    gameUrl = 'srcdoc:' + new TextDecoder().decode(bytes);
+    return gameUrl;
+  }
+  function openGame() {
+    var src = gameSource();
+    if (!src) { toast('The game is only in the built file (npm run build).'); return; }
+    var box = $('gameBox');
+    if (!box.hidden) return;
+    var f = document.createElement('iframe');
+    f.title = 'Apple Catcher';
+    f.setAttribute('sandbox', 'allow-scripts');
+    if (src.indexOf('srcdoc:') === 0) f.srcdoc = src.slice(7); else f.src = src;
+    box.appendChild(f);
+    box.hidden = false;
+    gameWhileFor = activeId;
+    drawGameState();
+    setTimeout(function () { try { f.focus(); f.contentWindow.focus(); } catch (e) {} }, 50);
+  }
+  function closeGame() {
+    var box = $('gameBox');
+    if (box.hidden) return;
+    var f = box.querySelector('iframe');
+    if (f) f.remove();
+    box.hidden = true;
+  }
+  var gameWhileFor = null;
+  function drawGameState() {
+    if ($('gameBox').hidden) return;
+    var t = tabs.filter(function (x) { return x.id === gameWhileFor; })[0];
+    var el = $('gameState');
+    if (!t || !t.frame) { el.textContent = ''; return; }
+    var ready = !t.loading;
+    el.textContent = ready ? 'Your page is ready' : 'Your page is loading…';
+    el.className = ready ? 'ready' : '';
+  }
+  $('playBtn').addEventListener('click', openGame);
+  $('gameClose').addEventListener('click', function () { closeGame(); focusAddress(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('gameBox').hidden) closeGame(); });
+  var KEY_EXP = 'simpleProxyCurl.exp';
+  var expEngine = EXP_NAMES[load(KEY_EXP)] ? load(KEY_EXP) : '';
+  function drawExp() {
+    $('expEngine').value = expEngine;
+    $('expEngine').disabled = !server;
+    $('expNote').textContent = !server ? 'Needs your own server. Add it with "Change server" in Technical.'
+      : expEngine ? 'On: new pages open with ' + EXP_NAMES[expEngine] + '. Pages already open keep their engine.'
+      : 'Built in: Private and Full modes from General.';
+  }
+  $('expEngine').addEventListener('change', function () {
+    expEngine = EXP_NAMES[this.value] ? this.value : '';
+    store(KEY_EXP, expEngine || null);
+    drawExp(); updateBar();
+  });
+  $('gameToggle').checked = gameOn;
+  $('gameToggle').addEventListener('change', function () { gameOn = this.checked; store(KEY_GAME, gameOn ? '1' : '0'); render(); });
+
+  /* ------------------------------------------------------------ settings */
+
+  var settingsOpen = false;
+  function openSettings(pane) {
+    if (!configured) return;
+    settingsOpen = true;
+    hideSuggest();
+    $('settingsPage').hidden = false;
+    $('setBtn').classList.add('on');
+    syncModeRadios();
+    $('techServer').textContent = server ? server : 'None. Private mode uses a relay directly.';
+    $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? "Your server's relay (" + serverHost + ')' : 'None');
+    drawExp();
+    showPane(pane || currentPane);
+    $('settingsPage').scrollTop = 0;
+  }
+  function closeSettings() {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    $('settingsPage').hidden = true;
+    $('setBtn').classList.remove('on');
+  }
+  var currentPane = 'general';
+  function showPane(name) {
+    currentPane = name;
+    document.querySelectorAll('#snav button').forEach(function (b) { b.classList.toggle('on', b.dataset.pane === name); });
+    document.querySelectorAll('.spane').forEach(function (p) { p.hidden = p.dataset.pane !== name; });
+  }
+  $('snav').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-pane]');
+    if (b) showPane(b.dataset.pane);
+  });
+  $('setBtn').addEventListener('click', function () { if (settingsOpen) closeSettings(); else openSettings(); });
+  $('setOpenHome').addEventListener('click', function () { openSettings('general'); });
+  $('keysMore').addEventListener('click', function () { openSettings('keys'); });
+  $('setDone').addEventListener('click', function () { closeSettings(); focusAddress(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && settingsOpen) closeSettings(); });
   $('backBtn').addEventListener('click', function () { back(); });
   $('fwdBtn').addEventListener('click', function () { forward(); });
   $('reloadBtn').addEventListener('click', function () { reload(); });

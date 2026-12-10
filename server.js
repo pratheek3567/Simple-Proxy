@@ -467,6 +467,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
+  if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
 
   if (!isLoggedIn(req)) {
     // Show the login page here and come back to this address afterwards.
@@ -494,6 +495,48 @@ async function handleRequest(req, res) {
   }
 
   return handleStray(req, res);
+}
+
+/* ------------------------------------------- experimental page engines */
+
+// Scramjet and Ultraviolet run in the browser, through a service worker under /x/.
+// These are only their program files (no password needed to download them); pages
+// they open still go through the password-protected relay (/wisp/).
+// Scramjet and libcurl-transport are AGPL-3.0 and served unmodified; their source:
+// https://github.com/MercuryWorkshop/scramjet, https://github.com/MercuryWorkshop/libcurl-transport
+const ENGINE_DIRS = {
+  uv: path.join(__dirname, 'node_modules', '@titaniumnetwork-dev', 'ultraviolet', 'dist'),
+  scram: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'scramjet', 'dist'),
+  baremux: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'bare-mux', 'dist'),
+  libcurl: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'libcurl-transport', 'dist'),
+};
+const ENGINE_TYPES = { '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8',
+  '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.map': 'application/json' };
+
+function serveEngine(req, res, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Method not allowed');
+  let file;
+  const parts = pathname.split('/').filter(Boolean);              // ['x', ...]
+  if (parts.length === 1) file = path.join(PUBLIC, 'x', 'index.html');
+  else if (parts.length === 2 && /^(sw\.js|uv\.config\.js|index\.html)$/.test(parts[1])) file = path.join(PUBLIC, 'x', parts[1]);
+  else if (parts.length === 3 && ENGINE_DIRS[parts[1]] && /^[\w.-]+$/.test(parts[2])) file = path.join(ENGINE_DIRS[parts[1]], parts[2]);
+  // A proxied page asked for before the service worker took over: start again from the launcher.
+  if (!file && /^\/x\/(uv|scram)\/service\//.test(pathname)) {
+    return sendText(res, 200, '<!DOCTYPE html><meta charset="utf-8"><body style="font-family:system-ui;background:#0f1115;color:#9aa1b2;' +
+      'text-align:center;padding-top:20vh">This page needs the experimental engine running. Open it again from Simple Proxy.</body>',
+      'text/html; charset=utf-8');
+  }
+  if (!file) return sendText(res, 404, 'Not found');
+  fs.readFile(file, (err, data) => {
+    if (err) return sendText(res, 404, 'Not found');
+    res.writeHead(200, {
+      'content-type': ENGINE_TYPES[path.extname(file)] || 'application/octet-stream',
+      'cache-control': /index\.html$|sw\.js$/.test(file) ? 'no-cache' : 'public, max-age=86400',
+      'service-worker-allowed': '/x/',
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(req.method === 'HEAD' ? undefined : data);
+  });
 }
 
 /* ------------------------------------------------------------ admin page */
