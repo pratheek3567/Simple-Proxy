@@ -22,6 +22,8 @@ const GAMES = {
     url: 'https://madalin-cars-multiplayer.netlify.app/',
     files: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/Build\//i`,
     cache: 'mcm-files-v1', oldCaches: [], keys: 'mcm',
+    // The host's "Powered by Netlify" badge.
+    block: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/\.netlify\//i`,
   },
 };
 const G = GAMES[gameArg || 'msc2'];
@@ -205,6 +207,7 @@ swap('  async function curlFetch(url, opts, retried) {\n',
     });
   }
   async function curlFetch(url, opts, retried) {
+    if (${G.block || '/(?!)/'}.test(url)) return new Response('', { status: 404, statusText: 'Not Found' });
     if (GAME_FILES.test(url) && !(opts && opts.method && !/^GET$/i.test(opts.method)) && !(opts && opts.headers && (opts.headers.Range || opts.headers.range))) {
       try { return await fastFetch(url); } catch (e) { if (DEBUG) console.log('[simple-proxy] fast download failed, using the relay:', e && e.message); }
     }
