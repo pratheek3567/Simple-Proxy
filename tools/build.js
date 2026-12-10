@@ -16,7 +16,11 @@ const path = require('path');
 const zlib = require('zlib');
 
 const root = path.join(__dirname, '..');
-const app = fs.readFileSync(path.join(root, 'src', 'app.html'), 'utf8');
+// Games are baked in as base64, so their own <script> tags can't end the app's.
+const GAME_MARK = '/*GAME_APPLE_B64*/';
+const appSrc = fs.readFileSync(path.join(root, 'src', 'app.html'), 'utf8');
+if (appSrc.split(GAME_MARK).length !== 2) throw new Error(`src/app.html must contain ${GAME_MARK} exactly once`);
+const app = appSrc.split(GAME_MARK).join(fs.readFileSync(path.join(root, 'src', 'games', 'apple_catcher.html')).toString('base64'));
 const lib = fs.readFileSync(path.join(root, 'vendor', 'libcurl.js', 'libcurl_full.js'), 'utf8');
 const mb = (s) => (Buffer.byteLength(s) / 1024 / 1024).toFixed(2) + ' MB';
 
