@@ -2036,7 +2036,7 @@ return api;
   // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
   // This version (tools/build.js fills it in) and where newer ones are published.
-  var BUILD = {"id":"c1d3103fb311","date":"2026-12-10"};
+  var BUILD = {"id":"b4c43d0a4bd9","date":"2026-12-10"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2575,7 +2575,8 @@ return api;
 
   // Free public proxies: lists that volunteers keep up to date, tried a few at a time.
   var FREE_LISTS = ['https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt',
-                    'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt'];
+                    'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt',
+                    'https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks5&proxy_format=ipport&format=text'];
   var freeList = null, freeProxy = null, freeSpare = [], freeBad = {}, picking = null, exitInfo = null;
   async function loadFreeList() {
     var texts = await Promise.all(FREE_LISTS.map(function (u) { return rawCurl(u, null, 20000).catch(function () { return ''; }); }));
@@ -4352,6 +4353,17 @@ return api;
 
   // Set localStorage simpleProxyCurl.debug to 1 to log what pages load, in the console.
   var DEBUG = load('simpleProxyCurl.debug') === '1';
+  // Debug mode only: fetch a file through curl from the console, for finding why a site breaks.
+  // (window.postMessage({ spDebugFetch: url }) from this window; the text lands in #spDebugOut.)
+  if (DEBUG) window.addEventListener('message', function (e) {
+    if (e.source !== window || !e.data) return;
+    // ({ spDebugEval: code } runs code inside the active tab's page; the answer is logged.)
+    if (typeof e.data.spDebugEval === 'string') { var at = active(); if (at && at.doc && at.doc.alive) at.doc.send({ sp: at.doc.token, op: 'debugEval', code: e.data.spDebugEval }); return; }
+    if (typeof e.data.spDebugFetch !== 'string') return;
+    var out = document.getElementById('spDebugOut') || document.body.appendChild(Object.assign(document.createElement('textarea'), { id: 'spDebugOut', hidden: true }));
+    out.value = '(loading)';
+    curlFetch(e.data.spDebugFetch).then(function (r) { return r.text(); }).then(function (t) { out.value = t; }, function (err) { out.value = 'ERR ' + err; });
+  });
 
   // Like a browser: another site's answer is only readable if that site allows it.
   function corsOk(r, page, credentials) {
@@ -4761,6 +4773,9 @@ return api;
       if (typeof code !== 'string') return;
       var el = D.createElement('script');
       el.text = code;
+      // Keep the original's address: scripts read document.currentScript.src to find their other files.
+      var from = here && here.getAttribute('data-sp-src');
+      if (from) el.setAttribute('data-sp-src', from);
       if (here && here.parentNode) here.parentNode.insertBefore(el, here.nextSibling); else (D.head || D.documentElement).appendChild(el);
     } });
     var cur = new URL(CFG.url);
@@ -4795,7 +4810,14 @@ return api;
       W.console.error = function () { dbg('console.error', Array.prototype.map.call(arguments, String).join(' ')); return ce.apply(this, arguments); };
       // A heartbeat: if it stops, the page is stuck in a script.
       var beats = 0;
-      W.setInterval(function () { if (++beats <= 20) dbg('alive', 'state=' + D.readyState + ' body=' + (D.body ? D.body.innerHTML.length : -1)); }, 3000);
+      W.setInterval(function () {
+        if (++beats > 30) return;
+        // What the page is made of, so a page that grows without end shows what grows.
+        var tags = {}, all = D.getElementsByTagName('*'), scriptText = 0;
+        for (var i = 0; i < all.length; i++) { var n = all[i].localName; tags[n] = (tags[n] || 0) + 1; if (n === 'script') scriptText += (all[i].text || '').length; }
+        var top = Object.keys(tags).sort(function (a, b) { return tags[b] - tags[a]; }).slice(0, 5).map(function (k) { return k + ':' + tags[k]; }).join(' ');
+        dbg('alive', 'state=' + D.readyState + ' body=' + (D.body ? D.body.innerHTML.length : -1) + ' els=' + all.length + ' scriptText=' + scriptText + ' ' + top);
+      }, 1000);
       D.addEventListener('DOMContentLoaded', function () { dbg('event', 'DOMContentLoaded'); });
       W.addEventListener('load', function () { dbg('event', 'load'); });
     }
@@ -4862,6 +4884,10 @@ return api;
       } else if (d.op === 'ws') wsEvent(d);
       else if (d.op === 'pop') popTo(d);
       else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
+      else if (d.op === 'debugEval' && CFG.debug) {
+        var res; try { res = String((0, eval)(String(d.code))); } catch (x) { res = 'ERR ' + x; }
+        post({ op: 'log', text: 'eval: ' + res.slice(0, 6000) });
+      }
     }
     W.addEventListener('message', function (e) {
       var d = e.data, src = msgSource.call(e);
@@ -5392,6 +5418,81 @@ return api;
     }
     var realFetch = W.fetch.bind(W);
     W.fetch = spFetch;
+
+    /* -------- EventSource (live updates a site streams to the page) */
+    // The browser's own EventSource would connect to the site directly, outside curl.
+    // This one reads the stream through the page's fetch and hands out the same events.
+    function ES(url, opts) {
+      var es = this, target = new EventTarget(), ctrl = null, lastId = '', retry = 3000, closed = false;
+      var u = absU(url);
+      if (!u) throw new DOMException("Failed to construct 'EventSource': The URL '" + url + "' is invalid.", 'SyntaxError');
+      defProp(es, 'url', { value: u, enumerable: true });
+      defProp(es, 'withCredentials', { value: !!(opts && opts.withCredentials), enumerable: true });
+      es.readyState = 0;
+      es.onopen = es.onmessage = es.onerror = null;
+      es.addEventListener = target.addEventListener.bind(target);
+      es.removeEventListener = target.removeEventListener.bind(target);
+      es.dispatchEvent = function (ev) {
+        var h = es['on' + ev.type];
+        try { if (typeof h === 'function') h.call(es, ev); } catch (e) { setTimeout(function () { throw e; }); }
+        return target.dispatchEvent(ev);
+      };
+      es.close = function () { closed = true; es.readyState = 2; if (ctrl) try { ctrl.abort(); } catch (e) {} };
+      function fail(again) {
+        if (closed) return;
+        es.readyState = again ? 0 : 2;
+        es.dispatchEvent(new Event('error'));
+        if (again) setTimeout(connect, retry); else closed = true;
+      }
+      function connect() {
+        if (closed) return;
+        ctrl = new AbortController();
+        var headers = { accept: 'text/event-stream', 'cache-control': 'no-cache' };
+        if (lastId) headers['last-event-id'] = lastId;
+        spFetch(u, { headers: headers, signal: ctrl.signal, credentials: es.withCredentials ? 'include' : 'same-origin' }).then(function (r) {
+          if (closed) return;
+          var type = (r.headers.get('content-type') || '').toLowerCase();
+          if (!r.ok || type.indexOf('text/event-stream') < 0 || !r.body) return fail(r.status >= 500);
+          es.readyState = 1;
+          es.dispatchEvent(new Event('open'));
+          var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', data = [], evType = '', evId = null;
+          function line(l) {
+            if (l === '') {
+              if (evId !== null) lastId = evId;
+              if (data.length) {
+                es.dispatchEvent(new MessageEvent(evType || 'message', { data: data.join('\n'), origin: originOf(u), lastEventId: lastId }));
+              }
+              data = []; evType = ''; evId = null;
+              return;
+            }
+            if (l[0] === ':') return;
+            var i = l.indexOf(':'), f = i < 0 ? l : l.slice(0, i), v = i < 0 ? '' : l.slice(i + 1);
+            if (v[0] === ' ') v = v.slice(1);
+            if (f === 'data') data.push(v);
+            else if (f === 'event') evType = v;
+            else if (f === 'id' && v.indexOf('\0') < 0) evId = v;
+            else if (f === 'retry' && /^\d+$/.test(v)) retry = +v;
+          }
+          function pump() {
+            return reader.read().then(function (x) {
+              if (closed) return;
+              if (x.done) return fail(true);
+              buf += dec.decode(x.value, { stream: true });
+              var parts = buf.split(/\r\n|\r|\n/);
+              buf = parts.pop();
+              parts.forEach(line);
+              return pump();
+            });
+          }
+          return pump();
+        }).catch(function () { fail(true); });
+      }
+      setTimeout(connect, 0);
+    }
+    ES.CONNECTING = ES.prototype.CONNECTING = 0;
+    ES.OPEN = ES.prototype.OPEN = 1;
+    ES.CLOSED = ES.prototype.CLOSED = 2;
+    if (W.EventSource) W.EventSource = ES;
     function asset(u) {            // images, fonts and the like, without the page's own rules
       return call('fetch', { url: u, method: 'GET', headers: { accept: '*/*' }, asset: true, page: cur.href }).then(function (d) {
         if (d.status >= 400) throw new Error('HTTP ' + d.status);
@@ -5543,6 +5644,22 @@ return api;
       post({ op: 'state', url: cur.href, push: push, key: curKey });
     }
     HP.pushState = function (s, t, u) { changeState(s, u, true); };
+    // navigation.navigate(url) would send the frame itself to the real site.
+    if (W.navigation && W.Navigation) {
+      var navDone = function () { var p = Promise.resolve(); return { committed: p, finished: p }; };
+      try {
+        defProp(W.Navigation.prototype, 'navigate', { configurable: true, writable: true, value: function (u, o) {
+          o = o || {};
+          if (o.history === 'replace' || o.history === 'push' || !o.history) {
+            var a = absU(u);
+            if (a && a.split('#')[0] === cur.href.split('#')[0] && a.indexOf('#') > -1) nav(a);
+            else if (a) nav(a, { replace: o.history === 'replace' });
+          }
+          return navDone();
+        } });
+        defProp(W.Navigation.prototype, 'reload', { configurable: true, writable: true, value: function () { nav(cur.href, { reload: true }); return navDone(); } });
+      } catch (e) {}
+    }
     HP.replaceState = function (s, t, u) { changeState(s, u, false); };
     HP.back = function () { post({ op: 'hist', n: -1 }); };
     HP.forward = function () { post({ op: 'hist', n: 1 }); };
@@ -5761,7 +5878,10 @@ return api;
           try { real.postMessage({ spFrom: cur.origin }, '*'); } catch (e) {}
           real.postMessage(msg, '*', tr || []);
         },
-        focus: function () {}, blur: function () {}, close: function () {}, closed: false, length: 0
+        focus: function () {}, blur: function () {}, close: function () {}, closed: false, length: 0,
+        // Nothing on this page is an element of that frame. React checks x instanceof win.HTMLIFrameElement
+        // on frames whose address it can read, and crashed (CrazyGames) when the class was missing.
+        HTMLIFrameElement: function HTMLIFrameElement() {}, HTMLElement: function HTMLElement() {}, Element: function Element() {}, Node: function Node() {}
       };
       defProp(w, 'location', { get: function () { return loc; }, set: function (u) { info.go(u); } });
       w.window = w.self = w.frames = w;

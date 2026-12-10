@@ -16,6 +16,7 @@ const GAMES = {
     url: 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/MSC2-files/041/MSC2-WEBGL/',
     files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
     cache: 'msc2-files-v3', oldCaches: ['msc2-files-v1', 'msc2-files-v2'], keys: 'game',
+    play: 'https://madalin-cars.vercel.app/',
   },
   mcm: {
     name: 'Madalin Cars Multiplayer',
@@ -29,6 +30,7 @@ const GAMES = {
 const G = GAMES[gameArg || 'msc2'];
 if (!G) throw new Error('unknown game: ' + gameArg);
 const GAME = process.env.TEST_GAME || G.url;
+const PLAY_URL = process.env.PLAY_URL === undefined ? (G.play || '') : process.env.PLAY_URL;
 const NAME = G.name;
 let s = fs.readFileSync(path.join(repo, 'index.html'), 'utf8');
 
@@ -54,8 +56,11 @@ swap('</style>',
   '.fade{opacity:0;pointer-events:none!important}\n</style>');
 swap('<div class="toast" id="toast" hidden></div>',
   '<div class="toast" id="toast" hidden></div>\n' +
-  '<noscript><p style="font:16px system-ui,sans-serif;color:#fff;padding:24px">' + NAME +
-  ' needs JavaScript. Turn it on for this page, then reload.</p></noscript>\n' +
+  '<noscript><div style="font:16px/1.5 system-ui,sans-serif;color:#fff;background:#111;padding:24px;position:fixed;inset:0;z-index:99">' +
+  '<p><b>' + NAME + " can't start here: JavaScript is off for this file.</b></p>" +
+  (PLAY_URL ? '<p>Play it online instead: <a style="color:#8ab4ff" href="' + PLAY_URL + '">' + PLAY_URL.replace(/^https?:\/\//, '') + '</a></p>' : '') +
+  '<p>On a Chromebook, a file opened from the Files app\'s preview never runs JavaScript. Open the file in Chrome instead: ' +
+  'right-click it in Files, then <b>Open with</b> → <b>Chrome</b>.</p></div></noscript>\n' +
   '<div id="gq" class="fade" title="How sharp the game looks. Sharper is slower.">Graphics' +
   '<button type="button" data-q="fast">Fast</button><button type="button" data-q="normal">Normal</button>' +
   '<button type="button" data-q="sharp">Sharp</button><small>Alt+G</small></div>\n' +
@@ -74,9 +79,44 @@ swap('var UPDATE_AUTO = true;', 'var UPDATE_AUTO = false;');
 swap("var expEngine = EXP_NAMES[load(KEY_EXP)] ? load(KEY_EXP) : '';", "var expEngine = '';");
 swap('if (!tabs.length) newTab(); else render();',
   'document.body.classList.add("only");' +
-  'if (!tabs.length) newTab(' + JSON.stringify(GAME) + ', "curl"); else render();' +
+  // Always just the game: tabs saved from an earlier visit are dropped.
+  'while (tabs.length) { var old = tabs.pop(); if (old.el) old.el.remove(); if (old.frame) old.frame.remove(); }' +
+  'newTab(' + JSON.stringify(GAME) + ', "curl"); gameOnly = true;' +
   'setTimeout(function () { $("credit").classList.add("fade"); }, 8000);' +
   'showQuality(12000);');
+
+/* ---- only the game: home screen, settings, new tabs and the address bar do nothing ---- */
+swap('  function showHome(t) {\n', '  function showHome(t) {\n    if (gameOnly) return;\n');
+swap('  function openSettings(pane) {\n', '  function openSettings(pane) {\n    if (gameOnly) return;\n');
+swap('  function open(input) {\n', '  function open(input) {\n    if (gameOnly) return;\n');
+swap('  function closeTab(t) {\n', '  function closeTab(t) {\n    if (gameOnly) return;\n');
+swap('  function newTab(input, tabMode, background) {\n',
+  '  var gameOnly = false;\n  function newTab(input, tabMode, background) {\n    if (gameOnly && tabs.length) return active();\n');
+// Its own name instead of the app's.
+s = s.replace(/<!--\n  Simple Proxy: one self-contained file\.[\s\S]*?-->/, '<!-- ' + NAME + ' launcher -->');
+if (/Simple Proxy: one self-contained file/.test(s)) throw new Error('header comment not replaced');
+swap(`renderMessage(t, "Couldn't load that page",
+        (err && err.message ? err.message : String(err)) +
+        '. If this keeps happening, check the server and password with "Change server" in Settings (Alt+S) → Technical.');`,
+  `renderMessage(t, "The game couldn't start",
+        'Refresh the page to try again. The first time in a while, the game server can take up to a minute to wake up. (' +
+        (err && err.message ? err.message : String(err)) + ')');`);
+swap('<h1>Simple Proxy</h1>', '<h1>' + NAME + '</h1>');
+s = s.replace(/<a class="gh"[^>]*href="https:\/\/github\.com\/pratheek3567\/Simple-Proxy"[\s\S]*?<\/a>/g, '');
+swap("(t.title ? t.title + ' · ' : '') + 'Simple Proxy'", JSON.stringify(NAME));
+swap('Simple Proxy opens websites inside this page.', NAME + '.');
+swap("Enter your Simple Proxy server's address", "Enter the server's address");
+swap('your Simple Proxy server.', 'the server.');
+swap("'A new version of Simple Proxy is out. Settings (Alt+S) → About to update.'", "''");
+swap("var name = 'Simple Proxy.html';", 'var name = ' + JSON.stringify(NAME + '.html') + ';');
+swap("var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';", "var UPDATE_BASE = '';");
+// The game page never loads the experimental engines, so their credit line isn't needed here.
+s = s.replace(/<div class="srow"><div class="what"><b>Experimental engines<\/b>.*?Simple Proxy repository\.<\/span><\/div><\/div>/, '');
+s = s.replace('placeholder="https://simple-proxy-xxxx.onrender.com (or empty)"', 'placeholder="https://"');
+if (/Simple Proxy|Simple-Proxy/.test(s)) {
+  const m = s.match(/.{0,60}Simple.Proxy.{0,60}/);
+  throw new Error('still mentions the app: ' + (m && m[0]));
+}
 
 /* ---- graphics: how many pixels the game draws. Fewer is faster on a slow Chromebook ---- */
 const QKEY = 'simpleProxyCurl.' + G.keys + 'Quality';
@@ -113,10 +153,14 @@ swap('  function handleKey(k) {\n',
       setQuality(order[(order.indexOf(quality) + 1) % order.length]);
       return true;
     }
+    // The game page is only the game: no other shortcuts (no home screen, tabs or settings).
+    if (k.alt && !k.ctrl && (k.key === 'f' || k.key === 'F')) { toggleFull(); return true; }
+    return false;
 `);
 // Alt+G reaches the launcher even while the game has the keyboard.
 swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k))',
-     '(alt && !ctrl && /^(ArrowLeft|ArrowRight|[gGtTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k))');
+     '(alt && !ctrl && /^[gGfF]$/.test(k))');
+swap("var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||", 'var hit =');
 swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0,');
 swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
   "else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');\n" +
