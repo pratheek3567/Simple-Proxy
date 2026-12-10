@@ -20,6 +20,8 @@ A private web browser in a single file. Open it, enter the password, and browse 
 - **Hides your IP address.** Sites never see your own address.
 - **VPN (optional).** Click **VPN** or press **Alt+V** to turn it on or off at once. Use your own VPN's SOCKS5 server, or let the file pick free public proxies. If the VPN is on but not working, nothing is sent until it works. **What sites see** shows the address sites see right now, and **New route** switches to a different route at once.
 - **Encrypted.** In Private mode, pages are encrypted inside the file, so the server in between can't read them.
+- **Blocks ads and trackers.** In Private mode, requests to ad and tracking companies are dropped, so pages load faster and less of what you do is reported. Settings → General shows how many were blocked, and can turn it off.
+- **Built-in viewers.** PDFs open in the browser's own PDF viewer. Pictures (click to see full size), videos, sound, and text files such as JSON, CSV and code open in a viewer with a **Save** button. Anything else can be saved.
 - **Modern sites work:** sites built with JavaScript, logins, maps, embedded videos and widgets, live updates, and browser games such as Madalin Stunt Cars. Big games show their loading bar while they download.
 - **Full screen.** **Alt+F** hides the tabs and toolbar.
 - **Hide screen.** **Alt+B** turns the window black; press it again to come back. Click **hide screen** at the bottom of the home screen to pick another key (Alt+Q or Alt+Z), or to make it jump to a website of your choice instead.
@@ -27,6 +29,7 @@ A private web browser in a single file. Open it, enter the password, and browse 
 - **Settings.** The **⚙** button next to Home (or **Alt+S**) has everything in one place: mode, search engine, keyboard shortcuts, your server and relay, and an **Experimental** section.
 - **A game while pages load.** A slow page shows **Play Apple Catcher while you wait**. It tells you when your page is ready. Turn the button off in Settings.
 - **Experimental engines.** Settings → **Scramjet or Ultraviolet** (beta) can open pages with **Scramjet** or **Ultraviolet** instead. They run from your server and need your browser to allow service workers, so they may not work on every computer.
+- **Updates.** Settings → About shows your version and has **Check for updates**; the file also checks once a day and tells you when a new one is out. Opened as a file, **Update now** asks where to save: pick this same file to replace it, and it reloads with the new version. Opened from a website, it just loads again.
 - **Remembers your settings:** mode, search engine, VPN, full screen and the hide-screen choice all come back the next time you open the file.
 
 ### Keyboard shortcuts
@@ -56,7 +59,7 @@ These also work while a site has focus.
 
 ## Keeping the server awake
 
-Free servers on Render fall asleep after about 15 minutes without visitors, and the first page after that waits up to a minute. The server keeps itself awake by visiting its own address every 10 minutes (set `KEEP_AWAKE=off` to stop that). As a backup, the repository also visits it on a schedule (`.github/workflows/keep-awake.yml`), but GitHub often runs that much less often than asked.
+Free servers on Render fall asleep after about 15 minutes without visitors, and the first page after that waits up to a minute. Private mode doesn't wait: if your server doesn't answer within 8 seconds, it uses a public relay until your server is up, then goes back to it by itself (turn this off in Settings → Technical → **Backup relay**). Pages stay encrypted on the public relay; it can only see which sites you open. The server keeps itself awake by visiting its own address every 10 minutes (set `KEEP_AWAKE=off` to stop that). As a backup, the repository also visits it on a schedule (`.github/workflows/keep-awake.yml`), but GitHub often runs that much less often than asked.
 
 Stay on a host that runs a server all the time, like Render. Hosts such as Vercel and Netlify can't keep the connections the relay needs open, so the app wouldn't work there.
 
