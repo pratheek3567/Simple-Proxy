@@ -57,6 +57,12 @@
                      line-height:1; font-weight:500; }
   svg.ico { width:18px; height:18px; display:block; }
   #setOpenHome svg.ico { width:14px; height:14px; display:inline-block; vertical-align:-2px; margin-right:3px; }
+  #fullBlocked { position:fixed; left:50%; top:62px; transform:translateX(-50%); z-index:60; max-width:560px; width:calc(100% - 32px);
+    background:#1d2230; color:var(--text); border:1px solid #3a4256; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
+    box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; }
+  #fullBlocked[hidden] { display:none; }
+  #fullBlocked .grow { flex:1; }
+  #fullBlocked button { white-space:nowrap; }
   .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
   #setBtn.on { background:#232733; color:var(--accent); }
   .bar button.icon:disabled { opacity:.35; background:transparent; }
@@ -303,6 +309,8 @@
 &lt;/div&gt;
 &lt;div id=&quot;blackout&quot; tabindex=&quot;-1&quot; hidden&gt;&lt;/div&gt;
 &lt;div class=&quot;toast&quot; id=&quot;toast&quot; hidden&gt;&lt;/div&gt;
+&lt;div id=&quot;fullBlocked&quot; role=&quot;alert&quot; hidden&gt;&lt;div class=&quot;grow&quot;&gt;&lt;b&gt;Full mode looks blocked on this computer.&lt;/b&gt;&lt;br&gt;Chrome (often a school or work setting) won't open your server's pages inside this file. Private mode loads pages a different way and usually still works.&lt;/div&gt;
+  &lt;button type=&quot;button&quot; id=&quot;fullBlockedGo&quot;&gt;Open in Private mode&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;fullBlockedX&quot; aria-label=&quot;Close&quot;&gt;&amp;#215;&lt;/button&gt;&lt;/div&gt;
 &lt;div id=&quot;stage&quot;&gt;
   &lt;div id=&quot;home&quot;&gt;
   &lt;main&gt;
@@ -3206,6 +3214,7 @@ return api;
   // The server loads and rewrites the page; it is shown in a frame here, so the
   // tab stays on this file. Pages report their real address back for the bar.
   function openServer(t, url) {
+    $('fullBlocked').hidden = true;
     if (!server) return noServer(t, url);
     if (t.exp) { pushHistory(t, { url: url }); return openExp(t, url); }
     var my = ++t.navId;
@@ -3215,7 +3224,32 @@ return api;
       if (my === t.navId &amp;&amp; t.loading) setLoading(t, slowText(true));
     }, 7000);
     t.frame.src = server + '/go?url=' + encodeURIComponent(url);
+    // Pages from the server always say hello. A frame that loads but never does is showing
+    // Chrome's &quot;This page has been blocked&quot; instead (a school or work setting).
+    var f = t.frame;
+    var check = function () {
+      f.removeEventListener('load', check);
+      setTimeout(function () {
+        if (my !== t.navId || t.frame !== f || t.heardNav === my) return;
+        fullBlockedFor = { t: t, url: url };
+        $('fullBlocked').hidden = false;
+      }, 3500);
+    };
+    f.addEventListener('load', check);
   }
+  var fullBlockedFor = null;
+  $('fullBlockedX').addEventListener('click', function () { $('fullBlocked').hidden = true; });
+  $('fullBlockedGo').addEventListener('click', function () {
+    $('fullBlocked').hidden = true;
+    var b = fullBlockedFor; fullBlockedFor = null;
+    if (!b || tabs.indexOf(b.t) &lt; 0) return;
+    var t = b.t;
+    t.mode = 'curl'; t.exp = null;
+    if (t.id !== activeId) switchTo(t);
+    frameFor(t);
+    render();
+    go(t, { url: b.url }, false);
+  });
 
   // Experimental engines (Settings → Experimental): Scramjet or Ultraviolet, served by
   // the server under /x/ and run by a service worker there. They reach sites through
@@ -3250,6 +3284,7 @@ return api;
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object') return;
+    if (e.origin === server) { var heard = tabForWindow(e.source); if (heard) heard.heardNav = heard.navId; }
     if (d.type === 'simple-proxy:key' &amp;&amp; e.origin === server) { handleKey(d); return; }
     if (d.type === 'simple-proxy:note' &amp;&amp; e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
     if (e.origin !== server || d.type !== 'simple-proxy:location') return;

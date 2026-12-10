@@ -276,7 +276,8 @@ function errorPage(res, status, message) {
   const safe = String(message).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
   sendText(res, status, `<!DOCTYPE html><meta charset="utf-8"><title>Proxy error</title>
 <body style="font-family:system-ui;max-width:640px;margin:15vh auto;padding:0 20px;color:#222">
-<h1 style="font-size:22px">Couldn't load that page</h1><p>${safe}</p><p><a href="/">Back to the proxy home page</a></p></body>`,
+<h1 style="font-size:22px">Couldn't load that page</h1><p>${safe}</p><p><a href="/">Back to the proxy home page</a></p>
+<script>try { if (parent !== window) parent.postMessage({ type: 'simple-proxy:hello' }, '*'); } catch (e) {}</script></body>`,
   'text/html; charset=utf-8');
 }
 

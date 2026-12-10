@@ -56,6 +56,12 @@
                      line-height:1; font-weight:500; }
   svg.ico { width:18px; height:18px; display:block; }
   #setOpenHome svg.ico { width:14px; height:14px; display:inline-block; vertical-align:-2px; margin-right:3px; }
+  #fullBlocked { position:fixed; left:50%; top:62px; transform:translateX(-50%); z-index:60; max-width:560px; width:calc(100% - 32px);
+    background:#1d2230; color:var(--text); border:1px solid #3a4256; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
+    box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; }
+  #fullBlocked[hidden] { display:none; }
+  #fullBlocked .grow { flex:1; }
+  #fullBlocked button { white-space:nowrap; }
   .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
   #setBtn.on { background:#232733; color:var(--accent); }
   .bar button.icon:disabled { opacity:.35; background:transparent; }
@@ -302,6 +308,8 @@
 </div>
 <div id="blackout" tabindex="-1" hidden></div>
 <div class="toast" id="toast" hidden></div>
+<div id="fullBlocked" role="alert" hidden><div class="grow"><b>Full mode looks blocked on this computer.</b><br>Chrome (often a school or work setting) won't open your server's pages inside this file. Private mode loads pages a different way and usually still works.</div>
+  <button type="button" id="fullBlockedGo">Open in Private mode</button><button type="button" class="ghost" id="fullBlockedX" aria-label="Close">&#215;</button></div>
 <div id="stage">
   <div id="home">
   <main>
@@ -1684,6 +1692,7 @@
   // The server loads and rewrites the page; it is shown in a frame here, so the
   // tab stays on this file. Pages report their real address back for the bar.
   function openServer(t, url) {
+    $('fullBlocked').hidden = true;
     if (!server) return noServer(t, url);
     if (t.exp) { pushHistory(t, { url: url }); return openExp(t, url); }
     var my = ++t.navId;
@@ -1693,7 +1702,32 @@
       if (my === t.navId && t.loading) setLoading(t, slowText(true));
     }, 7000);
     t.frame.src = server + '/go?url=' + encodeURIComponent(url);
+    // Pages from the server always say hello. A frame that loads but never does is showing
+    // Chrome's "This page has been blocked" instead (a school or work setting).
+    var f = t.frame;
+    var check = function () {
+      f.removeEventListener('load', check);
+      setTimeout(function () {
+        if (my !== t.navId || t.frame !== f || t.heardNav === my) return;
+        fullBlockedFor = { t: t, url: url };
+        $('fullBlocked').hidden = false;
+      }, 3500);
+    };
+    f.addEventListener('load', check);
   }
+  var fullBlockedFor = null;
+  $('fullBlockedX').addEventListener('click', function () { $('fullBlocked').hidden = true; });
+  $('fullBlockedGo').addEventListener('click', function () {
+    $('fullBlocked').hidden = true;
+    var b = fullBlockedFor; fullBlockedFor = null;
+    if (!b || tabs.indexOf(b.t) < 0) return;
+    var t = b.t;
+    t.mode = 'curl'; t.exp = null;
+    if (t.id !== activeId) switchTo(t);
+    frameFor(t);
+    render();
+    go(t, { url: b.url }, false);
+  });
 
   // Experimental engines (Settings → Experimental): Scramjet or Ultraviolet, served by
   // the server under /x/ and run by a service worker there. They reach sites through
@@ -1728,6 +1762,7 @@
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object') return;
+    if (e.origin === server) { var heard = tabForWindow(e.source); if (heard) heard.heardNav = heard.navId; }
     if (d.type === 'simple-proxy:key' && e.origin === server) { handleKey(d); return; }
     if (d.type === 'simple-proxy:note' && e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
     if (e.origin !== server || d.type !== 'simple-proxy:location') return;
