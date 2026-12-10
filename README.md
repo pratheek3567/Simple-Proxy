@@ -19,7 +19,7 @@ A web browser in a single file. Open it, enter the password, and browse any site
 - **Bookmarks and history.** **☆** bookmarks a page. Bookmarks and your last 100 pages are on the home screen, with **Clear history**. They stay in your browser only.
 - **VPN (optional).** Click **VPN** or press **Alt+V** to turn it on or off at once. Use your own VPN's SOCKS5 server, or let the file pick free public proxies. If the VPN is on but not working, nothing is sent until it works. **What sites see** shows the address sites see right now, and **New route** switches to a different route at once.
 - **Blocks ads and trackers.** In Private mode, requests to ad and tracking companies are dropped, so pages load faster and less of what you do is reported. Settings → General shows how many were blocked, and can turn it off.
-- **Built-in viewers.** PDFs open in the browser's own PDF viewer. Pictures (click to see full size), videos, sound, and text files such as JSON, CSV and code open in a viewer with a **Save** button. Anything else can be saved.
+- **Built-in viewers.** PDFs open in the browser's own PDF viewer. YouTube opens in a light player and search of its own in Private mode (YouTube's own pages are too heavy for it), with quality choice and "Show more". Pictures (click to see full size), videos, sound, and text files such as JSON, CSV and code open in a viewer with a **Save** button. Anything else can be saved.
 - **Modern sites work:** sites built with JavaScript, logins, maps, embedded videos and widgets, live updates, and browser games such as Madalin Stunt Cars. Big games show their loading bar while they download.
 - **Full screen.** **Alt+F** hides the tabs and toolbar.
 - **Hide screen.** **Alt+B** turns the window black; press it again to come back. Click **hide screen** at the bottom of the home screen to pick another key (Alt+Q or Alt+Z), or to make it jump to a website of your choice instead.
@@ -68,9 +68,9 @@ Besides `index.html`, the app comes as a block of HTML to paste into a site buil
 ## What doesn't work
 
 - Protected video (Netflix and similar).
-- Some sites block shared addresses: YouTube may refuse to play videos, and Google Search may show a robot check (the search then moves to another engine).
+- Some sites block shared addresses: Google Search may show a robot check (the search then moves to another engine).
 - Some "Verify you are human" checks don't always pass.
-- YouTube doesn't work in Private mode yet: a video page carries about 14 MB of scripts, and the page freezes while running them.
+- YouTube search always works, but videos play only if YouTube accepts the relay's address. It blocks the shared public relays ("Sign in to confirm you're not a bot"). The player then tries some free proxies and a Piped server, which often fail too. Your own server's relay, or your own VPN, is more likely to work.
 - On CrazyGames the site works, but its games don't start yet.
 
 ## Use it responsibly

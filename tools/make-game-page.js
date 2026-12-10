@@ -207,7 +207,7 @@ swap('  var configured = !!server && !!token;',
 swap('pwGate = checkPassword(server, token, "Couldn\'t confirm your password with the server. Enter it again.")',
      'pwGate = Promise.resolve(null)');
 // A VPN set up in the main proxy file (same storage when both open from the computer) isn't used here.
-swap('var proxy = await vpnProxy();', 'var proxy = null;');
+swap('var proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();', 'var proxy = null;');
 
 /* ---- fast downloads of the game's own files, kept in the browser after the first time ---- */
 swap('  async function curlFetch(url, opts, retried) {\n',
