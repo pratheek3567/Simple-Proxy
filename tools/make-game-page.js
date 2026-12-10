@@ -1,7 +1,7 @@
-// Makes the public Madalin Stunt Cars 2 page from the built Simple Proxy file: no password,
-// uses the server's game-only relay, and downloads the game's files through the server's
-// fast game-file door (kept in the browser after the first time).
-// Usage: node tools/make-game-page.js . <output file> [server address] [msc2]
+// Makes a public game page (Madalin Stunt Cars 2, or Madalin Cars Multiplayer) from the built
+// Simple Proxy file: no password, uses the server's game-only relay, and downloads the game's
+// files through the server's fast game-file door (kept in the browser after the first time).
+// Usage: node tools/make-game-page.js . <output file> [server address] [msc2|mcm]
 //        (run "node tools/build.js" first)
 // The server needs GAME_SITES set to the address the page will run from.
 'use strict';
@@ -16,6 +16,14 @@ const GAMES = {
     url: 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/MSC2-files/041/MSC2-WEBGL/',
     files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
     cache: 'msc2-files-v3', oldCaches: ['msc2-files-v1', 'msc2-files-v2'], keys: 'game',
+  },
+  mcm: {
+    name: 'Madalin Cars Multiplayer',
+    url: 'https://madalin-cars-multiplayer.netlify.app/',
+    files: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/Build\//i`,
+    cache: 'mcm-files-v1', oldCaches: [], keys: 'mcm',
+    // The host's "Powered by Netlify" badge.
+    block: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/\.netlify\//i`,
   },
 };
 const G = GAMES[gameArg || 'msc2'];
