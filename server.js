@@ -983,4 +983,22 @@ server.listen(PORT, HOST, () => {
   console.log(wisp ? '  Private-mode relay: on (/wisp/)' : '  Private-mode relay: off (run "npm install" to turn it on)');
   console.log(WS ? '  WebSockets in Full mode: on' : '  WebSockets in Full mode: off (run "npm install" to turn them on)');
   console.log(PASSWORD ? '  Password protection is ON.' : '  No password set. Set PROXY_PASSWORD before putting this online.');
+  stayAwake();
 });
+
+// Free Render servers sleep after 15 minutes without a visit, and the first page after
+// that waits up to a minute. GitHub's scheduled visits come about once an hour, so the
+// server also visits its own public address every 10 minutes. Render sets
+// RENDER_EXTERNAL_URL; KEEP_AWAKE_URL sets another address; KEEP_AWAKE=off turns it off.
+function stayAwake() {
+  const base = process.env.KEEP_AWAKE_URL || process.env.RENDER_EXTERNAL_URL;
+  if (!base || /^(off|false|0)$/i.test(process.env.KEEP_AWAKE || '')) return;
+  const url = base.replace(/\/+$/, '') + '/__proxy/health';
+  const visit = () => {
+    const req = (url.startsWith('http:') ? http : require('https')).get(url, { timeout: 30000 }, (res) => res.resume());
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => {});
+  };
+  setInterval(visit, 10 * 60 * 1000).unref();
+  console.log('  Staying awake: visits ' + url + ' every 10 minutes.');
+}
