@@ -1,17 +1,34 @@
-// Makes the public Madalin Stunt Cars page from the built Simple Proxy file: no password,
-// uses the server's game-only relay, and downloads the game's files through the server's
-// fast game-file door (cached in the browser after the first time).
-// Usage: node tools/make-game-page.js . <output file> [server address]   (run "node tools/build.js" first)
+// Makes a public game page (Madalin Stunt Cars 2, or Madalin Cars Multiplayer) from the built
+// Simple Proxy file: no password, uses the server's game-only relay, and downloads the game's
+// files through the server's fast game-file door (kept in the browser after the first time).
+// Usage: node tools/make-game-page.js . <output file> [server address] [msc2|mcm]
+//        (run "node tools/build.js" first)
 // The server needs GAME_SITES set to the address the page will run from.
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const [repo, outFile, serverArg] = process.argv.slice(2);
+const [repo, outFile, serverArg, gameArg] = process.argv.slice(2);
 const SERVER = (serverArg || 'https://simple-proxy-xsjo.onrender.com').replace(/\/+$/, '');
-let s = fs.readFileSync(path.join(repo, 'index.html'), 'utf8');
 
-const GAME = process.env.TEST_GAME || 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/MSC2-files/041/MSC2-WEBGL/';
-const NAME = 'Madalin Stunt Cars 2';
+const GAMES = {
+  msc2: {
+    name: 'Madalin Stunt Cars 2',
+    url: 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/MSC2-files/041/MSC2-WEBGL/',
+    files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
+    cache: 'msc2-files-v3', oldCaches: ['msc2-files-v1', 'msc2-files-v2'], keys: 'game',
+  },
+  mcm: {
+    name: 'Madalin Cars Multiplayer',
+    url: 'https://madalin-cars-multiplayer.netlify.app/',
+    files: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/Build\//i`,
+    cache: 'mcm-files-v1', oldCaches: [], keys: 'mcm',
+  },
+};
+const G = GAMES[gameArg || 'msc2'];
+if (!G) throw new Error('unknown game: ' + gameArg);
+const GAME = process.env.TEST_GAME || G.url;
+const NAME = G.name;
+let s = fs.readFileSync(path.join(repo, 'index.html'), 'utf8');
 
 function swap(from, to, all) {
   const n = s.split(from).length - 1;
@@ -19,27 +36,118 @@ function swap(from, to, all) {
   s = s.split(from).join(to);
 }
 
-/* ---- same look as the personal game file: game only, click to play full screen ---- */
-swap('<title>Simple Proxy</title>', '<title>' + NAME + ' (unofficial launcher)</title>');
+/* ---- just the game: no tabs or menus, opens straight into it ---- */
+swap('<title>Simple Proxy</title>', '<title>' + NAME + '</title>');
 swap('</style>',
   'body.only #chrome{display:none!important}\n' +
-  '#playFs{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(0,0,0,.6);' +
-  'color:#fff;font:600 22px system-ui,sans-serif;cursor:pointer;border:0;width:100%}\n' +
-  '#playFs small{font:400 12px system-ui,sans-serif;opacity:.75;max-width:520px;text-align:center;line-height:1.5}\n' +
-  '#playFs a{color:#8ab4ff}\n</style>');
+  'body.only #playBtn{display:none!important}\n' +
+  '#credit{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:6px 10px;text-align:center;font:12px system-ui,sans-serif;color:#ccc;' +
+  'background:rgba(0,0,0,.55);transition:opacity .6s;pointer-events:none}\n' +
+  '#credit a{color:#8ab4ff;pointer-events:auto}\n' +
+  '#gq{position:fixed;top:8px;right:8px;z-index:45;display:flex;gap:4px;align-items:center;padding:4px 6px;border-radius:8px;' +
+  'background:rgba(20,20,24,.85);color:#ddd;font:12px system-ui,sans-serif;transition:opacity .6s}\n' +
+  '#gq button{font:inherit;color:#ddd;background:#2a2a30;border:1px solid #444;border-radius:6px;padding:3px 8px;cursor:pointer}\n' +
+  '#gq button.on{background:#3b6ff5;border-color:#3b6ff5;color:#fff}\n' +
+  '#gq small{opacity:.6;margin-left:4px}\n' +
+  '.fade{opacity:0;pointer-events:none!important}\n</style>');
 swap('<div class="toast" id="toast" hidden></div>',
-  '<div class="toast" id="toast" hidden></div>\n<button type="button" id="playFs" hidden>Click to play full screen' +
-  '<small>Unofficial launcher. ' + NAME + ' is made by Madalin Games and loads from their site, ' +
-  '<a href="https://www.madalingames.com/" target="_blank" rel="noopener">madalingames.com</a>.</small></button>');
+  '<div class="toast" id="toast" hidden></div>\n' +
+  '<noscript><p style="font:16px system-ui,sans-serif;color:#fff;padding:24px">' + NAME +
+  ' needs JavaScript. Turn it on for this page, then reload.</p></noscript>\n' +
+  '<div id="gq" class="fade" title="How sharp the game looks. Sharper is slower.">Graphics' +
+  '<button type="button" data-q="fast">Fast</button><button type="button" data-q="normal">Normal</button>' +
+  '<button type="button" data-q="sharp">Sharp</button><small>Alt+G</small></div>\n' +
+  '<div id="credit">Unofficial launcher. ' + NAME + ' is made by Madalin Games. ' +
+  '<a href="https://www.madalingames.com/" target="_blank" rel="noopener">madalingames.com</a></div>');
 swap("full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history'",
-     "full: 'simpleProxyCurl.gameFull', history: 'simpleProxyCurl.gameHistory'");
+     "full: 'simpleProxyCurl." + G.keys + "Full', history: 'simpleProxyCurl." + G.keys + "History'");
 swap('Full screen. Press Alt+F to show the tabs again.', 'Full screen. Press Esc to leave it.', true);
 swap("if ($('blackout').hidden) document.title = title;", "if ($('blackout').hidden) document.title = " + JSON.stringify(NAME) + ';');
+// Settings saved by the Simple Proxy file (same storage when both open from the computer)
+// must not change how the game opens.
+swap("var runScripts = load(KEY.scripts) !== '0';", 'var runScripts = true;');
+swap("var expEngine = EXP_NAMES[load(KEY_EXP)] ? load(KEY_EXP) : '';", "var expEngine = '';");
 swap('if (!tabs.length) newTab(); else render();',
   'document.body.classList.add("only");' +
   'if (!tabs.length) newTab(' + JSON.stringify(GAME) + ', "curl"); else render();' +
-  'var pf = $("playFs"); if (!(document.fullscreenElement || document.webkitFullscreenElement)) pf.hidden = false;' +
-  'pf.onclick = function (e) { if (e.target.tagName === "A") return; pf.hidden = true; setFull(true, true); };');
+  'setTimeout(function () { $("credit").classList.add("fade"); }, 8000);' +
+  'showQuality(12000);');
+
+/* ---- graphics: how many pixels the game draws. Fewer is faster on a slow Chromebook ---- */
+const QKEY = 'simpleProxyCurl.' + G.keys + 'Quality';
+swap('  function handleKey(k) {\n',
+`  var QUALITY = { fast: 0.75, normal: 1, sharp: Math.max(1.5, window.devicePixelRatio || 1) };
+  var quality = QUALITY[load(${JSON.stringify(QKEY)})] ? load(${JSON.stringify(QKEY)}) : 'normal';
+  window.__spGameDpr = QUALITY[quality];
+  var qTimer = 0;
+  function showQuality(ms) {
+    var box = $('gq');
+    box.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.q === quality); });
+    box.classList.remove('fade');
+    clearTimeout(qTimer);
+    qTimer = setTimeout(function () { box.classList.add('fade'); }, ms || 4000);
+  }
+  function setQuality(q) {
+    if (!QUALITY[q]) return;
+    quality = q; store(${JSON.stringify(QKEY)}, q);
+    window.__spGameDpr = QUALITY[q];
+    tabs.forEach(function (t) { if (t.doc && t.doc.alive) t.doc.send({ sp: t.doc.token, op: 'dpr', v: QUALITY[q] }); });
+    showQuality();
+    toast('Graphics: ' + q.charAt(0).toUpperCase() + q.slice(1) + (q === 'sharp' ? '. If it lags, pick Normal or Fast.' : ''));
+  }
+  $('gq').addEventListener('click', function (e) {
+    var q = e.target && e.target.dataset && e.target.dataset.q;
+    if (!q) return;
+    setQuality(q);
+    // Give the keyboard back to the game.
+    tabs.forEach(function (t) { try { if (t.frame) t.frame.contentWindow.focus(); } catch (x) {} });
+  });
+  function handleKey(k) {
+    if (k.alt && !k.ctrl && (k.key === 'g' || k.key === 'G')) {
+      var order = ['fast', 'normal', 'sharp'];
+      setQuality(order[(order.indexOf(quality) + 1) % order.length]);
+      return true;
+    }
+`);
+// Alt+G reaches the launcher even while the game has the keyboard.
+swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIhHsSbBqQzZ1-9])$/.test(k))',
+     '(alt && !ctrl && /^(ArrowLeft|ArrowRight|[gGtTwWvVfFiIhHsSbBqQzZ1-9])$/.test(k))');
+swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0,');
+swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
+  "else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');\n" +
+  "      else if (d.op === 'dpr') { spDpr = +d.v || 0; try { W.dispatchEvent(new Event('resize')); } catch (e) {} }");
+
+/* ---- inside the game's page ---- */
+swap('    var EP = Event.prototype, realPD = EP.preventDefault;',
+`    // The game draws at the chosen sharpness (window.devicePixelRatio is what it reads).
+    var spDpr = +CFG.dpr || 0;
+    try {
+      var dprDesc = Object.getOwnPropertyDescriptor(W, 'devicePixelRatio') || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(W), 'devicePixelRatio');
+      var realDpr = function () { try { return dprDesc && dprDesc.get ? dprDesc.get.call(W) : 1; } catch (e) { return 1; } };
+      defProp(W, 'devicePixelRatio', { get: function () { return spDpr || realDpr(); }, configurable: true });
+    } catch (e) {}
+    // Keys can get stuck held down when a key-up never arrives (the page lost the keyboard
+    // for a moment), so the car keeps braking or reversing. Let go of every key the game
+    // thinks is held whenever the page loses the keyboard.
+    (function () {
+      var held = new Map();
+      W.addEventListener('keydown', function (e) {
+        if (e.isTrusted) held.set(e.code || e.key, { key: e.key, code: e.code, keyCode: e.keyCode, target: e.target });
+      }, true);
+      W.addEventListener('keyup', function (e) { held.delete(e.code || e.key); }, true);
+      function letGo() {
+        if (!held.size) return;
+        var keys = Array.from(held.values()); held.clear();
+        keys.forEach(function (k) {
+          var ev = new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true, cancelable: true });
+          try { Object.defineProperty(ev, 'keyCode', { get: function () { return k.keyCode; } }); Object.defineProperty(ev, 'which', { get: function () { return k.keyCode; } }); } catch (e) {}
+          try { (k.target && k.target.isConnected ? k.target : W).dispatchEvent(ev); } catch (e) {}
+        });
+      }
+      W.addEventListener('blur', letGo);
+      D.addEventListener('visibilitychange', function () { if (D.hidden) letGo(); });
+    })();
+    var EP = Event.prototype, realPD = EP.preventDefault;`);
 
 /* ---- public: no password, the server's game-only relay ---- */
 swap('  var configured = !!server && !!token;',
@@ -54,10 +162,10 @@ swap('var proxy = await vpnProxy();', 'var proxy = null;');
 
 /* ---- fast downloads of the game's own files, kept in the browser after the first time ---- */
 swap('  async function curlFetch(url, opts, retried) {\n',
-`  var GAME_FILES = /^https:\\/\\/www\\.madalingames\\.com\\/wp-content\\/uploads\\/games\\/webgl\\//i;
-  var GAME_CACHE = 'msc2-files-v3';
-  // Copies saved by the first version could still be packed; throw them away.
-  try { if (window.caches) ['msc2-files-v1', 'msc2-files-v2'].forEach(function (n) { caches.delete(n).catch(function () {}); }); } catch (e) {}
+`  var GAME_FILES = ${G.files};
+  var GAME_CACHE = ${JSON.stringify(G.cache)};
+  // Copies saved by older versions could still be packed; throw them away.
+  try { if (window.caches) ${JSON.stringify(G.oldCaches)}.forEach(function (n) { caches.delete(n).catch(function () {}); }); } catch (e) {}
   async function gameCache() {
     try { return window.caches && window.isSecureContext ? await caches.open(GAME_CACHE) : null; } catch (e) { return null; }
   }
@@ -101,11 +209,6 @@ swap('  async function curlFetch(url, opts, retried) {\n',
       try { return await fastFetch(url); } catch (e) { if (DEBUG) console.log('[simple-proxy] fast download failed, using the relay:', e && e.message); }
     }
 `);
-
-/* ---- less lag on sharp screens: the game draws at normal resolution ---- */
-swap('    var EP = Event.prototype, realPD = EP.preventDefault;',
-  '    try { if ((W.devicePixelRatio || 1) > 1) defProp(W, "devicePixelRatio", { get: function () { return 1; }, configurable: true }); } catch (e) {}\n' +
-  '    var EP = Event.prototype, realPD = EP.preventDefault;');
 
 // For testing against a pretend game on this computer.
 if (process.env.TEST_FILES) {
