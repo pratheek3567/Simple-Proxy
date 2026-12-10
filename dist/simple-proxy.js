@@ -1958,10 +1958,12 @@ return api;
     await startCurl();
     await ensureRelay();   // tickets last 15 minutes; this also renews them in time
     var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
-    var proxy = await vpnProxy();    // with the VPN on and not working, nothing goes out without it
+    // A proxy the caller chose (opts.proxy) wins; with the VPN on and not working, nothing goes out without it.
+    var proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();
     try {
       var params = { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow',
                      credentials: opts.credentials || 'include' };
+      if (opts.signal) params.signal = opts.signal;
       if (proxy) params.proxy = proxy;
       var body = await libcurl.HTTPSession.create_options(params);
       var jar = params.credentials === 'omit' ? null : jarFile();   // right before the request starts
@@ -1969,6 +1971,7 @@ return api;
       relayUsed = true;
       return r;
     } catch (err) {
+      if (opts.proxy !== undefined) throw err;
       // A free proxy that stopped working: change to another one.
       if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
       if (proxy && vpn.type === 'socks') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
@@ -2993,6 +2996,14 @@ return api;
     setLoading(t, curlReady ? 'Loading…' : 'Starting…');
     // A saved password must be confirmed by the server before any page loads.
     if (pwGate && !(await pwGate)) return;
+    // YouTube: this file's own player and search (see ytRoute).
+    var ytr = t.mode !== 'server' && !req.method && ytRoute(req.url);
+    if (ytr) {
+      try { await ytShow(t, my, ytr, req.url, push); }
+      catch (err) { if (my === t.navId) renderMessage(t, "Couldn't load YouTube", (err && err.message || String(err)) + '. If this keeps happening, try another relay in Settings (Alt+S).'); }
+      finally { if (my === t.navId) setLoading(t, ''); }
+      return;
+    }
     var slow = setTimeout(function () { showSlow(t, my, false, hostOf(req.url).replace(/^www./, '')); }, 7000);
 
     try {
@@ -3047,6 +3058,533 @@ return api;
     } finally {
       clearTimeout(slow);
       if (my === t.navId) setLoading(t, '');
+    }
+  }
+
+  /* ------------------------------------------------- YouTube */
+  // YouTube's own pages carry about 14 MB of scripts, which freeze a page in Private mode.
+  // Its videos and searches are shown instead with a small player and result list of this
+  // file's own, made from the same data YouTube's apps use. Videos stream in pieces.
+  var YT_HOST = /^((www|m|music)\.)?youtube\.com$|^youtu\.be$|^(www\.)?youtube-nocookie\.com$/i;
+  var YT_WEB = { clientName: 'WEB', clientVersion: '2.20251205.01.00', hl: 'en', gl: 'US' };
+  var YT_PLAYERS = [
+    { id: 28, ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+      client: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', androidSdkVersion: 32,
+                osName: 'Android', osVersion: '12L', hl: 'en', gl: 'US' } },
+    { id: 5, ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+      client: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2',
+                osName: 'iPhone', osVersion: '18.3.2.22D82', hl: 'en', gl: 'US' } },
+    { id: 3, ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip',
+      client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 30, osName: 'Android', osVersion: '11', hl: 'en', gl: 'US' } },
+    { id: 2, ua: 'Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)',
+      client: { clientName: 'MWEB', clientVersion: '2.20251205.01.00', hl: 'en', gl: 'US' } },
+    { id: 7, ua: 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version',
+      client: { clientName: 'TVHTML5', clientVersion: '7.20251205.13.00', hl: 'en', gl: 'US' } }
+  ];
+  var YT_QUALITY = 'simpleProxyCurl.ytQuality';
+
+  // What a YouTube address shows here: a video, a search, or (null) YouTube's own page.
+  function ytRoute(url) {
+    var u;
+    try { u = new URL(url); } catch (e) { return null; }
+    if (!YT_HOST.test(u.hostname) || u.searchParams.has('sp-own')) return null;
+    var p = u.pathname.replace(/\/+$/, '') || '/', id = null, m;
+    if (/^youtu\.be$/i.test(u.hostname)) id = p.slice(1);
+    else if (p === '/watch') id = u.searchParams.get('v');
+    else if ((m = /^\/(shorts|embed|live|v)\/([\w-]{11})$/.exec(p))) id = m[2];
+    if (id && /^[\w-]{11}$/.test(id)) {
+      var tm = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(u.searchParams.get('t') || u.searchParams.get('start') || '');
+      return { kind: 'watch', id: id, start: tm ? (+tm[1] || 0) * 3600 + (+tm[2] || 0) * 60 + (+tm[3] || 0) : 0 };
+    }
+    if (p === '/results') return { kind: 'search', q: u.searchParams.get('search_query') || u.searchParams.get('q') || '' };
+    if (p === '/' || p === '/feed/trending' || p === '/feed/explore') return { kind: 'search', q: '' };
+    return null;
+  }
+
+  async function ytApi(path, body, pl, proxy, ms) {
+    var client = pl ? pl.client : YT_WEB;
+    var ctrl = new AbortController(), timer = ms ? setTimeout(function () { ctrl.abort(); }, ms) : 0;
+    var r = await curlFetch('https://www.youtube.com/youtubei/v1/' + path + '?prettyPrint=false', {
+      method: 'POST', credentials: 'omit',
+      headers: Object.assign({ 'Content-Type': 'application/json', Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/',
+                               'X-YouTube-Client-Name': String(pl ? pl.id : 1), 'X-YouTube-Client-Version': client.clientVersion },
+                             pl ? { 'User-Agent': pl.ua } : {}),
+      body: JSON.stringify(Object.assign({ context: { client: client } }, body)),
+      proxy: proxy, signal: ms ? ctrl.signal : undefined
+    }).finally(function () { clearTimeout(timer); });
+    if (!r.ok) throw new Error('YouTube answered with error ' + r.status);
+    return r.json();
+  }
+
+  // Text of YouTube's text objects: { simpleText }, { runs: [{ text }] } or { content }.
+  function ytText(x) {
+    if (!x) return '';
+    if (typeof x === 'string') return x;
+    if (x.simpleText) return x.simpleText;
+    if (x.runs) return x.runs.map(function (r) { return r.text || ''; }).join('');
+    if (x.content) return x.content;
+    return '';
+  }
+  function ytThumb(list) {
+    list = (list || []).filter(function (t) { return t && t.url; });
+    var best = list.sort(function (a, b) { return (b.width || 0) - (a.width || 0); }).filter(function (t) { return !t.width || t.width <= 480; })[0] || list[0];
+    return best ? abs(best.url, 'https://i.ytimg.com/') : '';
+  }
+  // Finds the videos in an answer, whatever kind of list YouTube put them in.
+  function ytVideos(node, out, seen) {
+    out = out || []; seen = seen || {};
+    if (!node || typeof node !== 'object') return out;
+    if (Array.isArray(node)) { node.forEach(function (n) { ytVideos(n, out, seen); }); return out; }
+    var v = node.videoRenderer || node.compactVideoRenderer || node.gridVideoRenderer || node.reelItemRenderer;
+    if (v && v.videoId && !seen[v.videoId]) {
+      seen[v.videoId] = 1;
+      out.push({ id: v.videoId, title: ytText(v.title) || ytText(v.headline),
+                 by: ytText(v.ownerText || v.longBylineText || v.shortBylineText),
+                 len: ytText(v.lengthText) || (v.thumbnailOverlays || []).map(function (o) { return o.thumbnailOverlayTimeStatusRenderer ? ytText(o.thumbnailOverlayTimeStatusRenderer.text) : ''; }).join(''),
+                 info: [ytText(v.shortViewCountText || v.viewCountText), ytText(v.publishedTimeText)].filter(Boolean).join(' · '),
+                 thumb: ytThumb(v.thumbnail && v.thumbnail.thumbnails) || 'https://i.ytimg.com/vi/' + v.videoId + '/mqdefault.jpg' });
+      return out;
+    }
+    var l = node.lockupViewModel;
+    if (l && l.contentId && /VIDEO/.test(l.contentType || '') && !seen[l.contentId]) {
+      seen[l.contentId] = 1;
+      var md = (l.metadata && l.metadata.lockupMetadataViewModel) || {};
+      var rows = (((md.metadata || {}).contentMetadataViewModel || {}).metadataRows || []).map(function (r) {
+        return (r.metadataParts || []).map(function (p) { return ytText(p.text); }).filter(Boolean).join(' · ');
+      });
+      var len = '';
+      JSON.stringify(l.contentImage || {}).replace(/"text":"(\d+(?::\d+){1,2})"/, function (a, d) { len = d; });
+      out.push({ id: l.contentId, title: ytText(md.title), by: rows[0] || '', info: rows.slice(1).join(' · '), len: len,
+                 thumb: 'https://i.ytimg.com/vi/' + l.contentId + '/mqdefault.jpg' });
+      return out;
+    }
+    for (var k in node) if (typeof node[k] === 'object') ytVideos(node[k], out, seen);
+    return out;
+  }
+
+  var YT_CSS = 'body{margin:0;background:#0f0f0f;color:#f1f1f1;font:14px Roboto,system-ui,sans-serif}' +
+    'a{color:inherit;text-decoration:none}.top{position:sticky;top:0;z-index:3;display:flex;gap:12px;align-items:center;padding:8px 16px;background:#0f0f0f;border-bottom:1px solid #272727}' +
+    '.logo{font-weight:700;font-size:18px;white-space:nowrap}.logo span{background:#f00;color:#fff;border-radius:6px;padding:0 6px;margin-right:4px}' +
+    'form{flex:1;display:flex;max-width:640px;margin:0 auto}input[type=search]{flex:1;min-width:0;background:#121212;color:#f1f1f1;border:1px solid #303030;border-radius:20px 0 0 20px;padding:8px 14px;font-size:15px;outline:none}' +
+    'input[type=search]:focus{border-color:#3ea6ff}button{background:#222;color:#f1f1f1;border:1px solid #303030;border-left:0;border-radius:0 20px 20px 0;padding:0 18px;cursor:pointer;font-size:14px}' +
+    '.wrap{max-width:1280px;margin:0 auto;padding:16px}.watch{display:flex;gap:24px;align-items:flex-start}.main{flex:1;min-width:0}.side{width:380px;flex-shrink:0}' +
+    '@media (max-width:1000px){.watch{display:block}.side{width:auto;margin-top:20px}}' +
+    'video{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;display:block}h1{font-size:20px;margin:12px 0 6px;line-height:1.3}' +
+    '.meta{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;color:#aaa}.meta b{color:#f1f1f1}.state{color:#aaa;font-size:13px;margin-left:auto}' +
+    'select{background:#272727;color:#f1f1f1;border:0;border-radius:16px;padding:6px 10px}' +
+    '.desc{display:block;background:#272727;border-radius:12px;padding:12px;margin-top:12px;white-space:pre-wrap;word-break:break-word;line-height:1.45;max-height:7.5em;overflow:hidden;cursor:pointer}' +
+    '#more:checked+.desc{max-height:none}#more{display:none}.desc a{color:#3ea6ff}' +
+    '.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px 16px}.side .list{grid-template-columns:1fr;gap:10px}' +
+    '.v{display:block}.side .v{display:flex;gap:8px}.th{position:relative;display:block;aspect-ratio:16/9;background:#272727;border-radius:12px;overflow:hidden}' +
+    '.side .th{width:168px;flex-shrink:0;border-radius:8px}.th img{width:100%;height:100%;object-fit:cover;display:block}' +
+    '.len{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.8);border-radius:4px;padding:1px 4px;font-size:12px;font-weight:500}' +
+    '.t{display:block;font-weight:500;font-size:15px;line-height:1.35;margin:8px 0 4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}' +
+    '.side .t{font-size:14px;margin:0 0 4px}.by,.info{display:block;color:#aaa;font-size:13px}' +
+    '.note{max-width:640px;margin:10vh auto;text-align:center;color:#aaa;line-height:1.5}.note h2{color:#f1f1f1}.note a{color:#3ea6ff}.more{display:block;text-align:center;margin:24px;color:#3ea6ff}';
+
+  function ytPage(q, inner) {
+    return '<!DOCTYPE html><meta charset="utf-8"><title>YouTube</title><style>' + YT_CSS + '<\/style><body>' +
+      '<div class="top"><a class="logo" href="https://www.youtube.com/"><span>&#9654;</span>YouTube</a>' +
+      '<form action="https://www.youtube.com/results"><input type="search" name="search_query" placeholder="Search" value="' + esc(q || '') + '">' +
+      '<button>Search</button></form></div>' + inner + '</body>';
+  }
+  function ytCard(v) {
+    return '<a class="v" href="https://www.youtube.com/watch?v=' + v.id + '"><span class="th"><img alt="" data-src="' + esc(v.thumb) + '">' +
+      (v.len ? '<span class="len">' + esc(v.len) + '</span>' : '') + '</span><span><span class="t">' + esc(v.title) + '</span>' +
+      '<span class="by">' + esc(v.by) + '</span><span class="info">' + esc(v.info) + '</span></span></a>';
+  }
+  // Pictures come through curl too, a few at a time.
+  function ytImages(t, my, doc) {
+    var add = makeLimiter(6);
+    doc.querySelectorAll('img[data-src]').forEach(function (img) {
+      var u = img.getAttribute('data-src');
+      img.removeAttribute('data-src');
+      add(function () {
+        if (my !== t.navId) return Promise.resolve();
+        return curlFetch(u, { credentials: 'omit' }).then(function (r) { return r.ok ? r.blob() : null; })
+          .then(function (b) { if (b && my === t.navId) img.src = blobUrl(t, b); }, function () {});
+      });
+    });
+  }
+  function ytShowPage(t, my, html, onReady) {
+    if (my !== t.navId) return;
+    setFrame(t, html, function (doc) { ytImages(t, my, doc); if (onReady) onReady(doc); });
+  }
+
+  async function ytShow(t, my, route, url, push) {
+    if (push) { pushHistory(t, { url: url }); } else if (t.hist[t.pos]) t.hist[t.pos].url = url;
+    t.url = url;
+    if (route.kind === 'search') return ytSearch(t, my, route.q, url);
+    return ytWatch(t, my, route, url);
+  }
+
+  async function ytSearch(t, my, q, url) {
+    t.title = q ? q + ' - YouTube' : 'YouTube';
+    addVisit(url, t.title);
+    render();
+    if (!q) {
+      ytShowPage(t, my, ytPage('', '<div class="note"><h2>Search YouTube</h2><p>Type what you want to watch in the box above.</p></div>'),
+        function (doc) { var i = doc.querySelector('input'); if (i) i.focus(); });
+      return;
+    }
+    setLoading(t, 'Searching YouTube…');
+    var data = await ytApi('search', { query: q });
+    var vids = ytVideos(data.contents || data);
+    var cont = (JSON.stringify(data).match(/"continuationCommand":\{"token":"([^"]+)"/) || [])[1];
+    var html = vids.length ? '<div class="wrap"><div class="list">' + vids.map(ytCard).join('') + '</div>' +
+      (cont ? '<a class="more" href="#more">Show more</a>' : '') + '</div>'
+      : '<div class="note"><h2>No videos found</h2><p>Try other words.</p></div>';
+    ytShowPage(t, my, ytPage(q, html), function (doc) {
+      var more = doc.querySelector('.more');
+      if (!more) return;
+      // "Show more" is handled here (wireDocument only scrolls for # links).
+      more.addEventListener('click', async function onMore(e) {
+        e.stopImmediatePropagation(); e.preventDefault();
+        if (!cont || more.dataset.busy) return;
+        more.dataset.busy = '1'; more.textContent = 'Loading…';
+        try {
+          var d = await ytApi('search', { continuation: cont });
+          if (my !== t.navId) return;
+          var seen = {};
+          doc.querySelectorAll('.v').forEach(function (a) { seen[(/v=([\w-]{11})/.exec(a.href) || [])[1]] = 1; });
+          var list = doc.querySelector('.list');
+          ytVideos(d, [], seen).forEach(function (v) { list.insertAdjacentHTML('beforeend', ytCard(v)); });
+          ytImages(t, my, doc);
+          cont = (JSON.stringify(d).match(/"continuationCommand":\{"token":"([^"]+)"/) || [])[1];
+          if (!cont) more.remove(); else more.textContent = 'Show more';
+        } catch (err) { more.textContent = 'Couldn\'t load more. Try again'; }
+        delete more.dataset.busy;
+      }, true);
+    });
+  }
+
+  // The video's data, from the first of YouTube's apps that is allowed to play it here.
+  async function ytPlayer(id, onProxyTry) {
+    var why = '';
+    for (var i = 0; i < YT_PLAYERS.length; i++) {
+      try {
+        var d = await ytApi('player', { videoId: id, contentCheckOk: true, racyCheckOk: true,
+          playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' } } }, YT_PLAYERS[i]);
+        var ps = d.playabilityStatus || {};
+        if (DEBUG) console.log('[simple-proxy] youtube player', YT_PLAYERS[i].client.clientName, ps.status, ps.reason || '', d.streamingData ? (d.streamingData.adaptiveFormats || []).length + ' streams, ' + (d.streamingData.adaptiveFormats || []).filter(function (f) { return f.url; }).length + ' with url' : 'no streams');
+        var sd = d.streamingData;
+        if (ps.status === 'OK' && sd && (sd.adaptiveFormats || []).concat(sd.formats || []).some(function (f) { return f.url; })) { d.spClient = YT_PLAYERS[i]; return d; }
+        if (ps.status === 'OK' && sd) { why = why || 'YouTube sent the video in a form this player can not read.'; continue; }
+        why = why || [ps.reason, ytText(ps.errorScreen && ps.errorScreen.playerErrorMessageRenderer && ps.errorScreen.playerErrorMessageRenderer.subreason)].filter(Boolean).join(' ');
+        if (!d.videoDetails && !why) why = 'YouTube didn\'t send the video.';
+      } catch (e) { why = why || (e && e.message) || String(e); }
+    }
+    if (/bot|sign in/i.test(why) && onProxyTry) {
+      onProxyTry();
+      try { var vp = await ytViaProxies(id); if (vp) return vp; }
+      catch (e) { if (DEBUG) console.log('[simple-proxy] youtube proxies', e && e.message); }
+    }
+    // YouTube refuses addresses it thinks are robots (often a shared relay's). Piped's public
+    // servers fetch the video themselves and pass it on.
+    for (var j = 0; j < YT_PIPED.length; j++) {
+      try { var pd = await ytPiped(YT_PIPED[j], id); if (pd) return pd; }
+      catch (e) { if (DEBUG) console.log('[simple-proxy] piped', YT_PIPED[j], e && e.message); }
+    }
+    var err = new Error(why || 'YouTube didn\'t send the video.');
+    err.yt = true;
+    throw err;
+  }
+  // Free public proxies (the VPN's list), many at once: the first that YouTube lets play the
+  // video is used for the video's data too, since its links only work from that address.
+  var ytGoodProxy = null, ytWhy = {};
+  async function ytViaProxies(id) {
+    var body = { videoId: id, contentCheckOk: true, racyCheckOk: true, playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' } } };
+    function attempt(p) {
+      return ytApi('player', body, YT_PLAYERS[0], p, 9000).then(function (d) {
+        var sd = d.streamingData, ps = d.playabilityStatus || {};
+        if (ps.status !== 'OK' || !sd || !(sd.adaptiveFormats || []).concat(sd.formats || []).some(function (f) { return f.url; })) throw new Error(ps.reason || 'no');
+        d.spClient = YT_PLAYERS[0]; d.spProxy = p;
+        return d;
+      });
+    }
+    if (ytGoodProxy) { try { return await attempt(ytGoodProxy); } catch (e) { ytGoodProxy = null; } }
+    if (!freeList || !freeList.length) freeList = await loadFreeList();
+    var list = freeList.filter(function (p) { return !freeBad[p]; });
+    for (var i = 0; i < list.length && i < 48; i += 24) {
+      var batch = list.slice(i, i + 24);
+      var won = await new Promise(function (resolve) {
+        var left = batch.length, done = false;
+        batch.forEach(function (p) {
+          attempt(p).then(function (d) { if (!done) { done = true; resolve(d); } })
+            .catch(function (e) { if (DEBUG) { var k = String(e && e.message || e).slice(0, 60); ytWhy[k] = (ytWhy[k] || 0) + 1; } if (--left === 0 && !done) { done = true; resolve(null); } });
+        });
+      });
+      if (won) { ytGoodProxy = won.spProxy; return won; }
+    }
+    if (DEBUG) console.log('[simple-proxy] youtube proxies failed', JSON.stringify(ytWhy));
+    return null;
+  }
+  var YT_PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://pipedapi.leptons.xyz', 'https://pipedapi.nosebs.ru'];
+  // A Piped server's answer, in the shape YouTube's own has (see ytPlayer).
+  async function ytPiped(base, id) {
+    var r = await Promise.race([curlFetch(base + '/streams/' + id, { credentials: 'omit', headers: { Accept: 'application/json' } }),
+                                sleep(15000).then(function () { throw new Error('no answer'); })]);
+    if (!r.ok) throw new Error('error ' + r.status);
+    var p = await r.json();
+    if (!p || p.error || !(p.videoStreams || []).length) throw new Error((p && p.error) || 'no streams');
+    function fmt(x) {
+      var mime = (x.mimeType || '') + (x.codec ? '; codecs="' + x.codec + '"' : '');
+      var o = { url: x.url, mimeType: mime, height: x.height || parseInt(x.quality, 10) || 0, bitrate: x.bitrate || 0, fps: x.fps || 0,
+                contentLength: x.contentLength > 0 ? String(x.contentLength) : '', qualityLabel: x.quality || '' };
+      if (x.indexEnd > 0 && x.initEnd > 0) { o.initRange = { start: String(x.initStart), end: String(x.initEnd) }; o.indexRange = { start: String(x.indexStart), end: String(x.indexEnd) }; }
+      return o;
+    }
+    var desc = String(p.description || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    return {
+      spClient: { ua: navigator.userAgent },
+      videoDetails: { title: p.title, author: p.uploader, viewCount: p.views > 0 ? String(p.views) : '', lengthSeconds: String(p.duration || ''), shortDescription: desc },
+      streamingData: {
+        formats: p.videoStreams.filter(function (x) { return !x.videoOnly; }).map(fmt),
+        adaptiveFormats: p.videoStreams.filter(function (x) { return x.videoOnly; }).concat(p.audioStreams || []).map(fmt)
+      }
+    };
+  }
+
+  function ytLinkify(text) {
+    return esc(text).replace(/https?:\/\/[^\s<]+/g, function (u) { return '<a href="' + u + '">' + u + '</a>'; });
+  }
+
+  async function ytWatch(t, my, route, url) {
+    setLoading(t, 'Loading the video…');
+    var nextJob = ytApi('next', { videoId: route.id }).catch(function () { return null; });
+    var data;
+    try { data = await ytPlayer(route.id, function () { if (my === t.navId) setLoading(t, 'YouTube blocked this relay. Looking for another way in…'); }); }
+    catch (err) {
+      if (my !== t.navId) return;
+      var nx = await nextJob;
+      t.title = 'YouTube';
+      addVisit(url, 'YouTube video');
+      render();
+      ytShowPage(t, my, ytPage('', '<div class="note"><h2>This video can\'t play here</h2><p>' + esc(err.message) + '</p>' +
+        (/bot|sign in/i.test(err.message) ? '<p>YouTube is blocking the relay\'s address. Try again later, or choose another relay or the VPN in Settings (Alt+S).</p>' : '') +
+        '</div>' + ytRelated(nx)));
+      return;
+    }
+    if (my !== t.navId) return;
+    var vd = data.videoDetails || {};
+    t.title = (vd.title || 'Video') + ' - YouTube';
+    addVisit(url, t.title);
+    render();
+    var nx = await nextJob;
+    if (my !== t.navId) return;
+    var views = vd.viewCount ? Number(vd.viewCount).toLocaleString('en-US') + ' views' : '';
+    var q = load(YT_QUALITY) || '360';
+    var opts = ['144', '240', '360', '480', '720', '1080'].map(function (h) {
+      return '<option value="' + h + '"' + (h === q ? ' selected' : '') + '>' + h + 'p</option>';
+    }).join('');
+    var html = '<div class="wrap watch"><div class="main"><video controls autoplay playsinline></video>' +
+      '<h1>' + esc(vd.title || '') + '</h1><div class="meta"><b>' + esc(vd.author || '') + '</b><span>' + esc(views) + '</span>' +
+      '<select title="Quality">' + opts + '</select><span class="state"></span></div>' +
+      (vd.shortDescription ? '<input type="checkbox" id="more"><label class="desc" for="more">' + ytLinkify(vd.shortDescription) + '</label>' : '') +
+      '</div><div class="side">' + ytRelated(nx, route.id) + '</div></div>';
+    ytShowPage(t, my, ytPage('', html), function (doc) {
+      var video = doc.querySelector('video'), state = doc.querySelector('.state'), sel = doc.querySelector('select');
+      var player = ytPlay(t, my, data, video, state, q, route.start);
+      sel.addEventListener('change', function () {
+        store(YT_QUALITY, sel.value);
+        var at = video.currentTime, paused = video.paused;
+        player.stop();
+        player = ytPlay(t, my, data, video, state, sel.value, at, paused);
+      });
+    });
+  }
+  function ytRelated(nx, skip) {
+    if (!nx) return '';
+    var vids = ytVideos(nx).filter(function (v) { return v.id !== skip; }).slice(0, 20);
+    return vids.length ? '<div class="list">' + vids.map(ytCard).join('') + '</div>' : '';
+  }
+
+  // Picks the streams: the best picture up to the chosen height, and the best sound.
+  function ytPick(sd, maxH) {
+    var ok = function (f) { return f.url && f.indexRange && f.initRange && f.contentLength && window.MediaSource && MediaSource.isTypeSupported(f.mimeType); };
+    var ad = (sd.adaptiveFormats || []).filter(ok);
+    var vids = ad.filter(function (f) { return /^video\/mp4/.test(f.mimeType) && (f.height || 0) <= maxH && !/HDR/i.test(f.qualityLabel || ''); })
+      .sort(function (a, b) { return (b.height - a.height) || ((b.fps || 0) - (a.fps || 0)) || (b.bitrate - a.bitrate); });
+    var auds = ad.filter(function (f) { return /^audio\/mp4/.test(f.mimeType); }).sort(function (a, b) { return b.bitrate - a.bitrate; });
+    if (!vids.length) {   // nothing small enough: the smallest there is
+      vids = ad.filter(function (f) { return /^video\/mp4/.test(f.mimeType); }).sort(function (a, b) { return a.height - b.height; });
+    }
+    return vids.length && auds.length ? { video: vids[0], audio: auds[0] } : null;
+  }
+
+  // Reads a stream's index (its sidx box): where each few seconds of it start and end.
+  function ytIndex(buf, at) {
+    var dv = new DataView(buf), p = 0;
+    while (p + 8 <= dv.byteLength) {
+      var size = dv.getUint32(p), type = String.fromCharCode(dv.getUint8(p + 4), dv.getUint8(p + 5), dv.getUint8(p + 6), dv.getUint8(p + 7));
+      if (type === 'sidx') {
+        var v = dv.getUint8(p + 8), q = p + 12 + 4;
+        var scale = dv.getUint32(q); q += 4;
+        var time, first;
+        if (v === 0) { time = dv.getUint32(q); first = dv.getUint32(q + 4); q += 8; }
+        else { time = dv.getUint32(q) * 4294967296 + dv.getUint32(q + 4); first = dv.getUint32(q + 8) * 4294967296 + dv.getUint32(q + 12); q += 16; }
+        var count = dv.getUint16(q + 2); q += 4;
+        var off = at + p + size + first, segs = [];
+        for (var i = 0; i < count; i++) {
+          var ref = dv.getUint32(q) & 0x7fffffff, dur = dv.getUint32(q + 4);
+          segs.push({ s: off, e: off + ref - 1, t: time / scale, d: dur / scale });
+          off += ref; time += dur; q += 12;
+        }
+        return segs;
+      }
+      if (size < 8) break;
+      p += size;
+    }
+    return null;
+  }
+
+  async function ytBytes(url, s, e, ua, isStale, proxy) {
+    for (var tries = 0; ; tries++) {
+      if (isStale()) throw new Error('stopped');
+      try {
+        var r = await curlFetch(url + '&range=' + s + '-' + e, { credentials: 'omit', proxy: proxy, headers: { 'User-Agent': ua, Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/' } });
+        if (!r.ok) throw new Error('error ' + r.status);
+        return await r.arrayBuffer();
+      } catch (err) { if (tries >= 3 || isStale()) throw err; await sleep(800 * (tries + 1)); }
+    }
+  }
+
+  // Plays the video in the page's <video>: the streams are fetched a few seconds at a time
+  // through curl and handed to the browser's player (Media Source Extensions).
+  function ytPlay(t, my, data, video, state, maxH, start, paused) {
+    var stopped = false;
+    var ua = data.spClient.ua;
+    function stale() { return stopped || my !== t.navId || !video.isConnected; }
+    function say(s) { if (!stale()) state.textContent = s; }
+    var pick = ytPick(data.streamingData, +maxH || 360);
+    if (!pick) { ytProgressive(t, my, data, video, say, stale, start); return { stop: function () { stopped = true; } }; }
+    var ms = new MediaSource();
+    video.src = blobUrl(t, ms);
+    ms.addEventListener('sourceopen', async function () {
+      var all = null;
+      try {
+        var tracks = [pick.video, pick.audio].map(function (f) { return { f: f, sb: ms.addSourceBuffer(f.mimeType), next: 0, busy: false }; });
+        var dur = Number(data.videoDetails && data.videoDetails.lengthSeconds) || Number(pick.video.approxDurationMs) / 1000;
+        if (dur) ms.duration = dur;
+        await Promise.all(tracks.map(async function (tr) {
+          var f = tr.f, i0 = +f.initRange.start, i1 = +f.indexRange.end;
+          var head = await ytBytes(f.url, i0, i1, ua, stale, data.spProxy);
+          tr.segs = ytIndex(head.slice(+f.indexRange.start - i0), +f.indexRange.start);
+          if (!tr.segs || !tr.segs.length) throw new Error('This video\'s stream has no index.');
+          await append(tr, head.slice(0, +f.initRange.end - i0 + 1));
+        }));
+        if (start) video.currentTime = start;
+        if (paused) video.pause();
+        tracks.forEach(function (tr) { tr.next = segAt(tr, video.currentTime); });
+        all = tracks;
+        video.addEventListener('seeking', function () {
+          tracks.forEach(function (tr) { if (!isBuffered(tr, video.currentTime)) { tr.next = segAt(tr, video.currentTime); tr.gen = (tr.gen || 0) + 1; } });
+          pump();
+        });
+        video.addEventListener('timeupdate', pump);
+        video.addEventListener('waiting', pump);
+        pump();
+      } catch (err) {
+        if (stale()) return;
+        if (DEBUG) console.log('[simple-proxy] youtube stream', err);
+        say('Streaming failed; downloading the video instead…');
+        try { video.removeAttribute('src'); video.load(); } catch (e) {}
+        ytProgressive(t, my, data, video, say, stale, start);
+      }
+      function append(tr, buf) {
+        return new Promise(function (res, rej) {
+          function done() { tr.sb.removeEventListener('updateend', done); tr.sb.removeEventListener('error', bad); res(); }
+          function bad() { tr.sb.removeEventListener('updateend', done); tr.sb.removeEventListener('error', bad); rej(new Error('The browser couldn\'t play this stream.')); }
+          tr.sb.addEventListener('updateend', done); tr.sb.addEventListener('error', bad);
+          tr.sb.appendBuffer(buf);
+        });
+      }
+      function segAt(tr, time) {
+        for (var i = tr.segs.length - 1; i >= 0; i--) if (tr.segs[i].t <= time + 0.01) return i;
+        return 0;
+      }
+      function isBuffered(tr, time) {
+        var b = tr.sb.buffered;
+        for (var i = 0; i < b.length; i++) if (b.start(i) <= time + 0.2 && b.end(i) > time + 0.5) return true;
+        return false;
+      }
+      function ahead(tr) {
+        var b = tr.sb.buffered, now = video.currentTime;
+        for (var i = 0; i < b.length; i++) if (b.start(i) <= now + 0.3 && b.end(i) > now) return b.end(i) - now;
+        return 0;
+      }
+      function pump() {
+        if (stale() || !all) return;
+        all.forEach(function (tr) { feed(tr); });
+      }
+      async function feed(tr) {
+        if (tr.busy || stale() || tr.next >= tr.segs.length || ahead(tr) > 40) return maybeEnd();
+        tr.busy = true;
+        var gen = tr.gen || 0;
+        try {
+          // a few segments at once, up to about 2 MB
+          var a = tr.next, b = a;
+          while (b + 1 < tr.segs.length && tr.segs[b + 1].e - tr.segs[a].s < 2000000 && b - a < 4) b++;
+          var buf = await ytBytes(tr.f.url, tr.segs[a].s, tr.segs[b].e, ua, stale, data.spProxy);
+          if (stale()) return;
+          if (gen === (tr.gen || 0)) {
+            // forget what's long past, so the browser's buffer doesn't fill up
+            var now = video.currentTime;
+            if (now > 90 && tr.sb.buffered.length && tr.sb.buffered.start(0) < now - 60) {
+              await new Promise(function (r) { tr.sb.addEventListener('updateend', r, { once: true }); tr.sb.remove(0, now - 60); });
+            }
+            await append(tr, buf);
+            tr.next = b + 1;
+          }
+          var loaded = Math.round(100 * Math.min.apply(null, all.map(function (x) { return x.next / x.segs.length; })));
+          say(loaded >= 100 ? '' : 'Loaded ' + loaded + '%');
+        } catch (err) {
+          if (stale()) return;
+          if (DEBUG) console.log('[simple-proxy] youtube piece', err);
+          if (err && err.name === 'QuotaExceededError') { tr.busy = false; return; }
+          say('Couldn\'t load part of the video. Retrying…');
+          await sleep(2000);
+        } finally { tr.busy = false; }
+        feed(tr);
+      }
+      function maybeEnd() {
+        if (all && ms.readyState === 'open' && all.every(function (x) { return x.next >= x.segs.length && !x.busy && !x.sb.updating; })) {
+          try { ms.endOfStream(); } catch (e) {}
+        }
+      }
+    }, { once: true });
+    return { stop: function () { stopped = true; } };
+  }
+
+  // Videos without separate streams: the one file with picture and sound, downloaded whole.
+  async function ytProgressive(t, my, data, video, say, stale, start) {
+    var fs = (data.streamingData.formats || []).filter(function (f) { return f.url && /^video\/mp4/.test(f.mimeType); })
+      .sort(function (a, b) { return (a.height || 0) - (b.height || 0); });
+    var f = fs.filter(function (x) { return (x.height || 0) <= 360; }).pop() || fs[0];
+    if (!f) { say('This video can\'t be played here.'); return; }
+    var len = Number(f.contentLength) || 0, ua = data.spClient.ua, parts = [], step = 1048576;
+    try {
+      if (!len) {
+        var r = await curlFetch(f.url, { credentials: 'omit', proxy: data.spProxy, headers: { 'User-Agent': ua } });
+        if (!r.ok) throw new Error('error ' + r.status);
+        parts = [await r.arrayBuffer()];
+      } else {
+        var jobs = [], add = makeLimiter(4), got = 0;
+        for (var s = 0; s < len; s += step) (function (s, e, n) {
+          jobs.push(add(function () {
+            return ytBytes(f.url, s, e, ua, stale, data.spProxy).then(function (b) { parts[n] = b; got += b.byteLength; say('Downloading ' + Math.round(100 * got / len) + '%'); });
+          }));
+        })(s, Math.min(len, s + step) - 1, jobs.length);
+        await Promise.all(jobs);
+        if (parts.some(function (p) { return !p; })) throw new Error('Part of the video didn\'t arrive.');
+      }
+      if (stale()) return;
+      video.src = blobUrl(t, new Blob(parts, { type: 'video/mp4' }));
+      if (start) video.currentTime = start;
+      say('');
+    } catch (err) {
+      if (!stale()) say('The video couldn\'t be downloaded: ' + (err && err.message || err));
     }
   }
 
@@ -4327,12 +4865,12 @@ return api;
       // A heartbeat: if it stops, the page is stuck in a script.
       var beats = 0;
       W.setInterval(function () {
-        if (++beats > 30) return;
+        if (++beats > 60) return;
         // What the page is made of, so a page that grows without end shows what grows.
         var tags = {}, all = D.getElementsByTagName('*'), scriptText = 0;
         for (var i = 0; i < all.length; i++) { var n = all[i].localName; tags[n] = (tags[n] || 0) + 1; if (n === 'script') scriptText += (all[i].text || '').length; }
         var top = Object.keys(tags).sort(function (a, b) { return tags[b] - tags[a]; }).slice(0, 5).map(function (k) { return k + ':' + tags[k]; }).join(' ');
-        dbg('alive', 'state=' + D.readyState + ' body=' + (D.body ? D.body.innerHTML.length : -1) + ' els=' + all.length + ' scriptText=' + scriptText + ' ' + top);
+        var pm = W.performance && W.performance.memory; dbg('alive', 'state=' + D.readyState + ' heapMB=' + (pm ? Math.round(pm.usedJSHeapSize / 1048576) : -1) + ' calls=' + JSON.stringify(W.__spCalls || {}) + ' els=' + all.length + ' scriptText=' + scriptText + ' ' + top);
       }, 1000);
       D.addEventListener('DOMContentLoaded', function () { dbg('event', 'DOMContentLoaded'); });
       W.addEventListener('load', function () { dbg('event', 'load'); });
@@ -4342,6 +4880,7 @@ return api;
         var id = nextId++;
         waits.set(id, { res: res, rej: rej });
         m.op = op; m.id = id;
+        if (CFG.debug) { var cc = W.__spCalls || (W.__spCalls = {}); cc[op] = (cc[op] || 0) + 1; }
         post(m, transfer);
       });
     }
