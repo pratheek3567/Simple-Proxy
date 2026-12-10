@@ -68,6 +68,9 @@ swap("if ($('blackout').hidden) document.title = title;", "if ($('blackout').hid
 // Settings saved by the Simple Proxy file (same storage when both open from the computer)
 // must not change how the game opens.
 swap("var runScripts = load(KEY.scripts) !== '0';", 'var runScripts = true;');
+// The game page leaves the game's own requests alone and doesn't look for app updates.
+swap("var adblockOn = load(KEY.adblock) !== '0';", 'var adblockOn = false;');
+swap('var UPDATE_AUTO = true;', 'var UPDATE_AUTO = false;');
 swap("var expEngine = EXP_NAMES[load(KEY_EXP)] ? load(KEY_EXP) : '';", "var expEngine = '';");
 swap('if (!tabs.length) newTab(); else render();',
   'document.body.classList.add("only");' +
