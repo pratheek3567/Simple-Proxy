@@ -736,12 +736,14 @@ const gameSockets = new WeakSet();  // relay connections from a public game page
 /* ------------------------------------------- public game pages (no password) */
 
 // The game's own sites, and the multiplayer service it uses.
-const GAME_HOSTS = /(^|\.)(madalingames\.com|exitgames\.com|photonengine\.io|photonengine\.com)$/i;
+// Madalin Stunt Cars 2 (madalingames.com), Madalin Cars Multiplayer (its Netlify copy),
+// and Photon, which both games use to play online.
+const GAME_HOSTS = /(^|\.)(madalingames\.com|exitgames\.com|photonengine\.io|photonengine\.com)$|^madalin-cars-multiplayer\.netlify\.app$/i;
 const gameHostOk = (h) => GAME_HOSTS.test(String(h || ''));
 // The game's files, which the server downloads itself for speed.
 const GAME_FILES_RE = process.env.GAME_FILES_TEST   // for testing against another address
   ? new RegExp('^' + process.env.GAME_FILES_TEST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  : /^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i;
+  : /^https:\/\/(www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\/|madalin-cars-multiplayer\.netlify\.app\/Build\/)/i;
 
 /** Is this page allowed to use the game doors? Only from the owner's address (or a file). */
 function gameOriginOk(req) {

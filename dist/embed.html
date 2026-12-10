@@ -461,6 +461,7 @@
               &lt;a class=&quot;gh&quot; href=&quot;https://github.com/pratheek3567/Simple-Proxy&quot; target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot;&gt;&lt;svg viewBox=&quot;0 0 16 16&quot; fill=&quot;currentColor&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z&quot;/&gt;&lt;/svg&gt;&lt;span&gt;pratheek3567/Simple-Proxy&lt;/span&gt;&lt;/a&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Apple Catcher&lt;/b&gt;&lt;span&gt;The game you can play while pages load.&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;libcurl.js&lt;/b&gt;&lt;span&gt;By ading2210, LGPL-3.0-or-later.&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Experimental engines&lt;/b&gt;&lt;span&gt;Scramjet and libcurl-transport by Mercury Workshop (AGPL-3.0), Ultraviolet by Titanium Network (MIT), bare-mux by Mercury Workshop (MIT). They run from your server; their source is on npm and in the Simple Proxy repository.&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
           &lt;/div&gt;
         &lt;/section&gt;
       &lt;/div&gt;
@@ -5930,7 +5931,7 @@ return api;
     W.addEventListener('keydown', function (e) {
       var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
       var hit = ((alt || ctrl) &amp;&amp; !(alt &amp;&amp; ctrl) &amp;&amp; (k === 'l' || k === 'L')) ||
-        (alt &amp;&amp; !ctrl &amp;&amp; /^(ArrowLeft|ArrowRight|[tTwWvVfFiIhHbBqQzZ1-9])$/.test(k));
+        (alt &amp;&amp; !ctrl &amp;&amp; /^(ArrowLeft|ArrowRight|[tTwWvVfFiIhHsSbBqQzZ1-9])$/.test(k));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
