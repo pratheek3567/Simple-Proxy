@@ -1,6 +1,6 @@
 # Simple Proxy
 
-A private web browser in a single file. Open it, enter the password, and browse any site inside it, with tabs, search, bookmarks and an optional VPN.
+A web browser in a single file. Open it, enter the password, and browse any site inside it, with tabs, search, bookmarks and an optional VPN.
 
 ## Getting started
 
@@ -17,9 +17,7 @@ A private web browser in a single file. Open it, enter the password, and browse 
 - **Tabs.** **+** opens a tab, **×** closes one. Middle-click or Ctrl+click a link to open it in a background tab.
 - **Search like a browser.** Anything that isn't a web address is searched. Suggestions appear while you type, from the search engine and from your bookmarks and history. Choose the search engine on the home screen: DuckDuckGo, DuckDuckGo Lite, Brave Search, Startpage, Bing, Google or Yahoo. If one answers with a robot check instead of results, the search moves to the next engine by itself.
 - **Bookmarks and history.** **☆** bookmarks a page. Bookmarks and your last 100 pages are on the home screen, with **Clear history**. They stay in your browser only.
-- **Hides your IP address.** Sites never see your own address.
 - **VPN (optional).** Click **VPN** or press **Alt+V** to turn it on or off at once. Use your own VPN's SOCKS5 server, or let the file pick free public proxies. If the VPN is on but not working, nothing is sent until it works. **What sites see** shows the address sites see right now, and **New route** switches to a different route at once.
-- **Encrypted.** In Private mode, pages are encrypted inside the file, so the server in between can't read them.
 - **Blocks ads and trackers.** In Private mode, requests to ad and tracking companies are dropped, so pages load faster and less of what you do is reported. Settings → General shows how many were blocked, and can turn it off.
 - **Built-in viewers.** PDFs open in the browser's own PDF viewer. Pictures (click to see full size), videos, sound, and text files such as JSON, CSV and code open in a viewer with a **Save** button. Anything else can be saved.
 - **Modern sites work:** sites built with JavaScript, logins, maps, embedded videos and widgets, live updates, and browser games such as Madalin Stunt Cars. Big games show their loading bar while they download.
@@ -54,12 +52,12 @@ These also work while a site has focus.
 
 | Mode | Good for |
 |---|---|
-| **Private** (default) | Most sites. Everything is encrypted inside the file. Turn off **Run site scripts** for simpler, faster pages. |
+| **Private** (default) | Most sites. Turn off **Run site scripts** for simpler, faster pages. |
 | **Full** | Sites that don't work in Private mode. |
 
 ## Keeping the server awake
 
-Free servers on Render fall asleep after about 15 minutes without visitors, and the first page after that waits up to a minute. Private mode doesn't wait: if your server doesn't answer within 8 seconds, it uses a public relay until your server is up, then goes back to it by itself (turn this off in Settings → Technical → **Backup relay**). Pages stay encrypted on the public relay; it can only see which sites you open. The server keeps itself awake by visiting its own address every 10 minutes (set `KEEP_AWAKE=off` to stop that). As a backup, the repository also visits it on a schedule (`.github/workflows/keep-awake.yml`), but GitHub often runs that much less often than asked.
+Free servers on Render fall asleep after about 15 minutes without visitors, and the first page after that waits up to a minute. Private mode doesn't wait: if your server doesn't answer within 8 seconds, it uses a public relay until your server is up, then goes back to it by itself (turn this off in Settings → Technical → **Backup relay**). The server keeps itself awake by visiting its own address every 10 minutes (set `KEEP_AWAKE=off` to stop that). As a backup, the repository also visits it on a schedule (`.github/workflows/keep-awake.yml`), but GitHub often runs that much less often than asked.
 
 Stay on a host that runs a server all the time, like Render. Hosts such as Vercel and Netlify can't keep the connections the relay needs open, so the app wouldn't work there.
 
@@ -72,7 +70,8 @@ Besides `index.html`, the app comes as a block of HTML to paste into a site buil
 - Protected video (Netflix and similar).
 - Some sites block shared addresses: YouTube may refuse to play videos, and Google Search may show a robot check (the search then moves to another engine).
 - Some "Verify you are human" checks don't always pass.
-- YouTube's pages may stay blank in Private mode (its scripts load but it draws nothing yet).
+- YouTube doesn't work in Private mode yet: a video page carries about 14 MB of scripts, and the page freezes while running them.
+- On CrazyGames the site works, but its games don't start yet.
 
 ## Use it responsibly
 
