@@ -26,7 +26,7 @@ A private web browser in a single file. Open it, enter the password, and browse 
 - **Inspect tools.** **Alt+I** opens developer tools inside the page: elements, console, network and storage.
 - **Settings.** The **⚙** button next to Home (or **Alt+S**) has everything in one place: mode, search engine, keyboard shortcuts, your server and relay, and an **Experimental** section.
 - **A game while pages load.** A slow page shows **Play Apple Catcher while you wait**. It tells you when your page is ready. Turn the button off in Settings.
-- **Experimental engines.** Settings → Experimental can open pages with **Scramjet** or **Ultraviolet** instead. They run from your server and need your browser to allow service workers, so they may not work on every computer.
+- **Experimental engines.** Settings → **Scramjet or Ultraviolet** (beta) can open pages with **Scramjet** or **Ultraviolet** instead. They run from your server and need your browser to allow service workers, so they may not work on every computer.
 - **Remembers your settings:** mode, search engine, VPN, full screen and the hide-screen choice all come back the next time you open the file.
 
 ### Keyboard shortcuts
@@ -36,7 +36,8 @@ These also work while a site has focus.
 | Keys | Does |
 |---|---|
 | Alt+L or Ctrl+L | Go to the address bar |
-| Alt+H | Home |
+| Alt+R | Home |
+| Alt+A | Back to the page you left for Home or Settings |
 | Alt+← / Alt+→ | Back / forward |
 | Alt+T / Alt+W | New tab / close tab |
 | Alt+1 … Alt+9 | Switch to tab 1 … 8, or the last tab |
