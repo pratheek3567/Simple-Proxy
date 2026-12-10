@@ -27,7 +27,7 @@ A private web browser in a single file. Open it, enter the password, and browse 
 - **Hide screen.** **Alt+B** turns the window black; press it again to come back. Click **hide screen** at the bottom of the home screen to pick another key (Alt+Q or Alt+Z), or to make it jump to a website of your choice instead.
 - **Inspect tools.** **Alt+I** opens developer tools inside the page: elements, console, network and storage.
 - **Settings.** The **⚙** button next to Home (or **Alt+S**) has everything in one place: mode, search engine, keyboard shortcuts, your server and relay, and an **Experimental** section.
-- **A game while pages load.** A slow page shows **Play Apple Catcher while you wait**. It tells you when your page is ready. Turn the button off in Settings.
+- **A game while pages load.** A slow page shows **Play Apple Catcher while you wait**. It tells you when your page is ready. The game belongs to the tab you started it from: switching tabs, going Home or opening Settings ends it, and **Alt+A** closes it at once and shows your page. Settings can turn the button off, or close the game by itself as soon as the page is ready.
 - **Experimental engines.** Settings → **Scramjet or Ultraviolet** (beta) can open pages with **Scramjet** or **Ultraviolet** instead. They run from your server and need your browser to allow service workers, so they may not work on every computer.
 - **Updates.** Settings → About shows your version and has **Check for updates**; the file also checks once a day and tells you when a new one is out. Opened as a file, **Update now** asks where to save: pick this same file to replace it, and it reloads with the new version. Opened from a website, it just loads again.
 - **Remembers your settings:** mode, search engine, VPN, full screen and the hide-screen choice all come back the next time you open the file.
@@ -72,6 +72,7 @@ Besides `index.html`, the app comes as a block of HTML to paste into a site buil
 - Protected video (Netflix and similar).
 - Some sites block shared addresses: YouTube may refuse to play videos, and Google Search may show a robot check (the search then moves to another engine).
 - Some "Verify you are human" checks don't always pass.
+- YouTube's pages may stay blank in Private mode (its scripts load but it draws nothing yet).
 
 ## Use it responsibly
 

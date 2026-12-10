@@ -421,6 +421,8 @@
           <div class="scard"><h4>Games</h4>
             <div class="srow"><div class="what"><b>Game while pages load</b><span>Shows a button to play Apple Catcher while a site is loading.</span></div>
               <label class="switch"><input type="checkbox" id="gameToggle" checked aria-label="Game while pages load"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Close the game when the page is ready</b><span>Goes straight to your page as soon as it has loaded. Off: the game stays until you close it (Esc, Close game, or Alt+A).</span></div>
+              <label class="switch"><input type="checkbox" id="gameAutoToggle" aria-label="Close the game when the page is ready"><span></span></label></div>
           </div>
         </section>
 
@@ -1434,6 +1436,7 @@
     $('loading').hidden = !t.loading;
     if (t.loading) $('loadingText').textContent = t.loading;
     $('playBtn').hidden = !gameOn;
+    gameStillHere();
     drawGameState();
     if (!t.loading) $('progress').style.width = '0';
     var title = (t.title ? t.title + ' · ' : '') + 'Simple Proxy';
@@ -2642,6 +2645,17 @@
     // Scripts: fetched through curl, rewritten, and written into the page where they
     // were, so they run in order. defer and async ones go at the end of the page.
     var add = makeLimiter(8), later = [], roots = [];
+    // A script with "<!--" in it can't be written into the page: if "<script" comes later in it,
+    // the HTML parser reads on past its end and the script never runs (Scratch's editor does this).
+    // Such scripts are kept in the page's settings and run from there instead.
+    var big = {}, bigN = 0;
+    function pageScript(code) {
+      var safe = safeScript(code);
+      if (safe.indexOf('<!--') < 0) return safe;
+      var id = 's' + (bigN++);
+      big[id] = code;
+      return '__sp$inline(' + JSON.stringify(id) + ');';
+    }
     var jobs = Array.from(doc.querySelectorAll('script')).map(function (s) {
       var type = (s.getAttribute('type') || '').trim().toLowerCase();
       var src = s.getAttribute('src'), u = src ? abs(src, base) : null;
@@ -2656,7 +2670,7 @@
         return null;
       }
       if (!isJsType(type)) return null;
-      if (!u) { s.textContent = safeScript(spRewrite(s.textContent, { base: base })); return null; }
+      if (!u) { s.textContent = pageScript(spRewrite(s.textContent, { base: base })); return null; }
       s.removeAttribute('src');
       s.setAttribute('data-sp-src', u);
       // defer and async scripts stay where they are (pages look them up by id) and run
@@ -2674,7 +2688,7 @@
             if (DEBUG) console.log('[simple-proxy] script', u, r.status);
             return r.ok ? r.text().then(function (code) { return [code, r.url || u]; }) : null;
           })
-          .then(function (res) { s.textContent = res ? safeScript(spRewrite(res[0], { base: res[1] })) : ''; },
+          .then(function (res) { s.textContent = res ? pageScript(spRewrite(res[0], { base: res[1] })) : ''; },
                 function (err) { if (DEBUG) console.log('[simple-proxy] script failed', u, err && err.message); s.textContent = ''; });
       });
     }).filter(Boolean);
@@ -2706,7 +2720,7 @@
     }
 
     var top = rootDoc(docInfo), par = docInfo.parent;
-    var cfg = { token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
+    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
                 storage: siteStore[docInfo.origin] || {}, modules: modules, imports: imports, refresh: refresh,
                 depth: docInfo.depth, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
                 topUrl: top.url, topOrigin: top.origin, boot: bootKind === 'url' ? BOOT_URL : '' };
@@ -2970,6 +2984,7 @@
       case 'hist': if (d.n < 0) back(t); else forward(t); break;
       case 'key': if (t.id === activeId) handleKey(d); break;
       case 'note': if (isTop && t.id === activeId) toast(String(d.text || '')); break;
+      case 'log': if (DEBUG) console.log('[page ' + (doc.url || '').slice(0, 80) + '] ' + String(d.text || '')); break;
       case 'ws-open': frameSocket(t, doc, d); break;
       case 'ws-send': { var ws = doc.sockets.get(d.wid); if (ws) try { ws.send(d.data); } catch (err) {} } break;
       case 'ws-close': { var wc = doc.sockets.get(d.wid); if (wc) try { wc.close(d.code, d.reason); } catch (err) {} } break;
@@ -3215,6 +3230,17 @@
   function spRuntime(CFG, spRewrite) {
     'use strict';
     var W = window, D = document, P = W.parent, token = CFG.token;
+    // Runs a script kept out of the page's HTML (see pageScript), as a script element right
+    // after the one calling this, so it runs at once, in order, like the original.
+    var bigScripts = CFG.big || {};
+    Object.defineProperty(W, '__sp$inline', { configurable: true, value: function (id) {
+      var code = bigScripts[id], here = D.currentScript;
+      delete bigScripts[id];
+      if (typeof code !== 'string') return;
+      var el = D.createElement('script');
+      el.text = code;
+      if (here && here.parentNode) here.parentNode.insertBefore(el, here.nextSibling); else (D.head || D.documentElement).appendChild(el);
+    } });
     var cur = new URL(CFG.url);
     var baseEl = D.querySelector('base');
     var OP = Object.prototype, defProp = Object.defineProperty;
@@ -3237,6 +3263,19 @@
       if (!depth) { try { P.postMessage(m, '*', transfer || []); } catch (e) {} return; }
       if (port) { try { port.postMessage(m, transfer || []); } catch (e) {} }
       else queue.push([m, transfer]);
+    }
+    // Debugging (simpleProxyCurl.debug = 1): the page's errors also show in this file's console.
+    if (CFG.debug) {
+      var dbg = function (kind, x) { try { post({ op: 'log', text: kind + ': ' + String(x && (x.stack || x.message) || x).slice(0, 2000) }); } catch (e) {} };
+      W.addEventListener('error', function (e) { dbg('error', e.error || (e.message + ' @ ' + e.filename + ':' + e.lineno)); });
+      W.addEventListener('unhandledrejection', function (e) { dbg('rejection', e.reason); });
+      var ce = W.console.error;
+      W.console.error = function () { dbg('console.error', Array.prototype.map.call(arguments, String).join(' ')); return ce.apply(this, arguments); };
+      // A heartbeat: if it stops, the page is stuck in a script.
+      var beats = 0;
+      W.setInterval(function () { if (++beats <= 20) dbg('alive', 'state=' + D.readyState + ' body=' + (D.body ? D.body.innerHTML.length : -1)); }, 3000);
+      D.addEventListener('DOMContentLoaded', function () { dbg('event', 'DOMContentLoaded'); });
+      W.addEventListener('load', function () { dbg('event', 'load'); });
     }
     function call(op, m, transfer) {
       return new Promise(function (res, rej) {
@@ -4646,10 +4685,27 @@
       });
       if (tag === 'LINK') linkConnected(el);
     }
+    // Pictures inside SVG drawings (<image href>, as in Scratch's editor) load through curl too.
+    var SVG_NS = 'http://www.w3.org/2000/svg', XLINK = 'http://www.w3.org/1999/xlink';
+    function svgImage(el) {
+      if (el.localName !== 'image' || el.namespaceURI !== SVG_NS) return;
+      var v = getAttr.call(el, 'href') || el.getAttributeNS(XLINK, 'href');
+      if (!v || /^(blob|data):|^#/i.test(v.trim())) return;
+      var u = absU(v.trim());
+      if (!u || !isHttp(u)) return;
+      blobFor(u).then(function (b) {
+        if (el.getAttributeNS(XLINK, 'href')) el.setAttributeNS(XLINK, 'xlink:href', b);
+        if (hasAttr.call(el, 'href')) setAttr.call(el, 'href', b);
+      }, function () {});
+    }
     function scan(nd) {
       if (nd.nodeType !== 1) { if (nd.nodeType === 3 && nd.parentNode && nd.parentNode.tagName === 'STYLE') fixStyle(nd.parentNode); return; }
       check(nd);
-      if (nd.firstElementChild) nd.querySelectorAll('img,source,video,audio,link,input,track,iframe,style,[style]').forEach(check);
+      svgImage(nd);
+      if (nd.firstElementChild) {
+        nd.querySelectorAll('img,source,video,audio,link,input,track,iframe,style,[style]').forEach(check);
+        nd.querySelectorAll('image').forEach(svgImage);
+      }
     }
     new MutationObserver(function (records) {
       records.forEach(function (r) {
@@ -4657,6 +4713,7 @@
         else if (r.type === 'attributes') {
           var el = r.target, n = r.attributeName;
           if (n === 'style') fixStyleAttr(el);
+          else if (n === 'href' && el.localName === 'image') svgImage(el);
           else if (isUrlAttr(el, n) && el.tagName !== 'SCRIPT') {
             var v = getAttr.call(el, n);
             if (v && !/^(blob|data):/i.test(v.trim()) && handleAttr(el, n, v)) removeAttr.call(el, n);
@@ -4700,6 +4757,7 @@
       var newTab = e.button === 1 || e.ctrlKey || e.metaKey || tg === '_blank';
       // After every handler of this click has run.
       setTimeout(function () {
+        if (CFG.debug) try { post({ op: 'log', text: 'link click ' + raw + (link.pagePD ? ' (the page cancelled it)' : '') }); } catch (x) {}
         if (link.pagePD) return;
         if (js) { runJs(decodeURIComponent(raw.replace(/^\s*javascript:/i, ''))); return; }
         if (!u || !isHttp(u)) return;
@@ -4898,7 +4956,7 @@
     if (key === 'v' || key === 'V') { setVpnOn(!vpn.on); return true; }
     if (key === 'i' || key === 'I') { inspect(); return true; }
     if (key === 'r' || key === 'R') { showHome(); return true; }
-    if (key === 'a' || key === 'A') { backToPage(); return true; }
+    if (key === 'a' || key === 'A') { if (!closeGame(true)) backToPage(); return true; }
     if (key === 's' || key === 'S') { if (settingsOpen) closeSettings(); else openSettings(); return true; }
     if (key === 'ArrowLeft') { back(); return true; }
     if (key === 'ArrowRight') { forward(); return true; }
@@ -5041,6 +5099,8 @@
   var GAME_APPLE = '/*GAME_APPLE_B64*/';
   var KEY_GAME = 'simpleProxyCurl.game';
   var gameOn = load(KEY_GAME) !== '0';
+  var KEY_GAME_AUTO = 'simpleProxyCurl.gameAuto';
+  var gameAuto = load(KEY_GAME_AUTO) === '1';   // close the game when its page is ready (off unless turned on)
   var gameUrl = null;
   function gameSource() {
     if (gameUrl) return gameUrl;
@@ -5066,25 +5126,51 @@
     drawGameState();
     setTimeout(function () { try { f.focus(); f.contentWindow.focus(); } catch (e) {} }, 50);
   }
-  function closeGame() {
+  function closeGame(showPage) {
     var box = $('gameBox');
-    if (box.hidden) return;
+    if (box.hidden) return false;
     var f = box.querySelector('iframe');
     if (f) f.remove();
     box.hidden = true;
+    var t = gameTab();
+    gameWhileFor = null;
+    // Back to the page the game was waiting for.
+    if (showPage && t) {
+      if (t.id !== activeId) switchTo(t);
+      else render();
+      if (t.frame) try { t.frame.contentWindow.focus(); } catch (e) {}
+    }
+    return true;
+  }
+  function gameTab() { return tabs.filter(function (x) { return x.id === gameWhileFor; })[0] || null; }
+  // The game belongs to the tab it was started from: leaving that tab (another tab, Home,
+  // Settings, or the tab closing) ends it.
+  function gameStillHere() {
+    if ($('gameBox').hidden) return;
+    var t = active(), g = gameTab();
+    if (!g || !t || t.id !== g.id || !t.frame || settingsOpen) closeGame(false);
   }
   var gameWhileFor = null;
   function drawGameState() {
     if ($('gameBox').hidden) return;
-    var t = tabs.filter(function (x) { return x.id === gameWhileFor; })[0];
+    var t = gameTab();
     var el = $('gameState');
     if (!t || !t.frame) { el.textContent = ''; return; }
     var ready = !t.loading;
+    if (ready && gameAuto) { closeGame(true); toast('Your page is ready.'); return; }
     el.textContent = ready ? 'Your page is ready' : 'Your page is loading…';
     el.className = ready ? 'ready' : '';
   }
   $('playBtn').addEventListener('click', openGame);
-  $('gameClose').addEventListener('click', function () { closeGame(); focusAddress(); });
+  $('gameClose').addEventListener('click', function () { closeGame(true); });
+  $('gameAutoToggle').checked = gameAuto;
+  $('gameAutoToggle').addEventListener('change', function () { gameAuto = this.checked; store(KEY_GAME_AUTO, gameAuto ? '1' : '0'); });
+  // Alt shortcuts pressed inside the game.
+  window.addEventListener('message', function (e) {
+    var f = $('gameBox').querySelector('iframe');
+    if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== 'apple-catcher:key') return;
+    handleKey({ key: String(e.data.key || ''), alt: true, ctrl: false });
+  });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('gameBox').hidden) closeGame(); });
   var KEY_EXP = 'simpleProxyCurl.exp';
   var expEngine = EXP_NAMES[load(KEY_EXP)] ? load(KEY_EXP) : '';
@@ -5203,6 +5289,7 @@
     if (!configured) return;
     settingsOpen = true;
     hideSuggest();
+    closeGame(false);
     $('settingsPage').hidden = false;
     $('setBtn').classList.add('on');
     syncModeRadios();
