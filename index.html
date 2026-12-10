@@ -415,6 +415,10 @@
             <div class="srow"><div class="what"><b>Search engine</b><span>Used when you type words instead of an address.</span></div>
               <select id="engine" aria-label="Search engine"></select></div>
           </div>
+          <div class="scard"><h4>Ads and trackers</h4>
+            <div class="srow"><div class="what"><b>Block ads and trackers</b><span id="adNote">Pages load faster, and ad and tracking companies don't see what you do. Private mode only.</span></div>
+              <label class="switch"><input type="checkbox" id="adToggle" checked aria-label="Block ads and trackers"><span></span></label></div>
+          </div>
           <div class="scard"><h4>Games</h4>
             <div class="srow"><div class="what"><b>Game while pages load</b><span>Shows a button to play Apple Catcher while a site is loading.</span></div>
               <label class="switch"><input type="checkbox" id="gameToggle" checked aria-label="Game while pages load"><span></span></label></div>
@@ -446,6 +450,8 @@
             <div class="srow"><div class="what"><b>Server</b><span id="techServer"></span></div>
               <button type="button" class="ghost" id="changeBtn">Change server</button></div>
             <div class="srow"><div class="what"><b>Private-mode relay</b><span id="techRelay"></span></div></div>
+            <div class="srow"><div class="what"><b>Backup relay</b><span>When your server is asleep and doesn't answer within 8 seconds, Private mode uses a public relay until your server is up. Pages stay encrypted; the public relay only sees which sites you open.</span></div>
+              <label class="switch"><input type="checkbox" id="backupToggle" checked aria-label="Backup relay"><span></span></label></div>
             <div class="srow"><div class="what"><b>Page engine</b><span>libcurl.js (curl compiled to WebAssembly), built into this file.</span></div></div>
             <div class="srow"><div class="what"><b>VPN</b><span>Set from the VPN button in the toolbar (Alt+V).</span></div></div>
           </div>
@@ -470,6 +476,8 @@
           <div class="scard">
             <div class="srow"><div class="what"><b>Source code</b><span>Updates, instructions and the server.</span></div>
               <a class="gh" href="https://github.com/pratheek3567/Simple-Proxy" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>pratheek3567/Simple-Proxy</span></a></div>
+            <div class="srow"><div class="what"><b>Version</b><span id="verText"></span></div>
+              <button type="button" class="ghost" id="updBtn">Check for updates</button></div>
             <div class="srow"><div class="what"><b>Apple Catcher</b><span>The game you can play while pages load.</span></div></div>
             <div class="srow"><div class="what"><b>libcurl.js</b><span>By ading2210, LGPL-3.0-or-later.</span></div></div>
             <div class="srow"><div class="what"><b>Experimental engines</b><span>Scramjet and libcurl-transport by Mercury Workshop (AGPL-3.0), Ultraviolet by Titanium Network (MIT), bare-mux by Mercury Workshop (MIT). They run from your server; their source is on npm and in the Simple Proxy repository.</span></div></div>
@@ -2025,12 +2033,16 @@ return api;
   'use strict';
   // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
+  // This version (tools/build.js fills it in) and where newer ones are published.
+  var BUILD = {"id":"26df487b37cd","date":"2026-12-10"};
+  var UPDATE_AUTO = true;   // look for a newer version once a day
+  var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
   var LIBCURL_CDN = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.js';
 
   var KEY = {
     server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode', relay: 'simpleProxyCurl.relay', scripts: 'simpleProxyCurl.scripts',
-    engine: 'simpleProxyCurl.engine', vpn: 'simpleProxyCurl.vpn', hide: 'simpleProxyCurl.hide', full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
+    engine: 'simpleProxyCurl.engine', vpn: 'simpleProxyCurl.vpn', adblock: 'simpleProxyCurl.adblock', backup: 'simpleProxyCurl.backup', updated: 'simpleProxyCurl.updateCheck', hide: 'simpleProxyCurl.hide', full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
   };
   var ENGINES = {
     ddg: ['DuckDuckGo', 'https://html.duckduckgo.com/html/?q='],
@@ -2085,6 +2097,8 @@ return api;
   var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
   var relayCustom = normalizeRelay(load(KEY.relay)); // '' = use the server's own relay
   var runScripts = load(KEY.scripts) !== '0';         // Private mode runs site scripts (on unless turned off)
+  var adblockOn = load(KEY.adblock) !== '0';          // block ads and trackers in Private mode (on unless turned off)
+  var backupOn = load(KEY.backup) !== '0';            // a public relay while your server is asleep (on unless turned off)
   // Nothing works until the server has accepted the password: no server, no password, no browsing.
   var configured = !!server && !!token;
   var pwGate = null;   // set while a saved password is being confirmed
@@ -2229,17 +2243,27 @@ return api;
   async function relayUrl() {
     var target = vpn.rotate ? rotTarget() : relayCustom;
     if (target) { ticketAt = Date.now(); return target; }          // a public relay needs no ticket
+    if (onBackup()) { ticketAt = Date.now(); return backupRelay(); }
     var ws = server.replace(/^http/, 'ws') + '/wisp/';
     var direct = token ? ws + token + '/' : ws;
     var r, text;
     try {
       var ctrl = new AbortController();
       var limit = setTimeout(function () { ctrl.abort(); }, 75000);
-      r = await fetch(server + '/__proxy/wisp-ticket', {
+      var asked = fetch(server + '/__proxy/wisp-ticket', {
         method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal: ctrl.signal,
-      });
-      text = (await r.text()).trim();
-      clearTimeout(limit);
+      }).then(function (res) { return res.text().then(function (x) { return { r: res, text: x.trim() }; }); });
+      asked.then(function () { clearTimeout(limit); }, function () { clearTimeout(limit); });
+      // A sleeping server holds the request for up to a minute. Rather than wait, use a
+      // public relay now and come back to the server once it answers.
+      var got = await (canBackup() ? Promise.race([asked, sleep(8000).then(function () { return null; })]) : asked);
+      if (!got) {
+        startBackup();
+        asked.then(function (a) { if (a.r.ok || a.r.status === 401) serverBack = true; }, function () {});
+        ticketAt = Date.now();
+        return backupRelay();
+      }
+      r = got.r; text = got.text;
     } catch (e) {
       ticketAt = Date.now();
       return direct;
@@ -2262,6 +2286,25 @@ return api;
     if (moved) freshSession();
   }
   function hostOf(u) { try { return new URL(u).host; } catch (e) { return u; } }
+
+  /* Backup relay. While your free server is asleep (it takes up to a minute to start),
+     Private mode uses a public relay instead, then goes back to your server once it's up.
+     Pages stay encrypted: the public relay only sees which sites you open. */
+  var backupUntil = 0, backupIdx = Math.floor(Math.random() * 64), backupTries = 0, backupRest = 0, serverBack = false;
+  // Only for your server's own relay: not with a relay of your choice, or switching between public relays.
+  function canBackup() { return backupOn && !relayCustom && !vpn.rotate && Date.now() > backupRest; }
+  function onBackup() { return canBackup() && Date.now() < backupUntil; }
+  function backupRelay() { return PUBLIC_RELAYS[backupIdx % PUBLIC_RELAYS.length]; }
+  function usingBackup() { return !!relay && PUBLIC_RELAYS.indexOf(relay) >= 0 && !relayCustom && !vpn.rotate; }
+  function startBackup() {
+    if (Date.now() >= backupUntil) toast("Your server is waking up. Using a public relay until it's ready.");
+    backupUntil = Date.now() + 10 * 60 * 1000; serverBack = false;
+  }
+  // The backup relay failed: try the other one, and after both, wait for your server.
+  function nextBackup() {
+    backupIdx++;
+    if (++backupTries >= PUBLIC_RELAYS.length) { backupTries = 0; backupUntil = 0; backupRest = Date.now() + 5 * 60 * 1000; }
+  }
   // curl keeps connections open to reuse them. After a change of route (another relay,
   // the VPN on or off) new requests must not ride on old connections, so they get a new
   // session. The old one closes a little later, once what it is loading has finished.
@@ -2302,6 +2345,7 @@ return api;
     freshSession();
   }
   function ensureRelay() {
+    if (usingBackup() && (serverBack || !onBackup())) { serverBack = false; backupUntil = 0; return refreshTicket(); }
     var c = relayConn();
     watchConn(c);
     // Nothing has come back for a minute: it may be cut. A new one takes a moment.
@@ -2391,9 +2435,10 @@ return api;
       Object.defineProperty(h, 'redirected', { value: !!g.redirected });
       return h;
     }
+    opts = opts || {};
+    if (adblockOn && isAdUrl(url) && !/^document$/i.test((opts.headers || {})['Sec-Fetch-Dest'] || '')) return blockedAnswer(url);
     await startCurl();
     await ensureRelay();   // tickets last 15 minutes; this also renews them in time
-    opts = opts || {};
     var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
     var proxy = await vpnProxy();    // with the VPN on and not working, nothing goes out without it
     try {
@@ -2409,6 +2454,8 @@ return api;
       // A free proxy that stopped working: change to another one.
       if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
       if (proxy && vpn.type === 'socks') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
+      // The backup relay failed: try the other one, or your server.
+      if (usingBackup() && (retried || 0) < 2) { nextBackup(); await refreshTicket(); return curlFetch(url, opts, (retried || 0) + 1); }
       // Switching between public relays: try the next one.
       if (vpn.rotate && !retried) { relayIdx++; awake = null; await refreshTicket(); return curlFetch(url, opts, true); }
       // The server may have restarted (it forgets tickets when it sleeps). Try once more with a new ticket.
@@ -2417,6 +2464,59 @@ return api;
       await refreshTicket();
       return curlFetch(url, opts, true);
     }
+  }
+
+  /* ------------------------------------------------- ads and trackers */
+
+  // Ad and tracker servers. Their requests are answered with nothing, so pages load
+  // faster and nothing reports what you do. A site, and every address under it, counts.
+  var AD_HOSTS = (
+    'doubleclick.net googlesyndication.com googleadservices.com google-analytics.com googletagmanager.com ' +
+    'googletagservices.com adservice.google.com pagead2.googlesyndication.com app-measurement.com ' +
+    'amazon-adsystem.com adnxs.com adsrvr.org criteo.com criteo.net taboola.com outbrain.com ' +
+    'scorecardresearch.com quantserve.com quantcount.com hotjar.com hotjar.io clarity.ms bat.bing.com ' +
+    'connect.facebook.net ads-twitter.com analytics.twitter.com static.ads-twitter.com ads.linkedin.com ' +
+    'snap.licdn.com analytics.tiktok.com ads.pinterest.com ct.pinterest.com ' +
+    'moatads.com pubmatic.com rubiconproject.com openx.net casalemedia.com indexww.com smartadserver.com ' +
+    'yieldmo.com sharethrough.com teads.tv 3lift.com triplelift.com bidswitch.net media.net mgid.com ' +
+    'revcontent.com zemanta.com popads.net popcash.net propellerads.com adsterra.com exoclick.com ' +
+    'juicyads.com trafficjunky.net adform.net serving-sys.com doubleverify.com adsafeprotected.com ' +
+    'chartbeat.com chartbeat.net nr-data.net mixpanel.com api.segment.io api.amplitude.com ' +
+    'adcolony.com applovin.com unityads.unity3d.com inmobi.com contextweb.com spotxchange.com spotx.tv ' +
+    'lijit.com sovrn.com gumgum.com undertone.com yieldlab.net adition.com smaato.net ' +
+    'onetag-sys.com 33across.com districtm.io emxdgt.com amxrtb.com connatix.com primis.tech ' +
+    'ezoic.net ezojs.com adthrive.com mediavine.com raptive.com pubnation.com ' +
+    'newrelic.com bluekai.com krxd.net demdex.net omtrdc.net everesttech.net agkn.com ' +
+    'rlcdn.com tapad.com crwdcntrl.net exelator.com mathtag.com adroll.com perfectaudience.com ' +
+    'zedo.com adblade.com adhigh.net admixer.net adskeeper.com bidvertiser.com clickadu.com ' +
+    'hilltopads.net a-ads.com coinzilla.com yandex-adv.com an.yandex.ru mc.yandex.ru'
+  ).split(' ').reduce(function (m, h) { m[h] = 1; return m; }, {});
+  function isAdUrl(url) {
+    var h;
+    try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return false; }
+    for (;;) {
+      if (AD_HOSTS[h]) return true;
+      var dot = h.indexOf('.');
+      if (dot < 0) return false;
+      h = h.slice(dot + 1);
+    }
+  }
+  var adsBlocked = 0;   // since the file was opened
+  function blockedAnswer(url) {
+    adsBlocked++;
+    var r = new Response(null, { status: 204, statusText: 'No Content' });
+    Object.defineProperty(r, 'url', { value: url });
+    return r;
+  }
+  // Hides the empty boxes ads leave behind.
+  var AD_CSS = 'ins.adsbygoogle,.adsbygoogle,[id^="google_ads_iframe"],[id^="div-gpt-ad"],[id^="aswift_"],' +
+    'iframe[src*="doubleclick.net"],iframe[src*="googlesyndication.com"],iframe[src*="amazon-adsystem.com"],' +
+    '.trc_related_container,.OUTBRAIN,[data-ad-slot],[data-google-query-id]{display:none!important}';
+  function addAdCss(doc) {
+    if (!adblockOn || !doc.head) return;
+    var st = doc.createElement('style');
+    st.textContent = AD_CSS;
+    doc.head.appendChild(st);
   }
 
   /* --------------------------------------------------------------- VPN */
@@ -2820,8 +2920,14 @@ return api;
       f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock allow-presentation');
       f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad');
       f.setAttribute('allowfullscreen', '');
+    } else if (want === 'pdf') {
+      // Only ever shows a PDF from this file (a blob: link), in the browser's own PDF viewer.
+      f.setAttribute('allow', 'fullscreen');
     } else {
-      f.setAttribute('sandbox', 'allow-same-origin allow-forms');
+      // Pages without scripts, and the viewers for pictures, videos and text (Save needs allow-downloads).
+      f.setAttribute('sandbox', 'allow-same-origin allow-forms allow-downloads');
+      f.setAttribute('allow', 'fullscreen; autoplay; picture-in-picture');
+      f.setAttribute('allowfullscreen', '');
     }
     f.hidden = t.id !== activeId;
     $('frames').insertBefore(f, $('loading'));
@@ -3340,6 +3446,7 @@ return api;
     var c = relayConn();
     if (!c || !c.connected || (c.lastRx || 0) < started + 500) {
       // Nothing at all came back: the connection is dead. Ask again on a new one.
+      if (usingBackup()) nextBackup();
       kickRelay();
       p = curlFetch(req.url, nav); p.catch(function () {});
       r = await Promise.race([p, gaveUp(req.search ? 8000 : 15000)]);
@@ -3409,7 +3516,7 @@ return api;
           if (nextSearch(t, req.search)) return;
         }
         // Plain text and JSON show on the page, like in a browser.
-        var shown = /^(text\/plain|application\/(json|ld\+json)|text\/csv)/.test(type) && blob.size < 2000000 ? await blob.text() : undefined;
+        var shown = isTextType(type, finalUrl) && blob.size < 3000000 ? await blob.text() : undefined;
         renderFile(t, blob, type, finalUrl, shown);
       }
     } catch (err) {
@@ -3452,20 +3559,97 @@ return api;
       '<h1 style="font-size:22px">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>', null);
   }
 
+  // Text-like files shown as text: code, data and plain text.
+  var TEXT_EXT = /\.(txt|md|markdown|json|geojson|csv|tsv|xml|rss|atom|svg|js|mjs|cjs|ts|tsx|jsx|css|scss|less|py|rb|php|java|kt|c|h|cpp|hpp|cs|go|rs|swift|sh|bat|ps1|ini|cfg|conf|toml|ya?ml|log|sql|lua|r|pl|tex|srt|vtt)$/i;
+  function isTextType(type, url) {
+    if (/^text\//.test(type) && !/^text\/html/.test(type)) return true;
+    if (/^application\/(json|ld\+json|manifest\+json|xml|rss\+xml|atom\+xml|javascript|x-javascript|ecmascript|x-sh|x-yaml|yaml|toml|sql|x-httpd-php|graphql)/.test(type)) return true;
+    return (!type || /^application\/octet-stream/.test(type)) && TEXT_EXT.test(url.split(/[?#]/)[0]);
+  }
+  function fileSize(n) {
+    return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  }
+  // A simple table for CSV, up to a few thousand rows.
+  function csvTable(text, sep) {
+    var rows = [], row = [], cell = '', q = false, i, c;
+    for (i = 0; i < text.length && rows.length < 3000; i++) {
+      c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === sep) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return '<table>' + rows.map(function (r, n) {
+      return '<tr>' + r.map(function (x) { return n ? '<td>' + esc(x) + '</td>' : '<th>' + esc(x) + '</th>'; }).join('') + '</tr>';
+    }).join('') + '</table>';
+  }
+  var VIEW_CSS = 'body{margin:0;background:#1b1d23;color:#e8e8ea;font:14px system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}' +
+    '.vbar{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;padding:8px 14px;background:#24272f;border-bottom:1px solid #333}' +
+    '.vbar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vbar span{color:#9aa0aa;white-space:nowrap}.vbar .grow{flex:1}' +
+    '.vbar a{color:#fff;background:#3b6fe0;border-radius:6px;padding:5px 12px;text-decoration:none;white-space:nowrap}' +
+    '.vbody{flex:1;display:flex;align-items:center;justify-content:center;padding:14px;min-height:0}' +
+    'video{max-width:100%;max-height:calc(100vh - 80px);background:#000;border-radius:6px}audio{width:min(600px,92vw)}' +
+    '#z{display:none}.zoom{cursor:zoom-in;display:block}.zoom img{max-width:100%;max-height:calc(100vh - 80px);display:block;margin:auto;' +
+    'background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px}' +
+    '#z:checked+.zoom{cursor:zoom-out}#z:checked+.zoom img{max-width:none;max-height:none}#z:checked~.hint{display:none}' +
+    '.vbody.img{flex-direction:column;align-items:center;justify-content:flex-start;overflow:auto}.hint{color:#9aa0aa;font-size:12px;margin-top:8px}' +
+    '.vbody.text{display:block;padding:0}pre{margin:0;padding:14px;white-space:pre-wrap;word-break:break-word;font:13px/1.5 ui-monospace,Consolas,monospace;color:#e8e8ea;counter-reset:l}' +
+    'pre .l{counter-increment:l}pre .l::before{content:counter(l);display:inline-block;width:4em;margin-left:-4.6em;margin-right:.6em;text-align:right;color:#5d636e;user-select:none}' +
+    'pre.n{padding-left:5.2em}' +
+    'table{border-collapse:collapse;font-size:13px;margin:14px}td,th{border:1px solid #3a3d46;padding:4px 8px;text-align:left;vertical-align:top}th{background:#2b2e37;position:sticky;top:45px}' +
+    '.vbody.other{flex-direction:column;gap:14px;text-align:center}.vbody.other .big{font-size:48px}' +
+    '.vbody.other a{color:#fff;background:#3b6fe0;border-radius:8px;padding:9px 18px;text-decoration:none}';
+
+  // Shows a file that isn't a web page: pictures, videos, sound, PDFs and text, each in a
+  // viewer of its own; anything else can be saved.
   function renderFile(t, blob, type, url, text) {
     freeBlobs(t);
+    type = (type || '').split(';')[0].trim();
     var u = blobUrl(t, blob);
-    var name = decodeURIComponent((url.split(/[?#]/)[0].split('/').pop() || 'download'));
-    var body = type.indexOf('image/') === 0
-      ? '<img src="' + u + '" style="max-width:100%;display:block;margin:20px auto">'
-      : text !== undefined
-      ? '<pre style="white-space:pre-wrap;word-break:break-word;margin:12px;font:13px ui-monospace,monospace">' + esc(text) + '</pre>'
-      : '<p style="font-family:system-ui;margin:40px">This is a file (' + esc(type || 'unknown type') + '). ' +
-        '<a href="' + u + '" download="' + esc(name) + '">Save ' + esc(name) + '</a></p>';
+    var name = url.split(/[?#]/)[0].split('/').pop() || 'download';
+    try { name = decodeURIComponent(name); } catch (e) {}
     t.title = name;
     titleVisit(url, name);
     render();
-    setFrame(t, '<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#f4f4f4">' + body + '</body>', null);
+    var isPdf = type === 'application/pdf' || (!type || type === 'application/octet-stream') && /\.pdf$/i.test(url.split(/[?#]/)[0]);
+    if (isPdf) {
+      // The browser's own PDF viewer: pages, zoom, search, print and save.
+      closeDoc(t);
+      var f = frameFor(t, 'pdf');
+      var pdf = blobUrl(t, blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' }));
+      f.removeAttribute('srcdoc');
+      f.onload = null;
+      f.src = pdf;
+      return;
+    }
+    var save = '<a href="' + u + '" download="' + esc(name) + '">Save</a>';
+    var bar = '<div class="vbar"><b>' + esc(name) + '</b><span>' + esc(type || 'file') + ' · ' + fileSize(blob.size) + '</span><span class="grow"></span>' + save + '</div>';
+    var body;
+    if (type.indexOf('image/') === 0) {
+      body = '<div class="vbody img"><input type="checkbox" id="z"><label class="zoom" for="z"><img src="' + u + '" alt="' + esc(name) + '"></label>' +
+        '<div class="hint">Click the picture to see it at full size.</div></div>';
+    } else if (type.indexOf('video/') === 0) {
+      body = '<div class="vbody"><video src="' + u + '" controls autoplay playsinline></video></div>';
+    } else if (type.indexOf('audio/') === 0) {
+      body = '<div class="vbody"><audio src="' + u + '" controls autoplay></audio></div>';
+    } else if (text !== undefined) {
+      var ext = (/\.([a-z0-9]+)$/i.exec(url.split(/[?#]/)[0]) || [])[1] || '';
+      if (/json/.test(type) || /^json$/i.test(ext)) { try { text = JSON.stringify(JSON.parse(text), null, 2); } catch (e) {} }
+      if ((/csv|tab-separated/.test(type) || /^(csv|tsv)$/i.test(ext)) && text.length < 2000000) {
+        body = '<div class="vbody text">' + csvTable(text, /tab-separated/.test(type) || /^tsv$/i.test(ext) ? '\t' : ',') + '</div>';
+      } else {
+        var lines = text.split('\n');
+        body = lines.length <= 20000
+          ? '<div class="vbody text"><pre class="n">' + lines.map(function (l) { return '<span class="l">' + esc(l) + '</span>'; }).join('\n') + '</pre></div>'
+          : '<div class="vbody text"><pre>' + esc(text) + '</pre></div>';
+      }
+    } else {
+      body = '<div class="vbody other"><div class="big">&#128196;</div><div>' + esc(name) + ' can\'t be shown here.</div>' +
+        '<a href="' + u + '" download="' + esc(name) + '">Save ' + esc(name) + ' (' + fileSize(blob.size) + ')</a></div>';
+    }
+    setFrame(t, '<!DOCTYPE html><meta charset="utf-8"><title>' + esc(name) + '</title><style>' + VIEW_CSS + '<\/style><body>' + bar + body + '</body>', null);
   }
 
   function setFrame(t, html, onReady) {
@@ -3659,6 +3843,7 @@ return api;
     t.title = title;
     titleVisit(base, title);
     render();
+    addAdCss(doc);
     setFrame(t, '<!DOCTYPE html>' + doc.documentElement.outerHTML, function (frameDoc) {
       if (!frameDoc || my !== t.navId) return;
       fdoc = frameDoc;
@@ -4057,6 +4242,7 @@ return api;
     doc.head.insertBefore(rt, doc.head.firstChild);
     doc.head.insertBefore(baseEl, rt);
     doc.head.insertBefore(csp, baseEl);
+    addAdCss(doc);
     return { html: (doc.doctype ? '<!DOCTYPE html>' : '') + doc.documentElement.outerHTML, title: doc.title || '' };
   }
 
@@ -6439,6 +6625,99 @@ return api;
   $('gameToggle').checked = gameOn;
   $('gameToggle').addEventListener('change', function () { gameOn = this.checked; store(KEY_GAME, gameOn ? '1' : '0'); render(); });
 
+  $('adToggle').checked = adblockOn;
+  $('adToggle').addEventListener('change', function () { adblockOn = this.checked; store(KEY.adblock, adblockOn ? '1' : '0'); drawAds(); });
+  function drawAds() {
+    $('adNote').textContent = 'Pages load faster, and ad and tracking companies don\'t see what you do. Private mode only.' +
+      (adsBlocked ? ' Blocked so far: ' + adsBlocked + '.' : '');
+  }
+  $('backupToggle').checked = backupOn;
+  $('backupToggle').addEventListener('change', function () {
+    backupOn = this.checked; store(KEY.backup, backupOn ? '1' : '0');
+    if (!backupOn) { backupUntil = 0; if (usingBackup()) refreshTicket().catch(function () {}); }
+  });
+
+  /* ------------------------------------------------------------- updates */
+
+  // Newer versions are published on GitHub. The check asks GitHub directly, or through
+  // the proxy when the network blocks it, and only trusts an answer that looks right
+  // (a school filter's "blocked" page doesn't count).
+  async function fetchChecked(url, ok) {
+    try {
+      var ctrl = new AbortController(), lim = setTimeout(function () { ctrl.abort(); }, 6000);
+      var r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+      var x = await r.text();
+      clearTimeout(lim);
+      if (r.ok && ok(x)) return x;
+    } catch (e) {}
+    if (!configured) throw new Error("Couldn't reach GitHub");
+    var c = await curlFetch(url, { headers: { Accept: '*/*' }, credentials: 'omit' });
+    var y = await c.text();
+    if (c.ok && ok(y)) return y;
+    throw new Error("Couldn't reach GitHub. Try again later");
+  }
+  var newer = null;      // { build, date } of a newer version
+  var update = null;     // its file, once downloaded
+  var checking = null;
+  function drawVersion(msg) {
+    $('verText').textContent = (BUILD.id === 'dev' ? 'Unbuilt source file' : BUILD.id + (BUILD.date ? ', from ' + BUILD.date : '')) + (msg ? '. ' + msg : '');
+    $('updBtn').textContent = update ? 'Update now' : newer ? 'Get the update' : 'Check for updates';
+  }
+  // quiet: the daily check. It only looks; the update downloads when you ask for it.
+  function checkUpdate(quiet) {
+    if (checking) return checking;
+    $('updBtn').disabled = true;
+    if (!quiet) drawVersion(newer ? 'Downloading the update…' : 'Checking…');
+    checking = (async function () {
+      var v = JSON.parse(await fetchChecked(UPDATE_BASE + 'dist/version.json', function (x) { try { return !!JSON.parse(x).build; } catch (e) { return false; } }));
+      store(KEY.updated, String(Date.now()));
+      if (v.build === BUILD.id || (BUILD.date && v.date < BUILD.date)) { newer = update = null; drawVersion('You have the newest version'); return false; }
+      newer = { build: v.build, date: v.date };
+      if (quiet) {
+        drawVersion('A newer version from ' + v.date + ' is out');
+        toast('A new version of Simple Proxy is out. Settings (Alt+S) → About to update.');
+        return true;
+      }
+      drawVersion('Downloading the version from ' + v.date + '…');
+      var html = await fetchChecked(UPDATE_BASE + 'index.html', function (x) { return x.indexOf('{"id":"' + v.build + '"') >= 0; })
+        .catch(function () { throw new Error("Couldn't download it yet. GitHub can take a few minutes to have it; try again soon"); });
+      update = { build: v.build, date: v.date, html: html };
+      drawVersion('The version from ' + v.date + ' is ready');
+      return true;
+    })();
+    checking.catch(function (e) { if (!quiet) drawVersion(e && e.message || String(e)); })
+      .then(function () { checking = null; $('updBtn').disabled = false; });
+    return checking;
+  }
+  // Puts the new version in place. Opened from a website: that site already has it, so the
+  // page just loads again. Opened as a file: save over this same file (Chrome asks where),
+  // or, where that isn't possible, it downloads to open instead.
+  async function installUpdate() {
+    if (/^https?:$/.test(location.protocol) && window.top === window) { location.reload(); return; }
+    var name = 'Simple Proxy.html';
+    try { var last = decodeURIComponent(location.pathname.split('/').pop()); if (/\.html?$/i.test(last)) name = last; } catch (e) {}
+    var blob = new Blob([update.html], { type: 'text/html' });
+    if (location.protocol === 'file:' && window.showSaveFilePicker) {
+      try {
+        var h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Web page', accept: { 'text/html': ['.html', '.htm'] } }] });
+        var w = await h.createWritable();
+        await w.write(blob); await w.close();
+        if (h.name === name) { drawVersion('Updated. Loading the new version…'); setTimeout(function () { location.reload(); }, 800); }
+        else drawVersion('Saved as ' + h.name + '. Open that file to use the new version');
+        return;
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    drawVersion('Downloaded as ' + name + '. Open it instead of this file (you can delete the old one)');
+  }
+  $('updBtn').addEventListener('click', function () { if (update) installUpdate(); else checkUpdate(false); });
+  drawVersion('');
+  if (UPDATE_AUTO && BUILD.id !== 'dev' && Date.now() - (Number(load(KEY.updated)) || 0) > 24 * 3600 * 1000) {
+    setTimeout(function () { if (configured) checkUpdate(true).catch(function () {}); }, 20000);
+  }
+
   /* ------------------------------------------------------------ settings */
 
   var settingsOpen = false;
@@ -6450,8 +6729,9 @@ return api;
     $('setBtn').classList.add('on');
     syncModeRadios();
     $('techServer').textContent = server ? server : 'None. Private mode uses a relay directly.';
-    $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? "Your server's relay (" + serverHost + ')' : 'None');
-    drawExp();
+    $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? "Your server's relay (" + serverHost + ')' : 'None') +
+      (usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');
+    drawExp(); drawAds();
     showPane(pane || currentPane);
     $('settingsPage').scrollTop = 0;
   }
