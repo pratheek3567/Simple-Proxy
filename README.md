@@ -71,6 +71,8 @@ While your server doesn't answer, the file keeps working: a password that has wo
 
 **Backup server.** A second copy of the server runs on Fly.io (simple-proxy-1e6mua.fly.dev) with the same password. When the Render server doesn't answer, the file uses it, and only falls back to public relays if both are down.
 
+**Home server (no data limit).** `home-server/` runs the server on your own computer behind a free Cloudflare Quick Tunnel (no account, no card). Put `cloudflared.exe` (from github.com/cloudflare/cloudflared releases) in that folder, run `set-password.cmd` once, then `start.cmd`, and keep the window open. The tunnel's address changes each start, so it's posted to ntfy.sh signed with your password; copies of Simple Proxy with the password find it and use it before the Fly.io backup. If antivirus re-signs secure connections (Norton's Web Shield), pages fail with error 60, so the starter refuses to post the address until `node.exe` is excluded from that scanning.
+
 **One password for everything.** Run `node tools/set-password.js` once and type the same password as `PROXY_PASSWORD` on your server, then `npm run build`. The file then keeps a slow, salted fingerprint of the password (not the password) and asks for it even when it goes through public relays without your server. You can also pick one of two public relays (wisp.freewisp.org, holywisp.fracit.al) at login or in Settings → Technical.
 
 Game downloads use the most data, so the server stops sending them after **3 GB a month** (`GAME_MONTHLY_GB`, 0 = no limit) and game pages use a public relay instead. Game files are compressed on the way and kept in the browser after the first time.
