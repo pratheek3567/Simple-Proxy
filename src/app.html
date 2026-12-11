@@ -814,10 +814,7 @@
   // If this browser can't make that request (something on the computer blocks
   // it), the key goes in the relay's address instead, like older versions did.
   async function relayUrl() {
-    if (!vpn.rotate && relayCustom && relayOnServer() && !serverProbed) {
-      serverProbed = true;
-      if (!(await serverAnswers(10000))) markServerDown('no answer');
-    }
+    await ensureServer();
     if (serverDown && (backupOn || !server) && !vpn.rotate && relayOnServer()) { ticketAt = Date.now(); return backupRelay(); }
     var target = vpn.rotate ? rotTarget() : relayCustom;
     if (target) { ticketAt = Date.now(); return target; }          // a public relay needs no ticket
@@ -896,51 +893,66 @@
     if (backupOn && relay && !usingBackup() && relayOnServer()) { refreshing = null; refreshTicket().catch(function () {}); }
   }
   // Your other server (SERVERS), with the same password, before the public relays.
-  var triedOther = false;
-  function hexOf(buf) { return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(''); }
-  function hmacHex(keyText, msgText) {
-    var enc = new TextEncoder(), k = enc.encode(keyText), m = enc.encode(msgText);
-    if (k.length > 64) k = new Uint8Array(sha256(k));
-    var ip = new Uint8Array(64 + m.length), op = new Uint8Array(64 + 32);
-    for (var i = 0; i < 64; i++) { var b = i < k.length ? k[i] : 0; ip[i] = b ^ 0x36; op[i] = b ^ 0x5c; }
-    ip.set(m, 64);
-    op.set(new Uint8Array(sha256(ip)), 64);
-    return hexOf(sha256(op));
-  }
-  // A server on your own computer (SimpleProxyServer/start.cmd) posts its changing Cloudflare
-  // address to ntfy.sh, signed with your password. Only copies with the password can find or trust it.
-  async function homeServer() {
-    if (!token) return null;
-    try {
-      var topic = 'sp-' + (await sha256hex('home-topic:' + token)).slice(0, 32);
-      var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 10000);
-      var text = await fetch('https://ntfy.sh/' + topic + '/json?poll=1&since=12h', { cache: 'no-store', signal: ctrl.signal }).then(function (r) { return r.text(); });
-      clearTimeout(limit);
-      var lines = text.trim().split('\n').reverse();
-      for (var i = 0; i < lines.length; i++) {
-        var msg; try { msg = JSON.parse(lines[i]); } catch (e) { continue; }
-        var parts = String(msg.message || '').split(' ');
-        if (msg.event !== 'message' || parts.length !== 2 || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(parts[0])) continue;
-        if (hmacHex(token, parts[0]) === parts[1]) return parts[0];
-      }
-    } catch (e) {}
-    return null;
-  }
+  var lastSwitch = 0;
   async function tryOtherServer() {
-    if (triedOther || SERVERS.indexOf(server) < 0) return;
-    triedOther = true;
-    // Your home server (no data limit) before the Fly.io backup, which has only a small credit.
-    var list = SERVERS.slice(), home = await homeServer();
-    if (home) list.splice(1, 0, home);
-    for (var i = 0; i < list.length; i++) {
-      var o = list[i];
-      if (o === server) continue;
-      if (await serverCheck(o) !== '') continue;
-      var was = serverName(server);
-      useServer(o);
-      toast(was + ' is down, so ' + serverName(o) + ' is used.');
-      return;
-    }
+    if (SERVERS.indexOf(server) < 0 || Date.now() - lastSwitch < 20000) return;
+    lastSwitch = Date.now();
+    var o = await fastestServer(SERVERS.filter(function (x) { return x !== server; }), 10000);
+    if (!o) return;
+    var was = serverName(server);
+    useServer(o);
+    toast(was + ' is down, so ' + serverName(o) + ' is used.');
+  }
+  // How long a server takes to answer, or null if it doesn't (down, suspended, or still waking up).
+  function pingServer(o, ms) {
+    var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, ms), t0 = Date.now();
+    return fetch(o + '/__proxy/health', { cache: 'no-store', signal: ctrl.signal })
+      .then(function (r) { return r.ok ? Date.now() - t0 : null; }, function () { return null; })
+      .finally(function () { clearTimeout(limit); });
+  }
+  // The first of these servers to answer (and, with a password, to accept it), or null.
+  function fastestServer(list, ms) {
+    return new Promise(function (resolve) {
+      var left = list.length, done = false;
+      if (!left) return resolve(null);
+      list.forEach(function (o) {
+        pingServer(o, ms).then(function (t) {
+          return t === null || done ? false : !token || serverCheck(o).then(function (p) { return p === ''; });
+        }).then(function (ok) {
+          if (ok && !done) { done = true; resolve(o); }
+          else if (--left === 0 && !done) resolve(null);
+        });
+      });
+    });
+  }
+  // Without a password (the public game page): whichever server answers first.
+  // With one: the server you picked, unless it doesn't answer; then the first other one that does.
+  async function pickServer() {
+    if (SERVERS.indexOf(server) < 0) return (await pingServer(server, 10000)) !== null ? server : null;
+    if (!token) return fastestServer(SERVERS, 10000);
+    var others = fastestServer(SERVERS.filter(function (x) { return x !== server; }), 10000);
+    if ((await pingServer(server, 10000)) !== null) return server;
+    return others;
+  }
+  // Once, before the first page or download: check the servers together and use the right one.
+  var picking = null;
+  function ensureServer() {
+    if (!picking) picking = (async function () {
+      if (!server || serverProbed || vpn.rotate || !relayOnServer()) return;
+      serverProbed = true;
+      var best = await pickServer();
+      if (DEBUG) console.log('[simple-proxy] server picked:', best);
+      if (!best) markServerDown('no answer');
+      else if (best !== server) { var was = serverName(server); switchServer(best); toast(was + " isn't answering, so " + serverName(best) + ' is used.'); }
+    })();
+    return picking;
+  }
+  function switchServer(o) {
+    // A relay on the old server (the game page's game relay) moves to the same path on the new one.
+    if (relayCustom && server && hostOf(relayCustom) === hostOf(server)) relayCustom = o.replace(/^http/, 'ws') + new URL(relayCustom).pathname;
+    server = o; serverHost = o.replace(/^https?:\/\//, '');
+    serverDown = false; serverProbed = true; awake = null;
+    lastSwitch = Date.now();
   }
   // '' when the server is up and takes your password; otherwise OFFLINE or what's wrong.
   // Without a password (the public game page) it only has to answer.
@@ -955,10 +967,7 @@
   }
   // Switch to another of your servers in place (same password).
   function useServer(o) {
-    // A relay on the old server (the game page's game relay) moves to the same path on the new one.
-    if (relayCustom && server && hostOf(relayCustom) === hostOf(server)) relayCustom = o.replace(/^http/, 'ws') + new URL(relayCustom).pathname;
-    server = o; serverHost = o.replace(/^https?:\/\//, '');
-    serverDown = false; serverProbed = true; awake = null; refreshing = null;
+    switchServer(o); refreshing = null;
     if (curlReady) refreshTicket().then(updateStatus, function () {}); else updateStatus();
     if (settingsOpen) openSettings();
   }
@@ -1935,7 +1944,6 @@
     if (p === OFFLINE) { pick.value = server; toast(serverName(o) + " isn't answering right now, so nothing changed."); return; }
     if (p) { pick.value = server; toast(p); return; }
     store(KEY.server, o);
-    triedOther = false;
     useServer(o);
     toast('Now using ' + serverName(o) + '.');
   });
@@ -6379,6 +6387,7 @@
       : serverName(server) + ' · ' + server + (chosen && chosen !== server ? '. Used because ' + serverName(chosen) + ' is down; it switches back when you reopen the file.' : '');
     $('techServerPick').hidden = SERVERS.indexOf(server) < 0;
     $('techServerPick').value = server;
+    $('techRelayPick').options[0].textContent = server ? "Your server's (" + serverName(server).replace(/ \(.*\)$/, '') + ')' : "Your server's";
     $('techRelayPick').value = relayCustom;
     $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? "Your server's relay (" + serverHost + ')' : 'None') +
       (serverDown ? ". Right now your server isn't answering, so a public relay (" + hostOf(relay || backupRelay()) + ') is used.' : usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');

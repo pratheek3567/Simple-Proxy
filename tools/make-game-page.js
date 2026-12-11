@@ -255,6 +255,7 @@ swap('  async function curlFetch(url, opts, retried) {\n',
   }
   async function curlFetch(url, opts, retried) {
     if (${G.block || '/(?!)/'}.test(url)) return new Response('', { status: 404, statusText: 'Not Found' });
+    if (GAME_FILES.test(url)) await ensureServer();
     if (!serverDown && GAME_FILES.test(url) && !(opts && opts.method && !/^GET$/i.test(opts.method)) && !(opts && opts.headers && (opts.headers.Range || opts.headers.range))) {
       try { return await fastFetch(url); } catch (e) {
         if (DEBUG) console.log('[simple-proxy] fast download failed, using the relay:', e && e.message);
