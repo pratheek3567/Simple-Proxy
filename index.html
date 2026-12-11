@@ -292,7 +292,6 @@
   </div>
   <p class="note" id="vpnPublicNote" hidden>Picks a working free proxy from public lists and changes to another when it stops working.
     Free proxies are slow and run by strangers: they can't read your pages (HTTPS is encrypted in this file) but can see which sites you visit.</p>
-  <label class="chk"><input type="checkbox" id="vpnRotate"> Switch between public relays</label>
   <div class="vrow">
     <button type="button" class="ghost" id="vpnCheck">What sites see</button>
     <button type="button" class="ghost" id="vpnNew" title="Use another relay (and another free proxy)">New route</button>
@@ -337,18 +336,10 @@
       <form id="setupForm" class="fields">
         <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com (or empty)" autocomplete="off">
         <input type="password" id="passInput" placeholder="Password" autocomplete="current-password">
-        <label class="note" for="relayInput">Relay for Private mode. Leave empty to use your server's relay, or pick a public relay
-          (the password is still checked with your server first):</label>
-        <input type="text" id="relayInput" list="relayList" placeholder="Your server's relay" autocomplete="off">
-        <datalist id="relayList">
-          <option value="wss://wisp.mercurywork.shop/">Public relay 1</option>
-          <option value="wss://anura.pro/">Public relay 2</option>
-        </datalist>
         <button type="submit" id="setupBtn">Connect</button>
       </form>
-      <p class="note">A public relay can't read your pages (pages are encrypted inside this file), but it can see which sites you visit.</p>
       <p class="err" id="setupErr"></p>
-      <p class="note">Server down, or no server? <button type="button" class="ghost" id="noServerBtn">Continue without a server</button><br>
+      <p class="note" id="noServerRow" hidden>Your server isn't answering right now. <button type="button" class="ghost" id="noServerBtn">Continue without a server</button><br>
          Private mode then goes through free public relays, with no password. Full mode and the experimental engines need a server.
          To use your server again later: Settings (Alt+S) → Technical → Change server.</p>
       <p class="note" id="setupWait" hidden>Checking the password… A sleeping server can take up to a minute to wake up.</p>
@@ -2054,7 +2045,7 @@ return api;
   // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
   // This version (tools/build.js fills it in) and where newer ones are published.
-  var BUILD = {"id":"c5e0140137e0","date":"2026-12-11"};
+  var BUILD = {"id":"7cf3df9b5ac2","date":"2026-12-11"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2115,7 +2106,10 @@ return api;
   var token = load(KEY.token);               // null = not set up yet, '' = no password
   var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
   var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
-  var relayCustom = normalizeRelay(load(KEY.relay)); // '' = use the server's own relay
+  // Always your server's relay; public relays only take over by themselves while it's down.
+  // (Older versions let you pick a relay; that choice is dropped.)
+  var relayCustom = '';
+  if (load(KEY.relay)) store(KEY.relay, null);
   var runScripts = load(KEY.scripts) !== '0';         // Private mode runs site scripts (on unless turned off)
   var adblockOn = load(KEY.adblock) !== '0';          // block ads and trackers in Private mode (on unless turned off)
   var backupOn = load(KEY.backup) !== '0';            // a public relay while your server is asleep (on unless turned off)
@@ -2135,7 +2129,7 @@ return api;
   // or a free public one), so sites see that address instead of the relay's.
   var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
   vpn = { on: !!vpn.on, type: vpn.type === 'public' ? 'public' : 'socks', addr: String(vpn.addr || ''),
-          user: String(vpn.user || ''), pass: String(vpn.pass || ''), rotate: !!vpn.rotate };
+          user: String(vpn.user || ''), pass: String(vpn.pass || ''), rotate: false };   // public relays aren't picked by hand any more
   // Public Wisp relays (list from HORIZON, a GUST-based single-file proxy). Some networks block
   // some of them, so the file checks which answer here and uses the fastest first.
   var RELAY_POOL = ['wss://wisp.mercurywork.shop/', 'wss://anura.pro/', 'wss://motor-cycle-part.org/wisp/', 'wss://mages.io/wisp/',
@@ -2782,7 +2776,6 @@ return api;
     $('vpnType').value = vpn.type;
     $('vpnSocks').hidden = vpn.type !== 'socks';
     $('vpnPublicNote').hidden = vpn.type !== 'public';
-    $('vpnRotate').checked = vpn.rotate;
     if (document.activeElement !== $('vpnAddr')) $('vpnAddr').value = vpn.addr;
     if (document.activeElement !== $('vpnUser')) $('vpnUser').value = vpn.user;
     if (document.activeElement !== $('vpnPass')) $('vpnPass').value = vpn.pass;
@@ -2833,11 +2826,6 @@ return api;
       if (vpn.on) setVpnOn(true); else drawVpn();
     });
     $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); if (!vpn.on && socksUrl()) setVpnOn(true); } });
-  });
-  $('vpnRotate').addEventListener('change', function () {
-    vpn.rotate = this.checked;
-    store(KEY.vpn, JSON.stringify(vpn));
-    if (curlReady) { awake = null; refreshTicket().then(updateStatus, function () {}); }
   });
   $('vpnNew').addEventListener('click', function () {
     relayIdx++;
@@ -3313,7 +3301,7 @@ return api;
 
   $('setupForm').addEventListener('submit', async function (e) {
     e.preventDefault();
-    var raw = $('serverInput').value.trim(), rawRelay = $('relayInput').value.trim();
+    var raw = $('serverInput').value.trim(), rawRelay = '';
     var s = normalizeServer(raw), r = normalizeRelay(rawRelay);
     if (raw && !s) { $('setupErr').textContent = "The server doesn't look like a web address."; return; }
     if (rawRelay && !r) { $('setupErr').textContent = "The relay doesn't look like a wss:// address."; return; }
@@ -3332,7 +3320,7 @@ return api;
     } else if (!problem) store(KEY_VERIFY, await verifier(s, key));
     $('setupBtn').disabled = false;
     $('setupBtn').textContent = 'Connect';
-    if (problem) { $('setupErr').textContent = problem; $('passInput').focus(); return; }
+    if (problem) { $('setupErr').textContent = problem; $('passInput').focus(); probeSetupServer(); return; }
     store(KEY.relay, r || null);
     store(KEY.server, s);
     // The password is asked each time the file is opened, unless it's saved.
@@ -3356,8 +3344,24 @@ return api;
     $('setupErr').textContent = '';
     showApp();
     toast('Using free public relays. Pages open in Private mode.');
+    watchForServer();
     if (curlReady) curlReady.then(refreshTicket, function () {});
   });
+
+  // Without a server: check the usual one now and then, and say when it answers again.
+  function watchForServer() {
+    if (server) return;
+    var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 30000);
+    fetch(DEFAULT_SERVER + '/__proxy/health', { cache: 'no-store', signal: ctrl.signal })
+      .then(function (r) { return r.ok; }, function () { return false; })
+      .then(function (ok) {
+        clearTimeout(limit);
+        if (server) return;
+        if (ok) toast('Your server is answering again. Settings (Alt+S) → Technical → Change server to use it.');
+        else setTimeout(watchForServer, 10 * 60 * 1000);
+      });
+  }
+  if (!server && configured) setTimeout(watchForServer, 5000);
 
   // Returns why the password doesn't work, or '' only when the server said it's right.
   // offline: what to return when the server can't be reached (for a saved password).
@@ -7804,7 +7808,17 @@ return api;
 
   /* -------------------------------------------------------------- start */
 
+  // Shows "Continue without a server" only while the server isn't answering.
+  function probeSetupServer() {
+    var s = normalizeServer($('serverInput').value.trim()) || server || DEFAULT_SERVER;
+    var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 12000);
+    fetch(s + '/__proxy/health', { cache: 'no-store', signal: ctrl.signal })
+      .then(function (r) { return r.ok; }, function () { return false; })
+      .then(function (ok) { clearTimeout(limit); $('noServerRow').hidden = ok; });
+  }
   function showSetup() {
+    $('noServerRow').hidden = true;
+    setTimeout(probeSetupServer, 0);
     $('app').hidden = true;
     $('chrome').hidden = true;
     $('frames').hidden = true;
@@ -7812,7 +7826,6 @@ return api;
     $('setup').hidden = false;
     $('saveNote').hidden = canStore;
     $('serverInput').value = server || DEFAULT_SERVER;
-    $('relayInput').value = relayCustom;
     // Set up before, but the password wasn't saved: just ask for it.
     var known = load(KEY.server) !== null && !!server;
     $('setupTitle').textContent = known ? 'Enter your password' : 'Connect to your relay server';
