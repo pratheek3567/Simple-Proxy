@@ -334,6 +334,11 @@
       &lt;p&gt;This file reaches websites through a relay, because web pages can't open internet connections
          on their own. Enter your Simple Proxy server's address and its password. Without the right password, nothing opens.&lt;/p&gt;
       &lt;form id=&quot;setupForm&quot; class=&quot;fields&quot;&gt;
+        &lt;select id=&quot;serverPick&quot; title=&quot;Server&quot;&gt;
+          &lt;option value=&quot;https://simple-proxy-xsjo.onrender.com&quot;&gt;Server: Render (main)&lt;/option&gt;
+          &lt;option value=&quot;https://simple-proxy-1e6mua.fly.dev&quot;&gt;Server: Fly.io (backup)&lt;/option&gt;
+          &lt;option value=&quot;other&quot;&gt;Server: another address…&lt;/option&gt;
+        &lt;/select&gt;
         &lt;input type=&quot;text&quot; id=&quot;serverInput&quot; placeholder=&quot;https://simple-proxy-xxxx.onrender.com (or empty)&quot; autocomplete=&quot;off&quot;&gt;
         &lt;input type=&quot;password&quot; id=&quot;passInput&quot; placeholder=&quot;Password&quot; autocomplete=&quot;current-password&quot;&gt;
         &lt;select id=&quot;relayPick&quot; title=&quot;Relay for Private mode&quot;&gt;
@@ -461,6 +466,10 @@
           &lt;h3&gt;Technical&lt;/h3&gt;&lt;p class=&quot;note&quot;&gt;Where this file connects.&lt;/p&gt;
           &lt;div class=&quot;scard&quot;&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Server&lt;/b&gt;&lt;span id=&quot;techServer&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+              &lt;select id=&quot;techServerPick&quot; title=&quot;Server&quot;&gt;
+                &lt;option value=&quot;https://simple-proxy-xsjo.onrender.com&quot;&gt;Render (main)&lt;/option&gt;
+                &lt;option value=&quot;https://simple-proxy-1e6mua.fly.dev&quot;&gt;Fly.io (backup)&lt;/option&gt;
+              &lt;/select&gt;
               &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;changeBtn&quot;&gt;Change server&lt;/button&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Private-mode relay&lt;/b&gt;&lt;span id=&quot;techRelay&quot;&gt;&lt;/span&gt;&lt;/div&gt;
               &lt;select id=&quot;techRelayPick&quot; title=&quot;Relay for Private mode&quot;&gt;
@@ -2067,7 +2076,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://holywisp.fracit.al/'];
   // This version (tools/build.js fills it in) and where newer ones are published.
-  var BUILD = {&quot;id&quot;:&quot;b317f4c1abdf&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
+  var BUILD = {&quot;id&quot;:&quot;a8521afd8240&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2448,18 +2457,32 @@ return api;
     for (var i = 0; i &lt; list.length; i++) {
       var o = list[i];
       if (o === server) continue;
-      // With a password: the other server must accept it. Without one (the public game page): it must answer.
-      var p = token ? await checkPassword(o, token, OFFLINE)
-                    : await fetch(o + '/__proxy/health', { cache: 'no-store' }).then(function (r) { return r.ok ? '' : 'down'; }, function () { return 'down'; });
-      if (p !== '') continue;
-      // A relay on the old server (the game page's game relay) moves to the same path on the new one.
-      if (relayCustom &amp;&amp; hostOf(relayCustom) === hostOf(server)) relayCustom = o.replace(/^http/, 'ws') + new URL(relayCustom).pathname;
-      server = o; serverHost = o.replace(/^https?:\/\//, '');
-      serverDown = false; serverProbed = true; awake = null; refreshing = null;
-      if (curlReady) refreshTicket().then(updateStatus, function () {}); else updateStatus();
-      toast('Your main server is down, so your backup server (' + serverHost + ') is used.');
+      if (await serverCheck(o) !== '') continue;
+      var was = serverName(server);
+      useServer(o);
+      toast(was + ' is down, so ' + serverName(o) + ' is used.');
       return;
     }
+  }
+  // '' when the server is up and takes your password; otherwise OFFLINE or what's wrong.
+  // Without a password (the public game page) it only has to answer.
+  function serverCheck(o) {
+    return token ? checkPassword(o, token, OFFLINE)
+                 : fetch(o + '/__proxy/health', { cache: 'no-store' }).then(function (r) { return r.ok ? '' : OFFLINE; }, function () { return OFFLINE; });
+  }
+  function serverName(s) {
+    if (s === SERVERS[0]) return 'Render (main server)';
+    if (s === SERVERS[1]) return 'Fly.io (backup server)';
+    return s ? s.replace(/^https?:\/\//, '') : 'No server';
+  }
+  // Switch to another of your servers in place (same password).
+  function useServer(o) {
+    // A relay on the old server (the game page's game relay) moves to the same path on the new one.
+    if (relayCustom &amp;&amp; server &amp;&amp; hostOf(relayCustom) === hostOf(server)) relayCustom = o.replace(/^http/, 'ws') + new URL(relayCustom).pathname;
+    server = o; serverHost = o.replace(/^https?:\/\//, '');
+    serverDown = false; serverProbed = true; awake = null; refreshing = null;
+    if (curlReady) refreshTicket().then(updateStatus, function () {}); else updateStatus();
+    if (settingsOpen) openSettings();
   }
   async function serverAnswers(ms) {
     var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, ms || 15000);
@@ -3381,7 +3404,8 @@ return api;
 
   $('setupForm').addEventListener('submit', async function (e) {
     e.preventDefault();
-    var raw = $('serverInput').value.trim(), rawRelay = $('relayPick').value;
+    var picked = $('serverPick').value;
+    var raw = picked === 'other' ? $('serverInput').value.trim() : picked, rawRelay = $('relayPick').value;
     var s = normalizeServer(raw), r = normalizeRelay(rawRelay);
     if (raw &amp;&amp; !s) { $('setupErr').textContent = &quot;The server doesn't look like a web address.&quot;; return; }
     if (rawRelay &amp;&amp; !r) { $('setupErr').textContent = &quot;The relay doesn't look like a wss:// address.&quot;; return; }
@@ -3416,6 +3440,26 @@ return api;
     showApp();
     if (down) markServerDown('at setup');
     if (curlReady) curlReady.then(refreshTicket, function () {});
+  });
+
+  $('serverPick').addEventListener('change', function () {
+    $('serverInput').hidden = this.value !== 'other';
+    if (this.value === 'other') $('serverInput').focus();
+  });
+  // Settings → Technical: switch between your servers (same password).
+  $('techServerPick').addEventListener('change', async function () {
+    var o = this.value, pick = this;
+    if (o === server) return;
+    pick.disabled = true;
+    toast('Checking ' + serverName(o) + '…');
+    var p = await serverCheck(o);
+    pick.disabled = false;
+    if (p === OFFLINE) { pick.value = server; toast(serverName(o) + &quot; isn't answering right now, so nothing changed.&quot;); return; }
+    if (p) { pick.value = server; toast(p); return; }
+    store(KEY.server, o);
+    triedOther = false;
+    useServer(o);
+    toast('Now using ' + serverName(o) + '.');
   });
 
   $('techRelayPick').addEventListener('change', function () {
@@ -7852,7 +7896,11 @@ return api;
     $('settingsPage').hidden = false;
     $('setBtn').classList.add('on');
     syncModeRadios();
-    $('techServer').textContent = server ? server : 'None. Private mode uses a relay directly.';
+    var chosen = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
+    $('techServer').textContent = !server ? 'None. Private mode uses a relay directly.'
+      : serverName(server) + ' · ' + server + (chosen &amp;&amp; chosen !== server ? '. Used because ' + serverName(chosen) + ' is down; it switches back when you reopen the file.' : '');
+    $('techServerPick').hidden = SERVERS.indexOf(server) &lt; 0;
+    $('techServerPick').value = server;
     $('techRelayPick').value = relayCustom;
     $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? &quot;Your server's relay (&quot; + serverHost + ')' : 'None') +
       (serverDown ? &quot;. Right now your server isn't answering, so a public relay (&quot; + hostOf(relay || backupRelay()) + ') is used.' : usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');
@@ -7896,11 +7944,14 @@ return api;
     $('home').hidden = false;
     $('setup').hidden = false;
     $('saveNote').hidden = canStore;
-    $('serverInput').value = server || DEFAULT_SERVER;
+    var cur = server || DEFAULT_SERVER, listed = SERVERS.indexOf(cur) &gt;= 0;
+    $('serverPick').value = listed ? cur : 'other';
+    $('serverInput').value = listed ? '' : cur;
+    $('serverInput').hidden = listed;
     // Set up before, but the password wasn't saved: just ask for it.
     var known = load(KEY.server) !== null &amp;&amp; !!server;
     $('setupTitle').textContent = known ? 'Enter your password' : 'Connect to your relay server';
-    (known ? $('passInput') : $('serverInput')).focus();
+    (known || listed ? $('passInput') : $('serverInput')).focus();
   }
 
   function showApp() {
