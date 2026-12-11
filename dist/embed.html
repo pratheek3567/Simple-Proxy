@@ -2056,7 +2056,7 @@ return api;
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
   // A slow, salted fingerprint of the password (made by tools/set-password.js), so this file
   // asks for the password even when no server answers and it goes through public relays.
-  var PW_CHECK = null;
+  var PW_CHECK = {&quot;salt&quot;:&quot;5da6bee731d50f253d9c710847e24ec3&quot;,&quot;rounds&quot;:60000,&quot;hash&quot;:&quot;65ae754d6c34aa03eac6fbad93fba2f2984bac44a7da459b60c8689299470209&quot;};
   function stretchKey(key) {
     var enc = new TextEncoder(), h = key;
     for (var i = 0; i &lt; PW_CHECK.rounds; i++) {
@@ -2068,7 +2068,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://holywisp.fracit.al/'];
   // This version (tools/build.js fills it in) and where newer ones are published.
-  var BUILD = {&quot;id&quot;:&quot;c2a892b623de&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
+  var BUILD = {&quot;id&quot;:&quot;df1a5296655d&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.

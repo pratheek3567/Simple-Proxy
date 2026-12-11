@@ -1553,7 +1553,7 @@ return api;
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
   // A slow, salted fingerprint of the password (made by tools/set-password.js), so this file
   // asks for the password even when no server answers and it goes through public relays.
-  var PW_CHECK = null;
+  var PW_CHECK = {"salt":"5da6bee731d50f253d9c710847e24ec3","rounds":60000,"hash":"65ae754d6c34aa03eac6fbad93fba2f2984bac44a7da459b60c8689299470209"};
   function stretchKey(key) {
     var enc = new TextEncoder(), h = key;
     for (var i = 0; i < PW_CHECK.rounds; i++) {
