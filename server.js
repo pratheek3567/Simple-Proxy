@@ -752,11 +752,22 @@ function gameOriginOk(req) {
   const o = String(req.headers.origin || '').toLowerCase();
   return (o === 'null' && GAME_FILES) || GAME_SITES.includes(o);
 }
+// Free hosts allow little data a month (Render: 5 GB, then the server is suspended until the
+// next month). Game downloads are the biggest use, so they stop at GAME_MONTHLY_GB (default 3,
+// 0 = no limit) and the game page uses a public relay instead. Counted since the server started.
+const GAME_MONTHLY_GB = Number(process.env.GAME_MONTHLY_GB === undefined ? 3 : process.env.GAME_MONTHLY_GB) || 0;
+const gameUse = { month: new Date().toISOString().slice(0, 7), bytes: 0 };
+function gameOverLimit() {
+  const m = new Date().toISOString().slice(0, 7);
+  if (m !== gameUse.month) { gameUse.month = m; gameUse.bytes = 0; }
+  return GAME_MONTHLY_GB > 0 && gameUse.bytes >= GAME_MONTHLY_GB * 1073741824;
+}
 const refuse = (socket, code, text) => socket.end(`HTTP/1.1 ${code} ${text}\r\nContent-Length: 0\r\n\r\n`);
 
 function gameRelay(req, socket, head) {
   if (!wisp) return socket.destroy();
   if (!gameOriginOk(req)) return refuse(socket, 403, 'Forbidden');
+  if (gameOverLimit()) return refuse(socket, 429, 'Monthly game limit reached');
   const u = userOf(req);
   u.connections++; u.open++;
   socket.once('close', () => { u.open = Math.max(0, u.open - 1); u.last = Date.now(); });
@@ -772,7 +783,9 @@ let gameFileWs = null;
 function gameFile(req, socket, head) {
   if (!WS) return socket.destroy();
   if (!gameOriginOk(req)) return refuse(socket, 403, 'Forbidden');
-  gameFileWs = gameFileWs || new WS.WebSocketServer({ noServer: true, maxPayload: 8192 });
+  // Compressed on the way (the files are sent unpacked, which is several times bigger).
+  gameFileWs = gameFileWs || new WS.WebSocketServer({ noServer: true, maxPayload: 8192,
+    perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 1 }, serverNoContextTakeover: true, clientNoContextTakeover: true } });
   gameFileWs.handleUpgrade(req, socket, head, (ws) => {
     let started = false;
     const say = (o) => { try { ws.send(JSON.stringify(o)); } catch { /* gone */ } };
@@ -783,6 +796,7 @@ function gameFile(req, socket, head) {
       let url;
       try { url = String(JSON.parse(String(data)).url); } catch { url = ''; }
       if (!GAME_FILES_RE.test(url)) { say({ error: 'Not a game file.' }); return ws.close(); }
+      if (gameOverLimit()) { say({ error: 'Monthly game limit reached on this server.' }); return ws.close(); }
       getGameFile(url, 0, ws, say);
     });
   });
@@ -825,6 +839,7 @@ function getGameFile(url, hops, ws, say) {
     let finished = false;
     const send = (chunk) => {
       if (ws.readyState !== 1) { res.destroy(); return; }
+      gameUse.bytes += chunk.length;
       ws.send(chunk);
       // Don't read faster than the page takes it.
       if (ws.bufferedAmount > 8 * 1048576 && !body.isPaused()) {
