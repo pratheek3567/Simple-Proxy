@@ -1911,13 +1911,17 @@ return api;
   // Your other server (SERVERS), with the same password, before the public relays.
   var triedOther = false;
   async function tryOtherServer() {
-    if (triedOther || !token || SERVERS.indexOf(server) < 0) return;
+    if (triedOther || SERVERS.indexOf(server) < 0) return;
     triedOther = true;
     for (var i = 0; i < SERVERS.length; i++) {
       var o = SERVERS[i];
       if (o === server) continue;
-      var p = await checkPassword(o, token, OFFLINE);
+      // With a password: the other server must accept it. Without one (the public game page): it must answer.
+      var p = token ? await checkPassword(o, token, OFFLINE)
+                    : await fetch(o + '/__proxy/health', { cache: 'no-store' }).then(function (r) { return r.ok ? '' : 'down'; }, function () { return 'down'; });
       if (p !== '') continue;
+      // A relay on the old server (the game page's game relay) moves to the same path on the new one.
+      if (relayCustom && hostOf(relayCustom) === hostOf(server)) relayCustom = o.replace(/^http/, 'ws') + new URL(relayCustom).pathname;
       server = o; serverHost = o.replace(/^https?:\/\//, '');
       serverDown = false; serverProbed = true; awake = null; refreshing = null;
       if (curlReady) refreshTicket().then(updateStatus, function () {}); else updateStatus();
