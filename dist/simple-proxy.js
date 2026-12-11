@@ -4544,6 +4544,14 @@ return api;
     } catch (e) { return null; }
   }
 
+  // An import map sent by a page: names to http(s) addresses only.
+  function cleanImports(m) {
+    var out = {};
+    if (m && typeof m === 'object') Object.keys(m).forEach(function (k) {
+      if (typeof m[k] === 'string' && /^https?:\/\//i.test(m[k])) out[k] = m[k];
+    });
+    return out;
+  }
   // Fetches a page's JavaScript modules and everything they import, rewritten.
   async function crawlModules(roots, known, imports) {
     var out = {}, seen = new Set(known || []), queue = [], count = 0;
@@ -4988,7 +4996,8 @@ return api;
     switch (d.op) {
       case 'fetch': frameFetch(t, doc, d); break;
       case 'modules':
-        crawlModules([d.url], d.known, {}).then(function (m) { reply(doc, d.id, { modules: m }); });
+        // With the page's import map, so modules loaded later find "react" and the like (GitHub).
+        crawlModules([d.url], d.known, cleanImports(d.imports)).then(function (m) { reply(doc, d.id, { modules: m }); });
         break;
       case 'subtle':        // crypto.subtle for pages, which can't use it themselves
         Promise.resolve().then(function () {
@@ -6836,7 +6845,7 @@ return api;
       if (!u || !isHttp(u)) return import(spec);
       if (modules.has(u)) return import(u);
       if (!importing.has(u)) {
-        importing.set(u, call('modules', { url: u, known: Array.from(modules.keys()) }).then(function (d) { addModules(d.modules); }));
+        importing.set(u, call('modules', { url: u, known: Array.from(modules.keys()), imports: CFG.imports || {} }).then(function (d) { addModules(d.modules); }));
       }
       return importing.get(u).then(function () { return import(u); });
     };
