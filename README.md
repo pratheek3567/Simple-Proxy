@@ -14,14 +14,14 @@ A web browser in a single file. Open it, enter the password, and browse any site
 ## What it can do
 
 - **Browse inside the file.** Sites open below a toolbar with Home, Back, Forward, Reload and an address bar. Your tab never goes to the site itself.
-- **Tabs.** **+** opens a tab, **×** closes one. Middle-click or Ctrl+click a link to open it in a background tab. Drag a tab to move it. **Alt+M** or right-clicking a tab mutes it (🔇 on the tab; click it to unmute).
+- **Tabs.** **+** opens a tab, **×** closes one. Middle-click or Ctrl+click a link to open it in a background tab. Drag a tab to move it. Right-click a tab to reload, duplicate, mute or close it. **Alt+M** mutes a tab (🔇 on the tab; click it to unmute) and **Alt+U** reopens the last tab you closed.
 - **Search like a browser.** Anything that isn't a web address is searched. Suggestions appear while you type, from the search engine and from your bookmarks and history. Choose the search engine on the home screen: DuckDuckGo, DuckDuckGo Lite, Brave Search, Startpage, Bing, Google or Yahoo. If one answers with a robot check instead of results, the search moves to the next engine by itself.
 - **Bookmarks and history.** **☆** bookmarks a page. Bookmarks and your last 100 pages are on the home screen, with **Clear history**. They stay in your browser only.
 - **VPN (optional).** Click **VPN** or press **Alt+V** to turn it on or off at once. Use your own VPN's SOCKS5 server, or let the file pick free public proxies. If the VPN is on but not working, nothing is sent until it works. **What sites see** shows the address sites see right now, and **New route** switches to a different route at once.
 - **WebRTC is off in Private mode.** WebRTC connects straight from your computer rather than through the relay, so a site could learn your computer's address from it. Pages opened in Private mode don't get it (video calls in Private mode won't work).
 - **Blocks ads and trackers.** In Private mode, requests to ad and tracking companies are dropped, so pages load faster and less of what you do is reported. Settings → General shows how many were blocked, and can turn it off.
 - **Built-in viewers.** PDFs open in the browser's own PDF viewer. YouTube opens in a light player and search of its own in Private mode (YouTube's own pages are too heavy for it), with quality choice and "Show more". Pictures (click to see full size), videos, sound, and text files such as JSON, CSV and code open in a viewer with a **Save** button. Anything else can be saved.
-- **Modern sites work:** sites built with JavaScript, logins, maps, embedded videos and widgets, live updates, and browser games such as Madalin Stunt Cars. Big games show their loading bar while they download.
+- **Modern sites work:** sites built with JavaScript, logins, maps, embedded videos and widgets, live updates, and browser games such as Madalin Stunt Cars, Poki and multiplayer Slither.io, and live video on Twitch. Big games show their loading bar while they download.
 - **Full screen.** **Alt+F** hides the tabs and toolbar.
 - **Hide screen.** **Alt+B** turns the window black; press it again to come back. Click **hide screen** at the bottom of the home screen to pick another key (Alt+Q or Alt+Z), or to make it jump to a website of your choice instead.
 - **Inspect tools.** **Alt+I** opens developer tools inside the page: elements, console, network and storage.
@@ -29,6 +29,7 @@ A web browser in a single file. Open it, enter the password, and browse any site
 - **A game while pages load.** A slow page shows **Play Apple Catcher while you wait**. It tells you when your page is ready. The game belongs to the tab you started it from: switching tabs, going Home or opening Settings ends it, and **Alt+A** closes it at once and shows your page. Settings can turn the button off, or close the game by itself as soon as the page is ready.
 - **Experimental engines.** Settings → **Scramjet or Ultraviolet** (beta) can open pages with **Scramjet** or **Ultraviolet** instead. They run from your server and need your browser to allow service workers, so they may not work on every computer.
 - **Updates.** Settings → About shows your version and has **Check for updates**; the file also checks once a day and tells you when a new one is out. Opened as a file, **Update now** asks where to save: pick this same file to replace it, and it reloads with the new version. Opened from a website, it just loads again.
+- **Back up your settings.** Settings → General → **Save backup** saves your bookmarks, history and settings to a file (without your password); **Restore** brings them back, in this or another copy of the file.
 - **Remembers your settings:** mode, search engine, VPN, full screen and the hide-screen choice all come back the next time you open the file.
 
 ### Keyboard shortcuts

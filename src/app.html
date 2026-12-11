@@ -50,6 +50,13 @@
   .tab .snd { border:0; background:transparent; color:var(--muted); padding:0 3px; font-size:12px; border-radius:6px; line-height:20px; flex:none; }
   .tab .snd:hover { background:#2c3140; color:var(--text); filter:none; }
   .tab.dragging { opacity:.45; }
+  #tabMenu { position:fixed; z-index:60; min-width:190px; padding:5px; background:var(--card); border:1px solid var(--line); border-radius:10px;
+             box-shadow:0 8px 24px rgba(0,0,0,.45); }
+  #tabMenu button { display:flex; justify-content:space-between; gap:16px; width:100%; text-align:left; background:transparent; border:0; color:var(--text);
+                    font-size:13px; font-weight:400; padding:7px 10px; border-radius:6px; }
+  #tabMenu button:hover:not(:disabled) { background:#262b36; filter:none; }
+  #tabMenu button:disabled { color:var(--muted); opacity:.6; }
+  #tabMenu kbd { color:var(--muted); font:12px inherit; background:none; border:0; padding:0; }
   .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;
                animation:spin .8s linear infinite; flex:none; }
   #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }
@@ -311,6 +318,7 @@
 </div>
 <div id="blackout" tabindex="-1" hidden></div>
 <div class="toast" id="toast" hidden></div>
+<div id="tabMenu" role="menu" hidden></div>
 <div id="fullBlocked" role="alert" hidden><div class="grow"><b>Full mode looks blocked on this computer.</b><br>Chrome (often a school or work setting) won't open your server's pages inside this file. Private mode loads pages a different way and usually still works.</div>
   <button type="button" id="fullBlockedGo">Open in Private mode</button><button type="button" class="ghost" id="fullBlockedX" aria-label="Close">&#215;</button></div>
 <div id="stage">
@@ -426,6 +434,8 @@
               <label class="switch"><input type="checkbox" id="gameToggle" checked aria-label="Game while pages load"><span></span></label></div>
             <div class="srow"><div class="what"><b>Close the game when the page is ready</b><span>Goes straight to your page as soon as it has loaded. Off: the game stays until you close it (Esc, Close game, or Alt+A).</span></div>
               <label class="switch"><input type="checkbox" id="gameAutoToggle" aria-label="Close the game when the page is ready"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Back up settings</b><span>Saves your bookmarks, history and settings to a file, to bring them back later or to another copy of this file. Your password isn't in it.</span></div>
+              <div style="display:flex;gap:6px;flex:none"><button type="button" class="ghost" id="backupSave">Save backup</button><button type="button" class="ghost" id="backupLoad">Restore</button></div></div>
           </div>
         </section>
 
@@ -436,6 +446,8 @@
             <span class="k"><kbd>Alt</kbd>+<kbd>&#8592;</kbd> / <kbd>&#8594;</kbd></span><span>Back / forward</span>
             <span class="k"><kbd>Alt</kbd>+<kbd>T</kbd></span><span>New tab</span>
             <span class="k"><kbd>Alt</kbd>+<kbd>W</kbd></span><span>Close tab</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>U</kbd></span><span>Reopen the last closed tab</span>
+            <span class="k"><kbd>Alt</kbd>+<kbd>M</kbd></span><span>Mute or unmute the tab (or right-click the tab)</span>
             <span class="k"><kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd></span><span>Switch tab</span>
             <span class="k"><kbd>Alt</kbd>+<kbd>R</kbd></span><span>Home</span>
             <span class="k"><kbd>Alt</kbd>+<kbd>A</kbd></span><span>Back to the page (from Home or Settings)</span>
@@ -1402,6 +1414,38 @@
     $('clearHistory').hidden = visits.length === 0;
   }
 
+  // Settings backup: everything this file keeps, except the password and what's only about this computer.
+  var NOT_BACKED_UP = /\.(token|pwVerify|relayRank|updateCheck)$/;
+  $('backupSave').addEventListener('click', function () {
+    var data = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^simpleProxyCurl\./.test(k) && !NOT_BACKED_UP.test(k)) data[k] = localStorage.getItem(k); } }
+    catch (e) { toast("This copy can't read its saved settings (it can't save anything here)."); return; }
+    var blob = new Blob([JSON.stringify({ app: 'simple-proxy-backup', saved: new Date().toISOString(), data: data }, null, 1)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'simple-proxy-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    toast('Backup saved: ' + Object.keys(data).length + ' settings.');
+  });
+  $('backupLoad').addEventListener('click', function () {
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = function () {
+      var file = inp.files && inp.files[0];
+      if (!file) return;
+      file.text().then(function (text) {
+        var j = JSON.parse(text);
+        if (!j || j.app !== 'simple-proxy-backup' || typeof j.data !== 'object') throw new Error('not a backup');
+        var n = 0;
+        Object.keys(j.data).forEach(function (k) {
+          if (/^simpleProxyCurl\./.test(k) && !NOT_BACKED_UP.test(k) && typeof j.data[k] === 'string') { localStorage.setItem(k, j.data[k]); n++; }
+        });
+        toast('Restored ' + n + ' settings. Loading again…');
+        setTimeout(function () { location.reload(); }, 1200);
+      }).catch(function () { toast("That file isn't a backup from this app."); });
+    };
+    inp.click();
+  });
   $('clearHistory').addEventListener('click', function () {
     visits = []; store(KEY.history, null); renderLists();
   });
@@ -1416,6 +1460,38 @@
 
   function active() { return tabs.find(function (t) { return t.id === activeId; }); }
   var dragTab = null;
+  var closedTabs = [];             // recently closed tabs' addresses, newest last (Alt+U reopens)
+  function reopenTab() {
+    var url = closedTabs.pop();
+    if (url) newTab(url); else toast('No closed tabs to reopen.');
+  }
+  function showTabMenu(t, x, y) {
+    var m = $('tabMenu');
+    var items = [
+      ['Reload', '', !t.frame, function () { switchTo(t); reload(t); }],
+      ['Duplicate', '', !t.url, function () { newTab(t.url); }],
+      [t.muted ? 'Unmute tab' : 'Mute tab', 'Alt+M', false, function () { setMuted(t, !t.muted); }],
+      ['Close tab', 'Alt+W', false, function () { closeTab(t); }],
+      ['Reopen closed tab', 'Alt+U', !closedTabs.length, reopenTab],
+    ];
+    m.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.disabled = it[2]; b.setAttribute('role', 'menuitem');
+      b.innerHTML = '<span></span><kbd></kbd>';
+      b.firstChild.textContent = it[0]; b.lastChild.textContent = it[1];
+      b.addEventListener('click', function () { hideTabMenu(); it[3](); });
+      m.appendChild(b);
+    });
+    m.hidden = false;
+    var w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + 'px';
+    m.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + 'px';
+  }
+  function hideTabMenu() { $('tabMenu').hidden = true; }
+  document.addEventListener('mousedown', function (e) { if (!$('tabMenu').hidden && !$('tabMenu').contains(e.target)) hideTabMenu(); }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideTabMenu(); }, true);
+  window.addEventListener('blur', hideTabMenu);
   // Mute: the tab's page silences its videos, sounds and Web Audio (and stays silent on new pages).
   function setMuted(t, on) {
     if (!t) return;
@@ -1440,8 +1516,8 @@
       else if (e.target.classList.contains('snd')) setMuted(t, !t.muted);
       else switchTo(t);
     });
-    // Right-click a tab: mute or unmute it.
-    t.el.addEventListener('contextmenu', function (e) { e.preventDefault(); setMuted(t, !t.muted); });
+    // Right-click a tab: its menu.
+    t.el.addEventListener('contextmenu', function (e) { e.preventDefault(); showTabMenu(t, e.clientX, e.clientY); });
     // Drag a tab to move it.
     t.el.draggable = true;
     t.el.addEventListener('dragstart', function (e) {
@@ -1473,6 +1549,7 @@
     var i = tabs.indexOf(t);
     if (i < 0) return;
     t.navId++;
+    if (t.url) { closedTabs.push(t.url); if (closedTabs.length > 20) closedTabs.shift(); }
     freeBlobs(t);
     closeDoc(t);
     discardParked(t);
@@ -5647,7 +5724,7 @@
     W.addEventListener('keydown', function (e) {
       var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
       var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||
-        (alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmM1-9])$/.test(k));
+        (alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmMuU1-9])$/.test(k));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
@@ -5822,6 +5899,7 @@
     if (key === 't' || key === 'T') { newTab(); return true; }
     if (key === 'w' || key === 'W') { closeTab(active()); return true; }
     if (key === 'm' || key === 'M') { setMuted(active(), !(active() || {}).muted); return true; }
+    if (key === 'u' || key === 'U') { reopenTab(); return true; }
     if (/^[1-9]$/.test(key)) {
       var i = key === '9' ? tabs.length - 1 : Number(key) - 1;
       if (tabs[i]) switchTo(tabs[i]);
