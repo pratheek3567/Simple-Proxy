@@ -1551,6 +1551,8 @@ return api;
   'use strict';
   // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
+  // Your servers, in order. Same password on each: when one doesn't answer, the next is used.
+  var SERVERS = [DEFAULT_SERVER, 'https://simple-proxy-1e6mua.fly.dev'];
   // A slow, salted fingerprint of the password (made by tools/set-password.js), so this file
   // asks for the password even when no server answers and it goes through public relays.
   var PW_CHECK = {"salt":"5da6bee731d50f253d9c710847e24ec3","rounds":60000,"hash":"65ae754d6c34aa03eac6fbad93fba2f2984bac44a7da459b60c8689299470209"};
@@ -1901,9 +1903,27 @@ return api;
     toast(backupOn ? "Your server isn't answering, so pages go through a public relay for now. It switches back by itself."
                    : "Your server isn't answering. Turn on the backup relay in Settings (Alt+S) to keep browsing.");
     setTimeout(checkServerBack, 5 * 60 * 1000);
+    tryOtherServer();
     // A relay picked before this (the server's own) won't connect: change it now.
     if (!rankFresh) { rankFresh = true; rankRelays().then(function () { if (usingBackup() && PUBLIC_RELAYS.indexOf(relay) < 0) { refreshing = null; refreshTicket().catch(function () {}); } }); }
     if (backupOn && relay && !usingBackup() && relayOnServer()) { refreshing = null; refreshTicket().catch(function () {}); }
+  }
+  // Your other server (SERVERS), with the same password, before the public relays.
+  var triedOther = false;
+  async function tryOtherServer() {
+    if (triedOther || !token || SERVERS.indexOf(server) < 0) return;
+    triedOther = true;
+    for (var i = 0; i < SERVERS.length; i++) {
+      var o = SERVERS[i];
+      if (o === server) continue;
+      var p = await checkPassword(o, token, OFFLINE);
+      if (p !== '') continue;
+      server = o; serverHost = o.replace(/^https?:\/\//, '');
+      serverDown = false; serverProbed = true; awake = null; refreshing = null;
+      if (curlReady) refreshTicket().then(updateStatus, function () {}); else updateStatus();
+      toast('Your main server is down, so your backup server (' + serverHost + ') is used.');
+      return;
+    }
   }
   async function serverAnswers(ms) {
     var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, ms || 15000);

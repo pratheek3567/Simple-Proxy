@@ -69,6 +69,8 @@ Free hosts give a small allowance each month. Render's free plan includes 5 GB o
 
 While your server doesn't answer, the file keeps working: a password that has worked on this computer before is accepted, and Private mode uses the public relays until the server is back. Only a real "wrong password" from the server locks the file. If you're on the password screen and the server is down, the screen shows **Continue without a server** (only while it's down); click it: Private mode then uses the free public relays, with no password (Settings → Technical → Change server goes back to your server). Full mode and the experimental engines need the server.
 
+**Backup server.** A second copy of the server runs on Fly.io (simple-proxy-1e6mua.fly.dev) with the same password. When the Render server doesn't answer, the file uses it, and only falls back to public relays if both are down.
+
 **One password for everything.** Run `node tools/set-password.js` once and type the same password as `PROXY_PASSWORD` on your server, then `npm run build`. The file then keeps a slow, salted fingerprint of the password (not the password) and asks for it even when it goes through public relays without your server. You can also pick one of two public relays (wisp.freewisp.org, holywisp.fracit.al) at login or in Settings → Technical.
 
 Game downloads use the most data, so the server stops sending them after **3 GB a month** (`GAME_MONTHLY_GB`, 0 = no limit) and game pages use a public relay instead. Game files are compressed on the way and kept in the browser after the first time.
