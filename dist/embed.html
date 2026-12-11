@@ -344,9 +344,6 @@
         &lt;button type=&quot;submit&quot; id=&quot;setupBtn&quot;&gt;Connect&lt;/button&gt;
       &lt;/form&gt;
       &lt;p class=&quot;err&quot; id=&quot;setupErr&quot;&gt;&lt;/p&gt;
-      &lt;p class=&quot;note&quot; id=&quot;noServerRow&quot; hidden&gt;Your server isn't answering right now. &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;noServerBtn&quot;&gt;Continue without a server&lt;/button&gt;&lt;br&gt;
-         Enter the password first. Private mode then goes through free public relays. Full mode and the experimental engines need a server.
-         To use your server again later: Settings (Alt+S) → Technical → Change server.&lt;/p&gt;
       &lt;p class=&quot;note&quot; id=&quot;setupWait&quot; hidden&gt;Checking the password… A sleeping server can take up to a minute to wake up.&lt;/p&gt;
       &lt;p class=&quot;note&quot; id=&quot;saveNote&quot; hidden&gt;This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so
          you'll enter these again each time, and bookmarks and history last only until you close it.&lt;/p&gt;
@@ -2070,7 +2067,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://holywisp.fracit.al/'];
   // This version (tools/build.js fills it in) and where newer ones are published.
-  var BUILD = {&quot;id&quot;:&quot;9f5a16562d4d&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
+  var BUILD = {&quot;id&quot;:&quot;026d71741c04&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2140,7 +2137,7 @@ return api;
   var backupOn = load(KEY.backup) !== '0';            // a public relay while your server is asleep (on unless turned off)
   // Nothing works until the server has accepted the password: no server, no password, no browsing.
   var configured = !!server &amp;&amp; !!token;
-  // Chosen &quot;Continue without a server&quot;: no password (there's no server to protect), public relays only.
+  // No server at all (set by older versions): only with the right password, public relays only.
   if (!server &amp;&amp; load(KEY.server) === '') configured = !!PW_CHECK &amp;&amp; localOk(token);
   var pwGate = null;   // set while a saved password is being confirmed
   // Your server stopped answering (asleep too long, suspended by its host, blocked):
@@ -3372,7 +3369,7 @@ return api;
     } else if (!problem) store(KEY_VERIFY, await verifier(s, key));
     $('setupBtn').disabled = false;
     $('setupBtn').textContent = 'Connect';
-    if (problem) { $('setupErr').textContent = problem; $('passInput').focus(); probeSetupServer(); return; }
+    if (problem) { $('setupErr').textContent = problem; $('passInput').focus(); return; }
     store(KEY.relay, r || null);
     store(KEY.server, s);
     // The password is asked each time the file is opened, unless it's saved.
@@ -3386,24 +3383,6 @@ return api;
     $('passInput').value = '';
     showApp();
     if (down) markServerDown('at setup');
-    if (curlReady) curlReady.then(refreshTicket, function () {});
-  });
-
-  $('noServerBtn').addEventListener('click', async function () {
-    var pw = $('passInput').value;
-    if (!PW_CHECK) { $('setupErr').textContent = &quot;This copy has no password built in, so it can't be used without your server.&quot;; return; }
-    if (!pw) { $('setupErr').textContent = 'Enter the password.'; $('passInput').focus(); return; }
-    var key = await sha256hex('simple-proxy:' + pw);
-    if (!localOk(key)) { $('setupErr').textContent = 'Wrong password.'; $('passInput').focus(); return; }
-    var keep = !canStore ? true : await askSavePassword();
-    store(KEY.server, ''); store(KEY.token, keep ? key : null); store(KEY.relay, $('relayPick').value || null);
-    $('passInput').value = '';
-    if (mode === 'server') { mode = 'curl'; store(KEY.mode, mode); }
-    server = ''; serverHost = ''; token = key; relayCustom = $('relayPick').value; configured = true; serverDown = true; pwGate = null; awake = null;
-    $('setupErr').textContent = '';
-    showApp();
-    toast('Using free public relays. Pages open in Private mode.');
-    watchForServer();
     if (curlReady) curlReady.then(refreshTicket, function () {});
   });
 
@@ -7877,18 +7856,8 @@ return api;
 
   /* -------------------------------------------------------------- start */
 
-  // Shows &quot;Continue without a server&quot; only while the server isn't answering.
-  function probeSetupServer() {
-    var s = normalizeServer($('serverInput').value.trim()) || server || DEFAULT_SERVER;
-    var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 12000);
-    fetch(s + '/__proxy/health', { cache: 'no-store', signal: ctrl.signal })
-      .then(function (r) { return r.ok; }, function () { return false; })
-      .then(function (ok) { clearTimeout(limit); $('noServerRow').hidden = ok || !PW_CHECK; });
-  }
   function showSetup() {
-    $('noServerRow').hidden = true;
     $('relayPick').value = relayCustom;
-    setTimeout(probeSetupServer, 0);
     $('app').hidden = true;
     $('chrome').hidden = true;
     $('frames').hidden = true;

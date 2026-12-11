@@ -67,7 +67,7 @@ Stay on a host that runs a server all the time, like Render. Hosts such as Verce
 
 Free hosts give a small allowance each month. Render's free plan includes 5 GB of data a month; when it runs out, Render **suspends** the server until the next month (the server's address then shows "This service has been suspended by its owner", and [dashboard.render.com](https://dashboard.render.com) says why). Adding a card there lifts the limit, at a cost per GB.
 
-While your server doesn't answer, the file keeps working: a password that has worked on this computer before is accepted, and Private mode uses the public relays until the server is back. Only a real "wrong password" from the server locks the file. If you're on the password screen and the server is down, the screen shows **Continue without a server** (only while it's down); click it: Private mode then uses the free public relays, with no password (Settings → Technical → Change server goes back to your server). Full mode and the experimental engines need the server.
+While your server doesn't answer, the file keeps working: a password that has worked on this computer before is accepted, and Private mode uses the public relays until the server is back. Only a real "wrong password" from the server locks the file. On the password screen, **Connect** with your password works even while the server is down: the file checks the password itself, then uses your backup server, or the public relays if that's down too.
 
 **Backup server.** A second copy of the server runs on Fly.io (simple-proxy-1e6mua.fly.dev) with the same password. When the Render server doesn't answer, the file uses it, and only falls back to public relays if both are down.
 
