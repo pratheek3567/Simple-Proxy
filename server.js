@@ -311,10 +311,12 @@ async function handleLogin(req, res) {
   const body = (await readBody(req)).toString();
   const params = new URLSearchParams(body);
   const pw = params.get('password') || '';
+  // The file logs Full mode in by itself with the key it already has (made from the password).
+  const key = params.get('key') || '';
   const next = safeNext(params.get('next'));
   const locked = lockedMinutes(req);
   if (locked) return sendText(res, 429, loginPage(next, lockedText(locked)), 'text/html; charset=utf-8');
-  if (PASSWORD && safeEqual(pw, PASSWORD)) {
+  if (PASSWORD && ((pw && safeEqual(pw, PASSWORD)) || (/^[0-9a-f]{64}$/.test(key) && safeEqual(key, AUTH_TOKEN)))) {
     recordSuccess(req);
     res.writeHead(303, {
       location: next,
@@ -351,6 +353,36 @@ async function handleTicket(req, res) {
   recordSuccess(req);
   userOf(req);
   sendText(res, 200, newTicket(), undefined, cors);
+}
+
+/**
+ * Newer versions of the file, for copies that have the password. The file sends its
+ * password-derived key as a plain-text POST body (like the ticket request); ?what=version
+ * answers with the version this server has, ?what=file with that whole file.
+ */
+const appFile = (name) => { try { return fs.readFileSync(path.join(__dirname, name)); } catch { return null; } };
+async function handleUpdate(req, res) {
+  const cors = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' });
+    return res.end();
+  }
+  if (req.method !== 'POST') return sendText(res, 405, 'Use POST', undefined, cors);
+  const locked = lockedMinutes(req);
+  if (locked) return sendText(res, 429, lockedText(locked), undefined, cors);
+  if (PASSWORD) {
+    const key = (await readBody(req)).toString().trim();
+    if (!/^[0-9a-f]{64}$/.test(key) || !safeEqual(key, AUTH_TOKEN)) {
+      recordFailure(req);
+      return sendText(res, 401, 'Wrong password.', undefined, cors);
+    }
+    recordSuccess(req);
+  }
+  const what = new URL(req.url, 'http://x').searchParams.get('what');
+  const body = appFile(what === 'file' ? 'index.html' : 'dist/version.json');
+  if (!body) return sendText(res, 404, 'This server has no copy of the file.', undefined, cors);
+  res.writeHead(200, { ...cors, 'content-type': what === 'file' ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8' });
+  res.end(body);
 }
 
 function handleGo(req, res) {
@@ -468,6 +500,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
+  if (pathname === '/__proxy/update') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
 
   if (!isLoggedIn(req)) {
@@ -559,6 +592,16 @@ function userOf(req) {
   if (req.headers['user-agent']) u.agent = String(req.headers['user-agent']).slice(0, 300);
   return u;
 }
+// Someone counts as online while a connection is open and it was used in the last few minutes.
+// A tab left open (or a laptop that went to sleep without closing it) shows as idle instead.
+const ACTIVE_MS = 3 * 60 * 1000;
+const isOnline = (u) => u.open > 0 && Date.now() - u.last < ACTIVE_MS;
+function track(u, socket) {
+  u.connections++; u.open++;
+  // Dead connections (a sleeping laptop) get noticed and closed instead of staying "open" forever.
+  try { socket.setKeepAlive(true, 30000); } catch { /* not a TCP socket */ }
+  socket.once('close', () => { u.open = Math.max(0, u.open - 1); u.last = Date.now(); });
+}
 function noteSite(u, host) {
   if (!u || !host) return;
   host = String(host).toLowerCase().replace(/^www\./, '');
@@ -585,13 +628,13 @@ function ago(t) {
 const escHtml = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function adminPage() {
-  const users = [...usage.values()].sort((a, b) => (b.open > 0) - (a.open > 0) || b.last - a.last);
-  const online = users.filter((u) => u.open > 0).length;
+  const users = [...usage.values()].sort((a, b) => isOnline(b) - isOnline(a) || b.last - a.last);
+  const online = users.filter(isOnline).length;
   const rows = users.map((u) => {
     const sites = [...u.sites.entries()].sort((a, b) => b[1].last - a[1].last);
     const top = [...u.sites.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, 6).map(([h]) => escHtml(h)).join(', ');
     return `<tr><td><b>User ${u.n}</b><div class=dim>${escHtml(u.address)}</div></td>
-      <td>${u.open > 0 ? '<span class=on>● online</span>' : '<span class=dim>offline</span>'}<div class=dim>last seen ${ago(u.last)}</div></td>
+      <td>${isOnline(u) ? '<span class=on>● online</span>' : u.open > 0 ? '<span class=dim>idle (a tab is still open)</span>' : '<span class=dim>offline</span>'}<div class=dim>last seen ${ago(u.last)}</div></td>
       <td>${escHtml(browserName(u.agent))}<div class=dim>first seen ${ago(u.first)}</div></td>
       <td>${u.connections}</td>
       <td>${top || '<span class=dim>none yet</span>'}${sites.length ? `<details><summary>All ${sites.length} sites, newest first</summary><ul>` +
@@ -620,7 +663,7 @@ function adminData() {
   return {
     started: STARTED, now: Date.now(),
     users: [...usage.values()].map((u) => ({
-      address: u.address, browser: browserName(u.agent), first: u.first, last: u.last, connections: u.connections, online: u.open > 0,
+      address: u.address, browser: browserName(u.agent), first: u.first, last: u.last, connections: u.connections, online: isOnline(u), idle: u.open > 0 && !isOnline(u),
       sites: [...u.sites.entries()].map(([host, x]) => ({ host, count: x.count, first: x.first, last: x.last })),
     })),
   };
@@ -733,6 +776,7 @@ function handleConnect(req, clientSocket, head) {
 let wisp = null;
 const socketUser = new WeakMap();   // relay connection -> user, for the admin page
 const gameSockets = new WeakSet();  // relay connections from a public game page
+const watched = new WeakSet();      // relay connections whose traffic counts as activity
 
 /* ------------------------------------------- public game pages (no password) */
 
@@ -769,8 +813,7 @@ function gameRelay(req, socket, head) {
   if (!gameOriginOk(req)) return refuse(socket, 403, 'Forbidden');
   if (gameOverLimit()) return refuse(socket, 429, 'Monthly game limit reached');
   const u = userOf(req);
-  u.connections++; u.open++;
-  socket.once('close', () => { u.open = Math.max(0, u.open - 1); u.last = Date.now(); });
+  track(u, socket);
   socketUser.set(socket, u);
   gameSockets.add(socket);
   wisp.routeRequest(req, socket, head);
@@ -904,6 +947,15 @@ try {
   wisp.ServerConnection.prototype.create_stream = function (id, type, hostname) {
     const sock = this.ws && this.ws.ws && this.ws.ws._socket;
     try { noteSite(socketUser.get(sock), hostname); } catch { /* not counted */ }
+    // Traffic on a connection that stays open (an online game) also counts as being active.
+    try {
+      const w = this.ws.ws, u = socketUser.get(sock);
+      if (u && w && !watched.has(w)) {
+        watched.add(w);
+        let tick = 0;
+        w.on('message', () => { const n = Date.now(); if (n - tick > 20000) { tick = n; u.last = n; } });
+      }
+    } catch { /* not counted */ }
     const made = create.apply(this, arguments);
     // The public game relay only goes to the game's own sites.
     if (gameSockets.has(sock) && !gameHostOk(hostname)) {
@@ -1017,8 +1069,7 @@ function handleUpgrade(req, socket, head) {
     if (!ok) return socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
   }
   const u = userOf(req);
-  u.connections++; u.open++;
-  socket.once('close', () => { u.open = Math.max(0, u.open - 1); u.last = Date.now(); });
+  track(u, socket);
   socketUser.set(socket, u);
   wisp.routeRequest(req, socket, head);
 }

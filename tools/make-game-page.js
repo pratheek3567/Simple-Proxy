@@ -23,8 +23,9 @@ const GAMES = {
     url: 'https://madalin-cars-multiplayer.netlify.app/',
     files: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/Build\//i`,
     cache: 'mcm-files-v1', oldCaches: [], keys: 'mcm',
-    // The host's "Powered by Netlify" badge.
-    block: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/\.netlify\//i`,
+    // A friend's copy of the game: shown exactly as it is, with nothing added to or hidden
+    // from the game itself (no graphics setting, no key fixes, nothing blocked).
+    plain: true, by: 'a friend',
   },
 };
 const G = GAMES[gameArg || 'msc2'];
@@ -61,10 +62,10 @@ swap('<div class="toast" id="toast" hidden></div>',
   (PLAY_URL ? '<p>Play it online instead: <a style="color:#8ab4ff" href="' + PLAY_URL + '">' + PLAY_URL.replace(/^https?:\/\//, '') + '</a></p>' : '') +
   '<p>On a Chromebook, a file opened from the Files app\'s preview never runs JavaScript. Open the file in Chrome instead: ' +
   'right-click it in Files, then <b>Open with</b> → <b>Chrome</b>.</p></div></noscript>\n' +
-  '<div id="gq" class="fade" title="How sharp the game looks. Sharper is slower.">Graphics' +
+  (G.plain ? '' : '<div id="gq" class="fade" title="How sharp the game looks. Sharper is slower.">Graphics' +
   '<button type="button" data-q="fast">Fast</button><button type="button" data-q="normal">Normal</button>' +
-  '<button type="button" data-q="sharp">Sharp</button><small>Alt+G</small></div>\n' +
-  '<div id="credit">Unofficial launcher. ' + NAME + ' is made by Madalin Games. ' +
+  '<button type="button" data-q="sharp">Sharp</button><small>Alt+G</small></div>\n') +
+  '<div id="credit">Unofficial launcher. ' + (G.by ? NAME + ' is from ' + G.by + ', based on Madalin Games. ' : NAME + ' is made by Madalin Games. ') +
   '<a href="https://www.madalingames.com/" target="_blank" rel="noopener">madalingames.com</a></div>');
 swap("full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history'",
      "full: 'simpleProxyCurl." + G.keys + "Full', history: 'simpleProxyCurl." + G.keys + "History'");
@@ -83,7 +84,7 @@ swap('if (!tabs.length) newTab(); else render();',
   'while (tabs.length) { var old = tabs.pop(); if (old.el) old.el.remove(); if (old.frame) old.frame.remove(); }' +
   'newTab(' + JSON.stringify(GAME) + ', "curl"); gameOnly = true;' +
   'setTimeout(function () { $("credit").classList.add("fade"); }, 8000);' +
-  'showQuality(12000);');
+  (G.plain ? '' : 'showQuality(12000);'));
 
 /* ---- only the game: home screen, settings, new tabs and the address bar do nothing ---- */
 swap('  function showHome(t) {\n', '  function showHome(t) {\n    if (gameOnly) return;\n');
@@ -109,7 +110,6 @@ swap("Enter your Simple Proxy server's address", "Enter the server's address");
 swap('your Simple Proxy server.', 'the server.');
 swap("'A new version of Simple Proxy is out. Settings (Alt+S) → About to update.'", "''");
 swap("var name = 'Simple Proxy.html';", 'var name = ' + JSON.stringify(NAME + '.html') + ';');
-swap("var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';", "var UPDATE_BASE = '';");
 // The game page never loads the experimental engines, so their credit line isn't needed here.
 s = s.replace(/<div class="srow"><div class="what"><b>Experimental engines<\/b>.*?Simple Proxy repository\.<\/span><\/div><\/div>/, '');
 s = s.replace('placeholder="https://simple-proxy-xxxx.onrender.com (or empty)"', 'placeholder="https://"');
@@ -119,6 +119,17 @@ if (/Simple Proxy|Simple-Proxy/.test(s)) {
 }
 
 /* ---- graphics: how many pixels the game draws. Fewer is faster on a slow Chromebook ---- */
+if (G.plain) {
+  swap('  function handleKey(k) {\n',
+`  function handleKey(k) {
+    // The game page is only the game: no other shortcuts (no home screen, tabs or settings).
+    if (k.alt && !k.ctrl && (k.key === 'f' || k.key === 'F')) { toggleFull(); return true; }
+    if (k.alt && !k.ctrl && (k.key === 'm' || k.key === 'M')) { setMuted(active(), !(active() || {}).muted); return true; }
+    return false;
+`);
+  swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmMuU1-9])$/.test(k))', '(alt && !ctrl && /^[fFmM]$/.test(k))');
+  swap("var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||", 'var hit =');
+} else {
 const QKEY = 'simpleProxyCurl.' + G.keys + 'Quality';
 swap('  function handleKey(k) {\n',
 `  var QUALITY = { fast: 0.75, normal: 1, sharp: Math.max(1.5, window.devicePixelRatio || 1) };
@@ -198,8 +209,11 @@ swap('    var EP = Event.prototype, realPD = EP.preventDefault;',
       D.addEventListener('visibilitychange', function () { if (D.hidden) letGo(); });
     })();
     var EP = Event.prototype, realPD = EP.preventDefault;`);
+}
 
 /* ---- public: no password, the server's game-only relay ---- */
+// Online play uses ports other than 80 and 443: public relays that allow them come first.
+swap('var PREFER_ALL_PORTS = false;', 'var PREFER_ALL_PORTS = true;');
 swap('  var configured = !!server && !!token;',
   '  // Public game page: no password. The server only lets this page reach the game.\n' +
   '  server = ' + JSON.stringify(SERVER) + '; token = "";\n' +
@@ -254,7 +268,6 @@ swap('  async function curlFetch(url, opts, retried) {\n',
     });
   }
   async function curlFetch(url, opts, retried) {
-    if (${G.block || '/(?!)/'}.test(url)) return new Response('', { status: 404, statusText: 'Not Found' });
     if (GAME_FILES.test(url)) await ensureServer();
     if (!serverDown && GAME_FILES.test(url) && !(opts && opts.method && !/^GET$/i.test(opts.method)) && !(opts && opts.headers && (opts.headers.Range || opts.headers.range))) {
       try { return await fastFetch(url); } catch (e) {

@@ -43,17 +43,18 @@ const banner = '/* libcurl.js 0.7.5, unmodified. LGPL-3.0-or-later. Source and l
 /* ---------------------------------------------------------------- index.html */
 
 // Each version gets an ID from its contents, and the date it first appeared. The app
-// compares its own with dist/version.json on GitHub to tell you when there's a newer one.
+// compares its own with dist/version.json on your servers to tell you when there's a newer one.
 const BUILD_MARK = "/*BUILD*/{ id: 'dev', date: '' }";
 if (app.split(BUILD_MARK).length !== 2) throw new Error('src/app.html must contain ' + BUILD_MARK + ' exactly once');
 const unstamped = app.split(MARK).join(banner + lib);
 const buildId = require('crypto').createHash('sha256').update(unstamped).digest('hex').slice(0, 12);
 const verFile = path.join(root, 'dist', 'version.json');
-let buildDate = new Date().toISOString().slice(0, 10);
-try { const old = JSON.parse(fs.readFileSync(verFile, 'utf8')); if (old.build === buildId && old.date) buildDate = old.date; } catch (e) {}
-const out = unstamped.split(BUILD_MARK).join(JSON.stringify({ id: buildId, date: buildDate }));
+let buildTime = new Date().toISOString().slice(0, 16) + 'Z';
+try { const old = JSON.parse(fs.readFileSync(verFile, 'utf8')); if (old.build === buildId && old.time) buildTime = old.time; } catch (e) {}
+const buildDate = buildTime.slice(0, 10);
+const out = unstamped.split(BUILD_MARK).join(JSON.stringify({ id: buildId, date: buildDate, time: buildTime }));
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
-fs.writeFileSync(verFile, JSON.stringify({ build: buildId, date: buildDate }) + '\n');
+fs.writeFileSync(verFile, JSON.stringify({ build: buildId, date: buildDate, time: buildTime }) + '\n');
 console.log('dist/version.json written (' + buildId + ', ' + buildDate + ')');
 const header = '<!DOCTYPE html>\n<!-- Built from src/app.html by tools/build.js. Edit src/app.html, then run `npm run build`. -->';
 fs.writeFileSync(path.join(root, 'index.html'), out.replace(/^<!DOCTYPE html>/i, header));

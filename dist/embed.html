@@ -66,7 +66,8 @@
   .bar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:6px 9px; font-size:17px;
                      line-height:1; font-weight:500; }
   svg.ico { width:18px; height:18px; display:block; }
-  #setOpenHome svg.ico { width:14px; height:14px; display:inline-block; vertical-align:-2px; margin-right:3px; }
+  #setOpenHome svg.ico, #gamesOpenHome svg.ico { width:14px; height:14px; display:inline-block; vertical-align:-2px; margin-right:3px; }
+  .homebtns button { white-space:nowrap; }
   #fullBlocked { position:fixed; left:50%; top:62px; transform:translateX(-50%); z-index:60; max-width:560px; width:calc(100% - 32px);
     background:#1d2230; color:var(--text); border:1px solid #3a4256; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; }
@@ -210,6 +211,22 @@
         border:1px solid var(--line); border-radius:999px; white-space:nowrap; }
   .gh:hover { color:var(--text); border-color:var(--muted); }
   .gh svg { width:17px; height:17px; flex:none; }
+  .homebtns { display:flex; gap:8px; flex-wrap:wrap; }
+
+  /* owner games */
+  #gamesPage { position:fixed; inset:0; overflow:auto; background:var(--bg); z-index:58; display:flex; justify-content:center; padding:5vh 24px 40px; }
+  #gamesPage[hidden] { display:none; }
+  #gamesPage .wrap { width:100%; max-width:900px; }
+  #gamesPage .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  #gamesPage h2 { font-size:26px; margin:0; }
+  .ggrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; margin-top:18px; }
+  .gcard { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px 16px; display:flex; flex-direction:column; gap:8px; }
+  .gcard .gh { align-self:flex-start; }
+  .gcard h3 { margin:4px 0 0; font-size:17px; }
+  .gcard .by { color:var(--muted); font-size:12px; margin:0; }
+  .gcard p { margin:0; font-size:13.5px; line-height:1.45; }
+  .gcard .gbtns { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:6px; }
+  .gmore { margin-top:18px; color:var(--muted); font-size:13.5px; border:1px dashed var(--line); border-radius:14px; padding:14px 16px; }
 
   /* settings */
   #settingsPage { position:absolute; inset:0; overflow:auto; background:var(--bg); z-index:8; display:flex; justify-content:center;
@@ -260,6 +277,7 @@
   &lt;div class=&quot;tabs&quot; id=&quot;tabs&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;newTab&quot; title=&quot;New tab (Alt+T)&quot;&gt;+&lt;/button&gt;&lt;/div&gt;
   &lt;div class=&quot;bar&quot;&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;homeBtn&quot; title=&quot;Home (Alt+R). Alt+A goes back to the page.&quot; aria-label=&quot;Home&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;path d=&quot;M2.5 11.2 12 2.8l9.5 8.4&quot;/&gt;&lt;path d=&quot;M5.2 11.6 12 5.6l6.8 6V21H5.2z&quot;/&gt;&lt;path d=&quot;M10 21v-5.2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;18.4&quot; r=&quot;.75&quot; fill=&quot;currentColor&quot; stroke=&quot;none&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;gamesBtn&quot; title=&quot;Owner games&quot; aria-label=&quot;Owner games&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;6&quot; width=&quot;20&quot; height=&quot;12&quot; rx=&quot;4&quot;/&gt;&lt;path d=&quot;M7 10v4M5 12h4&quot;/&gt;&lt;circle cx=&quot;15.5&quot; cy=&quot;11&quot; r=&quot;1&quot; fill=&quot;currentColor&quot;/&gt;&lt;circle cx=&quot;18&quot; cy=&quot;13.5&quot; r=&quot;1&quot; fill=&quot;currentColor&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;setBtn&quot; title=&quot;Settings (Alt+S)&quot; aria-label=&quot;Settings&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path fill=&quot;currentColor&quot; fill-rule=&quot;evenodd&quot; d=&quot;M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;backBtn&quot; title=&quot;Back (Alt+&amp;#8592;)&quot;&gt;&amp;#8592;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;fwdBtn&quot; title=&quot;Forward (Alt+&amp;#8594;)&quot;&gt;&amp;#8594;&lt;/button&gt;
@@ -319,7 +337,7 @@
 &lt;div id=&quot;blackout&quot; tabindex=&quot;-1&quot; hidden&gt;&lt;/div&gt;
 &lt;div class=&quot;toast&quot; id=&quot;toast&quot; hidden&gt;&lt;/div&gt;
 &lt;div id=&quot;tabMenu&quot; role=&quot;menu&quot; hidden&gt;&lt;/div&gt;
-&lt;div id=&quot;fullBlocked&quot; role=&quot;alert&quot; hidden&gt;&lt;div class=&quot;grow&quot;&gt;&lt;b&gt;Full mode looks blocked on this computer.&lt;/b&gt;&lt;br&gt;Chrome (often a school or work setting) won't open your server's pages inside this file. Private mode loads pages a different way and usually still works.&lt;/div&gt;
+&lt;div id=&quot;fullBlocked&quot; role=&quot;alert&quot; hidden&gt;&lt;div class=&quot;grow&quot;&gt;&lt;b&gt;Full mode is blocked on this computer.&lt;/b&gt;&lt;br&gt;&quot;This page has been blocked by Chrome&quot; means a setting or extension on this computer (usually from a school or work) stops your server's pages from opening inside this file. Your server is fine, and this page can't change that setting. Private mode loads pages a different way and usually still works.&lt;/div&gt;
   &lt;button type=&quot;button&quot; id=&quot;fullBlockedGo&quot;&gt;Open in Private mode&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;fullBlockedX&quot; aria-label=&quot;Close&quot;&gt;&amp;#215;&lt;/button&gt;&lt;/div&gt;
 &lt;div id=&quot;stage&quot;&gt;
   &lt;div id=&quot;home&quot;&gt;
@@ -381,7 +399,7 @@
       &lt;/div&gt;
       &lt;div class=&quot;row&quot;&gt;
         &lt;div class=&quot;status&quot;&gt;&lt;span class=&quot;dot&quot; id=&quot;dot&quot;&gt;&lt;/span&gt;&lt;span id=&quot;statusText&quot;&gt;Starting…&lt;/span&gt;&lt;/div&gt;
-        &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;setOpenHome&quot; title=&quot;Mode, search engine, shortcuts and more (Alt+S)&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path fill=&quot;currentColor&quot; fill-rule=&quot;evenodd&quot; d=&quot;M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z&quot;/&gt;&lt;/svg&gt; Settings&lt;/button&gt;
+        &lt;span class=&quot;homebtns&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;gamesOpenHome&quot; title=&quot;Games from the owner and friends&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;6&quot; width=&quot;20&quot; height=&quot;12&quot; rx=&quot;4&quot;/&gt;&lt;path d=&quot;M7 10v4M5 12h4&quot;/&gt;&lt;circle cx=&quot;15.5&quot; cy=&quot;11&quot; r=&quot;1&quot; fill=&quot;currentColor&quot;/&gt;&lt;circle cx=&quot;18&quot; cy=&quot;13.5&quot; r=&quot;1&quot; fill=&quot;currentColor&quot;/&gt;&lt;/svg&gt; Owner games&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;setOpenHome&quot; title=&quot;Mode, search engine, shortcuts and more (Alt+S)&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path fill=&quot;currentColor&quot; fill-rule=&quot;evenodd&quot; d=&quot;M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z&quot;/&gt;&lt;/svg&gt; Settings&lt;/button&gt;&lt;/span&gt;
       &lt;/div&gt;
 
       &lt;div class=&quot;list&quot;&gt;
@@ -397,6 +415,16 @@
         &lt;button type=&quot;button&quot; class=&quot;linkbtn&quot; id=&quot;keysMore&quot;&gt;all shortcuts&lt;/button&gt;&lt;/p&gt;
     &lt;/section&gt;
   &lt;/main&gt;
+  &lt;/div&gt;
+
+  &lt;div id=&quot;gamesPage&quot; hidden role=&quot;region&quot; aria-label=&quot;Owner games&quot;&gt;
+  &lt;div class=&quot;wrap&quot;&gt;
+    &lt;div class=&quot;top&quot;&gt;&lt;h2&gt;Owner games&lt;/h2&gt;&lt;button type=&quot;button&quot; id=&quot;gamesDone&quot;&gt;Done&lt;/button&gt;&lt;/div&gt;
+    &lt;p class=&quot;note&quot;&gt;Games from the owner and his friends. &lt;b&gt;Play&lt;/b&gt; opens the game in a new browser tab;
+       &lt;b&gt;Play here&lt;/b&gt; opens it through this proxy, for networks that block the game's site.&lt;/p&gt;
+    &lt;div class=&quot;ggrid&quot; id=&quot;gamesList&quot;&gt;&lt;/div&gt;
+    &lt;div class=&quot;gmore&quot;&gt;More games are on the way: the owner keeps making new games and adding his friends' games here. Check back soon.&lt;/div&gt;
+  &lt;/div&gt;
   &lt;/div&gt;
 
   &lt;div id=&quot;settingsPage&quot; hidden role=&quot;region&quot; aria-label=&quot;Settings&quot;&gt;
@@ -2075,10 +2103,9 @@ return api;
   function localOk(key) { return !!PW_CHECK &amp;&amp; !!key &amp;&amp; stretchKey(key) === PW_CHECK.hash; }
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://holywisp.fracit.al/'];
-  // This version (tools/build.js fills it in) and where newer ones are published.
-  var BUILD = {&quot;id&quot;:&quot;2b3fb6988a64&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
+  // This version (tools/build.js fills it in). Newer ones come from your servers.
+  var BUILD = {&quot;id&quot;:&quot;758792b2053a&quot;,&quot;date&quot;:&quot;2026-12-11&quot;,&quot;time&quot;:&quot;2026-12-11T06:36Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
-  var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
   var LIBCURL_CDN = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.js';
 
@@ -2167,14 +2194,23 @@ return api;
   var RELAY_POOL = ['wss://wisp.freewisp.org/', 'wss://holywisp.fracit.al/', 'wss://freewisp.org/',
                     'wss://anura.pro/', 'wss://wisp.mercurywork.shop/', 'wss://motor-cycle-part.org/wisp/', 'wss://mages.io/wisp/',
                     'wss://definitelyscience.com/wisp/', 'wss://lichology.com/wisp/', 'wss://wisp.terbiumon.top/wisp/'];
-  var PUBLIC_RELAYS = RELAY_POOL.slice(0, 3);       // until the check below has finished
+  // These two only connect to web ports (80 and 443). Online games often use other ports
+  // (Madalin's multiplayer uses 19093), so pages that need one get another relay.
+  var WEB_PORTS_ONLY = ['wss://wisp.freewisp.org/', 'wss://freewisp.org/'];
+  var PREFER_ALL_PORTS = false;                     // true on the game pages
+  function portsFirst(list) {
+    if (!PREFER_ALL_PORTS) return list;
+    var web = function (u) { return WEB_PORTS_ONLY.indexOf(u) &gt;= 0; };
+    return list.filter(function (u) { return !web(u); }).concat(list.filter(web));
+  }
+  var PUBLIC_RELAYS = portsFirst(RELAY_POOL.slice(0, 5));   // until the check below has finished
   var KEY_RANK = 'simpleProxyCurl.relayRank2';
   var rankFresh = false;
   try {
     var savedRank = JSON.parse(load(KEY_RANK));
     if (savedRank &amp;&amp; savedRank.list &amp;&amp; savedRank.list.length) {
-      PUBLIC_RELAYS = savedRank.list.filter(function (u) { return RELAY_POOL.indexOf(u) &gt;= 0; });
-      if (!PUBLIC_RELAYS.length) PUBLIC_RELAYS = RELAY_POOL.slice(0, 3);
+      PUBLIC_RELAYS = portsFirst(savedRank.list.filter(function (u) { return RELAY_POOL.indexOf(u) &gt;= 0; }));
+      if (!PUBLIC_RELAYS.length) PUBLIC_RELAYS = portsFirst(RELAY_POOL.slice(0, 5));
       rankFresh = Date.now() - savedRank.at &lt; 6 * 3600 * 1000;
     }
   } catch (e) {}
@@ -2198,7 +2234,7 @@ return api;
       var score = function (x) { return x.ms + RELAY_POOL.indexOf(x.u) * 150; };
       var ok = r.filter(Boolean).sort(function (a, b) { return score(a) - score(b); }).map(function (x) { return x.u; });
       if (DEBUG) console.log('[simple-proxy] public relays here, fastest first:', JSON.stringify(r.filter(Boolean)));
-      if (ok.length) { PUBLIC_RELAYS = ok; backupIdx = 0; backupTries = 0; store(KEY_RANK, JSON.stringify({ at: Date.now(), list: ok })); }
+      if (ok.length) { PUBLIC_RELAYS = portsFirst(ok); backupIdx = 0; backupTries = 0; store(KEY_RANK, JSON.stringify({ at: Date.now(), list: ok })); }
       return ok;
     });
     return ranking;
@@ -2519,6 +2555,22 @@ return api;
   // curl keeps connections open to reuse them. After a change of route (another relay,
   // the VPN on or off) new requests must not ride on old connections, so they get a new
   // session. The old one closes a little later, once what it is loading has finished.
+  // A page wants a connection on a port other than 80 or 443 (an online game) while a public
+  // relay that only allows those is in use: move to a public relay that allows it first.
+  async function relayForPort(url) {
+    var u; try { u = new URL(url); } catch (e) { return; }
+    var port = +u.port || (/^(wss|https):$/.test(u.protocol) ? 443 : 80);
+    if (port === 443 || port === 80 || !usingBackup() || WEB_PORTS_ONLY.indexOf(relay) &lt; 0) return;
+    for (var i = 1; i &lt; PUBLIC_RELAYS.length; i++) {
+      var j = (backupIdx + i) % PUBLIC_RELAYS.length;
+      if (WEB_PORTS_ONLY.indexOf(PUBLIC_RELAYS[j]) &lt; 0) {
+        if (DEBUG) console.log('[simple-proxy] port ' + port + ' needs another relay:', PUBLIC_RELAYS[j]);
+        backupIdx = j; refreshing = null;
+        await refreshTicket();
+        return;
+      }
+    }
+  }
   function freshSession() {
     if (!session) return;
     var old = session;
@@ -2654,7 +2706,7 @@ return api;
     // A proxy the caller chose (opts.proxy) wins; with the VPN on and not working, nothing goes out without it.
     var proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();
     try {
-      var params = { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: 'follow',
+      var params = { method: opts.method || 'GET', headers: headers, body: opts.body, redirect: opts.redirect || 'follow',
                      credentials: opts.credentials || 'include' };
       if (opts.signal) params.signal = opts.signal;
       if (proxy) params.proxy = proxy;
@@ -2668,6 +2720,13 @@ return api;
       // A free proxy that stopped working: change to another one.
       if (proxy &amp;&amp; vpn.type === 'public' &amp;&amp; (retried || 0) &lt; 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
       if (proxy &amp;&amp; vpn.type === 'socks') err = new Error((err &amp;&amp; err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
+      // Your server answers but its relay won't connect (this network blocks it, or the server
+      // refuses this page): use a public relay, like when the server is down.
+      var relayDead = !(relayConn() || {}).connected;
+      if (!serverDown &amp;&amp; backupOn &amp;&amp; server &amp;&amp; relayOnServer() &amp;&amp; !usingBackup() &amp;&amp; relayDead &amp;&amp; (retried || Date.now() - ticketAt &lt; 30000) &amp;&amp; (retried || 0) &lt; 2) {
+        markServerDown('its relay would not connect');
+        refreshing = null; await refreshTicket(); return curlFetch(url, opts, 1);
+      }
       // Your server stopped answering after this relay was picked: change to a public relay.
       if (serverDown &amp;&amp; backupOn &amp;&amp; relayOnServer() &amp;&amp; !usingBackup() &amp;&amp; !retried) { refreshing = null; await refreshTicket(); return curlFetch(url, opts, 1); }
       // The backup relay failed: try the other one, or your server.
@@ -3212,8 +3271,11 @@ return api;
     f.dataset.kind = want;
     f.title = 'Website';
     if (want === 'server') {
-      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-same-origin allow-popups allow-downloads allow-modals');
-      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture');
+      // A name, so the automatic login (a form sent into this frame) lands here and not in the whole tab.
+      f.name = 'spfull' + t.id + '_' + Date.now().toString(36);
+      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals ' +
+        'allow-pointer-lock allow-presentation allow-storage-access-by-user-activation');
+      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad; storage-access');
       f.setAttribute('allowfullscreen', '');
       f.addEventListener('load', function () { setLoading(t, ''); });
     } else if (want === 'curl-js') {
@@ -3697,7 +3759,18 @@ return api;
     setTimeout(function () {
       if (my === t.navId &amp;&amp; t.loading) setLoading(t, slowText(true));
     }, 7000);
-    t.frame.src = server + '/go?url=' + encodeURIComponent(url);
+    var next = '/go?url=' + encodeURIComponent(url);
+    // The first time on each server, the frame logs in with the key this file already has,
+    // so the server's own password page doesn't ask again.
+    if (token &amp;&amp; !fullLoggedIn[server] &amp;&amp; t.frame.name) {
+      fullLoggedIn[server] = true;
+      var form = document.createElement('form');
+      form.method = 'POST'; form.action = server + '/__proxy/login'; form.target = t.frame.name; form.hidden = true;
+      [['key', token], ['next', next]].forEach(function (kv) {
+        var i = document.createElement('input'); i.type = 'hidden'; i.name = kv[0]; i.value = kv[1]; form.appendChild(i);
+      });
+      document.body.appendChild(form); form.submit(); form.remove();
+    } else t.frame.src = server + next;
     // Pages from the server always say hello. A frame that loads but never does is showing
     // Chrome's &quot;This page has been blocked&quot; instead (a school or work setting).
     var f = t.frame;
@@ -3712,6 +3785,7 @@ return api;
     f.addEventListener('load', check);
   }
   var fullBlockedFor = null;
+  var fullLoggedIn = {};
   $('fullBlockedX').addEventListener('click', function () { $('fullBlocked').hidden = true; });
   $('fullBlockedGo').addEventListener('click', function () {
     $('fullBlocked').hidden = true;
@@ -5062,8 +5136,17 @@ return api;
         m.remove();
       } else if (h === 'content-security-policy' || h === 'x-frame-options') m.remove();
     });
-    doc.querySelectorAll('base, noscript, script[nomodule], link[rel~=&quot;preload&quot;], link[rel~=&quot;modulepreload&quot;], link[rel~=&quot;prefetch&quot;], ' +
-      'link[rel~=&quot;preconnect&quot;], link[rel~=&quot;dns-prefetch&quot;], link[rel~=&quot;manifest&quot;]').forEach(function (el) { el.remove(); });
+    doc.querySelectorAll('base, noscript, script[nomodule]').forEach(function (el) { el.remove(); });
+    // Preload and similar links stay in the page, switched off so the browser doesn't fetch them
+    // itself: pages look things up in them (Spotify finds its translations through one).
+    doc.querySelectorAll('link[rel~=&quot;preload&quot;], link[rel~=&quot;modulepreload&quot;], link[rel~=&quot;prefetch&quot;], ' +
+      'link[rel~=&quot;preconnect&quot;], link[rel~=&quot;dns-prefetch&quot;], link[rel~=&quot;manifest&quot;]').forEach(function (el) {
+      var h = el.getAttribute('href');
+      if (h) el.setAttribute('href', abs(h, base) || h);
+      el.setAttribute('data-sp-rel', el.getAttribute('rel') || '');
+      el.setAttribute('rel', 'sp-off');
+      el.removeAttribute('integrity');
+    });
     // Frames inside the page: the runtime asks this file for them (see loadChild).
     doc.querySelectorAll('iframe').forEach(function (el) {
       var src = (el.getAttribute('src') || '').trim();
@@ -5280,6 +5363,34 @@ return api;
 
   /* -------- requests from pages */
 
+  // Keys made with crypto.subtle stay in this file: the browser won't hand a key to a page
+  // that doesn't count as secure (Roblox's sign-in makes one). The page gets a stand-in with
+  // the key's details and a number, and this file swaps the number back for the key.
+  var heldKeys = new Map(), keyIds = new WeakMap(), nextKeyId = 1;
+  function keyRefs(v) {
+    if (typeof CryptoKey !== 'undefined' &amp;&amp; v instanceof CryptoKey) {
+      var id = keyIds.get(v);
+      if (!id) { id = nextKeyId++; keyIds.set(v, id); heldKeys.set(id, v); }
+      return { __spKey: id, type: v.type, extractable: v.extractable, algorithm: v.algorithm, usages: v.usages.slice() };
+    }
+    if (v &amp;&amp; typeof v === 'object' &amp;&amp; (v.publicKey || v.privateKey) &amp;&amp; !(v instanceof ArrayBuffer) &amp;&amp; !ArrayBuffer.isView(v))
+      return { publicKey: keyRefs(v.publicKey), privateKey: keyRefs(v.privateKey) };
+    return v;
+  }
+  function realKeys(a, depth) {
+    if (!a || typeof a !== 'object' || a instanceof ArrayBuffer || ArrayBuffer.isView(a)) return a;
+    if (typeof a.__spKey === 'number') {
+      var k = heldKeys.get(a.__spKey);
+      if (!k) throw new DOMException('That key is no longer here.', 'InvalidAccessError');
+      return k;
+    }
+    if (depth &gt; 3) return a;
+    if (Array.isArray(a)) return a.map(function (x) { return realKeys(x, depth + 1); });
+    var o = {};
+    Object.keys(a).forEach(function (n) { o[n] = realKeys(a[n], depth + 1); });
+    return o;
+  }
+
   function reply(doc, id, data, transfer) {
     if (!doc.alive) return;
     data.sp = doc.token; data.op = 'reply'; data.id = id;
@@ -5386,6 +5497,7 @@ return api;
     try {
       await startCurl();
       await ensureRelay();
+      await relayForPort(d.url);
       if (!doc.alive) return;
       var page = new URL(d.page || doc.url);
       var wsOpts = { headers: { Origin: page.origin, 'User-Agent': navigator.userAgent } };
@@ -5395,9 +5507,10 @@ return api;
       var ws = new libcurl.WebSocket(d.url, d.protocols &amp;&amp; d.protocols.length ? d.protocols : null, wsOpts);
       ws.binaryType = 'arraybuffer';
       doc.sockets.set(d.wid, ws);
-      ws.onopen = function () { send({ type: 'open', protocol: '' }); };
+      if (DEBUG) console.log('[simple-proxy] websocket', d.url.slice(0, 200), 'via', hostOf(relay || ''));
+      ws.onopen = function () { if (DEBUG) console.log('[simple-proxy] websocket open', d.url.slice(0, 120)); send({ type: 'open', protocol: '' }); };
       ws.onmessage = function (ev) { send({ type: 'message', data: ev.data }); };
-      ws.onerror = function () { send({ type: 'error' }); };
+      ws.onerror = function () { if (DEBUG) console.log('[simple-proxy] websocket error', d.url.slice(0, 120)); send({ type: 'error' }); };
       ws.onclose = function (ev) { doc.sockets.delete(d.wid); send({ type: 'close', code: ev.code || 1000, reason: ev.reason || '', clean: true }); };
     } catch (e) {
       send({ type: 'error' });
@@ -5417,8 +5530,8 @@ return api;
       case 'subtle':        // crypto.subtle for pages, which can't use it themselves
         Promise.resolve().then(function () {
           if (!crypto.subtle || !/^(encrypt|decrypt|sign|verify|digest|generateKey|deriveKey|deriveBits|importKey|exportKey|wrapKey|unwrapKey)$/.test(d.method)) throw new Error('Not supported here');
-          return crypto.subtle[d.method].apply(crypto.subtle, d.args || []);
-        }).then(function (v) { reply(doc, d.id, { value: v }); },
+          return crypto.subtle[d.method].apply(crypto.subtle, (d.args || []).map(function (a) { return realKeys(a, 0); }));
+        }).then(function (v) { reply(doc, d.id, { value: keyRefs(v) }); },
           function (e) { reply(doc, d.id, { error: (e &amp;&amp; e.name ? e.name + ': ' : '') + (e &amp;&amp; e.message || String(e)) }); });
         break;
       case 'frame': loadChild(t, doc, d); break;
@@ -5742,7 +5855,7 @@ return api;
       W.addEventListener('error', function (e) { dbg('error', e.error || (e.message + ' @ ' + e.filename + ':' + e.lineno)); });
       W.addEventListener('unhandledrejection', function (e) { dbg('rejection', e.reason); });
       var ce = W.console.error;
-      W.console.error = function () { dbg('console.error', Array.prototype.map.call(arguments, String).join(' ')); return ce.apply(this, arguments); };
+      W.console.error = function () { dbg('console.error', Array.prototype.map.call(arguments, function (x) { return x &amp;&amp; x.stack ? String(x.stack).slice(0, 600) : String(x); }).join(' ')); return ce.apply(this, arguments); };
       // A heartbeat: if it stops, the page is stuck in a script.
       var beats = 0;
       W.setInterval(function () {
@@ -5990,7 +6103,7 @@ return api;
     // one). Its objects pass the usual &quot;instanceof IDBRequest&quot; checks of libraries.
     var idb = (function () {
       var dbs = {};
-      var clone = function (v) { try { return structuredClone(v); } catch (e) { return v; } };
+      var clone = function (v) { try { return reviveKeys(structuredClone(v), 0); } catch (e) { return v; } };
       function mk(C, props) {
         var o = Object.create(C &amp;&amp; C.prototype ? C.prototype : Object.prototype), ls = {};
         var own = { addEventListener: function (t, f) { if (f) (ls[t] = ls[t] || []).push(f); },
@@ -6266,18 +6379,49 @@ return api;
       ['encrypt', 'decrypt', 'sign', 'verify', 'digest', 'generateKey', 'deriveKey', 'deriveBits', 'importKey', 'exportKey', 'wrapKey', 'unwrapKey'].forEach(function (m) {
         subtle[m] = function () {
           var args = Array.prototype.slice.call(arguments);
-          return call('subtle', { method: m, args: args }).then(function (d) { return d.value; });
+          return call('subtle', { method: m, args: args }).then(function (d) { keysUsed = true; return reviveKeys(d.value, 0); });
         };
       });
       try { defProp(crProto, 'subtle', { configurable: true, enumerable: true, get: function () { return subtle; } }); } catch (e) {}
+      if (typeof W.CryptoKey !== 'function') defProp(W, 'CryptoKey', { configurable: true, writable: true, value: SpCryptoKey });
+    }
+
+    // Keys from crypto.subtle above: stand-ins for keys this file keeps. The same key is always
+    // the same object, and one saved in IndexedDB (below) comes back as a key.
+    function SpCryptoKey() { throw new TypeError('Illegal constructor'); }
+    try { defProp(SpCryptoKey.prototype, Symbol.toStringTag, { value: 'CryptoKey' }); } catch (e) {}
+    var keyObjs = new Map(), keysUsed = false;
+    function keyObj(r) {
+      var k = keyObjs.get(r.__spKey);
+      if (k) return k;
+      k = Object.create(SpCryptoKey.prototype);
+      ['__spKey', 'type', 'extractable', 'algorithm', 'usages'].forEach(function (n) { defProp(k, n, { value: r[n], enumerable: true }); });
+      keyObjs.set(r.__spKey, k);
+      return k;
+    }
+    function reviveKeys(v, depth) {
+      if (!keysUsed || !v || typeof v !== 'object' || v instanceof ArrayBuffer || ArrayBuffer.isView(v) || v instanceof SpCryptoKey) return v;
+      var proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype &amp;&amp; proto !== null &amp;&amp; !Array.isArray(v)) return v;
+      if (typeof v.__spKey === 'number' &amp;&amp; v.type &amp;&amp; v.usages) return keyObj(v);
+      if (depth &gt; 8) return v;
+      if (Array.isArray(v)) { for (var i = 0; i &lt; v.length; i++) v[i] = reviveKeys(v[i], depth + 1); }
+      else Object.keys(v).forEach(function (n) { v[n] = reviveKeys(v[n], depth + 1); });
+      return v;
     }
 
     // Cache storage (used by sites for offline copies): kept in memory while the page is open.
+    // They pass &quot;instanceof Cache&quot; checks: Discord's core stopped when they didn't (pages here
+    // don't count as secure, so the browser leaves those classes out and they're made here).
     var cacheStore = new Map();
+    function SpCache() { throw new TypeError('Illegal constructor'); }
+    function SpCacheStorage() { throw new TypeError('Illegal constructor'); }
+    if (typeof W.Cache !== 'function') defProp(W, 'Cache', { configurable: true, writable: true, value: SpCache });
+    if (typeof W.CacheStorage !== 'function') defProp(W, 'CacheStorage', { configurable: true, writable: true, value: SpCacheStorage });
     function makeCache() {
       var items = new Map();
       function keyOf(r) { return typeof r === 'string' ? absU(r) : r.url; }
-      return {
+      return Object.assign(Object.create(W.Cache.prototype), {
         match: function (r) { var v = items.get(keyOf(r)); return Promise.resolve(v ? v.clone() : undefined); },
         matchAll: function (r) { var out = []; items.forEach(function (v, k) { if (!r || k === keyOf(r)) out.push(v.clone()); }); return Promise.resolve(out); },
         put: function (r, res) { items.set(keyOf(r), res); return Promise.resolve(); },
@@ -6285,9 +6429,9 @@ return api;
         addAll: function (list) { var c = this; return Promise.all(Array.from(list).map(function (r) { return c.add(r); })).then(function () {}); },
         delete: function (r) { return Promise.resolve(items.delete(keyOf(r))); },
         keys: function () { return Promise.resolve(Array.from(items.keys()).map(function (k) { return new Request(k); })); }
-      };
+      });
     }
-    var cachesApi = {
+    var cachesApi = Object.assign(Object.create(W.CacheStorage.prototype), {
       open: function (n) { n = String(n); if (!cacheStore.has(n)) cacheStore.set(n, makeCache()); return Promise.resolve(cacheStore.get(n)); },
       has: function (n) { return Promise.resolve(cacheStore.has(String(n))); },
       delete: function (n) { return Promise.resolve(cacheStore.delete(String(n))); },
@@ -6296,7 +6440,7 @@ return api;
         var list = Array.from(cacheStore.values());
         return list.reduce(function (p, c) { return p.then(function (hit) { return hit || c.match(r); }); }, Promise.resolve(undefined));
       }
-    };
+    });
     defProp(W, 'caches', { configurable: true, get: function () { return cachesApi; } });
     // Web Locks (navigator.locks), within this page only.
     var held = new Map();
@@ -6776,7 +6920,7 @@ return api;
       if (!fr || frameOf.get(fr.el) !== d.fid) { if (p) p.close(); return; }
       fr.url = d.url || fr.url; fr.origin = d.origin || fr.origin; fr.token = d.token; fr.port = p || null;
       fr.pending = d.html; fr.loads = 0;
-      if (!CFG.boot) { fr.pending = null; setAttr.call(fr.el, 'srcdoc', d.html); return; }   // start pages blocked here
+      if (!CFG.boot) { fr.pending = null; fr.loads = 1; setAttr.call(fr.el, 'srcdoc', d.html); return; }   // start pages blocked here: one load, the page's
       removeAttr.call(fr.el, 'srcdoc');
       // Each level's start page differs a little: Chrome won't load a frame with the same address as one around it.
       setAttr.call(fr.el, 'src', CFG.boot + encodeURIComponent('&lt;!--' + (depth + 1) + '--&gt;'));
@@ -7031,11 +7175,15 @@ return api;
       });
     }
     // The start page's own load event isn't the frame's: only the page written into it counts.
+    // Nor is the empty page a new frame shows while its page is still on the way (a browser
+    // fires load once, for the page): sites that hand a frame something once per load (Roblox's
+    // sign-in check sends it a message port) broke when it fired twice.
     D.addEventListener('load', function (e) {
       var el = e.target;
       if (!el || el.tagName !== 'IFRAME' || !frameOf.has(el)) return;
       var fr = frames.get(frameOf.get(el));
-      if (fr &amp;&amp; fr.loads !== undefined &amp;&amp; ++fr.loads % 2 === 1) e.stopImmediatePropagation();
+      if (!fr) return;
+      if (fr.loads === undefined || ++fr.loads % 2 === 1) e.stopImmediatePropagation();
     }, true);
     defProp(W.HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, get: function () { return frameWin(this); } });
     var cdDesc = Object.getOwnPropertyDescriptor(W.HTMLIFrameElement.prototype, 'contentDocument');
@@ -7814,23 +7962,28 @@ return api;
 
   /* ------------------------------------------------------------- updates */
 
-  // Newer versions are published on GitHub. The check asks GitHub directly, or through
-  // the proxy when the network blocks it, and only trusts an answer that looks right
-  // (a school filter's &quot;blocked&quot; page doesn't count).
-  async function fetchChecked(url, ok) {
+  // Newer versions come from your own servers: each one hands out the version it runs, but only
+  // to copies that have the password. The file asks them directly, or through the relay when the
+  // network blocks that, and only trusts an answer that looks right (not a filter's &quot;blocked&quot; page).
+  async function askServer(o, what, ok, ms) {
+    var opts = { method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, credentials: 'omit', redirect: 'manual' };
     try {
-      var ctrl = new AbortController(), lim = setTimeout(function () { ctrl.abort(); }, 6000);
-      var r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+      var ctrl = new AbortController(), lim = setTimeout(function () { ctrl.abort(); }, ms);
+      var r = await fetch(o + '/__proxy/update?what=' + what, Object.assign({ cache: 'no-store', signal: ctrl.signal }, opts));
       var x = await r.text();
       clearTimeout(lim);
-      if (r.ok &amp;&amp; ok(x)) return x;
+      if (r.status === 401) return { wrong: true };
+      if (r.ok &amp;&amp; ok(x)) return { text: x };
     } catch (e) {}
-    if (!configured) throw new Error(&quot;Couldn't reach GitHub&quot;);
-    var c = await curlFetch(url, { headers: { Accept: '*/*' }, credentials: 'omit' });
-    var y = await c.text();
-    if (c.ok &amp;&amp; ok(y)) return y;
-    throw new Error(&quot;Couldn't reach GitHub. Try again later&quot;);
+    if (!configured || !curlReady) return null;
+    try {
+      var c = await curlFetch(o + '/__proxy/update?what=' + what, opts);
+      var y = await c.text();
+      if (c.ok &amp;&amp; ok(y)) return { text: y };
+    } catch (e) {}
+    return null;
   }
+  function newerThan(a, b) { return (a.time || a.date || '') &gt; (b.time || b.date || ''); }
   var newer = null;      // { build, date } of a newer version
   var update = null;     // its file, once downloaded
   var checking = null;
@@ -7844,18 +7997,30 @@ return api;
     $('updBtn').disabled = true;
     if (!quiet) drawVersion(newer ? 'Downloading the update…' : 'Checking…');
     checking = (async function () {
-      var v = JSON.parse(await fetchChecked(UPDATE_BASE + 'dist/version.json', function (x) { try { return !!JSON.parse(x).build; } catch (e) { return false; } }));
+      var list = SERVERS.indexOf(server) &gt;= 0 || !server ? SERVERS.slice() : [server].concat(SERVERS);
+      var isVer = function (x) { try { return !!JSON.parse(x).build; } catch (e) { return false; } };
+      var got = await Promise.all(list.map(function (o) { return askServer(o, 'version', isVer, 15000).then(function (a) { return a &amp;&amp; { o: o, a: a }; }); }));
+      var best = null, wrong = false;
+      got.forEach(function (g) {
+        if (!g) return;
+        if (g.a.wrong) { wrong = true; return; }
+        var v = JSON.parse(g.a.text);
+        if (!best || newerThan(v, best.v)) best = { o: g.o, v: v };
+      });
+      if (!best) throw new Error(wrong ? &quot;Your servers didn't accept this file's password. Enter it again with \&quot;Change server\&quot;&quot; : &quot;Couldn't reach your servers. Try again later&quot;);
+      var v = best.v;
       store(KEY.updated, String(Date.now()));
-      if (v.build === BUILD.id || (BUILD.date &amp;&amp; v.date &lt; BUILD.date)) { newer = update = null; drawVersion('You have the newest version'); return false; }
-      newer = { build: v.build, date: v.date };
+      if (v.build === BUILD.id || !newerThan(v, BUILD)) { newer = update = null; drawVersion('You have the newest version'); return false; }
+      newer = { build: v.build, date: v.date, from: best.o };
       if (quiet) {
         drawVersion('A newer version from ' + v.date + ' is out');
         toast('A new version of Simple Proxy is out. Settings (Alt+S) → About to update.');
         return true;
       }
       drawVersion('Downloading the version from ' + v.date + '…');
-      var html = await fetchChecked(UPDATE_BASE + 'index.html', function (x) { return x.indexOf('{&quot;id&quot;:&quot;' + v.build + '&quot;') &gt;= 0; })
-        .catch(function () { throw new Error(&quot;Couldn't download it yet. GitHub can take a few minutes to have it; try again soon&quot;); });
+      var file = await askServer(best.o, 'file', function (x) { return x.indexOf('{&quot;id&quot;:&quot;' + v.build + '&quot;') &gt;= 0; }, 90000);
+      if (!file || !file.text) throw new Error(&quot;Couldn't download it. Try again soon&quot;);
+      var html = file.text;
       update = { build: v.build, date: v.date, html: html };
       drawVersion('The version from ' + v.date + ' is ready');
       return true;
@@ -7893,12 +8058,101 @@ return api;
     setTimeout(function () { if (configured) checkUpdate(true).catch(function () {}); }, 20000);
   }
 
+  /* --------------------------------------------------------- owner games */
+  // Games from the owner and friends. repo: their GitHub; site: where the game runs; file: a
+  // copy to download and open from the computer.
+  var OWNER_GAMES = [
+    { name: 'Madalin Stunt Cars 2', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
+      site: 'https://madalin-cars.vercel.app/', proxy: false,
+      file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
+      fileName: 'Madalin Stunt Cars.html',
+      text: 'Drive supercars on huge stunt maps, alone or online with friends. Fast loading, graphics settings for slower computers.' },
+    { name: 'PolyTrack Ranked', by: 'qwerty-website (a friend)', repo: 'https://github.com/qwerty-website/PolyTrack-0.6.3-Ranked',
+      site: 'https://polytrack12.netlify.app/', proxy: true,
+      text: 'A low-poly racing game with ranked leaderboards, daily and weekly events, ghosts, extra tracks and a route planner.' },
+    { name: 'Rocketpult', by: 'qwerty-website (a friend)', repo: 'https://github.com/qwerty-website/rocket-pult',
+      site: 'https://rocket-pult.netlify.app/', proxy: true,
+      text: 'Launch a rocket as far as it can go, then upgrade it and try again.' }
+  ];
+  function drawGames() {
+    var list = $('gamesList');
+    if (list.childNodes.length) return;
+    var gh = ($('ghHome').querySelector('svg') || document.createElement('span')).outerHTML;
+    OWNER_GAMES.forEach(function (g) {
+      var card = document.createElement('article');
+      card.className = 'gcard';
+      var a = document.createElement('a');
+      a.className = 'gh'; a.href = g.repo; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = g.name + ' on GitHub';
+      a.innerHTML = gh + '&lt;span&gt;GitHub&lt;/span&gt;';
+      var h = document.createElement('h3'); h.textContent = g.name;
+      var by = document.createElement('p'); by.className = 'by'; by.textContent = 'By ' + g.by;
+      var p = document.createElement('p'); p.textContent = g.text;
+      var btns = document.createElement('div'); btns.className = 'gbtns';
+      var play = document.createElement('button'); play.type = 'button'; play.textContent = 'Play';
+      play.addEventListener('click', function () { window.open(g.site, '_blank', 'noopener'); });
+      btns.appendChild(play);
+      if (g.proxy) {
+        var here = document.createElement('button'); here.type = 'button'; here.className = 'ghost'; here.textContent = 'Play here';
+        here.title = 'Opens the game through this proxy';
+        here.addEventListener('click', function () { closeGames(); newTab(g.site); });
+        btns.appendChild(here);
+      }
+      if (g.file) {
+        var dl = document.createElement('button'); dl.type = 'button'; dl.className = 'ghost'; dl.textContent = 'Download file';
+        dl.title = 'A copy of the game to open from your computer';
+        dl.addEventListener('click', function () { downloadGame(g, dl); });
+        btns.appendChild(dl);
+      }
+      card.appendChild(a); card.appendChild(h); card.appendChild(by); card.appendChild(p); card.appendChild(btns);
+      list.appendChild(card);
+    });
+  }
+  // The file comes straight from GitHub, or through the relay when the network blocks that.
+  async function downloadGame(g, btn) {
+    var was = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Downloading…';
+    try {
+      var text = null;
+      try { var r = await fetch(g.file, { cache: 'no-store' }); if (r.ok) text = await r.text(); } catch (e) {}
+      if ((!text || !/&lt;html/i.test(text)) &amp;&amp; configured &amp;&amp; curlReady) { var c = await curlFetch(g.file, { credentials: 'omit' }); if (c.ok) text = await c.text(); }
+      if (!text || !/&lt;html/i.test(text)) throw new Error('no file');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/html' })); a.download = g.fileName || 'game.html';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      btn.textContent = 'Downloaded';
+    } catch (e) {
+      btn.textContent = &quot;Couldn't download&quot;;
+    }
+    setTimeout(function () { btn.textContent = was; btn.disabled = false; }, 3000);
+  }
+  var gamesOpen = false;
+  function openGames() {
+    closeSettings();
+    drawGames();
+    gamesOpen = true;
+    $('gamesPage').hidden = false;
+    $('gamesBtn').classList.add('on');
+    $('gamesPage').scrollTop = 0;
+  }
+  function closeGames() {
+    if (!gamesOpen) return;
+    gamesOpen = false;
+    $('gamesPage').hidden = true;
+    $('gamesBtn').classList.remove('on');
+  }
+  $('gamesBtn').addEventListener('click', function () { if (gamesOpen) closeGames(); else openGames(); });
+  $('gamesOpenHome').addEventListener('click', openGames);
+  $('gamesDone').addEventListener('click', function () { closeGames(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' &amp;&amp; gamesOpen) closeGames(); });
+
   /* ------------------------------------------------------------ settings */
 
   var settingsOpen = false;
   function openSettings(pane) {
     if (!configured) return;
     settingsOpen = true;
+    if (typeof closeGames === 'function') closeGames();
     hideSuggest();
     closeGame(false);
     $('settingsPage').hidden = false;
