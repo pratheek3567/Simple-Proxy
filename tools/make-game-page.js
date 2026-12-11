@@ -99,7 +99,7 @@ swap(`renderMessage(t, "Couldn't load that page",
         (err && err.message ? err.message : String(err)) +
         '. If this keeps happening, check the server and password with "Change server" in Settings (Alt+S) → Technical.');`,
   `renderMessage(t, "The game couldn't start",
-        'Refresh the page to try again. The first time in a while, the game server can take up to a minute to wake up. (' +
+        'Refresh the page to try again. If the game server is down, the page uses a public relay instead, which can take a few tries. (' +
         (err && err.message ? err.message : String(err)) + ')');`);
 swap('<h1>Simple Proxy</h1>', '<h1>' + NAME + '</h1>');
 s = s.replace(/<a class="gh"[^>]*href="https:\/\/github\.com\/pratheek3567\/Simple-Proxy"[\s\S]*?<\/a>/g, '');
@@ -155,11 +155,12 @@ swap('  function handleKey(k) {\n',
     }
     // The game page is only the game: no other shortcuts (no home screen, tabs or settings).
     if (k.alt && !k.ctrl && (k.key === 'f' || k.key === 'F')) { toggleFull(); return true; }
+    if (k.alt && !k.ctrl && (k.key === 'm' || k.key === 'M')) { setMuted(active(), !(active() || {}).muted); return true; }
     return false;
 `);
 // Alt+G reaches the launcher even while the game has the keyboard.
-swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k))',
-     '(alt && !ctrl && /^[gGfF]$/.test(k))');
+swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmM1-9])$/.test(k))',
+     '(alt && !ctrl && /^[gGfFmM]$/.test(k))');
 swap("var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||", 'var hit =');
 swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0,');
 swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
@@ -204,8 +205,7 @@ swap('  var configured = !!server && !!token;',
   '  server = ' + JSON.stringify(SERVER) + '; token = "";\n' +
   '  relayCustom = ' + JSON.stringify(SERVER.replace(/^http/, 'ws') + '/wisp/game/') + ';\n' +
   '  var configured = true;');
-swap('pwGate = checkPassword(server, token, "Couldn\'t confirm your password with the server. Enter it again.")',
-     'pwGate = Promise.resolve(null)');
+swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
 // A VPN set up in the main proxy file (same storage when both open from the computer) isn't used here.
 swap('var proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();', 'var proxy = null;');
 
@@ -255,8 +255,12 @@ swap('  async function curlFetch(url, opts, retried) {\n',
   }
   async function curlFetch(url, opts, retried) {
     if (${G.block || '/(?!)/'}.test(url)) return new Response('', { status: 404, statusText: 'Not Found' });
-    if (GAME_FILES.test(url) && !(opts && opts.method && !/^GET$/i.test(opts.method)) && !(opts && opts.headers && (opts.headers.Range || opts.headers.range))) {
-      try { return await fastFetch(url); } catch (e) { if (DEBUG) console.log('[simple-proxy] fast download failed, using the relay:', e && e.message); }
+    if (!serverDown && GAME_FILES.test(url) && !(opts && opts.method && !/^GET$/i.test(opts.method)) && !(opts && opts.headers && (opts.headers.Range || opts.headers.range))) {
+      try { return await fastFetch(url); } catch (e) {
+        if (DEBUG) console.log('[simple-proxy] fast download failed, using the relay:', e && e.message);
+        // The server used up its monthly game allowance: use a public relay instead.
+        if (e && /limit/i.test(e.message)) { markServerDown('game limit'); await refreshTicket(); }
+      }
     }
 `);
 
