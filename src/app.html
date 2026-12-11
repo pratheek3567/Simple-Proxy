@@ -608,18 +608,20 @@
   var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
   vpn = { on: !!vpn.on, type: vpn.type === 'public' ? 'public' : 'socks', addr: String(vpn.addr || ''),
           user: String(vpn.user || ''), pass: String(vpn.pass || ''), rotate: false };   // public relays aren't picked by hand any more
-  // Public Wisp relays (list from HORIZON, a GUST-based single-file proxy). Some networks block
-  // some of them, so the file checks which answer here and uses the fastest first.
-  var RELAY_POOL = ['wss://wisp.mercurywork.shop/', 'wss://anura.pro/', 'wss://motor-cycle-part.org/wisp/', 'wss://mages.io/wisp/',
+  // Public Wisp relays (from GUST, HORIZON and holyWisp), best first: the first three also reach
+  // Reddit and Agar.io, which block the older ones. Some networks block some relays, so the file
+  // checks which answer here and orders them by speed, keeping this order unless one is much slower.
+  var RELAY_POOL = ['wss://wisp.freewisp.org/', 'wss://holywisp.fracit.al/', 'wss://freewisp.org/',
+                    'wss://anura.pro/', 'wss://wisp.mercurywork.shop/', 'wss://motor-cycle-part.org/wisp/', 'wss://mages.io/wisp/',
                     'wss://definitelyscience.com/wisp/', 'wss://lichology.com/wisp/', 'wss://wisp.terbiumon.top/wisp/'];
-  var PUBLIC_RELAYS = RELAY_POOL.slice(0, 2);       // until the check below has finished
-  var KEY_RANK = 'simpleProxyCurl.relayRank';
+  var PUBLIC_RELAYS = RELAY_POOL.slice(0, 3);       // until the check below has finished
+  var KEY_RANK = 'simpleProxyCurl.relayRank2';
   var rankFresh = false;
   try {
     var savedRank = JSON.parse(load(KEY_RANK));
     if (savedRank && savedRank.list && savedRank.list.length) {
       PUBLIC_RELAYS = savedRank.list.filter(function (u) { return RELAY_POOL.indexOf(u) >= 0; });
-      if (!PUBLIC_RELAYS.length) PUBLIC_RELAYS = RELAY_POOL.slice(0, 2);
+      if (!PUBLIC_RELAYS.length) PUBLIC_RELAYS = RELAY_POOL.slice(0, 3);
       rankFresh = Date.now() - savedRank.at < 6 * 3600 * 1000;
     }
   } catch (e) {}
@@ -639,7 +641,9 @@
       });
     })).then(function (r) {
       ranking = null;
-      var ok = r.filter(Boolean).sort(function (a, b) { return a.ms - b.ms; }).map(function (x) { return x.u; });
+      // Each place down the list counts as 150 ms slower.
+      var score = function (x) { return x.ms + RELAY_POOL.indexOf(x.u) * 150; };
+      var ok = r.filter(Boolean).sort(function (a, b) { return score(a) - score(b); }).map(function (x) { return x.u; });
       if (DEBUG) console.log('[simple-proxy] public relays here, fastest first:', JSON.stringify(r.filter(Boolean)));
       if (ok.length) { PUBLIC_RELAYS = ok; backupIdx = 0; backupTries = 0; store(KEY_RANK, JSON.stringify({ at: Date.now(), list: ok })); }
       return ok;
@@ -2227,7 +2231,8 @@
         if (my !== t.navId) return;
         // Reddit refuses shared relays ("blocked by network security"). Redlib, a lighter
         // Reddit site, shows the same posts and comments from its own server.
-        if (r.status === 403 && /(^|\.)reddit\.com$/i.test(hostOf(finalUrl)) && /blocked by network security|whoa there, pardner/i.test(html.slice(0, 200000))) {
+        if (/(^|\.)reddit\.com$/i.test(hostOf(finalUrl)) && (r.status === 403 && /blocked by network security|whoa there, pardner/i.test(html.slice(0, 200000)) ||
+            /<title>[^<]*prove your humanity/i.test(html.slice(0, 20000)))) {
           setLoading(t, 'Reddit blocks this relay. Opening the page in Redlib…');
           var alt = await redditAlt(finalUrl);
           if (my !== t.navId) return;
