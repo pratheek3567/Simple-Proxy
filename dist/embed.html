@@ -348,6 +348,9 @@
       &lt;/form&gt;
       &lt;p class=&quot;note&quot;&gt;A public relay can't read your pages (pages are encrypted inside this file), but it can see which sites you visit.&lt;/p&gt;
       &lt;p class=&quot;err&quot; id=&quot;setupErr&quot;&gt;&lt;/p&gt;
+      &lt;p class=&quot;note&quot;&gt;Server down, or no server? &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;noServerBtn&quot;&gt;Continue without a server&lt;/button&gt;&lt;br&gt;
+         Private mode then goes through free public relays, with no password. Full mode and the experimental engines need a server.
+         To use your server again later: Settings (Alt+S) → Technical → Change server.&lt;/p&gt;
       &lt;p class=&quot;note&quot; id=&quot;setupWait&quot; hidden&gt;Checking the password… A sleeping server can take up to a minute to wake up.&lt;/p&gt;
       &lt;p class=&quot;note&quot; id=&quot;saveNote&quot; hidden&gt;This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so
          you'll enter these again each time, and bookmarks and history last only until you close it.&lt;/p&gt;
@@ -2051,7 +2054,7 @@ return api;
   // The relay server this file uses unless you pick another with &quot;Change server&quot;.
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
   // This version (tools/build.js fills it in) and where newer ones are published.
-  var BUILD = {&quot;id&quot;:&quot;0ed03d794378&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
+  var BUILD = {&quot;id&quot;:&quot;c5e0140137e0&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2118,10 +2121,13 @@ return api;
   var backupOn = load(KEY.backup) !== '0';            // a public relay while your server is asleep (on unless turned off)
   // Nothing works until the server has accepted the password: no server, no password, no browsing.
   var configured = !!server &amp;&amp; !!token;
+  // Chosen &quot;Continue without a server&quot;: no password (there's no server to protect), public relays only.
+  if (!server &amp;&amp; load(KEY.server) === '') configured = true;
   var pwGate = null;   // set while a saved password is being confirmed
   // Your server stopped answering (asleep too long, suspended by its host, blocked):
   // Private mode goes through the public relays until it answers again.
   var serverDown = false, downChecking = false, serverProbed = false;
+  if (!server) serverDown = true;                  // no server at all: always the public relays
   var OFFLINE = '\u0000offline', REFUSED = '\u0000refused';
   var KEY_VERIFY = 'simpleProxyCurl.pwVerify';   // proves this computer once logged in (not the password)
   function verifier(s, key) { return sha256hex('verify:' + s + ':' + key); }
@@ -2305,7 +2311,7 @@ return api;
       serverProbed = true;
       if (!(await serverAnswers(10000))) markServerDown('no answer');
     }
-    if (serverDown &amp;&amp; backupOn &amp;&amp; !vpn.rotate &amp;&amp; relayOnServer()) { ticketAt = Date.now(); return backupRelay(); }
+    if (serverDown &amp;&amp; (backupOn || !server) &amp;&amp; !vpn.rotate &amp;&amp; relayOnServer()) { ticketAt = Date.now(); return backupRelay(); }
     var target = vpn.rotate ? rotTarget() : relayCustom;
     if (target) { ticketAt = Date.now(); return target; }          // a public relay needs no ticket
     if (onBackup()) { ticketAt = Date.now(); return backupRelay(); }
@@ -2368,7 +2374,7 @@ return api;
     if (Date.now() &gt;= backupUntil) toast(&quot;Your server is waking up. Using a public relay until it's ready.&quot;);
     backupUntil = Date.now() + 10 * 60 * 1000; serverBack = false;
   }
-  function relayOnServer() { return !!server &amp;&amp; (!relayCustom || hostOf(relayCustom) === hostOf(server)); }
+  function relayOnServer() { return server ? (!relayCustom || hostOf(relayCustom) === hostOf(server)) : !relayCustom; }
   function markServerDown(why) {
     if (!server || serverDown) return;
     serverDown = true;
@@ -2388,7 +2394,7 @@ return api;
     finally { clearTimeout(limit); }
   }
   async function checkServerBack() {
-    if (!serverDown || downChecking) return;
+    if (!server || !serverDown || downChecking) return;
     downChecking = true;
     var ok = await serverAnswers(60000);
     downChecking = false;
@@ -3270,7 +3276,7 @@ return api;
     }
     setStatus('warn', 'Starting…');
     startCurl().then(function () {
-      setStatus('ok', 'Private mode · ready · relay ' + relayHost() + (serverDown ? &quot; (your server isn't answering)&quot; : ''));
+      setStatus('ok', 'Private mode · ready · relay ' + relayHost() + (!server ? ' (public relay, no server)' : serverDown ? &quot; (your server isn't answering)&quot; : ''));
     }, function (e) { setStatus('bad', e.message); });
   }
 
@@ -3340,6 +3346,16 @@ return api;
     $('passInput').value = '';
     showApp();
     if (down) markServerDown('at setup');
+    if (curlReady) curlReady.then(refreshTicket, function () {});
+  });
+
+  $('noServerBtn').addEventListener('click', function () {
+    store(KEY.server, ''); store(KEY.token, null); store(KEY.relay, null);
+    if (mode === 'server') { mode = 'curl'; store(KEY.mode, mode); }
+    server = ''; serverHost = ''; token = ''; relayCustom = ''; configured = true; serverDown = true; pwGate = null; awake = null;
+    $('setupErr').textContent = '';
+    showApp();
+    toast('Using free public relays. Pages open in Private mode.');
     if (curlReady) curlReady.then(refreshTicket, function () {});
   });
 
@@ -7823,7 +7839,7 @@ return api;
     // A saved password is checked with the server each time the file opens; pages wait
     // for it. If the server says no (the password was changed) or can't confirm it,
     // the file locks itself until the password is entered again.
-    pwGate = checkPassword(server, token, OFFLINE).then(function (problem) {
+    if (server) pwGate = checkPassword(server, token, OFFLINE).then(function (problem) {
       if (problem === OFFLINE) { pwGate = null; markServerDown('password check'); return true; }
       if (!problem) { pwGate = null; verifier(server, token).then(function (v) { store(KEY_VERIFY, v); }); return true; }
       store(KEY.token, null);

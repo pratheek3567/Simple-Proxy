@@ -67,7 +67,7 @@ Stay on a host that runs a server all the time, like Render. Hosts such as Verce
 
 Free hosts give a small allowance each month. Render's free plan includes 5 GB of data a month; when it runs out, Render **suspends** the server until the next month (the server's address then shows "This service has been suspended by its owner", and [dashboard.render.com](https://dashboard.render.com) says why). Adding a card there lifts the limit, at a cost per GB.
 
-While your server doesn't answer, the file keeps working: a password that has worked on this computer before is accepted, and Private mode uses the public relays until the server is back. Only a real "wrong password" from the server locks the file. Full mode and the experimental engines need the server.
+While your server doesn't answer, the file keeps working: a password that has worked on this computer before is accepted, and Private mode uses the public relays until the server is back. Only a real "wrong password" from the server locks the file. If you're on the password screen and the server is down, click **Continue without a server**: Private mode then uses the free public relays, with no password (Settings → Technical → Change server goes back to your server). Full mode and the experimental engines need the server.
 
 Game downloads use the most data, so the server stops sending them after **3 GB a month** (`GAME_MONTHLY_GB`, 0 = no limit) and game pages use a public relay instead. Game files are compressed on the way and kept in the browser after the first time.
 
