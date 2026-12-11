@@ -47,6 +47,9 @@
   .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }
   .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }
+  .tab .snd { border:0; background:transparent; color:var(--muted); padding:0 3px; font-size:12px; border-radius:6px; line-height:20px; flex:none; }
+  .tab .snd:hover { background:#2c3140; color:var(--text); filter:none; }
+  .tab.dragging { opacity:.45; }
   .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;
                animation:spin .8s linear infinite; flex:none; }
   #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }
@@ -582,12 +585,55 @@
   // Nothing works until the server has accepted the password: no server, no password, no browsing.
   var configured = !!server && !!token;
   var pwGate = null;   // set while a saved password is being confirmed
+  // Your server stopped answering (asleep too long, suspended by its host, blocked):
+  // Private mode goes through the public relays until it answers again.
+  var serverDown = false, downChecking = false, serverProbed = false;
+  var OFFLINE = '\u0000offline', REFUSED = '\u0000refused';
+  var KEY_VERIFY = 'simpleProxyCurl.pwVerify';   // proves this computer once logged in (not the password)
+  function verifier(s, key) { return sha256hex('verify:' + s + ':' + key); }
   // VPN: Private mode's requests can go out through a SOCKS5 or HTTP proxy (your VPN's,
   // or a free public one), so sites see that address instead of the relay's.
   var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
   vpn = { on: !!vpn.on, type: vpn.type === 'public' ? 'public' : 'socks', addr: String(vpn.addr || ''),
           user: String(vpn.user || ''), pass: String(vpn.pass || ''), rotate: !!vpn.rotate };
-  var PUBLIC_RELAYS = ['wss://wisp.mercurywork.shop/', 'wss://anura.pro/'];
+  // Public Wisp relays (list from HORIZON, a GUST-based single-file proxy). Some networks block
+  // some of them, so the file checks which answer here and uses the fastest first.
+  var RELAY_POOL = ['wss://wisp.mercurywork.shop/', 'wss://anura.pro/', 'wss://motor-cycle-part.org/wisp/', 'wss://mages.io/wisp/',
+                    'wss://definitelyscience.com/wisp/', 'wss://lichology.com/wisp/', 'wss://wisp.terbiumon.top/wisp/'];
+  var PUBLIC_RELAYS = RELAY_POOL.slice(0, 2);       // until the check below has finished
+  var KEY_RANK = 'simpleProxyCurl.relayRank';
+  var rankFresh = false;
+  try {
+    var savedRank = JSON.parse(load(KEY_RANK));
+    if (savedRank && savedRank.list && savedRank.list.length) {
+      PUBLIC_RELAYS = savedRank.list.filter(function (u) { return RELAY_POOL.indexOf(u) >= 0; });
+      if (!PUBLIC_RELAYS.length) PUBLIC_RELAYS = RELAY_POOL.slice(0, 2);
+      rankFresh = Date.now() - savedRank.at < 6 * 3600 * 1000;
+    }
+  } catch (e) {}
+  var ranking = null;
+  // A relay counts only if it answers like a Wisp relay (its first message), not just opens.
+  function rankRelays() {
+    if (ranking) return ranking;
+    ranking = Promise.all(RELAY_POOL.map(function (u) {
+      return new Promise(function (res) {
+        var t0 = Date.now(), w, done = false;
+        function end(v) { if (done) return; done = true; clearTimeout(lim); try { w.close(); } catch (e) {} res(v); }
+        var lim = setTimeout(function () { end(null); }, 6000);
+        try { w = new WebSocket(u); } catch (e) { end(null); return; }
+        w.binaryType = 'arraybuffer';
+        w.onmessage = function () { end({ u: u, ms: Date.now() - t0 }); };
+        w.onerror = w.onclose = function () { end(null); };
+      });
+    })).then(function (r) {
+      ranking = null;
+      var ok = r.filter(Boolean).sort(function (a, b) { return a.ms - b.ms; }).map(function (x) { return x.u; });
+      if (DEBUG) console.log('[simple-proxy] public relays here, fastest first:', JSON.stringify(r.filter(Boolean)));
+      if (ok.length) { PUBLIC_RELAYS = ok; backupIdx = 0; backupTries = 0; store(KEY_RANK, JSON.stringify({ at: Date.now(), list: ok })); }
+      return ok;
+    });
+    return ranking;
+  }
   var relayIdx = Math.floor(Math.random() * 64);   // with "switch between public relays": where to start
   var serverHost = server.replace(/^https?:\/\//, '');
   if (!server && mode === 'server') mode = 'curl';   // Full mode needs a server
@@ -721,6 +767,11 @@
   // If this browser can't make that request (something on the computer blocks
   // it), the key goes in the relay's address instead, like older versions did.
   async function relayUrl() {
+    if (!vpn.rotate && relayCustom && relayOnServer() && !serverProbed) {
+      serverProbed = true;
+      if (!(await serverAnswers(10000))) markServerDown('no answer');
+    }
+    if (serverDown && backupOn && !vpn.rotate && relayOnServer()) { ticketAt = Date.now(); return backupRelay(); }
     var target = vpn.rotate ? rotTarget() : relayCustom;
     if (target) { ticketAt = Date.now(); return target; }          // a public relay needs no ticket
     if (onBackup()) { ticketAt = Date.now(); return backupRelay(); }
@@ -751,6 +802,8 @@
     if (r.status === 401) throw new Error('Wrong password for ' + serverHost + '. Use "Change server" in Settings (Alt+S) → Technical to fix it');
     if (r.status === 429) throw new Error(text || 'Too many wrong passwords. Try again in a few minutes');
     ticketAt = Date.now();
+    // 502/503: the host has the server stopped (Render shows "suspended" when its free allowance runs out).
+    if (r.status >= 500 && backupOn) { markServerDown('status ' + r.status); return backupRelay(); }
     if (!r.ok) return direct;
     return text === 'open' ? ws : ws + 't/' + text + '/';
   }
@@ -763,6 +816,7 @@
   function useRelay(url) {
     var moved = relay && hostOf(relay) !== hostOf(url);
     relay = url; relayUsed = false; libcurl.set_websocket(url);
+    try { updateStatus(); } catch (e) {}
     if (moved) freshSession();
   }
   function hostOf(u) { try { return new URL(u).host; } catch (e) { return u; } }
@@ -770,19 +824,50 @@
   /* Backup relay. While your free server is asleep (it takes up to a minute to start),
      Private mode uses a public relay instead, then goes back to your server once it's up.
      Pages stay encrypted: the public relay only sees which sites you open. */
-  var backupUntil = 0, backupIdx = Math.floor(Math.random() * 64), backupTries = 0, backupRest = 0, serverBack = false;
+  var backupUntil = 0, backupIdx = 0, backupTries = 0, backupRest = 0, serverBack = false;
   // Only for your server's own relay: not with a relay of your choice, or switching between public relays.
   function canBackup() { return backupOn && !relayCustom && !vpn.rotate && Date.now() > backupRest; }
   function onBackup() { return canBackup() && Date.now() < backupUntil; }
   function backupRelay() { return PUBLIC_RELAYS[backupIdx % PUBLIC_RELAYS.length]; }
-  function usingBackup() { return !!relay && PUBLIC_RELAYS.indexOf(relay) >= 0 && !relayCustom && !vpn.rotate; }
+  function usingBackup() { return !!relay && RELAY_POOL.indexOf(relay) >= 0 && !vpn.rotate && (!relayCustom || (serverDown && relayOnServer())); }
   function startBackup() {
     if (Date.now() >= backupUntil) toast("Your server is waking up. Using a public relay until it's ready.");
     backupUntil = Date.now() + 10 * 60 * 1000; serverBack = false;
   }
+  function relayOnServer() { return !!server && (!relayCustom || hostOf(relayCustom) === hostOf(server)); }
+  function markServerDown(why) {
+    if (!server || serverDown) return;
+    serverDown = true;
+    if (DEBUG) console.log('[simple-proxy] the server is not answering:', why);
+    if (mode === 'server') mode = 'curl';            // Full mode needs the server
+    toast(backupOn ? "Your server isn't answering, so pages go through a public relay for now. It switches back by itself."
+                   : "Your server isn't answering. Turn on the backup relay in Settings (Alt+S) to keep browsing.");
+    setTimeout(checkServerBack, 5 * 60 * 1000);
+    // A relay picked before this (the server's own) won't connect: change it now.
+    if (!rankFresh) { rankFresh = true; rankRelays().then(function () { if (usingBackup() && PUBLIC_RELAYS.indexOf(relay) < 0) { refreshing = null; refreshTicket().catch(function () {}); } }); }
+    if (backupOn && relay && !usingBackup() && relayOnServer()) { refreshing = null; refreshTicket().catch(function () {}); }
+  }
+  async function serverAnswers(ms) {
+    var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, ms || 15000);
+    try { var r = await fetch(server + '/__proxy/health', { cache: 'no-store', signal: ctrl.signal }); return r.ok; }
+    catch (e) { return false; }
+    finally { clearTimeout(limit); }
+  }
+  async function checkServerBack() {
+    if (!serverDown || downChecking) return;
+    downChecking = true;
+    var ok = await serverAnswers(60000);
+    downChecking = false;
+    if (!serverDown) return;
+    if (!ok) { setTimeout(checkServerBack, 5 * 60 * 1000); return; }
+    serverDown = false;
+    toast('Your server is back.');
+    if (usingBackup() || relay) refreshTicket().catch(function () {});
+  }
   // The backup relay failed: try the other one, and after both, wait for your server.
   function nextBackup() {
     backupIdx++;
+    if (serverDown) return;                           // no server to wait for: keep switching
     if (++backupTries >= PUBLIC_RELAYS.length) { backupTries = 0; backupUntil = 0; backupRest = Date.now() + 5 * 60 * 1000; }
   }
   // curl keeps connections open to reuse them. After a change of route (another relay,
@@ -825,7 +910,7 @@
     freshSession();
   }
   function ensureRelay() {
-    if (usingBackup() && (serverBack || !onBackup())) { serverBack = false; backupUntil = 0; return refreshTicket(); }
+    if (usingBackup() && !serverDown && (serverBack || !onBackup())) { serverBack = false; backupUntil = 0; return refreshTicket(); }
     var c = relayConn();
     watchConn(c);
     // Nothing has come back for a minute: it may be cut. A new one takes a moment.
@@ -937,6 +1022,8 @@
       // A free proxy that stopped working: change to another one.
       if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
       if (proxy && vpn.type === 'socks') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
+      // Your server stopped answering after this relay was picked: change to a public relay.
+      if (serverDown && backupOn && relayOnServer() && !usingBackup() && !retried) { refreshing = null; await refreshTicket(); return curlFetch(url, opts, 1); }
       // The backup relay failed: try the other one, or your server.
       if (usingBackup() && (retried || 0) < 2) { nextBackup(); await refreshTicket(); return curlFetch(url, opts, (retried || 0) + 1); }
       // Switching between public relays: try the next one.
@@ -1328,6 +1415,15 @@
   var nextId = 1;
 
   function active() { return tabs.find(function (t) { return t.id === activeId; }); }
+  var dragTab = null;
+  // Mute: the tab's page silences its videos, sounds and Web Audio (and stays silent on new pages).
+  function setMuted(t, on) {
+    if (!t) return;
+    t.muted = !!on;
+    if (t.doc && t.doc.alive) t.doc.send({ sp: t.doc.token, op: 'mute', v: t.muted });
+    render();
+    toast(t.muted ? 'Tab muted. Alt+M or right-click the tab to unmute.' : 'Tab unmuted.');
+  }
 
   function newTab(input, tabMode, background) {
     var previous = active();
@@ -1335,11 +1431,35 @@
               loading: '', blobs: [], assetCache: new Map(), expect: null };
     t.el = document.createElement('div');
     t.el.className = 'tab';
-    t.el.innerHTML = '<span class="busy" hidden></span><span class="t"></span><button type="button" class="x" title="Close tab (Alt+W)">×</button>';
+    t.el.innerHTML = '<span class="busy" hidden></span><span class="t"></span>' +
+      '<button type="button" class="snd" title="Unmute tab (Alt+M)" hidden>🔇</button>' +
+      '<button type="button" class="x" title="Close tab (Alt+W)">×</button>';
     t.el.addEventListener('mousedown', function (e) { if (e.button === 1) { e.preventDefault(); closeTab(t); } });
     t.el.addEventListener('click', function (e) {
-      if (e.target.classList.contains('x')) closeTab(t); else switchTo(t);
+      if (e.target.classList.contains('x')) closeTab(t);
+      else if (e.target.classList.contains('snd')) setMuted(t, !t.muted);
+      else switchTo(t);
     });
+    // Right-click a tab: mute or unmute it.
+    t.el.addEventListener('contextmenu', function (e) { e.preventDefault(); setMuted(t, !t.muted); });
+    // Drag a tab to move it.
+    t.el.draggable = true;
+    t.el.addEventListener('dragstart', function (e) {
+      dragTab = t; t.el.classList.add('dragging');
+      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.url || ''); } catch (x) {}
+    });
+    t.el.addEventListener('dragend', function () { if (dragTab) dragTab.el.classList.remove('dragging'); dragTab = null; });
+    t.el.addEventListener('dragover', function (e) {
+      if (!dragTab || dragTab === t) return;
+      e.preventDefault();
+      var box = t.el.getBoundingClientRect(), after = e.clientX > box.left + box.width / 2;
+      var ref = after ? t.el.nextSibling : t.el;
+      if (ref !== dragTab.el) $('tabs').insertBefore(dragTab.el, ref);
+      tabs.splice(tabs.indexOf(dragTab), 1);
+      var at = tabs.indexOf(t) + (after ? 1 : 0);
+      tabs.splice(at, 0, dragTab);
+    });
+    t.el.addEventListener('drop', function (e) { if (dragTab) e.preventDefault(); });
     $('tabs').insertBefore(t.el, $('newTab'));
     tabs.push(t);
     switchTo(t);
@@ -1432,6 +1552,7 @@
       x.el.querySelector('.t').textContent = x.frame ? (x.title || x.url.replace(/^https?:\/\//, '') || 'Loading…') : 'New tab';
       x.el.title = x.title || x.url || 'New tab';
       x.el.querySelector('.busy').hidden = !x.loading;
+      x.el.querySelector('.snd').hidden = !x.muted;
     });
     if (!t) return;
     var onHome = !t.frame;
@@ -1550,7 +1671,7 @@
     }
     setStatus('warn', 'Starting…');
     startCurl().then(function () {
-      setStatus('ok', 'Private mode · ready · relay ' + relayHost());
+      setStatus('ok', 'Private mode · ready · relay ' + relayHost() + (serverDown ? " (your server isn't answering)" : ''));
     }, function (e) { setStatus('bad', e.message); });
   }
 
@@ -1598,7 +1719,12 @@
     var key = await sha256hex('simple-proxy:' + pw);
     $('setupBtn').disabled = true;
     $('setupBtn').textContent = 'Checking…';
-    var problem = await checkPassword(s, key);
+    var problem = await checkPassword(s, key, OFFLINE), down = false;
+    if (problem === OFFLINE || problem.indexOf("Couldn't log in. Either") === 0) {
+      var was = problem === OFFLINE ? downText(s) : problem;
+      if (load(KEY_VERIFY) && load(KEY_VERIFY) === await verifier(s, key)) { problem = ''; down = true; }
+      else problem = was;
+    } else if (!problem) store(KEY_VERIFY, await verifier(s, key));
     $('setupBtn').disabled = false;
     $('setupBtn').textContent = 'Connect';
     if (problem) { $('setupErr').textContent = problem; $('passInput').focus(); return; }
@@ -1614,6 +1740,7 @@
     awake = null;
     $('passInput').value = '';
     showApp();
+    if (down) markServerDown('at setup');
     if (curlReady) curlReady.then(refreshTicket, function () {});
   });
 
@@ -1633,14 +1760,16 @@
       if (r.status === 429) return text || 'Too many wrong passwords. Try again in a few minutes.';
       if (r.ok && text === 'open') return "This server has no password set, so it can't lock this file. Set PROXY_PASSWORD on the server first.";
       if (r.ok && text) return '';
-      return offline !== undefined ? offline : "The server couldn't check the password (" + (text || 'error ' + r.status) + '). Try again.';
+      if (offline !== undefined && r.status >= 500) return offline;
+      return r.status >= 500 ? downText(s) : "The server couldn't check the password (" + (text || 'error ' + r.status) + '). Try again.';
     } catch (e) {
       // Some computers (filters, extensions, antivirus) block that request but let the
       // relay connect. Then the relay itself checks the password: it only opens for the right one.
       var viaRelay = await checkByRelay(s, key);
+      if (viaRelay === REFUSED) return offline !== undefined ? offline
+        : "Couldn't log in. Either the password is wrong, or the server isn't working right now. " + downText(s);
       if (viaRelay !== null) return viaRelay;
-      return offline !== undefined ? offline
-        : "Couldn't reach the server to check the password. Check your internet connection and the server's address, then try again.";
+      return offline !== undefined ? offline : downText(s);
     } finally {
       clearTimeout(wait);
       $('setupWait').hidden = true;
@@ -1667,7 +1796,12 @@
     var ok = await relayOpens(base + key + '/');
     if (ok === true) return '';
     if (ok === null) return null;
-    return "Couldn't log in: the password is wrong, or this computer can't reach the server.";
+    return REFUSED;
+  }
+  function downText(s) {
+    return "Couldn't reach the server. A free server can be asleep (wait a minute and try again) or stopped by its host: " +
+      (/onrender\.com/.test(s) ? 'Render stops free servers that use up their monthly bandwidth; dashboard.render.com shows why. ' : '') +
+      'If this computer has logged in before, the same password works without the server, through a public relay.';
   }
 
   function askSavePassword() {
@@ -3262,7 +3396,7 @@
     var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
                 storage: siteStore[docInfo.origin] || {}, modules: modules, imports: imports, refresh: refresh,
                 depth: docInfo.depth, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
-                topUrl: top.url, topOrigin: top.origin, boot: bootKind === 'url' ? BOOT_URL : '' };
+                topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, boot: bootKind === 'url' ? BOOT_URL : '' };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -3901,6 +4035,7 @@
       } else if (d.op === 'ws') wsEvent(d);
       else if (d.op === 'pop') popTo(d);
       else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
+      else if (d.op === 'mute') spSetMute(!!d.v);
       else if (d.op === 'debugEval' && CFG.debug) {
         var res; try { res = String((0, eval)(String(d.code))); } catch (x) { res = 'ERR ' + x; }
         post({ op: 'log', text: 'eval: ' + res.slice(0, 6000) });
@@ -5390,6 +5525,36 @@
     // navigator.serviceWorker throws, which breaks the inspect tools and some sites.
     // Without it, pages see a browser without service workers and carry on.
     try { W.navigator.serviceWorker; } catch (e) { try { delete W.Navigator.prototype.serviceWorker; } catch (x) {} }
+    // WebRTC connects straight from this computer, not through the relay, so a site could
+    // learn this computer's real address from it. Private mode pages don't get it.
+    ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate'].forEach(function (n) {
+      try { if (n in W) defProp(W, n, { value: undefined, writable: true, configurable: true }); } catch (e) {}
+    });
+    try { if (W.navigator.mediaDevices) defProp(W.navigator.mediaDevices, 'getDisplayMedia', { value: undefined, configurable: true }); } catch (e) {}
+    // Muting the tab: every video and sound, and Web Audio.
+    var spMuted = !!CFG.muted, spSilenced = new WeakSet(), spAudioCtx = [], spMuteTimer = 0;
+    function spSilence() {
+      try {
+        D.querySelectorAll('video,audio').forEach(function (m) {
+          if (spMuted && !m.muted) { m.muted = true; spSilenced.add(m); }
+          else if (!spMuted && spSilenced.has(m)) { m.muted = false; spSilenced.delete(m); }
+        });
+      } catch (e) {}
+      spAudioCtx.forEach(function (c) { try { if (spMuted && c.state === 'running') c.suspend(); else if (!spMuted && c.state === 'suspended' && c.__spSuspended) c.resume(); c.__spSuspended = spMuted; } catch (e) {} });
+    }
+    function spSetMute(on) {
+      spMuted = on; spSilence();
+      clearInterval(spMuteTimer);
+      if (on) spMuteTimer = setInterval(spSilence, 700);
+    }
+    ['AudioContext', 'webkitAudioContext'].forEach(function (n) {
+      var Real = W[n];
+      if (typeof Real !== 'function') return;
+      var Wrapped = function (opts) { var c = new Real(opts); spAudioCtx.push(c); if (spMuted) { try { c.suspend(); c.__spSuspended = true; } catch (e) {} } return c; };
+      Wrapped.prototype = Real.prototype;
+      try { defProp(W, n, { value: Wrapped, writable: true, configurable: true }); } catch (e) {}
+    });
+    if (spMuted) spSetMute(true);
     var EP = Event.prototype, realPD = EP.preventDefault;
     var pdDesc = Object.getOwnPropertyDescriptor(EP, 'defaultPrevented');
     var rvDesc = Object.getOwnPropertyDescriptor(EP, 'returnValue');
@@ -5447,7 +5612,7 @@
     W.addEventListener('keydown', function (e) {
       var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
       var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||
-        (alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k));
+        (alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmM1-9])$/.test(k));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
@@ -5621,6 +5786,7 @@
     if (key === 'ArrowRight') { forward(); return true; }
     if (key === 't' || key === 'T') { newTab(); return true; }
     if (key === 'w' || key === 'W') { closeTab(active()); return true; }
+    if (key === 'm' || key === 'M') { setMuted(active(), !(active() || {}).muted); return true; }
     if (/^[1-9]$/.test(key)) {
       var i = key === '9' ? tabs.length - 1 : Number(key) - 1;
       if (tabs[i]) switchTo(tabs[i]);
@@ -5954,7 +6120,7 @@
     syncModeRadios();
     $('techServer').textContent = server ? server : 'None. Private mode uses a relay directly.';
     $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? "Your server's relay (" + serverHost + ')' : 'None') +
-      (usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');
+      (serverDown ? ". Right now your server isn't answering, so a public relay (" + hostOf(relay || backupRelay()) + ') is used.' : usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');
     drawExp(); drawAds();
     showPane(pane || currentPane);
     $('settingsPage').scrollTop = 0;
@@ -6014,14 +6180,17 @@
     updateStatus();
   }
 
+  // Which public relays work here (checked again every few hours), a few seconds after start.
+  setTimeout(function () { if (!rankFresh) { rankFresh = true; rankRelays(); } }, 4000);
   if (!configured) showSetup();
   else {
     showApp();
     // A saved password is checked with the server each time the file opens; pages wait
     // for it. If the server says no (the password was changed) or can't confirm it,
     // the file locks itself until the password is entered again.
-    pwGate = checkPassword(server, token, "Couldn't confirm your password with the server. Enter it again.").then(function (problem) {
-      if (!problem) { pwGate = null; return true; }
+    pwGate = checkPassword(server, token, OFFLINE).then(function (problem) {
+      if (problem === OFFLINE) { pwGate = null; markServerDown('password check'); return true; }
+      if (!problem) { pwGate = null; verifier(server, token).then(function (v) { store(KEY_VERIFY, v); }); return true; }
       store(KEY.token, null);
       token = null; configured = false;
       tabs.slice().forEach(function (t) { try { closeTab(t); } catch (e) {} });

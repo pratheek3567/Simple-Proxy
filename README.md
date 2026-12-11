@@ -14,10 +14,11 @@ A web browser in a single file. Open it, enter the password, and browse any site
 ## What it can do
 
 - **Browse inside the file.** Sites open below a toolbar with Home, Back, Forward, Reload and an address bar. Your tab never goes to the site itself.
-- **Tabs.** **+** opens a tab, **×** closes one. Middle-click or Ctrl+click a link to open it in a background tab.
+- **Tabs.** **+** opens a tab, **×** closes one. Middle-click or Ctrl+click a link to open it in a background tab. Drag a tab to move it. **Alt+M** or right-clicking a tab mutes it (🔇 on the tab; click it to unmute).
 - **Search like a browser.** Anything that isn't a web address is searched. Suggestions appear while you type, from the search engine and from your bookmarks and history. Choose the search engine on the home screen: DuckDuckGo, DuckDuckGo Lite, Brave Search, Startpage, Bing, Google or Yahoo. If one answers with a robot check instead of results, the search moves to the next engine by itself.
 - **Bookmarks and history.** **☆** bookmarks a page. Bookmarks and your last 100 pages are on the home screen, with **Clear history**. They stay in your browser only.
 - **VPN (optional).** Click **VPN** or press **Alt+V** to turn it on or off at once. Use your own VPN's SOCKS5 server, or let the file pick free public proxies. If the VPN is on but not working, nothing is sent until it works. **What sites see** shows the address sites see right now, and **New route** switches to a different route at once.
+- **WebRTC is off in Private mode.** WebRTC connects straight from your computer rather than through the relay, so a site could learn your computer's address from it. Pages opened in Private mode don't get it (video calls in Private mode won't work).
 - **Blocks ads and trackers.** In Private mode, requests to ad and tracking companies are dropped, so pages load faster and less of what you do is reported. Settings → General shows how many were blocked, and can turn it off.
 - **Built-in viewers.** PDFs open in the browser's own PDF viewer. YouTube opens in a light player and search of its own in Private mode (YouTube's own pages are too heavy for it), with quality choice and "Show more". Pictures (click to see full size), videos, sound, and text files such as JSON, CSV and code open in a viewer with a **Save** button. Anything else can be saved.
 - **Modern sites work:** sites built with JavaScript, logins, maps, embedded videos and widgets, live updates, and browser games such as Madalin Stunt Cars. Big games show their loading bar while they download.
@@ -57,9 +58,17 @@ These also work while a site has focus.
 
 ## Keeping the server awake
 
-Free servers on Render fall asleep after about 15 minutes without visitors, and the first page after that waits up to a minute. Private mode doesn't wait: if your server doesn't answer within 8 seconds, it uses a public relay until your server is up, then goes back to it by itself (turn this off in Settings → Technical → **Backup relay**). The server keeps itself awake by visiting its own address every 10 minutes (set `KEEP_AWAKE=off` to stop that). As a backup, the repository also visits it on a schedule (`.github/workflows/keep-awake.yml`), but GitHub often runs that much less often than asked.
+Free servers on Render fall asleep after about 15 minutes without visitors, and the first page after that waits up to a minute. Private mode doesn't wait: if your server doesn't answer within 8 seconds, it uses a public relay until your server is up, then goes back to it by itself (turn this off in Settings → Technical → **Backup relay**). The file knows several public relays (list from [HORIZON](https://github.com/RiptideMC/HORIZON)), checks which ones answer on your network, and uses the fastest first. The server keeps itself awake by visiting its own address every 10 minutes (set `KEEP_AWAKE=off` to stop that). As a backup, the repository also visits it on a schedule (`.github/workflows/keep-awake.yml`), but GitHub often runs that much less often than asked.
 
 Stay on a host that runs a server all the time, like Render. Hosts such as Vercel and Netlify can't keep the connections the relay needs open, so the app wouldn't work there.
+
+## If your server stops
+
+Free hosts give a small allowance each month. Render's free plan includes 5 GB of data a month; when it runs out, Render **suspends** the server until the next month (the server's address then shows "This service has been suspended by its owner", and [dashboard.render.com](https://dashboard.render.com) says why). Adding a card there lifts the limit, at a cost per GB.
+
+While your server doesn't answer, the file keeps working: a password that has worked on this computer before is accepted, and Private mode uses the public relays until the server is back. Only a real "wrong password" from the server locks the file. Full mode and the experimental engines need the server.
+
+Game downloads use the most data, so the server stops sending them after **3 GB a month** (`GAME_MONTHLY_GB`, 0 = no limit) and game pages use a public relay instead. Game files are compressed on the way and kept in the browser after the first time.
 
 ## Other ways to open it
 
