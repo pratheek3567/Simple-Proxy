@@ -3163,6 +3163,18 @@ return api;
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
         var html = await r.text();
         if (my !== t.navId) return;
+        // Reddit refuses shared relays ("blocked by network security"). Redlib, a lighter
+        // Reddit site, shows the same posts and comments from its own server.
+        if (r.status === 403 && /(^|\.)reddit\.com$/i.test(hostOf(finalUrl)) && /blocked by network security|whoa there, pardner/i.test(html.slice(0, 200000))) {
+          setLoading(t, 'Reddit blocks this relay. Opening the page in Redlib…');
+          var alt = await redditAlt(finalUrl);
+          if (my !== t.navId) return;
+          if (alt) {
+            toast('Reddit blocks shared relays, so this opened in Redlib (' + hostOf(alt) + '), which shows the same posts.');
+            clearTimeout(slow);
+            return go(t, { url: alt }, false);
+          }
+        }
         if (srch && looksBlocked(html, finalUrl, !!req.search)) {
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
           if (nextSearch(t, srch)) return;
@@ -3190,6 +3202,29 @@ return api;
       clearTimeout(slow);
       if (my === t.navId) setLoading(t, '');
     }
+  }
+
+  /* ------------------------------------------------- Reddit */
+  // Public Redlib sites (github.com/redlib-org/redlib-instances), tried in turn; the last one
+  // that worked goes first next time.
+  var REDLIB = ['https://redlib.privadency.com', 'https://redlib.reallyaweso.me', 'https://redlib.utilibre.org',
+                'https://redlib.hbubli.cc', 'https://safereddit.com', 'https://redlib.catsarch.com'];
+  var KEY_REDLIB = 'simpleProxyCurl.redlib';
+  async function redditAlt(url) {
+    var u; try { u = new URL(url); } catch (e) { return null; }
+    var path = u.pathname + u.search;
+    var last = load(KEY_REDLIB), list = REDLIB.slice();
+    if (last && list.indexOf(last) > 0) { list.splice(list.indexOf(last), 1); list.unshift(last); }
+    for (var i = 0; i < list.length; i++) {
+      var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 9000);
+      try {
+        var r = await curlFetch(list[i] + path, { signal: ctrl.signal, headers: { Accept: 'text/html' } });
+        var ok = r.status === 200 && /html/i.test(r.headers.get('content-type') || '');
+        try { r.body && r.body.cancel(); } catch (e) {}
+        if (ok) { store(KEY_REDLIB, list[i]); return list[i] + path; }
+      } catch (e) {} finally { clearTimeout(limit); }
+    }
+    return null;
   }
 
   /* ------------------------------------------------- YouTube */

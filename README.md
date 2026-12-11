@@ -77,7 +77,7 @@ Besides `index.html`, the app comes as a block of HTML to paste into a site buil
 ## What doesn't work
 
 - Protected video (Netflix and similar).
-- Some sites block shared addresses: Google Search may show a robot check (the search then moves to another engine).
+- Some sites block shared addresses: Google Search may show a robot check (the search then moves to another engine), and Reddit refuses every public relay, so Reddit pages open in [Redlib](https://github.com/redlib-org/redlib) instead (same posts and comments; some pictures may not load).
 - Some "Verify you are human" checks don't always pass.
 - YouTube search always works, but videos play only if YouTube accepts the relay's address. It blocks the shared public relays ("Sign in to confirm you're not a bot"). The player then tries some free proxies and a Piped server, which often fail too. Your own server's relay, or your own VPN, is more likely to work.
 - On CrazyGames the site works, but its games don't start yet.
