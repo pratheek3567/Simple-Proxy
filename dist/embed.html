@@ -51,6 +51,13 @@
   .tab .snd { border:0; background:transparent; color:var(--muted); padding:0 3px; font-size:12px; border-radius:6px; line-height:20px; flex:none; }
   .tab .snd:hover { background:#2c3140; color:var(--text); filter:none; }
   .tab.dragging { opacity:.45; }
+  #tabMenu { position:fixed; z-index:60; min-width:190px; padding:5px; background:var(--card); border:1px solid var(--line); border-radius:10px;
+             box-shadow:0 8px 24px rgba(0,0,0,.45); }
+  #tabMenu button { display:flex; justify-content:space-between; gap:16px; width:100%; text-align:left; background:transparent; border:0; color:var(--text);
+                    font-size:13px; font-weight:400; padding:7px 10px; border-radius:6px; }
+  #tabMenu button:hover:not(:disabled) { background:#262b36; filter:none; }
+  #tabMenu button:disabled { color:var(--muted); opacity:.6; }
+  #tabMenu kbd { color:var(--muted); font:12px inherit; background:none; border:0; padding:0; }
   .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;
                animation:spin .8s linear infinite; flex:none; }
   #newTab { background:transparent; color:var(--muted); border:0; font-size:20px; padding:2px 10px 6px; font-weight:400; line-height:1; }
@@ -312,6 +319,7 @@
 &lt;/div&gt;
 &lt;div id=&quot;blackout&quot; tabindex=&quot;-1&quot; hidden&gt;&lt;/div&gt;
 &lt;div class=&quot;toast&quot; id=&quot;toast&quot; hidden&gt;&lt;/div&gt;
+&lt;div id=&quot;tabMenu&quot; role=&quot;menu&quot; hidden&gt;&lt;/div&gt;
 &lt;div id=&quot;fullBlocked&quot; role=&quot;alert&quot; hidden&gt;&lt;div class=&quot;grow&quot;&gt;&lt;b&gt;Full mode looks blocked on this computer.&lt;/b&gt;&lt;br&gt;Chrome (often a school or work setting) won't open your server's pages inside this file. Private mode loads pages a different way and usually still works.&lt;/div&gt;
   &lt;button type=&quot;button&quot; id=&quot;fullBlockedGo&quot;&gt;Open in Private mode&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;fullBlockedX&quot; aria-label=&quot;Close&quot;&gt;&amp;#215;&lt;/button&gt;&lt;/div&gt;
 &lt;div id=&quot;stage&quot;&gt;
@@ -427,6 +435,8 @@
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;gameToggle&quot; checked aria-label=&quot;Game while pages load&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Close the game when the page is ready&lt;/b&gt;&lt;span&gt;Goes straight to your page as soon as it has loaded. Off: the game stays until you close it (Esc, Close game, or Alt+A).&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;gameAutoToggle&quot; aria-label=&quot;Close the game when the page is ready&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Back up settings&lt;/b&gt;&lt;span&gt;Saves your bookmarks, history and settings to a file, to bring them back later or to another copy of this file. Your password isn't in it.&lt;/span&gt;&lt;/div&gt;
+              &lt;div style=&quot;display:flex;gap:6px;flex:none&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;backupSave&quot;&gt;Save backup&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;backupLoad&quot;&gt;Restore&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
           &lt;/div&gt;
         &lt;/section&gt;
 
@@ -437,6 +447,8 @@
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;&amp;#8592;&lt;/kbd&gt; / &lt;kbd&gt;&amp;#8594;&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Back / forward&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;T&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;New tab&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;W&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Close tab&lt;/span&gt;
+            &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;U&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Reopen the last closed tab&lt;/span&gt;
+            &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;M&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Mute or unmute the tab (or right-click the tab)&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;1&lt;/kbd&gt;–&lt;kbd&gt;9&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Switch tab&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;R&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Home&lt;/span&gt;
             &lt;span class=&quot;k&quot;&gt;&lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd&gt;A&lt;/kbd&gt;&lt;/span&gt;&lt;span&gt;Back to the page (from Home or Settings)&lt;/span&gt;
@@ -2039,7 +2051,7 @@ return api;
   // The relay server this file uses unless you pick another with &quot;Change server&quot;.
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
   // This version (tools/build.js fills it in) and where newer ones are published.
-  var BUILD = {&quot;id&quot;:&quot;8d9b10ee2b2e&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
+  var BUILD = {&quot;id&quot;:&quot;0ed03d794378&quot;,&quot;date&quot;:&quot;2026-12-11&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_BASE = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2924,6 +2936,38 @@ return api;
     $('clearHistory').hidden = visits.length === 0;
   }
 
+  // Settings backup: everything this file keeps, except the password and what's only about this computer.
+  var NOT_BACKED_UP = /\.(token|pwVerify|relayRank|updateCheck)$/;
+  $('backupSave').addEventListener('click', function () {
+    var data = {};
+    try { for (var i = 0; i &lt; localStorage.length; i++) { var k = localStorage.key(i); if (/^simpleProxyCurl\./.test(k) &amp;&amp; !NOT_BACKED_UP.test(k)) data[k] = localStorage.getItem(k); } }
+    catch (e) { toast(&quot;This copy can't read its saved settings (it can't save anything here).&quot;); return; }
+    var blob = new Blob([JSON.stringify({ app: 'simple-proxy-backup', saved: new Date().toISOString(), data: data }, null, 1)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'simple-proxy-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    toast('Backup saved: ' + Object.keys(data).length + ' settings.');
+  });
+  $('backupLoad').addEventListener('click', function () {
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = function () {
+      var file = inp.files &amp;&amp; inp.files[0];
+      if (!file) return;
+      file.text().then(function (text) {
+        var j = JSON.parse(text);
+        if (!j || j.app !== 'simple-proxy-backup' || typeof j.data !== 'object') throw new Error('not a backup');
+        var n = 0;
+        Object.keys(j.data).forEach(function (k) {
+          if (/^simpleProxyCurl\./.test(k) &amp;&amp; !NOT_BACKED_UP.test(k) &amp;&amp; typeof j.data[k] === 'string') { localStorage.setItem(k, j.data[k]); n++; }
+        });
+        toast('Restored ' + n + ' settings. Loading again…');
+        setTimeout(function () { location.reload(); }, 1200);
+      }).catch(function () { toast(&quot;That file isn't a backup from this app.&quot;); });
+    };
+    inp.click();
+  });
   $('clearHistory').addEventListener('click', function () {
     visits = []; store(KEY.history, null); renderLists();
   });
@@ -2938,6 +2982,38 @@ return api;
 
   function active() { return tabs.find(function (t) { return t.id === activeId; }); }
   var dragTab = null;
+  var closedTabs = [];             // recently closed tabs' addresses, newest last (Alt+U reopens)
+  function reopenTab() {
+    var url = closedTabs.pop();
+    if (url) newTab(url); else toast('No closed tabs to reopen.');
+  }
+  function showTabMenu(t, x, y) {
+    var m = $('tabMenu');
+    var items = [
+      ['Reload', '', !t.frame, function () { switchTo(t); reload(t); }],
+      ['Duplicate', '', !t.url, function () { newTab(t.url); }],
+      [t.muted ? 'Unmute tab' : 'Mute tab', 'Alt+M', false, function () { setMuted(t, !t.muted); }],
+      ['Close tab', 'Alt+W', false, function () { closeTab(t); }],
+      ['Reopen closed tab', 'Alt+U', !closedTabs.length, reopenTab],
+    ];
+    m.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.disabled = it[2]; b.setAttribute('role', 'menuitem');
+      b.innerHTML = '&lt;span&gt;&lt;/span&gt;&lt;kbd&gt;&lt;/kbd&gt;';
+      b.firstChild.textContent = it[0]; b.lastChild.textContent = it[1];
+      b.addEventListener('click', function () { hideTabMenu(); it[3](); });
+      m.appendChild(b);
+    });
+    m.hidden = false;
+    var w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + 'px';
+    m.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + 'px';
+  }
+  function hideTabMenu() { $('tabMenu').hidden = true; }
+  document.addEventListener('mousedown', function (e) { if (!$('tabMenu').hidden &amp;&amp; !$('tabMenu').contains(e.target)) hideTabMenu(); }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideTabMenu(); }, true);
+  window.addEventListener('blur', hideTabMenu);
   // Mute: the tab's page silences its videos, sounds and Web Audio (and stays silent on new pages).
   function setMuted(t, on) {
     if (!t) return;
@@ -2962,8 +3038,8 @@ return api;
       else if (e.target.classList.contains('snd')) setMuted(t, !t.muted);
       else switchTo(t);
     });
-    // Right-click a tab: mute or unmute it.
-    t.el.addEventListener('contextmenu', function (e) { e.preventDefault(); setMuted(t, !t.muted); });
+    // Right-click a tab: its menu.
+    t.el.addEventListener('contextmenu', function (e) { e.preventDefault(); showTabMenu(t, e.clientX, e.clientY); });
     // Drag a tab to move it.
     t.el.draggable = true;
     t.el.addEventListener('dragstart', function (e) {
@@ -2995,6 +3071,7 @@ return api;
     var i = tabs.indexOf(t);
     if (i &lt; 0) return;
     t.navId++;
+    if (t.url) { closedTabs.push(t.url); if (closedTabs.length &gt; 20) closedTabs.shift(); }
     freeBlobs(t);
     closeDoc(t);
     discardParked(t);
@@ -7169,7 +7246,7 @@ return api;
     W.addEventListener('keydown', function (e) {
       var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
       var hit = ((alt || ctrl) &amp;&amp; !(alt &amp;&amp; ctrl) &amp;&amp; (k === 'l' || k === 'L')) ||
-        (alt &amp;&amp; !ctrl &amp;&amp; /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmM1-9])$/.test(k));
+        (alt &amp;&amp; !ctrl &amp;&amp; /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmMuU1-9])$/.test(k));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
@@ -7344,6 +7421,7 @@ return api;
     if (key === 't' || key === 'T') { newTab(); return true; }
     if (key === 'w' || key === 'W') { closeTab(active()); return true; }
     if (key === 'm' || key === 'M') { setMuted(active(), !(active() || {}).muted); return true; }
+    if (key === 'u' || key === 'U') { reopenTab(); return true; }
     if (/^[1-9]$/.test(key)) {
       var i = key === '9' ? tabs.length - 1 : Number(key) - 1;
       if (tabs[i]) switchTo(tabs[i]);

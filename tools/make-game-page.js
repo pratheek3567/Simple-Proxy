@@ -159,7 +159,7 @@ swap('  function handleKey(k) {\n',
     return false;
 `);
 // Alt+G reaches the launcher even while the game has the keyboard.
-swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmM1-9])$/.test(k))',
+swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmMuU1-9])$/.test(k))',
      '(alt && !ctrl && /^[gGfFmM]$/.test(k))');
 swap("var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||", 'var hit =');
 swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0,');
