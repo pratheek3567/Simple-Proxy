@@ -335,11 +335,16 @@
       <form id="setupForm" class="fields">
         <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com (or empty)" autocomplete="off">
         <input type="password" id="passInput" placeholder="Password" autocomplete="current-password">
+        <select id="relayPick" title="Relay for Private mode">
+          <option value="">Relay: your server's (best)</option>
+          <option value="wss://wisp.freewisp.org/">Relay: wisp.freewisp.org (public)</option>
+          <option value="wss://holywisp.fracit.al/">Relay: holywisp.fracit.al (public)</option>
+        </select>
         <button type="submit" id="setupBtn">Connect</button>
       </form>
       <p class="err" id="setupErr"></p>
       <p class="note" id="noServerRow" hidden>Your server isn't answering right now. <button type="button" class="ghost" id="noServerBtn">Continue without a server</button><br>
-         Private mode then goes through free public relays, with no password. Full mode and the experimental engines need a server.
+         Enter the password first. Private mode then goes through free public relays. Full mode and the experimental engines need a server.
          To use your server again later: Settings (Alt+S) → Technical → Change server.</p>
       <p class="note" id="setupWait" hidden>Checking the password… A sleeping server can take up to a minute to wake up.</p>
       <p class="note" id="saveNote" hidden>This copy is open somewhere that can't save anything (a data: link, or inside another page that blocks saving), so
@@ -459,7 +464,12 @@
           <div class="scard">
             <div class="srow"><div class="what"><b>Server</b><span id="techServer"></span></div>
               <button type="button" class="ghost" id="changeBtn">Change server</button></div>
-            <div class="srow"><div class="what"><b>Private-mode relay</b><span id="techRelay"></span></div></div>
+            <div class="srow"><div class="what"><b>Private-mode relay</b><span id="techRelay"></span></div>
+              <select id="techRelayPick" title="Relay for Private mode">
+                <option value="">Your server's</option>
+                <option value="wss://wisp.freewisp.org/">wisp.freewisp.org</option>
+                <option value="wss://holywisp.fracit.al/">holywisp.fracit.al</option>
+              </select></div>
             <div class="srow"><div class="what"><b>Backup relay</b><span>When your server is asleep and doesn't answer within 8 seconds, Private mode uses a public relay until your server is up. Pages stay encrypted; the public relay only sees which sites you open.</span></div>
               <label class="switch"><input type="checkbox" id="backupToggle" checked aria-label="Backup relay"><span></span></label></div>
             <div class="srow"><div class="what"><b>Page engine</b><span>libcurl.js (curl compiled to WebAssembly), built into this file.</span></div></div>
@@ -522,6 +532,19 @@
   'use strict';
   // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
+  // A slow, salted fingerprint of the password (made by tools/set-password.js), so this file
+  // asks for the password even when no server answers and it goes through public relays.
+  var PW_CHECK = /*PW_CHECK*/null;
+  function stretchKey(key) {
+    var enc = new TextEncoder(), h = key;
+    for (var i = 0; i < PW_CHECK.rounds; i++) {
+      h = Array.from(new Uint8Array(sha256(enc.encode(PW_CHECK.salt + h)))).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    }
+    return h;
+  }
+  function localOk(key) { return !!PW_CHECK && !!key && stretchKey(key) === PW_CHECK.hash; }
+  // Relays you can pick by hand (Settings → Technical, or when logging in).
+  var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://holywisp.fracit.al/'];
   // This version (tools/build.js fills it in) and where newer ones are published.
   var BUILD = /*BUILD*/{ id: 'dev', date: '' };
   var UPDATE_AUTO = true;   // look for a newer version once a day
@@ -584,17 +607,17 @@
   var token = load(KEY.token);               // null = not set up yet, '' = no password
   var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
   var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
-  // Always your server's relay; public relays only take over by themselves while it's down.
-  // (Older versions let you pick a relay; that choice is dropped.)
-  var relayCustom = '';
-  if (load(KEY.relay)) store(KEY.relay, null);
+  // Your server's relay, unless you picked one of PICK_RELAYS. Other public relays only
+  // take over by themselves while your server is down.
+  var relayCustom = PICK_RELAYS.indexOf(load(KEY.relay)) >= 0 ? load(KEY.relay) : '';
+  if (load(KEY.relay) && !relayCustom) store(KEY.relay, null);
   var runScripts = load(KEY.scripts) !== '0';         // Private mode runs site scripts (on unless turned off)
   var adblockOn = load(KEY.adblock) !== '0';          // block ads and trackers in Private mode (on unless turned off)
   var backupOn = load(KEY.backup) !== '0';            // a public relay while your server is asleep (on unless turned off)
   // Nothing works until the server has accepted the password: no server, no password, no browsing.
   var configured = !!server && !!token;
   // Chosen "Continue without a server": no password (there's no server to protect), public relays only.
-  if (!server && load(KEY.server) === '') configured = true;
+  if (!server && load(KEY.server) === '') configured = !!PW_CHECK && localOk(token);
   var pwGate = null;   // set while a saved password is being confirmed
   // Your server stopped answering (asleep too long, suspended by its host, blocked):
   // Private mode goes through the public relays until it answers again.
@@ -1783,7 +1806,7 @@
 
   $('setupForm').addEventListener('submit', async function (e) {
     e.preventDefault();
-    var raw = $('serverInput').value.trim(), rawRelay = '';
+    var raw = $('serverInput').value.trim(), rawRelay = $('relayPick').value;
     var s = normalizeServer(raw), r = normalizeRelay(rawRelay);
     if (raw && !s) { $('setupErr').textContent = "The server doesn't look like a web address."; return; }
     if (rawRelay && !r) { $('setupErr').textContent = "The relay doesn't look like a wss:// address."; return; }
@@ -1797,7 +1820,8 @@
     var problem = await checkPassword(s, key, OFFLINE), down = false;
     if (problem === OFFLINE || problem.indexOf("Couldn't log in. Either") === 0) {
       var was = problem === OFFLINE ? downText(s) : problem;
-      if (load(KEY_VERIFY) && load(KEY_VERIFY) === await verifier(s, key)) { problem = ''; down = true; }
+      if (PW_CHECK ? localOk(key) : load(KEY_VERIFY) && load(KEY_VERIFY) === await verifier(s, key)) { problem = ''; down = true; }
+      else if (PW_CHECK) was = 'Wrong password.';
       else problem = was;
     } else if (!problem) store(KEY_VERIFY, await verifier(s, key));
     $('setupBtn').disabled = false;
@@ -1819,15 +1843,30 @@
     if (curlReady) curlReady.then(refreshTicket, function () {});
   });
 
-  $('noServerBtn').addEventListener('click', function () {
-    store(KEY.server, ''); store(KEY.token, null); store(KEY.relay, null);
+  $('noServerBtn').addEventListener('click', async function () {
+    var pw = $('passInput').value;
+    if (!PW_CHECK) { $('setupErr').textContent = "This copy has no password built in, so it can't be used without your server."; return; }
+    if (!pw) { $('setupErr').textContent = 'Enter the password.'; $('passInput').focus(); return; }
+    var key = await sha256hex('simple-proxy:' + pw);
+    if (!localOk(key)) { $('setupErr').textContent = 'Wrong password.'; $('passInput').focus(); return; }
+    var keep = !canStore ? true : await askSavePassword();
+    store(KEY.server, ''); store(KEY.token, keep ? key : null); store(KEY.relay, $('relayPick').value || null);
+    $('passInput').value = '';
     if (mode === 'server') { mode = 'curl'; store(KEY.mode, mode); }
-    server = ''; serverHost = ''; token = ''; relayCustom = ''; configured = true; serverDown = true; pwGate = null; awake = null;
+    server = ''; serverHost = ''; token = key; relayCustom = $('relayPick').value; configured = true; serverDown = true; pwGate = null; awake = null;
     $('setupErr').textContent = '';
     showApp();
     toast('Using free public relays. Pages open in Private mode.');
     watchForServer();
     if (curlReady) curlReady.then(refreshTicket, function () {});
+  });
+
+  $('techRelayPick').addEventListener('change', function () {
+    relayCustom = this.value;
+    store(KEY.relay, relayCustom || null);
+    awake = null;
+    if (curlReady) refreshTicket().then(function () { updateStatus(); if (settingsOpen) openSettings(); }, function () {});
+    toast(relayCustom ? 'Private mode now uses ' + hostOf(relayCustom) + '.' : "Private mode now uses your server's relay.");
   });
 
   // Without a server: check the usual one now and then, and say when it answers again.
@@ -6257,6 +6296,7 @@
     $('setBtn').classList.add('on');
     syncModeRadios();
     $('techServer').textContent = server ? server : 'None. Private mode uses a relay directly.';
+    $('techRelayPick').value = relayCustom;
     $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? "Your server's relay (" + serverHost + ')' : 'None') +
       (serverDown ? ". Right now your server isn't answering, so a public relay (" + hostOf(relay || backupRelay()) + ') is used.' : usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');
     drawExp(); drawAds();
@@ -6297,10 +6337,11 @@
     var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 12000);
     fetch(s + '/__proxy/health', { cache: 'no-store', signal: ctrl.signal })
       .then(function (r) { return r.ok; }, function () { return false; })
-      .then(function (ok) { clearTimeout(limit); $('noServerRow').hidden = ok; });
+      .then(function (ok) { clearTimeout(limit); $('noServerRow').hidden = ok || !PW_CHECK; });
   }
   function showSetup() {
     $('noServerRow').hidden = true;
+    $('relayPick').value = relayCustom;
     setTimeout(probeSetupServer, 0);
     $('app').hidden = true;
     $('chrome').hidden = true;
@@ -6336,7 +6377,8 @@
     // for it. If the server says no (the password was changed) or can't confirm it,
     // the file locks itself until the password is entered again.
     if (server) pwGate = checkPassword(server, token, OFFLINE).then(function (problem) {
-      if (problem === OFFLINE) { pwGate = null; markServerDown('password check'); return true; }
+      if (problem === OFFLINE && (!PW_CHECK || localOk(token))) { pwGate = null; markServerDown('password check'); return true; }
+      if (problem === OFFLINE) problem = 'Wrong password.';
       if (!problem) { pwGate = null; verifier(server, token).then(function (v) { store(KEY_VERIFY, v); }); return true; }
       store(KEY.token, null);
       token = null; configured = false;

@@ -20,7 +20,17 @@ const root = path.join(__dirname, '..');
 const GAME_MARK = '/*GAME_APPLE_B64*/';
 const appSrc = fs.readFileSync(path.join(root, 'src', 'app.html'), 'utf8');
 if (appSrc.split(GAME_MARK).length !== 2) throw new Error(`src/app.html must contain ${GAME_MARK} exactly once`);
-const app = appSrc.split(GAME_MARK).join(fs.readFileSync(path.join(root, 'src', 'games', 'apple_catcher.html')).toString('base64'));
+const withGame = appSrc.split(GAME_MARK).join(fs.readFileSync(path.join(root, 'src', 'games', 'apple_catcher.html')).toString('base64'));
+// The password the app checks itself (tools/set-password.js), so it's needed even without a server.
+const PW_MARK = '/*PW_CHECK*/null';
+if (withGame.split(PW_MARK).length !== 2) throw new Error('src/app.html must contain ' + PW_MARK + ' exactly once');
+let pwCheck = 'null';
+try {
+  const p = JSON.parse(fs.readFileSync(path.join(root, 'password-check.json'), 'utf8'));
+  if (!/^[0-9a-f]{32}$/.test(p.salt) || !/^[0-9a-f]{64}$/.test(p.hash) || !(p.rounds > 0)) throw new Error('password-check.json is damaged');
+  pwCheck = JSON.stringify({ salt: p.salt, rounds: p.rounds, hash: p.hash });
+} catch (e) { if (e.code !== 'ENOENT') throw e; console.warn('No password-check.json: the app will only be locked by your server. Run node tools/set-password.js'); }
+const app = withGame.split(PW_MARK).join(pwCheck);
 const lib = fs.readFileSync(path.join(root, 'vendor', 'libcurl.js', 'libcurl_full.js'), 'utf8');
 const mb = (s) => (Buffer.byteLength(s) / 1024 / 1024).toFixed(2) + ' MB';
 
