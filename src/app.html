@@ -888,11 +888,43 @@
   }
   // Your other server (SERVERS), with the same password, before the public relays.
   var triedOther = false;
+  function hexOf(buf) { return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(''); }
+  function hmacHex(keyText, msgText) {
+    var enc = new TextEncoder(), k = enc.encode(keyText), m = enc.encode(msgText);
+    if (k.length > 64) k = new Uint8Array(sha256(k));
+    var ip = new Uint8Array(64 + m.length), op = new Uint8Array(64 + 32);
+    for (var i = 0; i < 64; i++) { var b = i < k.length ? k[i] : 0; ip[i] = b ^ 0x36; op[i] = b ^ 0x5c; }
+    ip.set(m, 64);
+    op.set(new Uint8Array(sha256(ip)), 64);
+    return hexOf(sha256(op));
+  }
+  // A server on your own computer (SimpleProxyServer/start.cmd) posts its changing Cloudflare
+  // address to ntfy.sh, signed with your password. Only copies with the password can find or trust it.
+  async function homeServer() {
+    if (!token) return null;
+    try {
+      var topic = 'sp-' + (await sha256hex('home-topic:' + token)).slice(0, 32);
+      var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 10000);
+      var text = await fetch('https://ntfy.sh/' + topic + '/json?poll=1&since=12h', { cache: 'no-store', signal: ctrl.signal }).then(function (r) { return r.text(); });
+      clearTimeout(limit);
+      var lines = text.trim().split('\n').reverse();
+      for (var i = 0; i < lines.length; i++) {
+        var msg; try { msg = JSON.parse(lines[i]); } catch (e) { continue; }
+        var parts = String(msg.message || '').split(' ');
+        if (msg.event !== 'message' || parts.length !== 2 || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(parts[0])) continue;
+        if (hmacHex(token, parts[0]) === parts[1]) return parts[0];
+      }
+    } catch (e) {}
+    return null;
+  }
   async function tryOtherServer() {
     if (triedOther || SERVERS.indexOf(server) < 0) return;
     triedOther = true;
-    for (var i = 0; i < SERVERS.length; i++) {
-      var o = SERVERS[i];
+    // Your home server (no data limit) before the Fly.io backup, which has only a small credit.
+    var list = SERVERS.slice(), home = await homeServer();
+    if (home) list.splice(1, 0, home);
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
       if (o === server) continue;
       // With a password: the other server must accept it. Without one (the public game page): it must answer.
       var p = token ? await checkPassword(o, token, OFFLINE)
