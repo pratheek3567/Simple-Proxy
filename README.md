@@ -1,6 +1,6 @@
 # Simple Proxy
 
-A web browser in a single file. Open it, enter the password, and browse any site inside it, with tabs, search, bookmarks and an optional VPN.
+A web browser in a single file. Open it, enter the password, and browse any site inside it, with tabs, search, bookmarks and an optional VPN. 
 
 ## Getting started
 
