@@ -18,37 +18,40 @@ A web browser in a single file. Open it, enter the password, and browse sites in
 - **Search like a browser.** Anything that isn't a web address is searched. Suggestions appear while you type, from the search engine and from your bookmarks and history. Choose the search engine on the home screen: DuckDuckGo, DuckDuckGo Lite, Brave Search, Startpage, Bing, Google or Yahoo. If one answers with a robot check instead of results, the search moves to the next engine by itself.
 - **Sign in to sites.** Sites remember you while the file is open, so you can log in with your email or username and password and stay logged in as you move around the site. Tested: Roblox, Discord, Scratch and Spotify sign-in pages. If a site asks you to prove you're human, answer it like you normally would.
 - **Bookmarks and history.** **☆** bookmarks a page. Bookmarks and your last 100 pages are on the home screen, with **Clear history**. They stay in your browser only.
-- **Owner games.** The **Owner games** button (on the home screen, and the game-pad button next to Settings) lists games from the owner and his friends: Madalin Stunt Cars 2, PolyTrack Ranked and Rocketpult, each with **Play** and a link to its GitHub page. More are on the way.
+- **Owner games.** The **Owner games** button (on the home screen, and the game-pad button next to Settings) lists games from the owner and his friends: Madalin Stunt Cars 2, PolyTrack Ranked and Rocketpult, each with **Play** and a link to its GitHub page. It opens like Settings, under your tabs, and **Alt+A** opens or closes it. More are on the way.
 - **VPN (optional).** Click **VPN** or press **Alt+V** to turn it on or off at once. Use your own VPN, or let the file pick free public proxies. If the VPN is on but not working, nothing is sent until it works. **What sites see** shows the address sites see right now, and **New route** switches to a different route at once.
 - **Blocks ads and trackers.** Requests to ad and tracking companies are dropped, so pages load faster and less of what you do is reported. Settings → General shows how many were blocked, and can turn it off.
 - **Built-in viewers.** PDFs open in the browser's own PDF viewer. YouTube opens in a light player and search of its own, with quality choice and "Show more". Pictures, videos, sound and text files (JSON, CSV, code) open in a viewer with a **Save** button. Anything else can be saved.
 - **Modern sites work:** sites built with JavaScript, logins, maps, embedded videos and widgets, live updates, and browser games, including online multiplayer games. Tested: YouTube (search and playback), Spotify, Roblox, Discord, the Scratch editor, GitHub, CrazyGames, Coolmath Games, Wikipedia and Hacker News, plus games and tools like JS Paint, Retro Bowl, Rocketpult, BitLife, Line Rider, Monkeytype, Keybr, GeoGuessr, Google Slides and Docs shared with anyone, and Google Drive files. Very big sites such as the Scratch editor can take a minute or two to open the first time.
 - **Keeps going when a server is down.** The file switches to another route by itself and comes back when the server is up again.
 - **Full screen.** **Alt+F** hides the tabs and toolbar.
-- **Hide screen.** **Alt+B** turns the window black; press it again to come back. Click **hide screen** at the bottom of the home screen to pick another key (Alt+Q or Alt+Z), or to make it jump to a website of your choice instead.
+- **Hide screen.** **Alt+B** turns the window black; press it again to come back. In Settings → Keyboard shortcuts you can give it any key, or make it jump to a website of your choice instead.
 - **Inspect tools.** **Alt+I** opens developer tools inside the page: elements, console, network and storage.
 - **Settings.** The **⚙** button next to Home (or **Alt+S**) has everything in one place: mode, search engine, keyboard shortcuts and more.
-- **A game while pages load.** A slow page shows **Play Apple Catcher while you wait**, and tells you when your page is ready. **Alt+A** closes the game at once and shows your page.
+- **A game while pages load.** A slow page shows **Play Apple Catcher while you wait** (or press **Alt+C**), and tells you when your page is ready. Esc closes the game and shows your page. Turn it on or off in Settings → Keyboard shortcuts.
+- **Suggestions.** Settings → Suggestions sends an idea or a problem straight to the owner.
 - **Updates.** Settings → About shows your version and has **Check for updates**; the file also checks once a day and tells you when a new one is out. Opened as a file, **Update now** asks where to save: pick this same file to replace it, and it reloads with the new version.
 - **Back up your settings.** Settings → General → **Save backup** saves your bookmarks, history and settings to a file (without your password); **Restore** brings them back, in this or another copy of the file.
 - **Remembers your settings:** mode, search engine, VPN, full screen and the hide-screen choice all come back the next time you open the file.
 
 ### Keyboard shortcuts
 
-These also work while a site has focus.
+These also work while a site or game has focus. Every one can be changed in Settings → Keyboard shortcuts (click it, then press the new key), and **Reset to default** puts them all back.
 
 | Keys | Does |
 |---|---|
 | Alt+L or Ctrl+L | Go to the address bar |
 | Alt+R | Home |
-| Alt+A | Back to the page you left for Home or Settings |
+| Alt+P | Back to the page you left for Home, Settings or Owner games |
+| Alt+A | Owner games |
+| Alt+C | Apple Catcher (while a page loads) |
 | Alt+← / Alt+→ | Back / forward |
 | Alt+T / Alt+W | New tab / close tab |
 | Alt+1 … Alt+9 | Switch to tab 1 … 8, or the last tab |
 | Alt+S | Settings |
 | Alt+V | VPN on / off |
 | Alt+F | Full screen on / off |
-| Alt+B | Hide screen (the key can be changed) |
+| Alt+B | Hide screen |
 | Alt+I | Inspect tools on / off |
 
 ### Two modes

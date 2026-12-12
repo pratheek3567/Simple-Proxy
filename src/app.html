@@ -213,7 +213,7 @@
   .homebtns { display:flex; gap:8px; flex-wrap:wrap; }
 
   /* owner games */
-  #gamesPage { position:fixed; inset:0; overflow:auto; background:var(--bg); z-index:58; display:flex; justify-content:center; padding:5vh 24px 40px; }
+  #gamesPage { position:absolute; inset:0; overflow:auto; background:var(--bg); z-index:8; display:flex; justify-content:center; padding:5vh 24px 40px; }
   #gamesPage[hidden] { display:none; }
   #gamesPage .wrap { width:100%; max-width:900px; }
   #gamesPage .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
@@ -252,6 +252,17 @@
   .srow .what span { color:var(--muted); font-size:13px; }
   .kgrid { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; font-size:14px; align-items:center; }
   .kgrid .k { white-space:nowrap; }
+  .kbtn { font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:8px; padding:3px 6px; cursor:pointer; white-space:nowrap; }
+  .kbtn:hover { border-color:var(--accent); filter:none; }
+  .kbtn.wait { border-color:var(--accent); color:var(--accent); }
+  .kbtn.off { opacity:.55; }
+  .kgrid .kfix { padding:4px 7px; }
+  .kgrid + .srow { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+  textarea.sugg { width:100%; min-height:110px; resize:vertical; font:inherit; font-size:14px; color:var(--text); background:var(--bg);
+                  border:1px solid var(--line); border-radius:10px; padding:10px; box-sizing:border-box; }
+  .sugglist { display:flex; flex-direction:column; gap:10px; }
+  .suggitem { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:14px; white-space:pre-wrap; word-break:break-word; }
+  .suggitem small { display:block; color:var(--muted); font-size:12px; margin-bottom:4px; white-space:normal; }
   #hidePanel.inset { position:static; width:auto; max-width:none; box-shadow:none; border:0; padding:0; background:transparent; }
   .tag { font-size:11px; font-weight:700; color:var(--warn); border:1px solid #5a4a20; border-radius:999px; padding:1px 7px; margin-left:6px;
          text-transform:uppercase; letter-spacing:.4px; vertical-align:middle; }
@@ -277,7 +288,7 @@
 <div id="chrome" hidden>
   <div class="tabs" id="tabs"><button type="button" id="newTab" title="New tab (Alt+T)">+</button></div>
   <div class="bar">
-    <button type="button" class="icon" id="homeBtn" title="Home (Alt+R). Alt+A goes back to the page." aria-label="Home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 11.2 12 2.8l9.5 8.4"/><path d="M5.2 11.6 12 5.6l6.8 6V21H5.2z"/><path d="M10 21v-5.2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21"/><circle cx="12" cy="18.4" r=".75" fill="currentColor" stroke="none"/></svg></button>
+    <button type="button" class="icon" id="homeBtn" title="Home (Alt+R). Alt+P goes back to the page." aria-label="Home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 11.2 12 2.8l9.5 8.4"/><path d="M5.2 11.6 12 5.6l6.8 6V21H5.2z"/><path d="M10 21v-5.2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21"/><circle cx="12" cy="18.4" r=".75" fill="currentColor" stroke="none"/></svg></button>
     <button type="button" class="icon" id="gamesBtn" title="Owner games" aria-label="Owner games"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="13.5" r="1" fill="currentColor"/></svg></button>
     <button type="button" class="icon" id="setBtn" title="Settings (Alt+S)" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z"/></svg></button>
     <button type="button" class="icon" id="backBtn" title="Back (Alt+&#8592;)">&#8592;</button>
@@ -321,12 +332,6 @@
 
 <div class="vpnpanel" id="hidePanel" hidden role="dialog" aria-label="Hide screen">
   <div class="vh"><b>Hide screen</b></div>
-  <label for="hideKey">Shortcut</label>
-  <select id="hideKey">
-    <option value="b">Alt+B</option>
-    <option value="q">Alt+Q</option>
-    <option value="z">Alt+Z</option>
-  </select>
   <label for="hideAction">When you press it</label>
   <select id="hideAction">
     <option value="black">Show a black screen</option>
@@ -411,7 +416,7 @@
         <div class="head"><h3>History</h3><button type="button" class="ghost" id="clearHistory">Clear history</button></div>
         <ul id="history"></ul><p class="empty" id="noHistory">Pages you visit will show up here. History stays in this browser.</p>
       </div>
-      <p class="keys">Shortcuts: <kbd>Alt</kbd>+<kbd>S</kbd> settings · <kbd>Alt</kbd>+<kbd id="hideKbd">B</kbd>
+      <p class="keys">Shortcuts: <kbd>Alt</kbd>+<kbd id="setKbd">S</kbd> settings · <kbd>Alt</kbd>+<kbd id="hideKbd">B</kbd>
         <button type="button" class="linkbtn" id="hideSet" title="Choose what the shortcut does">hide screen</button> ·
         <button type="button" class="linkbtn" id="keysMore">all shortcuts</button></p>
     </section>
@@ -437,6 +442,7 @@
         <button type="button" data-pane="keys">Keyboard shortcuts</button>
         <button type="button" data-pane="tech">Technical</button>
         <button type="button" data-pane="exp">Scramjet or Ultraviolet</button>
+        <button type="button" data-pane="suggest">Suggestions</button>
         <button type="button" data-pane="about">About</button>
       </nav>
       <div class="spanes">
@@ -460,35 +466,40 @@
             <div class="srow"><div class="what"><b>Block ads and trackers</b><span id="adNote">Pages load faster, and ad and tracking companies don't see what you do. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="adToggle" checked aria-label="Block ads and trackers"><span></span></label></div>
           </div>
-          <div class="scard"><h4>Games</h4>
-            <div class="srow"><div class="what"><b>Game while pages load</b><span>Shows a button to play Apple Catcher while a site is loading.</span></div>
-              <label class="switch"><input type="checkbox" id="gameToggle" checked aria-label="Game while pages load"><span></span></label></div>
-            <div class="srow"><div class="what"><b>Close the game when the page is ready</b><span>Goes straight to your page as soon as it has loaded. Off: the game stays until you close it (Esc, Close game, or Alt+A).</span></div>
-              <label class="switch"><input type="checkbox" id="gameAutoToggle" aria-label="Close the game when the page is ready"><span></span></label></div>
+          <div class="scard"><h4>Backup</h4>
             <div class="srow"><div class="what"><b>Back up settings</b><span>Saves your bookmarks, history and settings to a file, to bring them back later or to another copy of this file. Your password isn't in it.</span></div>
               <div style="display:flex;gap:6px;flex:none"><button type="button" class="ghost" id="backupSave">Save backup</button><button type="button" class="ghost" id="backupLoad">Restore</button></div></div>
           </div>
         </section>
 
         <section class="spane" data-pane="keys" hidden>
-          <h3>Keyboard shortcuts</h3><p class="note">They work everywhere in the app, including on open pages.</p>
-          <div class="scard"><div class="kgrid">
-            <span class="k"><kbd>Alt</kbd>+<kbd>L</kbd></span><span>Address bar</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>&#8592;</kbd> / <kbd>&#8594;</kbd></span><span>Back / forward</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>T</kbd></span><span>New tab</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>W</kbd></span><span>Close tab</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>U</kbd></span><span>Reopen the last closed tab</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>M</kbd></span><span>Mute or unmute the tab (or right-click the tab)</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>9</kbd></span><span>Switch tab</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>R</kbd></span><span>Home</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>A</kbd></span><span>Back to the page (from Home or Settings)</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>S</kbd></span><span>Settings</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>V</kbd></span><span>VPN on or off</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>F</kbd></span><span>Full screen</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd>I</kbd></span><span>Inspect the page</span>
-            <span class="k"><kbd>Alt</kbd>+<kbd id="hideKbd2">B</kbd></span><span>Hide screen (choose what it does below)</span>
-          </div></div>
+          <h3>Keyboard shortcuts</h3><p class="note">They work everywhere in the app, including on open pages and games.
+            To change one, click it and press the new key (with or without Alt). Esc cancels.</p>
+          <div class="scard">
+            <div class="srow"><div class="what"><b>Shortcuts on</b><span>Off: the Alt keys go to the page instead (Esc still closes things).</span></div>
+              <label class="switch"><input type="checkbox" id="keysToggle" checked aria-label="Shortcuts on"><span></span></label></div>
+          </div>
+          <div class="scard"><div class="kgrid" id="keyList"></div>
+            <div class="srow"><div class="what"><b>Reset to default</b><span>Puts every shortcut back the way it came.</span></div>
+              <button type="button" class="ghost" id="keysReset">Reset to default</button></div>
+          </div>
           <div class="scard"><h4>Hide screen</h4><div id="hideSlot"></div></div>
+          <div class="scard" id="appleCard"><h4>Apple Catcher</h4>
+            <div class="srow"><div class="what"><b>Game while pages load</b><span>Shows a button to play Apple Catcher while a tab is loading (<span class="kname" data-act="apple">Alt+C</span> starts it).</span></div>
+              <label class="switch"><input type="checkbox" id="gameToggle" checked aria-label="Game while pages load"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Close the game when the page is ready</b><span>Goes straight to your page as soon as it has loaded. Off: the game stays until you close it (Esc or Close game).</span></div>
+              <label class="switch"><input type="checkbox" id="gameAutoToggle" aria-label="Close the game when the page is ready"><span></span></label></div>
+          </div>
+        </section>
+
+        <section class="spane" data-pane="suggest" hidden>
+          <h3>Suggestions</h3><p class="note">Ideas, problems, a site that doesn't work: write it here and it goes straight to the owner.</p>
+          <div class="scard">
+            <textarea class="sugg" id="suggText" maxlength="2000" placeholder="Your suggestion or the problem you found. For a site that doesn't work, put its address."></textarea>
+            <div class="srow" style="margin-top:10px">
+              <div class="what"><span id="suggNote">Don't put passwords or personal details in it. Up to 2,000 characters.</span></div>
+              <button type="button" id="suggSend">Send to the owner</button></div>
+          </div>
         </section>
 
         <section class="spane" data-pane="tech" hidden>
@@ -586,6 +597,7 @@
   // This version (tools/build.js fills it in). Newer ones come from your servers.
   var BUILD = /*BUILD*/{ id: 'dev', date: '' };
   var UPDATE_AUTO = true;   // look for a newer version once a day
+  var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
   var LIBCURL_CDN = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.js';
 
@@ -922,8 +934,8 @@
     serverDown = true;
     if (DEBUG) console.log('[simple-proxy] the server is not answering:', why);
     if (mode === 'server') mode = 'curl';            // Full mode needs the server
-    toast(backupOn ? "Your server isn't answering, so pages go through a public relay for now. It switches back by itself."
-                   : "Your server isn't answering. Turn on the backup relay in Settings (Alt+S) to keep browsing.");
+    toast(backupOn ? "The main server isn't answering, so pages go through a public relay for now. It switches back by itself."
+                   : "The main server isn't answering. Turn on the backup relay in Settings (Alt+S) to keep browsing.");
     setTimeout(checkServerBack, 5 * 60 * 1000);
     tryOtherServer();
     // A relay picked before this (the server's own) won't connect: change it now.
@@ -1638,6 +1650,7 @@
       ['Reload', '', !t.frame, function () { switchTo(t); reload(t); }],
       ['Duplicate', '', !t.url, function () { newTab(t.url); }],
       [t.muted ? 'Unmute tab' : 'Mute tab', 'Alt+M', false, function () { setMuted(t, !t.muted); }],
+      ['Duplicate tab', '', !t.url, function () { newTab(t.url, t.mode); }],
       ['Close tab', 'Alt+W', false, function () { closeTab(t); }],
       ['Reopen closed tab', 'Alt+U', !closedTabs.length, reopenTab],
     ];
@@ -1646,7 +1659,7 @@
       var b = document.createElement('button');
       b.type = 'button'; b.disabled = it[2]; b.setAttribute('role', 'menuitem');
       b.innerHTML = '<span></span><kbd></kbd>';
-      b.firstChild.textContent = it[0]; b.lastChild.textContent = it[1];
+      b.firstChild.textContent = it[0]; b.lastChild.textContent = keysText(it[1]);
       b.addEventListener('click', function () { hideTabMenu(); it[3](); });
       m.appendChild(b);
     });
@@ -1846,7 +1859,7 @@
 
   /* ------------------------------------------------------- home screen */
 
-  // A page left for Home is kept, hidden, so Alt+A brings it back at once, as it was.
+  // A page left for Home is kept, hidden, so Alt+P brings it back at once, as it was.
   // Opening anything else from Home lets it go.
   function discardParked(t) {
     var p = t.parked;
@@ -1918,7 +1931,7 @@
     }
     setStatus('warn', 'Starting…');
     startCurl().then(function () {
-      setStatus('ok', 'Private mode · ready · relay ' + relayHost() + (!server ? ' (public relay, no server)' : serverDown ? " (your server isn't answering)" : ''));
+      setStatus('ok', 'Private mode · ready · relay ' + relayHost() + (!server ? ' (public relay, no server)' : serverDown ? " (the main server isn't answering)" : ''));
     }, function (e) { setStatus('bad', e.message); });
   }
 
@@ -2316,6 +2329,8 @@
     if (d.type === 'simple-proxy:key' && e.origin === server) { handleKey(d); return; }
     if (d.type === 'simple-proxy:note' && e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
     if (e.origin !== server || d.type !== 'simple-proxy:location') return;
+    // The page passes up the keys chosen in Settings.
+    try { e.source.postMessage({ type: 'simple-proxy:keys', keys: boundKeys() }, server); } catch (x) {}
     var t = tabForWindow(e.source);
     if (!t || t.mode !== 'server') return;
     var url = String(d.url || '');
@@ -3428,7 +3443,7 @@
       }
     }, true);
     doc.addEventListener('keydown', function (e) {
-      if (handleKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey })) { e.preventDefault(); e.stopPropagation(); }
+      if (handleKey({ key: e.key, code: e.code, alt: e.altKey, ctrl: e.ctrlKey })) { e.preventDefault(); e.stopPropagation(); }
     }, true);
   }
 
@@ -3762,7 +3777,7 @@
     var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
                 storage: siteStore[docInfo.origin] || {}, modules: modules, imports: imports, refresh: refresh,
                 depth: docInfo.depth, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
-                topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, boot: bootKind === 'url' ? BOOT_URL : '' };
+                topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, keys: boundKeys(), boot: bootKind === 'url' ? BOOT_URL : '' };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -4431,6 +4446,7 @@
         if (d.error) w.rej(new TypeError(d.error)); else w.res(d);
       } else if (d.op === 'ws') wsEvent(d);
       else if (d.op === 'pop') popTo(d);
+      else if (d.op === 'keys') { if (Array.isArray(d.v)) spKeys = d.v; }
       else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
       else if (d.op === 'mute') spSetMute(!!d.v);
       else if (d.op === 'debugEval' && CFG.debug) {
@@ -6043,13 +6059,18 @@
     }
     W.addEventListener('submit', function (e) { if (e.defaultPrevented) return; e.preventDefault(); submitForm(e.target, e.submitter); });
     HTMLFormElement.prototype.submit = function () { submitForm(this, null); };
+    // The app's shortcuts (the keys chosen in its Settings) go to the app, not the page.
+    var spKeys = Array.isArray(CFG.keys) ? CFG.keys : [];
     W.addEventListener('keydown', function (e) {
       var k = e.key, alt = e.altKey, ctrl = e.ctrlKey;
-      var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||
-        (alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmMuU1-9])$/.test(k));
+      if (typeof k !== 'string') return;
+      var low = k.length === 1 ? k.toLowerCase() : k;
+      var pos = e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
+      var hit = (ctrl && !alt && low === 'l') ||
+        (alt && !ctrl && (spKeys.indexOf(low) >= 0 || (pos && spKeys.indexOf(pos) >= 0)));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
+      post({ op: 'key', key: k, code: e.code || '', alt: alt, ctrl: ctrl });
     }, true);
 
     // Scripts marked defer or async in the page's HTML (see buildDoc), in page order:
@@ -6082,9 +6103,10 @@
 
   // A short message at the top of the window that fades away.
   var toastTimer = null;
-  function toast(text) {
+  // exact: the text already names the keys chosen now.
+  function toast(text, exact) {
     var el = $('toast');
-    el.textContent = text; el.hidden = false; el.style.opacity = '1';
+    el.textContent = exact ? text : keysText(text); el.hidden = false; el.style.opacity = '1';
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.style.opacity = '0'; toastTimer = setTimeout(function () { el.hidden = true; }, 400); }, 2600);
   }
@@ -6121,18 +6143,172 @@
   // Hide screen (Alt+B by default): a black screen, pressed again to come back,
   // or a jump to a website you chose. Remembered in this browser.
   var hide = (function () { try { return JSON.parse(load(KEY.hide)) || {}; } catch (e) { return {}; } })();
-  if (['b', 'q', 'z'].indexOf(hide.key) < 0) hide.key = 'b';
   if (hide.action !== 'url') hide.action = 'black';
   hide.url = typeof hide.url === 'string' ? hide.url : '';
+
+  /* ---- keyboard shortcuts: Alt + a key, each one can be changed in Settings ---- */
+  // [action, default key, what it does]. Keys are stored lower case ("b") or as an arrow's name.
+  var SHORTCUTS = [
+    ['address', 'l', 'Address bar (Ctrl+L works too)'],
+    ['back', 'ArrowLeft', 'Back'],
+    ['forward', 'ArrowRight', 'Forward'],
+    ['newTab', 't', 'New tab'],
+    ['closeTab', 'w', 'Close tab'],
+    ['reopen', 'u', 'Reopen the last closed tab'],
+    ['mute', 'm', 'Mute or unmute the tab'],
+    ['home', 'r', 'Home'],
+    ['page', 'p', 'Back to the page (from Home, Settings or Owner games)'],
+    ['games', 'a', 'Owner games'],
+    ['apple', 'c', 'Play Apple Catcher (while a page loads)'],
+    ['settings', 's', 'Settings'],
+    ['vpn', 'v', 'VPN on or off'],
+    ['full', 'f', 'Full screen'],
+    ['inspect', 'i', 'Inspect the page'],
+    ['hide', 'b', 'Hide screen (choose what it does below)'],
+  ];
+  // Only these work in this copy (null: all of them).
+  var KEYS_ONLY = null;
+  // Alt+1 to Alt+9 switch tabs.
+  var KEYS_TABS = true;
+  var KEY_KEYS = 'simpleProxyCurl.keys', KEY_KEYS_ON = 'simpleProxyCurl.keysOn';
+  var keysOn = load(KEY_KEYS_ON) !== '0';
+  function keyDefaults() { var o = {}; SHORTCUTS.forEach(function (s) { o[s[0]] = s[1]; }); return o; }
+  function normKey(k) { k = String(k || ''); return k.length === 1 ? k.toLowerCase() : k; }
+  function keyUsable(k) { return /^[a-z0]$/.test(k) || (KEYS_TABS ? false : /^[1-9]$/.test(k)) || /^Arrow(Left|Right|Up|Down)$/.test(k) || /^[\-=\[\];',.\/`\\]$/.test(k); }
+  var keymap = (function () {
+    var o = keyDefaults(), saved = null;
+    try { saved = JSON.parse(load(KEY_KEYS)); } catch (e) {}
+    if (saved && typeof saved === 'object') Object.keys(saved).forEach(function (a) { if (a in o && (saved[a] === '' || keyUsable(saved[a]))) o[a] = saved[a]; });
+    // The hide-screen key used to be saved with its other options.
+    else if (/^[a-z]$/.test(hide.key || '')) o.hide = hide.key;
+    return o;
+  })();
+  function keyWorks(a) { return !KEYS_ONLY || KEYS_ONLY.indexOf(a) >= 0; }
+  function keyLabel(k) {
+    return { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' }[k] || String(k).toUpperCase();
+  }
+  // "Alt+S", or "not set".
+  function kname(a) { return keymap[a] ? 'Alt+' + keyLabel(keymap[a]) : 'no shortcut'; }
+  function keyAction(key) {
+    var k = normKey(key);
+    for (var i = 0; i < SHORTCUTS.length; i++) { var a = SHORTCUTS[i][0]; if (keymap[a] === k && keyWorks(a)) return a; }
+    return null;
+  }
+  // The keys pages pass up to the app (see the runtime's keydown listener).
+  function boundKeys() {
+    var out = [];
+    if (!keysOn) return out;
+    SHORTCUTS.forEach(function (s) { if (keymap[s[0]] && keyWorks(s[0])) out.push(keymap[s[0]]); });
+    if (KEYS_TABS) out.push('1', '2', '3', '4', '5', '6', '7', '8', '9');
+    return out;
+  }
+  // Text written with the default keys ("Settings (Alt+S)") shows the keys chosen now.
+  var DEFAULT_KEY_ACTION = {};
+  SHORTCUTS.forEach(function (s) { if (s[1].length === 1) DEFAULT_KEY_ACTION[s[1].toUpperCase()] = s[0]; });
+  function keysText(str) {
+    return String(str).replace(/Alt\+([A-Z])(?![a-z])/g, function (m, c) {
+      var a = DEFAULT_KEY_ACTION[c];
+      return a ? kname(a) : m;
+    });
+  }
+  function relabelKeys() {
+    document.querySelectorAll('[title*="Alt+"]').forEach(function (el) {
+      if (!el.dataset.t0) el.dataset.t0 = el.title;
+      el.title = keysText(el.dataset.t0);
+    });
+    document.querySelectorAll('.kname[data-act]').forEach(function (el) { el.textContent = kname(el.dataset.act); });
+    if ($('hideKbd')) $('hideKbd').textContent = keymap.hide ? keyLabel(keymap.hide) : '?';
+    if ($('setKbd')) $('setKbd').textContent = keymap.settings ? keyLabel(keymap.settings) : '?';
+    tabs.forEach(function (t) {
+      if (t.doc && t.doc.alive) t.doc.send({ sp: t.doc.token, op: 'keys', v: boundKeys() });
+      if (t.mode === 'server' && t.frame) try { t.frame.contentWindow.postMessage({ type: 'simple-proxy:keys', keys: boundKeys() }, server); } catch (e) {}
+    });
+  }
+  function saveKeys() {
+    var d = keyDefaults(), diff = {};
+    Object.keys(keymap).forEach(function (a) { if (keymap[a] !== d[a]) diff[a] = keymap[a]; });
+    if (Object.keys(diff).length) store(KEY_KEYS, JSON.stringify(diff)); else store(KEY_KEYS, '');
+    drawKeys(); drawHide(); relabelKeys();
+  }
+  var keyWaiting = null;
+  function drawKeys() {
+    var list = $('keyList');
+    if (!list) return;
+    list.innerHTML = '';
+    SHORTCUTS.forEach(function (s) {
+      var a = s[0];
+      if (!keyWorks(a)) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'kbtn' + (keyWaiting === a ? ' wait' : '') + (keysOn ? '' : ' off');
+      b.dataset.act = a;
+      b.textContent = keyWaiting === a ? 'Press a key…' : kname(a);
+      b.title = 'Click, then press the new key';
+      var k = document.createElement('span'); k.className = 'k'; k.appendChild(b);
+      var w = document.createElement('span'); w.textContent = s[2];
+      list.appendChild(k); list.appendChild(w);
+    });
+    if (KEYS_TABS) {
+      var k1 = document.createElement('span'); k1.className = 'k kfix'; k1.textContent = 'Alt+1 – 9';
+      var w1 = document.createElement('span'); w1.textContent = 'Switch tab (Alt+9 is the last one)';
+      list.appendChild(k1); list.appendChild(w1);
+    }
+    var k2 = document.createElement('span'); k2.className = 'k kfix'; k2.textContent = 'Esc';
+    var w2 = document.createElement('span'); w2.textContent = 'Close Settings, Owner games or Apple Catcher';
+    list.appendChild(k2); list.appendChild(w2);
+    $('keysToggle').checked = keysOn;
+  }
+  $('keyList').addEventListener('click', function (e) {
+    var b = e.target.closest('.kbtn');
+    if (!b) return;
+    keyWaiting = keyWaiting === b.dataset.act ? null : b.dataset.act;
+    drawKeys();
+    var again = $('keyList').querySelector('.kbtn.wait'); if (again) again.focus();
+  });
+  // While a shortcut waits for its new key, the next key press is it.
+  document.addEventListener('keydown', function (e) {
+    if (!keyWaiting) return;
+    if (['Alt', 'Control', 'Shift', 'Meta', 'AltGraph', 'CapsLock', 'Tab'].indexOf(e.key) >= 0) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var a = keyWaiting;
+    keyWaiting = null;
+    if (e.key === 'Escape') { drawKeys(); return; }
+    if (e.key === 'Backspace' || e.key === 'Delete') { keymap[a] = ''; saveKeys(); toast('No shortcut for that now.'); return; }
+    // Alt+letter can arrive as another character on some keyboards (Mac: Alt+S is ß), so the key's position is used.
+    var k = normKey(e.key);
+    if (e.altKey && e.code && /^Key[A-Z]$/.test(e.code)) k = e.code.slice(3).toLowerCase();
+    if (e.code === 'Digit0') k = '0';
+    if (!keyUsable(k)) { drawKeys(); toast(/^[1-9]$/.test(k) ? 'Alt+1 to 9 switch tabs. Pick another key.' : "That key can't be a shortcut. Pick a letter."); return; }
+    // A key can do one thing: the action that had it gets this one's old key.
+    var was = null;
+    Object.keys(keymap).forEach(function (o) { if (o !== a && keymap[o] === k && keyWorks(o)) was = o; });
+    if (was) keymap[was] = keymap[a];
+    keymap[a] = k;
+    saveKeys();
+    var name = function (x) { return SHORTCUTS.filter(function (s) { return s[0] === x; })[0][2].replace(/ \(.*\)$/, ''); };
+    toast(name(a) + ': ' + kname(a) + (was ? '. ' + name(was) + ' moved to ' + kname(was) + '.' : '.'), true);
+  }, true);
+  $('keysReset').addEventListener('click', function () {
+    keyWaiting = null;
+    keymap = keyDefaults();
+    keysOn = true; store(KEY_KEYS_ON, '1');
+    saveKeys();
+    toast('Shortcuts are back to the defaults.');
+  });
+  $('keysToggle').addEventListener('change', function () {
+    keysOn = this.checked; store(KEY_KEYS_ON, keysOn ? '1' : '0');
+    drawKeys(); relabelKeys();
+    toast(keysOn ? 'Shortcuts on.' : 'Shortcuts off. Turn them back on here in Settings.');
+  });
+
   var titleBeforeHide = null;
-  function saveHide() { store(KEY.hide, JSON.stringify(hide)); drawHide(); }
+  function saveHide() { delete hide.key; store(KEY.hide, JSON.stringify(hide)); drawHide(); }
   function drawHide() {
-    $('hideKey').value = hide.key; $('hideAction').value = hide.action; $('hideUrl').value = hide.url;
+    $('hideAction').value = hide.action; $('hideUrl').value = hide.url;
     $('hideUrl').hidden = hide.action !== 'url';
-    $('hideKbd').textContent = $('hideKbd2').textContent = hide.key.toUpperCase();
-    $('hideNote').textContent = hide.action === 'url'
-      ? 'Alt+' + hide.key.toUpperCase() + ' opens ' + (hide.url || 'the website above') + ' in the tab you are on.'
-      : 'Alt+' + hide.key.toUpperCase() + ' covers everything with black. Press it again to come back.';
+    var hk = kname('hide');
+    $('hideNote').textContent = (!keymap.hide ? 'The hide screen has no shortcut. Give it one above. ' : '') + (hide.action === 'url'
+      ? hk + ' opens ' + (hide.url || 'the website above') + ' in the tab you are on.'
+      : hk + ' covers everything with black. Press it again to come back.') + ' Change the key in the list above.';
   }
   function hideScreen() {
     var b = $('blackout');
@@ -6150,7 +6326,7 @@
     try { b.focus(); } catch (e) {}
   }
   $('blackout').addEventListener('keydown', function (e) {
-    if (handleKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey })) e.preventDefault();
+    if (handleKey({ key: e.key, code: e.code, alt: e.altKey, ctrl: e.ctrlKey })) e.preventDefault();
     e.stopPropagation();
   });
   // The hide-screen options live in Settings → Keyboard shortcuts.
@@ -6160,13 +6336,14 @@
   $('hidePanel').hidden = false;
   function closeHidePanel() {}
   $('hideSet').addEventListener('click', function () { openSettings('keys'); });
-  $('hideKey').addEventListener('change', function () { hide.key = this.value; saveHide(); });
   $('hideAction').addEventListener('change', function () {
     hide.action = this.value === 'url' ? 'url' : 'black'; saveHide();
     if (hide.action === 'url' && !hide.url) $('hideUrl').focus();
   });
   $('hideUrl').addEventListener('input', function () { hide.url = this.value; saveHide(); });
   drawHide();
+  drawKeys();
+  relabelKeys();
 
   // Inspect (Alt+I): developer tools (Eruda) inside the page: elements, console,
   // network, storage. Loaded through the proxy like the page's own scripts.
@@ -6200,39 +6377,53 @@
   /* ------------------------------------------------- keyboard shortcuts */
 
   // Returns true when the key was a shortcut (so the page shouldn't also get it).
+  // What each shortcut does. A copy of this file made for one game adds its own.
+  var KEY_DO = {
+    address: function () { focusAddress(); },
+    back: function () { leaveOverlays(); back(); },
+    forward: function () { leaveOverlays(); forward(); },
+    newTab: function () { leaveOverlays(); newTab(); },
+    closeTab: function () { closeTab(active()); },
+    reopen: function () { leaveOverlays(); reopenTab(); },
+    mute: function () { setMuted(active(), !(active() || {}).muted); },
+    home: function () { leaveOverlays(); showHome(); },
+    page: function () { if (closeGame(true)) return; if (gamesOpen) { closeGames(); backToPage(); return; } backToPage(); },
+    games: function () { closeGame(false); if (gamesOpen) closeGames(); else openGames(); },
+    apple: function () { if (!$('gameBox').hidden) closeGame(true); else if (gameOn) openGame(); else toast('Apple Catcher is off. Turn it on in Settings → Keyboard shortcuts.'); },
+    settings: function () { if (settingsOpen) closeSettings(); else openSettings(); },
+    vpn: function () { setVpnOn(!vpn.on); },
+    full: function () { toggleFull(); },
+    inspect: function () { inspect(); },
+    hide: function () { hideScreen(); },
+  };
+  // Shortcuts that work before the file is set up.
+  var KEY_ANYTIME = ['hide', 'full'];
+  // Going somewhere closes Owner games and Apple Catcher first.
+  function leaveOverlays() { if (typeof closeGames === 'function') closeGames(); closeGame(false); }
   function handleKey(k) {
     var key = k.key;
-    if (k.alt && !k.ctrl && typeof key === 'string' && key.length === 1) {
-      var low = key.toLowerCase();
-      if (low === hide.key) { hideScreen(); return true; }
-      if (low === 'f') { toggleFull(); return true; }
+    if (typeof key !== 'string' || !key) return false;
+    if (k.ctrl && !k.alt && (key === 'l' || key === 'L')) { if (!configured) return false; focusAddress(); return true; }
+    if (!k.alt || k.ctrl || !keysOn) return false;
+    // Alt+letter can arrive as another character on some keyboards; pages send the key's position too.
+    var a = keyAction(key);
+    if (!a && k.code && /^Key[A-Z]$/.test(k.code)) a = keyAction(k.code.slice(3));
+    if (a) {
+      if (!configured && KEY_ANYTIME.indexOf(a) < 0) return false;
+      KEY_DO[a]();
+      return true;
     }
     if (!configured) return false;
-    if ((k.alt && !k.ctrl && (key === 'l' || key === 'L')) || (k.ctrl && !k.alt && (key === 'l' || key === 'L'))) {
-      focusAddress(); return true;
-    }
-    if (!k.alt || k.ctrl) return false;
-    if (key === 'v' || key === 'V') { setVpnOn(!vpn.on); return true; }
-    if (key === 'i' || key === 'I') { inspect(); return true; }
-    if (key === 'r' || key === 'R') { showHome(); return true; }
-    if (key === 'a' || key === 'A') { if (!closeGame(true)) backToPage(); return true; }
-    if (key === 's' || key === 'S') { if (settingsOpen) closeSettings(); else openSettings(); return true; }
-    if (key === 'ArrowLeft') { back(); return true; }
-    if (key === 'ArrowRight') { forward(); return true; }
-    if (key === 't' || key === 'T') { newTab(); return true; }
-    if (key === 'w' || key === 'W') { closeTab(active()); return true; }
-    if (key === 'm' || key === 'M') { setMuted(active(), !(active() || {}).muted); return true; }
-    if (key === 'u' || key === 'U') { reopenTab(); return true; }
-    if (/^[1-9]$/.test(key)) {
+    if (KEYS_TABS && /^[1-9]$/.test(key)) {
       var i = key === '9' ? tabs.length - 1 : Number(key) - 1;
-      if (tabs[i]) switchTo(tabs[i]);
+      if (tabs[i]) { leaveOverlays(); switchTo(tabs[i]); }
       return true;
     }
     return false;
   }
 
   document.addEventListener('keydown', function (e) {
-    if (handleKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey })) e.preventDefault();
+    if (handleKey({ key: e.key, code: e.code, alt: e.altKey, ctrl: e.ctrlKey })) e.preventDefault();
   });
 
   /* ------------------------------------------------------------ toolbar */
@@ -6430,7 +6621,7 @@
   window.addEventListener('message', function (e) {
     var f = $('gameBox').querySelector('iframe');
     if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== 'apple-catcher:key') return;
-    handleKey({ key: String(e.data.key || ''), alt: true, ctrl: false });
+    handleKey({ key: String(e.data.key || ''), code: String(e.data.code || ''), alt: true, ctrl: false });
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('gameBox').hidden) closeGame(); });
   var KEY_EXP = 'simpleProxyCurl.exp';
@@ -6499,6 +6690,22 @@
     $('updBtn').disabled = true;
     if (!quiet) drawVersion(newer ? 'Downloading the update…' : 'Checking…');
     checking = (async function () {
+      if (UPDATE_FROM) {
+        // The newest copy of this file, straight from where it's published (or through the relay).
+        var text = null;
+        try { var r = await fetch(UPDATE_FROM, { cache: 'no-store' }); if (r.ok) text = await r.text(); } catch (e) {}
+        if (!/var BUILD = \{/.test(text || '') && configured && curlReady) {
+          try { var c = await curlFetch(UPDATE_FROM, { credentials: 'omit' }); if (c.ok) text = await c.text(); } catch (e) {}
+        }
+        var bm = text && /var BUILD = (\{[^;]*\});/.exec(text), nv = null;
+        try { nv = bm && JSON.parse(bm[1]); } catch (e) {}
+        if (!nv || !nv.id) throw new Error("Couldn't check for updates right now. Try again later");
+        store(KEY.updated, String(Date.now()));
+        if (nv.id === BUILD.id || !newerThan(nv, BUILD)) { newer = update = null; drawVersion('You have the newest version'); return false; }
+        update = { build: nv.id, date: nv.date, html: text };
+        drawVersion('The version from ' + nv.date + ' is ready');
+        return true;
+      }
       var list = SERVERS.indexOf(server) >= 0 || !server ? SERVERS.slice() : [server].concat(SERVERS);
       var isVer = function (x) { try { return !!JSON.parse(x).build; } catch (e) { return false; } };
       var got = await Promise.all(list.map(function (o) { return askServer(o, 'version', isVer, 15000).then(function (a) { return a && { o: o, a: a }; }); }));
@@ -6628,9 +6835,48 @@
     }
     setTimeout(function () { btn.textContent = was; btn.disabled = false; }, 3000);
   }
+  /* ------------------------------------------------- suggestions to the owner */
+  // Sent to every server this file knows (the owner's admin file reads them from there).
+  var SUGGEST_FROM = 'proxy';
+  function suggestTo(base, body) {
+    var url = base.replace(/\/+$/, '');
+    return fetch(url + '/__proxy/suggest', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, cache: 'no-store', credentials: 'omit' })
+      .then(function (r) { return r.text().then(function (t) { return { status: r.status, text: t }; }); })
+      .catch(function () {
+        // Some networks block ordinary requests to the server but let its live connections through.
+        return new Promise(function (resolve) {
+          var ws, done = false;
+          function end(r) { if (done) return; done = true; clearTimeout(tm); try { ws.close(); } catch (e) {} resolve(r); }
+          var tm = setTimeout(function () { end({ status: 0 }); }, 20000);
+          try { ws = new WebSocket(url.replace(/^http/, 'ws') + '/wisp/suggest/'); } catch (e) { return end({ status: 0 }); }
+          ws.onopen = function () { ws.send(body); };
+          ws.onmessage = function (e) { try { end(JSON.parse(e.data)); } catch (x) { end({ status: 0 }); } };
+          ws.onerror = ws.onclose = function () { end({ status: 0 }); };
+        });
+      });
+  }
+  $('suggSend').addEventListener('click', function () {
+    var text = $('suggText').value.trim(), btn = this, note = $('suggNote');
+    if (!text) { note.textContent = 'Write your suggestion first.'; $('suggText').focus(); return; }
+    var list = [];
+    [server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { if (u && list.indexOf(u) < 0) list.push(u); });
+    if (!list.length) { note.textContent = 'This copy has no server to send it to.'; return; }
+    var body = JSON.stringify({ text: text, from: SUGGEST_FROM });
+    btn.disabled = true; note.textContent = 'Sending…';
+    Promise.all(list.map(function (u) { return suggestTo(u, body); })).then(function (rs) {
+      btn.disabled = false;
+      var ok = rs.some(function (r) { return r.status === 200; });
+      var busy = rs.filter(function (r) { return r.status === 429 || r.status === 400; })[0];
+      if (ok) { $('suggText').value = ''; note.textContent = 'Sent. Thank you! The owner reads every one.'; toast('Suggestion sent to the owner.'); }
+      else note.textContent = busy && busy.text ? busy.text : "Couldn't send it: the server isn't answering. Try again in a minute.";
+    });
+  });
+
   var gamesOpen = false;
   function openGames() {
     closeSettings();
+    closeGame(false);
+    hideSuggest();
     drawGames();
     gamesOpen = true;
     $('gamesPage').hidden = false;
@@ -6668,12 +6914,14 @@
     $('techRelayPick').options[0].textContent = server ? "Your server's (" + serverName(server).replace(/ \(.*\)$/, '') + ')' : "Your server's";
     $('techRelayPick').value = relayCustom;
     $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? "Your server's relay (" + serverHost + ')' : 'None') +
-      (serverDown ? ". Right now your server isn't answering, so a public relay (" + hostOf(relay || backupRelay()) + ') is used.' : usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');
+      (serverDown ? ". Right now the main server isn't answering, so a public relay (" + hostOf(relay || backupRelay()) + ') is used.' : usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');
     drawExp(); drawAds();
     showPane(pane || currentPane);
     $('settingsPage').scrollTop = 0;
   }
   function closeSettings() {
+    // Owner games is a page like Settings: going to a tab or Home closes it too.
+    if (gamesOpen) closeGames();
     if (!settingsOpen) return;
     settingsOpen = false;
     $('settingsPage').hidden = true;

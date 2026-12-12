@@ -500,6 +500,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
+  if (pathname === '/__proxy/suggest') return handleSuggest(req, res);
   if (pathname === '/__proxy/update') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
 
@@ -652,16 +653,91 @@ details{margin-top:6px}summary{cursor:pointer;color:#8ab4ff;font-size:12px}ul{ma
 <div class=dim>Updates every 20 seconds. Kept in memory, so it starts empty when the server restarts or wakes up.
 Private mode pages are encrypted: only the names of the sites are seen, not what's on them.</div>
 <div class=cards><div class=card><b>${online}</b>online now</div><div class=card><b>${users.length}</b>users seen</div></div>
+<h2 style="font-size:15px;margin:22px 0 10px">Suggestions (${suggestions.length})</h2>
+${suggestions.length ? '<table><tr><th>When</th><th>From</th><th>Suggestion</th></tr>' + suggestions.slice().reverse().map((x) =>
+    `<tr><td class=dim>${ago(x.t)}</td><td>${escHtml(x.from || 'Simple Proxy')}<div class=dim>${escHtml(x.address)} · ${escHtml(x.browser)}</div></td><td style="white-space:pre-wrap">${escHtml(x.text)}</td></tr>`).join('') + '</table>'
+    : '<p class=dim>No suggestions yet.</p>'}
+<h2 style="font-size:15px;margin:22px 0 10px">Users</h2>
 ${users.length ? `<table><tr><th>User</th><th>Status</th><th>Browser</th><th>Connections</th><th>Sites (most used)</th></tr>${rows}</table>`
     : '<p class=dim>Nobody has used the server since it started.</p>'}
 </main></body></html>`;
+}
+
+/* ------------------------------------------------------------ suggestions */
+
+// Suggestions and problems people send from Settings → Suggestions, for the owner.
+// Kept in memory and, when SUGGEST_FILE (default: data/suggestions.json, if that folder
+// exists) can be written, on disk too. The admin tracker file keeps every one it has seen.
+const MAX_SUGGESTIONS = 500, SUGGEST_MAX_CHARS = 2000;
+const SUGGEST_FILE = process.env.SUGGEST_FILE || (fs.existsSync(path.join(__dirname, 'data')) ? path.join(__dirname, 'data', 'suggestions.json') : '');
+let suggestions = [];
+try { if (SUGGEST_FILE) suggestions = JSON.parse(fs.readFileSync(SUGGEST_FILE, 'utf8')).slice(-MAX_SUGGESTIONS); } catch { suggestions = []; }
+let suggestSaving = null;
+function saveSuggestions() {
+  if (!SUGGEST_FILE || suggestSaving) return;
+  suggestSaving = setTimeout(() => {
+    suggestSaving = null;
+    fs.writeFile(SUGGEST_FILE, JSON.stringify(suggestions), () => {});
+  }, 500);
+}
+// At most a few from one address in a while, so nobody can flood the list.
+const suggestTimes = new Map();
+function suggestAllowed(address) {
+  const now = Date.now(), list = (suggestTimes.get(address) || []).filter((t) => now - t < 10 * 60 * 1000);
+  if (list.length >= 5) { suggestTimes.set(address, list); return false; }
+  list.push(now); suggestTimes.set(address, list);
+  if (suggestTimes.size > 5000) suggestTimes.delete(suggestTimes.keys().next().value);
+  return true;
+}
+function addSuggestion(req, raw) {
+  let o = {};
+  try { o = JSON.parse(String(raw)); } catch { o = { text: String(raw) }; }
+  const text = String(o.text || '').replace(/\r\n?/g, '\n').trim().slice(0, SUGGEST_MAX_CHARS);
+  if (!text) return { status: 400, text: 'Write something first.' };
+  const address = clientAddress(req);
+  if (!suggestAllowed(address)) return { status: 429, text: 'You sent a lot just now. Try again in a few minutes.' };
+  const s = {
+    id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
+    t: Date.now(), text, address, browser: browserName(String(req.headers['user-agent'] || '')),
+    from: String(o.from || '').slice(0, 60), page: String(o.page || '').slice(0, 300),
+  };
+  suggestions.push(s);
+  if (suggestions.length > MAX_SUGGESTIONS) suggestions.splice(0, suggestions.length - MAX_SUGGESTIONS);
+  saveSuggestions();
+  return { status: 200, text: 'ok' };
+}
+// A plain text POST from the app (no login: game pages send them too).
+async function handleSuggest(req, res) {
+  const cors = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+  if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' }); return res.end(); }
+  if (req.method !== 'POST') return sendText(res, 405, 'Send it with POST.', undefined, cors);
+  let body;
+  try { body = await readBody(req); } catch { return sendText(res, 413, 'Too long.', undefined, cors); }
+  const r = addSuggestion(req, body.toString('utf8').slice(0, 20000));
+  sendText(res, r.status, r.text, undefined, cors);
+}
+// The same over a websocket, for networks that block ordinary requests to the server.
+let suggestWs = null;
+function suggestSocket(req, socket, head) {
+  if (!WS) return socket.destroy();
+  suggestWs = suggestWs || new WS.WebSocketServer({ noServer: true, maxPayload: 20000 });
+  suggestWs.handleUpgrade(req, socket, head, (ws) => {
+    const timer = setTimeout(() => ws.close(), 15000);
+    ws.on('error', () => {});
+    ws.once('message', (data) => {
+      clearTimeout(timer);
+      const r = addSuggestion(req, String(data));
+      try { ws.send(JSON.stringify(r)); } catch {}
+      ws.close();
+    });
+  });
 }
 
 // The same data for the admin tracker file, which keeps its own history across restarts.
 const STARTED = Date.now();
 function adminData() {
   return {
-    started: STARTED, now: Date.now(),
+    started: STARTED, now: Date.now(), suggestions,
     users: [...usage.values()].map((u) => ({
       address: u.address, browser: browserName(u.agent), first: u.first, last: u.last, connections: u.connections, online: isOnline(u), idle: u.open > 0 && !isOnline(u),
       sites: [...u.sites.entries()].map(([host, x]) => ({ host, count: x.count, first: x.first, last: x.last })),
@@ -1052,6 +1128,7 @@ function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
   if (req.url.startsWith(PREFIX)) return proxyWebSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/admin/') return adminSocket(req, socket, head);
+  if (req.url.split('?')[0] === '/wisp/suggest/') return suggestSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/game/') return gameRelay(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/gamefile/') return gameFile(req, socket, head);
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
