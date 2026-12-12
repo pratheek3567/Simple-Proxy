@@ -705,6 +705,19 @@ const BLOCKED_TEXT = {
   tag: 'The owner has blocked this computer from playing Tag.',
 };
 const isBlocked = (app, req) => !!(blocked[app] && blocked[app][clientAddress(req)]);
+
+// Messages from the owner (Admin View) to one address, or to everyone using an app. Each open
+// file or game picks them up on its next check-in and shows them once. Kept for a day.
+const MSG_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'messages.json') : '';
+const MSG_KEEP = 24 * 60 * 60 * 1000;
+let messages = [];
+try { if (MSG_FILE) messages = JSON.parse(fs.readFileSync(MSG_FILE, 'utf8')).filter((m) => m && m.id && m.text); } catch { /* none yet */ }
+function saveMessages() {
+  messages = messages.filter((m) => Date.now() - m.t < MSG_KEEP).slice(-60);
+  if (MSG_FILE) fs.writeFile(MSG_FILE, JSON.stringify(messages), () => {});
+}
+const messagesFor = (app, address) => messages.filter((m) => m.app === app && (!m.to || m.to === address) && Date.now() - m.t < MSG_KEEP)
+  .slice(-5).map((m) => ({ id: m.id, t: m.t, text: m.text }));
 function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify(blocked), () => {}); }
 // Admin View's changes: {op: 'block' | 'unblock' | 'forget', app, address}.
 function adminOp(o) {
@@ -714,6 +727,15 @@ function adminOp(o) {
     helpRooms.set(o.room, { t: Date.now(), owner: null, user: null });
     return;
   }
+  // A message: {op: 'msg', id, app, address ('' = everyone using that app), text}.
+  if (o.op === 'msg' && BLOCK_APPS.includes(o.app) && /^[a-z0-9]{6,32}$/.test(o.id || '') && String(o.text || '').trim()) {
+    if (!messages.some((m) => m.id === o.id)) {
+      messages.push({ id: o.id, t: Date.now(), app: o.app, to: String(o.address || '').slice(0, 100), text: String(o.text).trim().slice(0, 500) });
+      saveMessages();
+    }
+    return;
+  }
+  if (o.op === 'unmsg') { messages = messages.filter((m) => m.id !== o.id); saveMessages(); return; }
   const app = BLOCK_APPS.includes(o.app) ? o.app : '', address = String(o.address || '').slice(0, 100);
   if (!app || !address) return;
   if (o.op === 'block') { blocked[app][address] = { t: Date.now() }; saveBlocked(); }
@@ -870,6 +892,7 @@ function adminData() {
     users: [...usage.values()].map(userData),
     players: { msc: [...appUsage.msc.values()].map(userData), tag: [...appUsage.tag.values()].map(userData) },
     blocked,
+    messages: messages.filter((m) => Date.now() - m.t < MSG_KEEP),
   };
 }
 
@@ -887,7 +910,9 @@ function noteHere(req, raw) {
   if (o.first) u.visits = (u.visits || 0) + 1;
   u.page = String(o.page || '').slice(0, 40);
   u.doing = String(o.doing || '').slice(0, 80);
-  const id = /^[a-z0-9]{8,32}$/.test(o.id || '') ? o.id : '';
+  const id = /^[a-z0-9]{8,32}$/.test(o.id || '') ? o.id : '', out = {};
+  const msgs = messagesFor(o.app, u.address);
+  if (msgs.length) out.msgs = msgs;
   if (id) {
     u.clients = u.clients || new Map();
     u.clients.delete(id);
@@ -895,9 +920,9 @@ function noteHere(req, raw) {
     if (u.clients.size > 12) u.clients.delete(u.clients.keys().next().value);
     // The owner asked to help this browser: hand it the room (once).
     const want = helpWanted.get(id);
-    if (want) { helpWanted.delete(id); if (Date.now() - want.t < HELP_ASK_MS) return { status: 200, text: JSON.stringify({ help: want.room, mode: want.mode }) }; }
+    if (want) { helpWanted.delete(id); if (Date.now() - want.t < HELP_ASK_MS) { out.help = want.room; out.mode = want.mode; } }
   }
-  return { status: 200, text: 'ok' };
+  return { status: 200, text: Object.keys(out).length ? JSON.stringify(out) : 'ok' };
 }
 async function handleHere(req, res) {
   const cors = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };

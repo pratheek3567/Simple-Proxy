@@ -2154,7 +2154,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"d90ff2352887","date":"2026-12-12","time":"2026-12-12T18:51Z"};
+  var BUILD = {"id":"a7109ed008ac","date":"2026-12-12","time":"2026-12-12T18:54Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -8750,7 +8750,38 @@ return api;
   var hereAt = '';
   function hereAnswer(text, base) {
     if (typeof text !== 'string' || text.charAt(0) !== '{') return;
-    try { var o = JSON.parse(text); if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base, o.mode); } catch (e) {}
+    try {
+      var o = JSON.parse(text);
+      if (o.msgs) ownerMessages(o.msgs);
+      if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base, o.mode);
+    } catch (e) {}
+  }
+  // A message from the owner (sent from their Admin View): shown once, on top, until OK.
+  var msgQueue = [], msgShown = {};
+  function ownerMessages(list) {
+    var seen = (load('simpleProxyCurl.seenMsgs') || '').split(',');
+    list.forEach(function (m) {
+      m.id = String(m.id || ''); if (!m.id || msgShown[m.id] || seen.indexOf(m.id) >= 0) return;
+      msgShown[m.id] = true; msgQueue.push(m);
+    });
+    nextOwnerMessage();
+  }
+  function nextOwnerMessage() {
+    if (document.getElementById('spOwnerMsg') || !msgQueue.length) return;
+    var m = msgQueue.shift();
+    var d = document.createElement('div');
+    d.id = 'spOwnerMsg'; d.setAttribute('role', 'alertdialog');
+    d.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147483646;width:min(440px,calc(100vw - 24px));box-sizing:border-box;background:#181b22;color:#e6e8ee;border:1px solid #3b6ff5;border-radius:14px;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.5);font:15px/1.5 system-ui,sans-serif';
+    d.innerHTML = '<div style="font-weight:700;margin-bottom:6px">📣 Message from the owner</div><div class="t" style="white-space:pre-wrap;word-wrap:break-word"></div>' +
+      '<div style="display:flex;align-items:center;margin-top:12px"><span class="w" style="color:#9aa1b2;font-size:12px;flex:1"></span><button type="button" style="border:0;border-radius:10px;padding:8px 20px;background:#3b6ff5;color:#fff;font:inherit;font-weight:600;cursor:pointer">OK</button></div>';
+    d.querySelector('.t').textContent = String(m.text || '');
+    try { d.querySelector('.w').textContent = new Date(+m.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) {}
+    d.querySelector('button').onclick = function () {
+      var seen = (load('simpleProxyCurl.seenMsgs') || '').split(',').filter(Boolean);
+      seen.push(m.id); store('simpleProxyCurl.seenMsgs', seen.slice(-40).join(','));
+      d.remove(); nextOwnerMessage();
+    };
+    document.body.appendChild(d);
   }
   function sayHere(first) {
     if (!HERE_APP) return;
