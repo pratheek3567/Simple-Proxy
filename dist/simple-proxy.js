@@ -5431,6 +5431,7 @@ return api;
       else if (d.op === 'keys') { if (Array.isArray(d.v)) spKeys = d.v; }
       else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
       else if (d.op === 'mute') spSetMute(!!d.v);
+      else if (d.op === 'rc') spTools.rc(d, +d.x || 0, +d.y || 0);
       else if (d.op === 'find') post({ op: 'found', r: spTools.find(String(d.q || ''), !!d.back) });
       else if (d.op === 'debugEval' && CFG.debug) {
         var res; try { res = String((0, eval)(String(d.code))); } catch (x) { res = 'ERR ' + x; }
@@ -7387,7 +7388,45 @@ return api;
       } catch (e) {}
       return { n: n, i: at };
     }
-    return { find: find };
+    // Remote help: the owner's click, scroll or key, played at (x, y) in this document.
+    function rc(m, x, y) {
+      var el = m.k === 'key' ? (D.activeElement || D.body) : (D.elementFromPoint(x, y) || D.body);
+      if (!el) return;
+      var opt = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: W, button: 0,
+        ctrlKey: !!(m.mods & 1), shiftKey: !!(m.mods & 2), altKey: !!(m.mods & 4), metaKey: !!(m.mods & 8) };
+      if (m.k === 'click') {
+        try { el.dispatchEvent(new W.PointerEvent('pointerdown', opt)); } catch (e) {}
+        el.dispatchEvent(new W.MouseEvent('mousedown', opt));
+        var f = el.closest && el.closest('input,textarea,select,button,a,[contenteditable],[tabindex]');
+        try { (f || el).focus({ preventScroll: true }); } catch (e) {}
+        try { el.dispatchEvent(new W.PointerEvent('pointerup', opt)); } catch (e) {}
+        el.dispatchEvent(new W.MouseEvent('mouseup', opt));
+        el.dispatchEvent(new W.MouseEvent('click', opt));
+      } else if (m.k === 'wheel') {
+        var sEl = el;
+        while (sEl && sEl !== D.body && sEl !== D.documentElement) {
+          var st = W.getComputedStyle(sEl);
+          if (sEl.scrollHeight > sEl.clientHeight + 2 && /(auto|scroll)/.test(st.overflowY)) break;
+          sEl = sEl.parentElement;
+        }
+        if (sEl && sEl !== D.body && sEl !== D.documentElement) sEl.scrollTop += m.dy; else W.scrollBy(0, m.dy);
+      } else if (m.k === 'key') {
+        var kopt = { bubbles: true, cancelable: true, composed: true, key: m.key, code: m.code, ctrlKey: opt.ctrlKey, shiftKey: opt.shiftKey, altKey: opt.altKey, metaKey: opt.metaKey };
+        var go = el.dispatchEvent(new W.KeyboardEvent('keydown', kopt));
+        var edit = el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName);
+        if (go && edit && !kopt.ctrlKey && !kopt.metaKey) {
+          if (m.key.length === 1) D.execCommand('insertText', false, m.key);
+          else if (m.key === 'Backspace') D.execCommand('delete', false);
+          else if (m.key === 'Delete') D.execCommand('forwardDelete', false);
+          else if (m.key === 'Enter') {
+            if (el.tagName === 'INPUT') { if (el.form) { try { el.form.requestSubmit(); } catch (e) { el.form.submit(); } } }
+            else D.execCommand('insertText', false, '\n');
+          }
+        } else if (go && m.key === 'Enter' && (el.tagName === 'BUTTON' || el.tagName === 'A')) el.click();
+        el.dispatchEvent(new W.KeyboardEvent('keyup', kopt));
+      }
+    }
+    return { find: find, rc: rc };
   }
   function pageOpen() { var t = active(); return !!(t && t.url && !settingsOpen && (t.frame || t.doc)); }
   // Sends a find to the page in the tab.
@@ -7957,36 +7996,188 @@ return api;
 
   // A copy made for one of the owner's game pages says it's open every 20 seconds (and whether
   // it's in front), so the owner's Admin View can show who's playing right now.
-  var HERE_APP = '';
-  // The owner blocked this address (from their Admin View): say so over the whole page.
+  // The file itself says it's open every 10 seconds, so a help request reaches it quickly.
+  var HERE_APP = 'sp';
+  // One id per browser, so the owner's help reaches this browser and not everyone on the same network.
+  var HERE_ID = load('simpleProxyCurl.clientId') || '';
+  if (!/^[a-z0-9]{8,32}$/.test(HERE_ID)) { HERE_ID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store('simpleProxyCurl.clientId', HERE_ID); }
+  function hereServers() {
+    var list = [];
+    [hereAt, server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { u = (u || '').replace(/\/+$/, ''); if (u && list.indexOf(u) < 0) list.push(u); });
+    return list;
+  }
+  var BOX = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:rgba(10,12,16,.92);color:#e6e8ee;font:15px/1.5 system-ui,sans-serif;padding:24px;text-align:center';
+  var BTN = 'display:block;width:100%;margin-top:8px;padding:11px;border:0;border-radius:10px;background:#3b6ff5;color:#fff;font:inherit;font-weight:600;cursor:pointer';
+  var GHOST = BTN + ';background:transparent;border:1px solid #2a2f3a;color:#e6e8ee';
+  // The owner blocked this address (from their Admin View): say so over the whole page,
+  // with a box to send the owner a message.
   function showBlocked(text) {
+    stopHelp();
     if (document.getElementById('spBlocked')) return;
     var d = document.createElement('div');
     d.id = 'spBlocked';
-    d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#0f1115;color:#e6e8ee;font:16px/1.5 system-ui,sans-serif;padding:24px;text-align:center';
-    d.innerHTML = '<div><div style="font-size:42px">⛔</div><h2 style="margin:8px 0">Blocked</h2><p style="color:#9aa1b2;max-width:420px"></p></div>';
-    d.querySelector('p').textContent = text || 'The owner has blocked this computer.';
+    d.style.cssText = BOX + ';background:#0f1115;z-index:2147483647';
+    d.innerHTML = '<div style="max-width:440px;width:100%"><div style="font-size:42px">⛔</div><h2 style="margin:8px 0">Blocked</h2><p class="why" style="color:#9aa1b2;margin:0 0 18px"></p>' +
+      '<div style="text-align:left"><label style="font-size:13px;color:#9aa1b2">Think it\'s a mistake, or want to say something? Leave a message for the owner:</label>' +
+      '<textarea maxlength="1000" rows="4" placeholder="Your message" style="width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border-radius:10px;border:1px solid #2a2f3a;background:#181b22;color:#e6e8ee;font:inherit;resize:vertical"></textarea>' +
+      '<button type="button" style="' + BTN + '">Send to the owner</button><div class="note" style="font-size:13px;color:#9aa1b2;margin-top:8px;min-height:18px"></div></div></div>';
+    d.querySelector('.why').textContent = text || 'The owner has blocked this computer.';
+    var ta = d.querySelector('textarea'), bt = d.querySelector('button'), note = d.querySelector('.note');
+    bt.onclick = function () {
+      var msg = ta.value.trim();
+      if (!msg) { note.textContent = 'Write your message first.'; ta.focus(); return; }
+      bt.disabled = true; note.textContent = 'Sending…';
+      var body = JSON.stringify({ kind: 'appeal', app: HERE_APP, from: SUGGEST_FROM, text: msg });
+      var list = hereServers();
+      (function next(i) {
+        if (i >= list.length) { bt.disabled = false; note.textContent = "Couldn't send it right now. Try again in a minute."; return; }
+        suggestTo(list[i], body).then(function (r) {
+          if (r.status === 200) { ta.value = ''; bt.disabled = false; note.textContent = 'Sent. The owner will see your message.'; }
+          else if (r.status === 429 || r.status === 400) { bt.disabled = false; note.textContent = r.text || "Couldn't send it."; }
+          else next(i + 1);
+        });
+      })(0);
+    };
     document.body.appendChild(d);
     try { tabs.forEach(function (t) { if (t.frame) t.frame.remove(); }); } catch (e) {}
   }
+
+  /* ---------------- remote help ----------------
+     The owner (in their Admin View) can offer to help. This file asks first; only if the person
+     agrees, and picks this tab in the browser's own sharing window, does the owner see this tab,
+     and click, scroll and type in it only if they allowed that too. A bar says so the whole time,
+     with Stop. Nothing else on the computer is shared. */
+  var help = null;
+  function askHelp(room, base) {
+    if (help || document.getElementById('spHelpAsk') || document.getElementById('spBlocked')) return;
+    var d = document.createElement('div');
+    d.id = 'spHelpAsk';
+    d.style.cssText = BOX;
+    d.innerHTML = '<div style="max-width:440px;width:100%;background:#181b22;border:1px solid #2a2f3a;border-radius:14px;padding:24px">' +
+      '<div style="font-size:40px">🛟</div><h2 style="margin:6px 0 8px">The owner wants to help you</h2>' +
+      '<p style="color:#9aa1b2;margin:0 0 14px">If you agree, they\'ll see <b style="color:#e6e8ee">this tab only</b>, not your other tabs or the rest of your computer. ' +
+      'Your browser will ask you to share this tab. You can stop any time.</p>' +
+      '<button type="button" data-c="control" style="' + BTN + '">Let them see and control this tab</button>' +
+      '<button type="button" data-c="view" style="' + GHOST + '">Let them see it only</button>' +
+      '<button type="button" data-c="no" style="' + GHOST + '">No thanks</button></div>';
+    var timer = setTimeout(function () { pick('no'); }, 120000);
+    function pick(c) { clearTimeout(timer); d.remove(); startHelp(room, base, c); }
+    d.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('button[data-c]'); if (b) pick(b.dataset.c); });
+    document.body.appendChild(d);
+    try { window.focus(); } catch (e) {}
+  }
+  function helpSocket(base, room) {
+    var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/help/');
+    ws.binaryType = 'arraybuffer';
+    ws.addEventListener('open', function () { ws.send(JSON.stringify({ room: room, role: 'user' })); });
+    return ws;
+  }
+  function startHelp(room, base, choice) {
+    if (choice === 'no') {
+      var nws = helpSocket(base, room);
+      nws.onopen = function () { nws.send(JSON.stringify({ t: 'declined' })); setTimeout(function () { try { nws.close(); } catch (e) {} }, 800); };
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { toast("This browser can't share a tab, so the owner can't see it."); startHelp(room, base, 'no'); return; }
+    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 6, displaySurface: 'browser' }, audio: false,
+      preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude' })
+      .then(function (stream) {
+        var track = stream.getVideoTracks()[0], surface = (track.getSettings && track.getSettings().displaySurface) || '';
+        // Clicks only line up when this very tab is shared.
+        var control = choice === 'control' && surface === 'browser';
+        var ws = helpSocket(base, room);
+        var video = document.createElement('video');
+        video.muted = true; video.playsInline = true; video.srcObject = stream; video.play().catch(function () {});
+        var canvas = document.createElement('canvas'), cx = canvas.getContext('2d');
+        help = { ws: ws, stream: stream, control: control, timer: 0, busy: false };
+        var bar = document.createElement('div');
+        bar.id = 'spHelpBar';
+        bar.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483646;display:flex;gap:12px;align-items:center;padding:8px 10px 8px 16px;border-radius:999px;background:#c0392b;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)';
+        bar.innerHTML = '<span></span><button type="button" style="border:0;border-radius:999px;padding:6px 14px;background:#fff;color:#c0392b;font:inherit;cursor:pointer">Stop</button>';
+        bar.querySelector('span').textContent = '🛟 The owner can see this tab' + (control ? ' and click and type in it' : '');
+        bar.querySelector('button').onclick = function () { stopHelp('You stopped the help.'); };
+        document.body.appendChild(bar);
+        help.bar = bar;
+        ws.addEventListener('open', function () {
+          ws.send(JSON.stringify({ t: 'allowed', control: control, surface: surface, wanted: choice }));
+          help.timer = setInterval(function () {
+            if (!help || help.busy || !video.videoWidth || ws.readyState !== 1 || ws.bufferedAmount > 700000) return;
+            var sc = Math.min(1, 1280 / video.videoWidth);
+            canvas.width = Math.round(video.videoWidth * sc); canvas.height = Math.round(video.videoHeight * sc);
+            cx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            help.busy = true;
+            canvas.toBlob(function (b) { if (!help) return; help.busy = false; if (b && ws.readyState === 1) ws.send(b); }, 'image/jpeg', 0.6);
+          }, 220);
+        });
+        ws.addEventListener('message', function (e) {
+          if (typeof e.data !== 'string') return;
+          var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+          if (m.t === 'in' && help && help.control) remoteInput(m);
+          else if (m.t === 'left' || m.t === 'gone' || m.t === 'end') stopHelp('The owner finished helping.');
+        });
+        ws.addEventListener('close', function () { if (help && help.ws === ws) stopHelp('Help ended.'); });
+        track.addEventListener('ended', function () { stopHelp('You stopped sharing.'); });
+      }, function () {
+        toast('Sharing was cancelled, so the owner can\'t see this tab.');
+        startHelp(room, base, 'no');
+      });
+  }
+  function stopHelp(msg) {
+    if (!help) return;
+    var h = help; help = null;
+    clearInterval(h.timer);
+    try { h.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { if (h.ws.readyState === 1) h.ws.send(JSON.stringify({ t: 'stopped' })); h.ws.close(); } catch (e) {}
+    if (h.bar) h.bar.remove();
+    if (msg) toast(msg);
+  }
+  // The owner's click, scroll or key, at a spot given as a fraction of this tab's size.
+  var rcFrame = null;
+  function rcDot(x, y) {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;z-index:2147483645;pointer-events:none;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #ff4d4d;box-shadow:0 0 0 3px rgba(255,77,77,.3);transition:opacity .6s,transform .6s;left:' + x + 'px;top:' + y + 'px';
+    document.body.appendChild(d);
+    setTimeout(function () { d.style.opacity = '0'; d.style.transform = 'scale(1.8)'; }, 30);
+    setTimeout(function () { d.remove(); }, 700);
+  }
+  function rcToFrame(f, m, x, y) {
+    var t = null;
+    tabs.forEach(function (tt) { if (tt.frame === f) t = tt; });
+    var cd = null; try { cd = f.contentDocument; } catch (e) {}
+    if (cd && cd.documentElement) { spToolsFor(f.contentWindow).rc(m, x, y); return; }
+    if (t && t.doc && t.doc.alive) t.doc.send({ sp: t.doc.token, op: 'rc', k: m.k, x: x, y: y, dy: +m.dy || 0, key: String(m.key || ''), code: String(m.code || ''), mods: +m.mods || 0 });
+  }
+  function remoteInput(m) {
+    m = { k: String(m.k), x: +m.x || 0, y: +m.y || 0, dy: Math.max(-2000, Math.min(2000, +m.dy || 0)), key: String(m.key || '').slice(0, 20), code: String(m.code || '').slice(0, 30), mods: +m.mods || 0 };
+    if (['click', 'wheel', 'key'].indexOf(m.k) < 0) return;
+    if (m.k === 'key') { if (rcFrame && rcFrame.isConnected) rcToFrame(rcFrame, m, 0, 0); else spToolsFor(window).rc(m, 0, 0); return; }
+    var X = m.x * innerWidth, Y = m.y * innerHeight, el = document.elementFromPoint(X, Y);
+    if (m.k === 'click') rcDot(X, Y);
+    if (el && el.tagName === 'IFRAME') { var r = el.getBoundingClientRect(); if (m.k === 'click') rcFrame = el; rcToFrame(el, m, X - r.left, Y - r.top); return; }
+    if (m.k === 'click') rcFrame = null;
+    spToolsFor(window).rc(m, X, Y);
+  }
   var hereAt = '';
+  function hereAnswer(text, base) {
+    if (typeof text !== 'string' || text.charAt(0) !== '{') return;
+    try { var o = JSON.parse(text); if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base); } catch (e) {}
+  }
   function sayHere(first) {
     if (!HERE_APP) return;
-    var list = [];
-    [hereAt, server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { u = (u || '').replace(/\/+$/, ''); if (u && list.indexOf(u) < 0) list.push(u); });
-    var body = JSON.stringify({ app: HERE_APP, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : 'Playing', first: !!first });
+    var list = hereServers();
+    var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first });
     // The first server that answers gets it (and the next ones too); the others are tried in turn.
     (function next(i) {
       var base = list[i];
       if (!base) return;
       fetch(base + '/__proxy/here', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, cache: 'no-store', credentials: 'omit' })
-        .then(function (r) { if (r.status === 403) { hereAt = base; r.text().then(showBlocked); } else if (r.ok) hereAt = base; else next(i + 1); }, function () {
+        .then(function (r) { if (r.status === 403) { hereAt = base; r.text().then(showBlocked); } else if (r.ok) { hereAt = base; r.text().then(function (t) { hereAnswer(t, base); }); } else next(i + 1); }, function () {
           // Some networks block ordinary requests but let live connections through.
           try {
             var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'), done = false;
             var fail = function () { if (!done) { done = true; next(i + 1); } };
             ws.onopen = function () { ws.send(body); };
-            ws.onmessage = function (e) { done = true; hereAt = base; ws.close(); try { var m = JSON.parse(e.data); if (m.status === 403) showBlocked(m.text); } catch (x) {} };
+            ws.onmessage = function (e) { done = true; hereAt = base; ws.close(); try { var m = JSON.parse(e.data); if (m.status === 403) showBlocked(m.text); else hereAnswer(m.text, base); } catch (x) {} };
             ws.onerror = ws.onclose = fail;
             setTimeout(function () { try { ws.close(); } catch (e) {} fail(); }, 8000);
           } catch (e) { next(i + 1); }
@@ -7995,7 +8186,7 @@ return api;
   }
   if (HERE_APP) {
     setTimeout(function () { sayHere(true); }, 3000);
-    setInterval(sayHere, 20000);
+    setInterval(sayHere, HERE_APP === 'sp' ? 10000 : 20000);
     document.addEventListener('visibilitychange', function () { sayHere(); });
   }
 
