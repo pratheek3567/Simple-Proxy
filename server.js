@@ -681,6 +681,14 @@ const SUGGEST_FILE = process.env.SUGGEST_FILE || (process.env.RAILWAY_VOLUME_MOU
   : fs.existsSync(path.join(__dirname, 'data')) ? path.join(__dirname, 'data', 'suggestions.json') : '');
 let suggestions = [];
 try { if (SUGGEST_FILE) suggestions = JSON.parse(fs.readFileSync(SUGGEST_FILE, 'utf8')).slice(-MAX_SUGGESTIONS); } catch { suggestions = []; }
+// Says in the log whether suggestions will be kept through restarts.
+if (SUGGEST_FILE) {
+  try {
+    const probe = path.join(path.dirname(SUGGEST_FILE), '.write-check');
+    fs.writeFileSync(probe, String(Date.now())); fs.unlinkSync(probe);
+    console.log('  Suggestions are saved to ' + SUGGEST_FILE + ' (' + suggestions.length + ' kept).');
+  } catch (e) { console.log("  Can't save suggestions to " + SUGGEST_FILE + ': ' + e.code + '. They are kept in memory only.'); }
+} else console.log('  Suggestions are kept in memory only (no data folder or volume).');
 let suggestSaving = null;
 function saveSuggestions() {
   if (!SUGGEST_FILE || suggestSaving) return;
