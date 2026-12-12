@@ -342,6 +342,7 @@ async function handleTicket(req, res) {
   }
   if (req.method !== 'POST') return sendText(res, 405, 'Use POST', undefined, cors);
   if (!wisp) return sendText(res, 503, 'The relay is off on this server.', undefined, cors);
+  if (isBlocked('sp', req)) return sendText(res, 403, BLOCKED_TEXT.sp, undefined, cors);
   if (!PASSWORD) return sendText(res, 200, 'open', undefined, cors); // no password: use /wisp/
   const locked = lockedMinutes(req);
   if (locked) return sendText(res, 429, lockedText(locked), undefined, cors);
@@ -489,7 +490,7 @@ function handleStray(req, res) {
 
 async function handleRequest(req, res) {
   // Forward-proxy request for a plain http:// site ("GET http://site/ HTTP/1.1").
-  if (/^https?:\/\//i.test(req.url)) return handleForwardHttp(req, res);
+  if (/^https?:\/\//i.test(req.url)) return isBlocked('sp', req) ? sendText(res, 403, 'Blocked') : handleForwardHttp(req, res);
 
   const pathname = req.url.split('?')[0];
 
@@ -504,6 +505,8 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/here') return handleHere(req, res);
   if (pathname === '/__proxy/update') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
+  // Everything after this is Simple Proxy itself (its pages and the web proxy).
+  if (isBlocked('sp', req)) return sendText(res, 403, BLOCKED_TEXT.sp);
 
   if (!isLoggedIn(req)) {
     // Show the login page here and come back to this address afterwards.
@@ -689,6 +692,29 @@ if (SUGGEST_FILE) {
     console.log('  Suggestions are saved to ' + SUGGEST_FILE + ' (' + suggestions.length + ' kept).');
   } catch (e) { console.log("  Can't save suggestions to " + SUGGEST_FILE + ': ' + e.code + '. They are kept in memory only.'); }
 } else console.log('  Suggestions are kept in memory only (no data folder or volume).');
+/* ---------------------------------------------- blocked addresses (from Admin View) */
+// The owner can block an address from Simple Proxy, the Madalin pages or the Tag game, and
+// unblock it later. Kept next to the suggestions (on Railway's volume), so a restart keeps them.
+const BLOCK_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'blocked.json') : '';
+const BLOCK_APPS = ['sp', 'msc', 'tag'];
+let blocked = { sp: {}, msc: {}, tag: {} };
+try { if (BLOCK_FILE) { const b = JSON.parse(fs.readFileSync(BLOCK_FILE, 'utf8')); for (const a of BLOCK_APPS) blocked[a] = b[a] || {}; } } catch { /* none yet */ }
+const BLOCKED_TEXT = {
+  sp: 'The owner has blocked this computer from using Simple Proxy.',
+  msc: 'The owner has blocked this computer from playing here.',
+  tag: 'The owner has blocked this computer from playing Tag.',
+};
+const isBlocked = (app, req) => !!(blocked[app] && blocked[app][clientAddress(req)]);
+function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify(blocked), () => {}); }
+// Admin View's changes: {op: 'block' | 'unblock' | 'forget', app, address}.
+function adminOp(o) {
+  const app = BLOCK_APPS.includes(o.app) ? o.app : '', address = String(o.address || '').slice(0, 100);
+  if (!app || !address) return;
+  if (o.op === 'block') { blocked[app][address] = { t: Date.now() }; saveBlocked(); }
+  else if (o.op === 'unblock') { delete blocked[app][address]; saveBlocked(); }
+  else if (o.op === 'forget') (app === 'sp' ? usage : appUsage[app]).delete(address);
+}
+
 let suggestSaving = null;
 function saveSuggestions() {
   if (!SUGGEST_FILE || suggestSaving) return;
@@ -718,6 +744,8 @@ function addSuggestion(req, raw) {
   const text = String(o.text || '').replace(/\r\n?/g, '\n').trim().slice(0, SUGGEST_MAX_CHARS);
   if (!text) return { status: 400, text: 'Write something first.' };
   const address = clientAddress(req);
+  const sApp = ['sp', 'msc', 'tag'].includes(o.app) ? o.app : appOfSuggestion(String(o.from || ''), text);
+  if (isBlocked(sApp, req)) return { status: 403, text: BLOCKED_TEXT[sApp] };
   if (!suggestAllowed(address)) return { status: 429, text: 'You sent a lot just now. Try again in a few minutes.' };
   const from = String(o.from || '').slice(0, 60);
   const s = {
@@ -771,6 +799,7 @@ function adminData() {
     suggestions: suggestions.map((x) => (x.app ? x : { ...x, app: appOfSuggestion(x.from, x.text) })),
     users: [...usage.values()].map(userData),
     players: { msc: [...appUsage.msc.values()].map(userData), tag: [...appUsage.tag.values()].map(userData) },
+    blocked,
   };
 }
 
@@ -780,6 +809,7 @@ function noteHere(req, raw) {
   try { o = JSON.parse(String(raw)); } catch { return { status: 400, text: 'Bad message.' }; }
   const map = appUsage[o.app];
   if (!map) return { status: 400, text: 'Unknown app.' };
+  if (isBlocked(o.app, req)) return { status: 403, text: BLOCKED_TEXT[o.app], blocked: true };
   const u = userOf(req, map);
   u.here = Date.now();
   if (o.first) u.visits = (u.visits || 0) + 1;
@@ -821,13 +851,18 @@ async function handleAdmin(req, res) {
   if (m) { const d = Buffer.from(m[1], 'base64').toString(); given = d.slice(d.indexOf(':') + 1); }
   // The tracker file sends the password as a plain POST body: some computers' filters block
   // requests from a file that carry a login header (the browser has to ask permission first).
-  else if (json && req.method === 'POST') given = (await readBody(req)).toString('utf8').slice(0, 1000);
+  let op = null;
+  if (!m && json && req.method === 'POST') {
+    given = (await readBody(req)).toString('utf8').slice(0, 2000);
+    if (given.startsWith('{')) { try { op = JSON.parse(given); given = String(op.pw || ''); } catch { given = ''; } }
+  }
   if (!given || !safeEqual(given, ADMIN_PASSWORD)) {
     if (given) recordFailure(req);
     res.writeHead(401, { ...(json ? {} : { 'www-authenticate': 'Basic realm="Simple Proxy admin", charset="UTF-8"' }), 'content-type': 'text/plain; charset=utf-8', ...nocache });
     return res.end('Enter the admin password (any user name).');
   }
   recordSuccess(req);
+  if (op && op.op) adminOp(op);
   if (json) return sendText(res, 200, JSON.stringify(adminData()), 'application/json; charset=utf-8', nocache);
   sendText(res, 200, adminPage(), 'text/html; charset=utf-8', nocache);
 }
@@ -888,6 +923,7 @@ function handleForwardHttp(req, res) {
 
 function handleConnect(req, clientSocket, head) {
   clientSocket.on('error', () => {});
+  if (isBlocked('sp', req)) return refuse(clientSocket, 403, 'Blocked');
   const auth = checkProxyAuth(req);
   if (auth === 'locked') return clientSocket.end(PROXY_LOCKED);
   if (auth !== 'ok') return clientSocket.end(PROXY_AUTH_REQUIRED);
@@ -950,6 +986,7 @@ const refuse = (socket, code, text) => socket.end(`HTTP/1.1 ${code} ${text}\r\nC
 function gameRelay(req, socket, head) {
   if (!wisp) return socket.destroy();
   if (!gameOriginOk(req)) return refuse(socket, 403, 'Forbidden');
+  if (isBlocked('msc', req)) return refuse(socket, 403, 'Blocked');
   if (gameOverLimit()) return refuse(socket, 429, 'Monthly game limit reached');
   const u = userOf(req, appUsage.msc);
   track(u, socket);
@@ -965,6 +1002,7 @@ let gameFileWs = null;
 function gameFile(req, socket, head) {
   if (!WS) return socket.destroy();
   if (!gameOriginOk(req)) return refuse(socket, 403, 'Forbidden');
+  if (isBlocked('msc', req)) return refuse(socket, 403, 'Blocked');
   // Compressed on the way (the files are sent unpacked, which is several times bigger).
   gameFileWs = gameFileWs || new WS.WebSocketServer({ noServer: true, maxPayload: 8192,
     perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 1 }, serverNoContextTakeover: true, clientNoContextTakeover: true } });
@@ -1173,15 +1211,21 @@ function adminSocket(req, socket, head) {
     const timer = setTimeout(() => ws.close(), 15000);
     ws.on('error', () => {});
     ws.on('message', (data) => {
-      if (ok) return answer({ status: 200, data: adminData() });
+      if (ok) {
+        const t = String(data);
+        if (t.startsWith('{')) { try { adminOp(JSON.parse(t)); } catch { /* not an op */ } }
+        return answer({ status: 200, data: adminData() });
+      }
       clearTimeout(timer);
       if (!ADMIN_PASSWORD) { answer({ status: 503 }); return ws.close(); }
       const locked = lockedMinutes(req);
       if (locked) { answer({ status: 429, text: lockedText(locked) }); return ws.close(); }
-      const given = String(data).slice(0, 1000);
+      let given = String(data).slice(0, 2000), op = null;
+      if (given.startsWith('{')) { try { op = JSON.parse(given); given = String(op.pw || ''); } catch { given = ''; } }
       if (!given || !safeEqual(given, ADMIN_PASSWORD)) { if (given) recordFailure(req); answer({ status: 401 }); return ws.close(); }
       recordSuccess(req);
       ok = true;
+      if (op && op.op) adminOp(op);
       answer({ status: 200, data: adminData() });
     });
   });
@@ -1189,7 +1233,7 @@ function adminSocket(req, socket, head) {
 
 function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
-  if (req.url.startsWith(PREFIX)) return proxyWebSocket(req, socket, head);
+  if (req.url.startsWith(PREFIX)) return isBlocked('sp', req) ? refuse(socket, 403, 'Blocked') : proxyWebSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/admin/') return adminSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/suggest/') return suggestSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/here/') return hereSocket(req, socket, head);
@@ -1199,6 +1243,7 @@ function handleUpgrade(req, socket, head) {
   // password) also works, for browsers where the file can't ask for a ticket.
   const m = /^\/wisp\/(?:t\/([0-9a-f]{48})\/|([0-9a-f]{64})\/)?$/.exec(req.url.split('?')[0]);
   if (!wisp || !m) return socket.destroy();
+  if (isBlocked('sp', req)) return refuse(socket, 403, 'Blocked');
   if (PASSWORD) {
     let ok = false;
     if (m[1]) ok = validTicket(m[1]);
