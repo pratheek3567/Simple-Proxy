@@ -184,7 +184,7 @@
 
   // Keyboard shortcuts belong to index.html, even while this page has focus.
   // The keys chosen in the app's Settings (sent when the page loads); these until then.
-  var appKeys = ['l', 'ArrowLeft', 'ArrowRight', 't', 'w', 'u', 'm', 'r', 'p', 'a', 'c', 's', 'v', 'f', 'i', 'b', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  var appKeys = ['l', 'ArrowLeft', 'ArrowRight', 't', 'w', 'u', 'm', 'r', 'p', 'a', 'c', 's', 'v', 'f', 'i', 'k', 'b', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (e.source === window.parent && d && d.type === 'simple-proxy:keys' && Array.isArray(d.keys)) appKeys = d.keys.map(String);
@@ -196,12 +196,64 @@
     var low = k.length === 1 ? k.toLowerCase() : k;
     var pos = e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
     var mine = (e.altKey && !e.ctrlKey && (appKeys.indexOf(low) >= 0 || (pos && appKeys.indexOf(pos) >= 0))) ||
-      (e.ctrlKey && !e.altKey && (k === 'l' || k === 'L'));
+      (e.ctrlKey && !e.altKey && (k === 'l' || k === 'L' || k === 'f' || k === 'F'));
     if (!mine) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     window.parent.postMessage({ type: 'simple-proxy:key', key: k, code: e.code || '', alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey }, '*');
   }, true);
+
+  // Find in page and filling in a saved login, asked for by index.html.
+  function spToolsFor(W) {
+    var D = W.document, realFind = W.find, q0 = '', at = 0;
+    function count(q) {
+      var txt = ((D.body && D.body.innerText) || '').toLowerCase(), ql = q.toLowerCase(), n = 0, i = 0;
+      while ((i = txt.indexOf(ql, i)) >= 0) { n++; i += ql.length; if (n > 9999) break; }
+      return n;
+    }
+    function find(q, back) {
+      var sel = W.getSelection();
+      if (!q) { q0 = ''; at = 0; try { sel.removeAllRanges(); } catch (e) {} return { n: 0, i: 0 }; }
+      var n = count(q);
+      if (q !== q0) { q0 = q; at = 0; back = false; try { sel.removeAllRanges(); } catch (e) {} }
+      var ok = false;
+      try { ok = realFind.call(W, q, false, !!back, true, false, false, false); } catch (e) {}
+      if (!ok || !n) return { n: n, i: 0 };
+      at = back ? (at <= 1 ? n : at - 1) : (at >= n ? 1 : at + 1);
+      try {
+        var rg = sel.getRangeAt(0), r = rg.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > W.innerHeight) (rg.startContainer.parentElement || D.body).scrollIntoView({ block: 'center' });
+      } catch (e) {}
+      return { n: n, i: at };
+    }
+    function shown(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+    function put(el, v) {
+      if (!el || v == null) return;
+      try { el.focus(); } catch (e) {}
+      Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype, 'value').set.call(el, String(v));
+      el.dispatchEvent(new W.Event('input', { bubbles: true }));
+      el.dispatchEvent(new W.Event('change', { bubbles: true }));
+    }
+    function fill(user, pass) {
+      var ins = [].slice.call(D.querySelectorAll('input')).filter(shown);
+      var pw = ins.filter(function (el) { return (el.type || '').toLowerCase() === 'password'; })[0] || null;
+      var texts = ins.filter(function (el) { return /^(text|email|tel|)$/i.test(el.getAttribute('type') || ''); });
+      var u = null;
+      if (pw) { for (var i = texts.length - 1; i >= 0; i--) if (texts[i].compareDocumentPosition(pw) & 4) { u = texts[i]; break; } }
+      else u = texts.filter(function (el) { return /user|email|login|account|name/i.test([el.name, el.id, el.autocomplete, el.placeholder].join(' ')); })[0] || texts[0] || null;
+      if (user) put(u, user);
+      if (pass) put(pw, pass);
+      return { user: !!(u && user), pass: !!(pw && pass) };
+    }
+    return { find: find, fill: fill };
+  }
+  var spTools = spToolsFor(window);
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (e.source !== window.parent || !d) return;
+    if (d.type === 'simple-proxy:find') window.parent.postMessage({ type: 'simple-proxy:found', r: spTools.find(String(d.q || ''), !!d.back) }, '*');
+    else if (d.type === 'simple-proxy:fill') window.parent.postMessage({ type: 'simple-proxy:filled', r: spTools.fill(d.user, d.pass) }, '*');
+  });
 
   // Alt+I in index.html: developer tools (Eruda) in this page, loaded through the proxy.
   var eruda = 0, erudaShown = false;

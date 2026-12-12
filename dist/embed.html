@@ -30,7 +30,38 @@
 --&gt;
 &lt;style&gt;
   :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff;
-          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; }
+          --ok:#4cc38a; --warn:#e6b450; --bad:#ff7a7a; --hover:#232733; --onaccent:#fff; }
+  /* Skins (Settings -&gt; General -&gt; Look). Websites keep their own colors. */
+  html[data-skin=midnight] { --bg:#0b1020; --card:#121a30; --line:#23304d; --hover:#1a2442; --accent:#6aa0ff; }
+  html[data-skin=forest]   { --bg:#0d1410; --card:#141d17; --line:#25352b; --hover:#1b281f; --accent:#4cc38a; --onaccent:#06140c; }
+  html[data-skin=grape]    { --bg:#120f1a; --card:#1b1726; --line:#2e2840; --hover:#241e33; --accent:#a77bff; }
+  html[data-skin=sunset]   { --bg:#17100e; --card:#211815; --line:#3a2a24; --hover:#2a1f1b; --accent:#ff8a5b; --onaccent:#1a0d07; }
+  html[data-skin=ocean]    { --bg:#08161a; --card:#0f2025; --line:#1f3a41; --hover:#162b31; --accent:#2ec4d6; --onaccent:#04161a; }
+  html[data-skin=light]    { --bg:#f4f5f8; --card:#ffffff; --line:#d7dbe3; --hover:#e6e9f0; --text:#1b1f27; --muted:#5b6373; --accent:#3567e6; color-scheme:light; }
+  html[data-skin=contrast] { --bg:#000; --card:#0b0b0b; --line:#6a6a6a; --hover:#262626; --text:#fff; --muted:#d6d6d6; --accent:#ffd400; --onaccent:#000; }
+  .skins { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .skins button { display:flex; align-items:center; gap:8px; padding:7px 12px 7px 8px; font-size:13px; font-weight:500; border-radius:10px;
+                  background:var(--bg); color:var(--text); border:1px solid var(--line); }
+  .skins button.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .skins i { width:22px; height:22px; border-radius:6px; border:1px solid rgba(128,128,128,.4); flex:none; }
+  .findbar { display:flex; align-items:center; gap:6px; padding:5px 10px; background:var(--card); border-top:1px solid var(--line); }
+  #findBar input { flex:0 1 300px; min-width:120px; padding:6px 10px; font-size:14px; border-radius:8px; }
+  .findbar #findCount { font-size:13px; color:var(--muted); min-width:70px; }
+  #findBar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:5px 9px; font-size:16px; line-height:1; font-weight:500; }
+  #findBar button.icon:hover { background:var(--hover); color:var(--text); filter:none; }
+  #fillBtn { color:var(--ok); }
+  .vgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  #settingsPage .vgrid input, #settingsPage .vrow input, #settingsPage .vhead input { padding:9px 12px; font-size:14px; border-radius:9px; }
+  .vgrid .vpw { display:flex; gap:6px; } .vgrid .vpw input { flex:1; min-width:0; }
+  .vgrid button[type=submit], .vrow button { padding:9px 16px; font-size:14px; }
+  .vrow { display:flex; gap:8px; flex-wrap:wrap; } #settingsPage .vrow input { flex:1 1 200px; }
+  .vhead { display:flex; align-items:center; gap:8px; margin-bottom:8px; } .vhead h4 { margin:0; flex:1; } #settingsPage .vhead input { flex:0 0 160px; width:160px; }
+  .vitem { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
+  .vitem .vw { flex:1; min-width:0; } .vitem .vw b, .vitem .vw span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vitem .vw span { color:var(--muted); font-size:13px; } .vitem code { font-size:13px; }
+  .vitem .va { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+  .vitem .va button { padding:5px 9px; font-size:12px; }
+  @media (max-width:600px) { .vgrid { grid-template-columns:1fr; } }
   * { box-sizing: border-box; }
   html, body { height:100%; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
@@ -43,19 +74,19 @@
   .tab { display:flex; align-items:center; gap:6px; min-width:0; width:200px; flex:0 1 200px; padding:6px 6px 6px 12px;
          border-radius:9px 9px 0 0; color:var(--muted); font-size:13px; cursor:pointer; user-select:none; border:1px solid transparent;
          border-bottom:0; }
-  .tab:hover { background:#1f232c; color:var(--text); }
+  .tab:hover { background:var(--hover); color:var(--text); }
   .tab.active { background:var(--bg); color:var(--text); border-color:var(--line); }
   .tab .t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .tab .x { border:0; background:transparent; color:var(--muted); padding:0 6px; font-size:15px; border-radius:6px; line-height:20px; font-weight:400; }
-  .tab .x:hover { background:#2c3140; color:var(--text); filter:none; }
+  .tab .x:hover { background:var(--hover); color:var(--text); filter:none; }
   .tab .snd { border:0; background:transparent; color:var(--muted); padding:0 3px; font-size:12px; border-radius:6px; line-height:20px; flex:none; }
-  .tab .snd:hover { background:#2c3140; color:var(--text); filter:none; }
+  .tab .snd:hover { background:var(--hover); color:var(--text); filter:none; }
   .tab.dragging { opacity:.45; }
   #tabMenu { position:fixed; z-index:60; min-width:190px; padding:5px; background:var(--card); border:1px solid var(--line); border-radius:10px;
              box-shadow:0 8px 24px rgba(0,0,0,.45); }
   #tabMenu button { display:flex; justify-content:space-between; gap:16px; width:100%; text-align:left; background:transparent; border:0; color:var(--text);
                     font-size:13px; font-weight:400; padding:7px 10px; border-radius:6px; }
-  #tabMenu button:hover:not(:disabled) { background:#262b36; filter:none; }
+  #tabMenu button:hover:not(:disabled) { background:var(--hover); filter:none; }
   #tabMenu button:disabled { color:var(--muted); opacity:.6; }
   #tabMenu kbd { color:var(--muted); font:12px inherit; background:none; border:0; padding:0; }
   .tab .busy { width:10px; height:10px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;
@@ -69,13 +100,13 @@
   #setOpenHome svg.ico, #gamesOpenHome svg.ico { width:14px; height:14px; display:inline-block; vertical-align:-2px; margin-right:3px; }
   .homebtns button { white-space:nowrap; }
   #fullBlocked { position:fixed; left:50%; top:62px; transform:translateX(-50%); z-index:60; max-width:560px; width:calc(100% - 32px);
-    background:#1d2230; color:var(--text); border:1px solid #3a4256; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
+    background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; }
   #fullBlocked[hidden] { display:none; }
   #fullBlocked .grow { flex:1; }
   #fullBlocked button { white-space:nowrap; }
-  .bar button.icon:hover { background:#232733; color:var(--text); filter:none; }
-  #setBtn.on { background:#232733; color:var(--accent); }
+  .bar button.icon:hover { background:var(--hover); color:var(--text); filter:none; }
+  #setBtn.on { background:var(--hover); color:var(--accent); }
   .bar button.icon:disabled { opacity:.35; background:transparent; }
   #starBtn.on { color:var(--warn); }
   .bar form { flex:1; display:flex; min-width:0; }
@@ -85,7 +116,7 @@
              box-shadow:0 10px 28px rgba(0,0,0,.45); padding:4px; max-height:60vh; overflow:auto; }
   .suggest div { display:flex; align-items:center; gap:10px; padding:7px 12px; border-radius:7px; cursor:pointer; font-size:14px;
                  white-space:nowrap; min-width:0; }
-  .suggest div.on, .suggest div:hover { background:#232733; }
+  .suggest div.on, .suggest div:hover { background:var(--hover); }
   .suggest .k { flex:none; width:16px; text-align:center; color:var(--muted); }
   .suggest .s { overflow:hidden; text-overflow:ellipsis; }
   .suggest .u { margin-left:auto; padding-left:12px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; max-width:45%; }
@@ -150,7 +181,7 @@
   input:focus { border-color:var(--accent); }
   select { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px;
            font:inherit; font-size:14px; }
-  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px;
+  button { padding:14px 22px; border:0; border-radius:12px; background:var(--accent); color:var(--onaccent); font-size:16px;
            font-weight:600; cursor:pointer; white-space:nowrap; font-family:inherit; }
   button:hover { filter:brightness(1.1); }
   button:disabled { opacity:.5; cursor:default; filter:none; }
@@ -296,9 +327,17 @@
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;fwdBtn&quot; title=&quot;Forward (Alt+&amp;#8594;)&quot;&gt;&amp;#8594;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;reloadBtn&quot; title=&quot;Reload&quot;&gt;&amp;#8635;&lt;/button&gt;
     &lt;form id=&quot;barForm&quot;&gt;&lt;input type=&quot;text&quot; id=&quot;barInput&quot; autocomplete=&quot;off&quot; placeholder=&quot;example.com or search words&quot;&gt;&lt;/form&gt;
+    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;fillBtn&quot; title=&quot;Fill in your saved login&quot; aria-label=&quot;Fill in your saved login&quot; hidden&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;circle cx=&quot;8&quot; cy=&quot;15&quot; r=&quot;4&quot;/&gt;&lt;path d=&quot;M10.8 12.2 20 3M16 7l3 3M14 9l2 2&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;starBtn&quot; title=&quot;Bookmark this page&quot;&gt;&amp;#9734;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;vpnbtn&quot; id=&quot;vpnBtn&quot; title=&quot;VPN (Alt+V turns it on or off)&quot;&gt;&lt;span class=&quot;d&quot;&gt;&lt;/span&gt;VPN&lt;/button&gt;
     &lt;span class=&quot;badge&quot; id=&quot;badge&quot;&gt;&lt;/span&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;findbar&quot; id=&quot;findBar&quot; hidden&gt;
+    &lt;input type=&quot;text&quot; id=&quot;findInput&quot; placeholder=&quot;Find in page&quot; autocomplete=&quot;off&quot; aria-label=&quot;Find in page&quot;&gt;
+    &lt;span id=&quot;findCount&quot;&gt;&lt;/span&gt;
+    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;findPrev&quot; title=&quot;Previous (Shift+Enter)&quot; aria-label=&quot;Previous&quot;&gt;&amp;#8593;&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;findNext&quot; title=&quot;Next (Enter)&quot; aria-label=&quot;Next&quot;&gt;&amp;#8595;&lt;/button&gt;
+    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;findClose&quot; title=&quot;Close (Esc)&quot; aria-label=&quot;Close find&quot;&gt;&amp;#10005;&lt;/button&gt;
   &lt;/div&gt;
   &lt;div class=&quot;wake&quot; id=&quot;wake&quot; hidden&gt;&lt;div class=&quot;spinner&quot;&gt;&lt;/div&gt;
     &lt;span&gt;Waking up the server… Free servers sleep when nobody uses them and can take up to a minute to start.&lt;/span&gt;&lt;/div&gt;
@@ -369,6 +408,9 @@
         &lt;input type=&quot;password&quot; id=&quot;passInput&quot; placeholder=&quot;Password&quot; autocomplete=&quot;current-password&quot;&gt;
         &lt;select id=&quot;relayPick&quot; title=&quot;Relay for Private mode&quot;&gt;
           &lt;option value=&quot;&quot;&gt;Relay: your server's (best)&lt;/option&gt;
+          &lt;option value=&quot;srv:https://simple-proxy-xsjo.onrender.com&quot;&gt;Relay: Render server&lt;/option&gt;
+          &lt;option value=&quot;srv:https://simple-proxy-1e6mua.fly.dev&quot;&gt;Relay: Fly.io server&lt;/option&gt;
+          &lt;option value=&quot;srv:https://simple-proxy-production-d7b6cc76.up.railway.app&quot;&gt;Relay: Railway server&lt;/option&gt;
           &lt;option value=&quot;wss://wisp.freewisp.org/&quot;&gt;Relay: wisp.freewisp.org (public)&lt;/option&gt;
           &lt;option value=&quot;wss://anura.pro/&quot;&gt;Relay: anura.pro (public)&lt;/option&gt;
         &lt;/select&gt;
@@ -444,6 +486,7 @@
         &lt;button type=&quot;button&quot; data-pane=&quot;keys&quot;&gt;Keyboard shortcuts&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;tech&quot;&gt;Technical&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;exp&quot;&gt;Scramjet or Ultraviolet&lt;/button&gt;
+        &lt;button type=&quot;button&quot; data-pane=&quot;vault&quot;&gt;Passwords&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;suggest&quot;&gt;Suggestions&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;about&quot;&gt;About&lt;/button&gt;
       &lt;/nav&gt;
@@ -460,6 +503,10 @@
             &lt;label class=&quot;scripts&quot; title=&quot;Pages run their own JavaScript, with everything they load going through this file. Turn it off for simple, fast pages without scripts.&quot;&gt;
               &lt;input type=&quot;checkbox&quot; id=&quot;scriptsToggle&quot;&gt; Run site scripts in Private mode (beta)&lt;/label&gt;
           &lt;/div&gt;
+          &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Look&lt;/h4&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Skin&lt;/b&gt;&lt;span&gt;Colors for the app. Websites keep their own.&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+            &lt;div class=&quot;skins&quot; id=&quot;skins&quot;&gt;&lt;/div&gt;
+          &lt;/div&gt;
           &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Search&lt;/h4&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Search engine&lt;/b&gt;&lt;span&gt;Used when you type words instead of an address.&lt;/span&gt;&lt;/div&gt;
               &lt;select id=&quot;engine&quot; aria-label=&quot;Search engine&quot;&gt;&lt;/select&gt;&lt;/div&gt;
@@ -469,7 +516,7 @@
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;adToggle&quot; checked aria-label=&quot;Block ads and trackers&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
           &lt;/div&gt;
           &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Backup&lt;/h4&gt;
-            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Back up settings&lt;/b&gt;&lt;span&gt;Saves your bookmarks, history and settings to a file, to bring them back later or to another copy of this file. Your password isn't in it.&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Back up settings&lt;/b&gt;&lt;span&gt;Saves your bookmarks, history and settings to a file, to bring them back later or to another copy of this file. Your server password isn't in it; saved logins are, still locked with your main password.&lt;/span&gt;&lt;/div&gt;
               &lt;div style=&quot;display:flex;gap:6px;flex:none&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;backupSave&quot;&gt;Save backup&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;backupLoad&quot;&gt;Restore&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
           &lt;/div&gt;
         &lt;/section&gt;
@@ -491,6 +538,36 @@
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;gameToggle&quot; checked aria-label=&quot;Game while pages load&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Close the game when the page is ready&lt;/b&gt;&lt;span&gt;Goes straight to your page as soon as it has loaded. Off: the game stays until you close it (Esc or Close game).&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;gameAutoToggle&quot; aria-label=&quot;Close the game when the page is ready&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
+          &lt;/div&gt;
+        &lt;/section&gt;
+
+        &lt;section class=&quot;spane&quot; data-pane=&quot;vault&quot; hidden&gt;
+          &lt;h3&gt;Passwords&lt;/h3&gt;&lt;p class=&quot;note&quot;&gt;Keep your logins for sites here, locked with a main password. They're encrypted and stay in this browser; nothing is sent anywhere. On a site you have a login for, the key button in the toolbar fills it in.&lt;/p&gt;
+          &lt;div class=&quot;scard&quot; id=&quot;vaultLocked&quot;&gt;
+            &lt;p class=&quot;note&quot; id=&quot;vaultMsg&quot; style=&quot;margin-top:0&quot;&gt;&lt;/p&gt;
+            &lt;form id=&quot;vaultUnlock&quot; class=&quot;vrow&quot;&gt;
+              &lt;input type=&quot;password&quot; id=&quot;vaultPw&quot; placeholder=&quot;Main password&quot; autocomplete=&quot;off&quot; aria-label=&quot;Main password&quot;&gt;
+              &lt;input type=&quot;password&quot; id=&quot;vaultPw2&quot; placeholder=&quot;Type it again&quot; autocomplete=&quot;off&quot; aria-label=&quot;Main password again&quot; hidden&gt;
+              &lt;button type=&quot;submit&quot; id=&quot;vaultGo&quot;&gt;Unlock&lt;/button&gt;
+            &lt;/form&gt;
+            &lt;p class=&quot;err&quot; id=&quot;vaultErr&quot;&gt;&lt;/p&gt;
+            &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;vaultErase&quot; hidden&gt;Forgot it? Erase all saved passwords&lt;/button&gt;
+          &lt;/div&gt;
+          &lt;div id=&quot;vaultOpen&quot; hidden&gt;
+            &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Add a login&lt;/h4&gt;
+              &lt;form id=&quot;vaultAdd&quot; class=&quot;vgrid&quot;&gt;
+                &lt;input type=&quot;text&quot; id=&quot;vSite&quot; placeholder=&quot;Site, e.g. github.com&quot; autocomplete=&quot;off&quot; aria-label=&quot;Site&quot;&gt;
+                &lt;input type=&quot;text&quot; id=&quot;vUser&quot; placeholder=&quot;Username or email&quot; autocomplete=&quot;off&quot; aria-label=&quot;Username or email&quot;&gt;
+                &lt;div class=&quot;vpw&quot;&gt;&lt;input type=&quot;password&quot; id=&quot;vPass&quot; placeholder=&quot;Password&quot; autocomplete=&quot;new-password&quot; aria-label=&quot;Password&quot;&gt;
+                  &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;vGen&quot; title=&quot;Make a strong password&quot;&gt;Make one&lt;/button&gt;&lt;/div&gt;
+                &lt;button type=&quot;submit&quot;&gt;Save login&lt;/button&gt;
+              &lt;/form&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;scard&quot;&gt;
+              &lt;div class=&quot;vhead&quot;&gt;&lt;h4 id=&quot;vCount&quot;&gt;Saved logins&lt;/h4&gt;&lt;input type=&quot;text&quot; id=&quot;vSearch&quot; placeholder=&quot;Search&quot; aria-label=&quot;Search logins&quot;&gt;
+                &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;vaultLock&quot;&gt;Lock&lt;/button&gt;&lt;/div&gt;
+              &lt;div id=&quot;vList&quot;&gt;&lt;/div&gt;
+            &lt;/div&gt;
           &lt;/div&gt;
         &lt;/section&gt;
 
@@ -517,6 +594,9 @@
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Private-mode relay&lt;/b&gt;&lt;span id=&quot;techRelay&quot;&gt;&lt;/span&gt;&lt;/div&gt;
               &lt;select id=&quot;techRelayPick&quot; title=&quot;Relay for Private mode&quot;&gt;
                 &lt;option value=&quot;&quot;&gt;Your server's&lt;/option&gt;
+                &lt;option value=&quot;srv:https://simple-proxy-xsjo.onrender.com&quot;&gt;Render server&lt;/option&gt;
+                &lt;option value=&quot;srv:https://simple-proxy-1e6mua.fly.dev&quot;&gt;Fly.io server&lt;/option&gt;
+                &lt;option value=&quot;srv:https://simple-proxy-production-d7b6cc76.up.railway.app&quot;&gt;Railway server&lt;/option&gt;
                 &lt;option value=&quot;wss://wisp.freewisp.org/&quot;&gt;wisp.freewisp.org&lt;/option&gt;
                 &lt;option value=&quot;wss://anura.pro/&quot;&gt;anura.pro&lt;/option&gt;
               &lt;/select&gt;&lt;/div&gt;
@@ -2119,7 +2199,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;8addd3df16db&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T02:54Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;1142ab161215&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T03:27Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3348,6 +3428,7 @@ return api;
 
   // Shows the active tab: its page, or the home screen.
   function render() {
+    if (typeof drawFillBtn === 'function') drawFillBtn();
     var t = active();
     tabs.forEach(function (x) {
       x.el.querySelector('.t').textContent = x.frame ? (x.title || x.url.replace(/^https?:\/\//, '') || 'Loading…') : 'New tab';
@@ -3513,6 +3594,8 @@ return api;
     e.preventDefault();
     var picked = $('serverPick').value;
     var raw = picked === 'other' ? $('serverInput').value.trim() : picked, rawRelay = $('relayPick').value;
+    // One of your servers' relays: that server is the one used (its relay needs the password).
+    if (/^srv:/.test(rawRelay)) { raw = rawRelay.slice(4); rawRelay = ''; }
     var s = normalizeServer(raw), r = normalizeRelay(rawRelay);
     if (raw &amp;&amp; !s) { $('setupErr').textContent = &quot;The server doesn't look like a web address.&quot;; return; }
     if (rawRelay &amp;&amp; !r) { $('setupErr').textContent = &quot;The relay doesn't look like a wss:// address.&quot;; return; }
@@ -3568,7 +3651,21 @@ return api;
     toast('Now using ' + serverName(o) + '.');
   });
 
-  $('techRelayPick').addEventListener('change', function () {
+  $('techRelayPick').addEventListener('change', async function () {
+    if (/^srv:/.test(this.value)) {
+      var o = this.value.slice(4), pick = this;
+      if (o !== server) {
+        pick.disabled = true; toast('Checking ' + serverName(o) + '…');
+        var p = await serverCheck(o);
+        pick.disabled = false;
+        if (p) { pick.value = relayCustom || (SERVERS.indexOf(server) &gt;= 0 ? 'srv:' + server : ''); toast(p === OFFLINE ? serverName(o) + &quot; isn't answering right now, so nothing changed.&quot; : p); return; }
+        store(KEY.server, o); useServer(o);
+      }
+      relayCustom = ''; store(KEY.relay, null); awake = null;
+      if (curlReady) refreshTicket().then(function () { updateStatus(); if (settingsOpen) openSettings(); }, function () {});
+      toast('Private mode now uses the relay on ' + serverName(o) + '.');
+      return;
+    }
     relayCustom = this.value;
     store(KEY.relay, relayCustom || null);
     awake = null;
@@ -3871,6 +3968,8 @@ return api;
     if (e.origin === server) { var heard = tabForWindow(e.source); if (heard) heard.heardNav = heard.navId; }
     if (d.type === 'simple-proxy:key' &amp;&amp; e.origin === server) { handleKey(d); return; }
     if (d.type === 'simple-proxy:note' &amp;&amp; e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
+    if (d.type === 'simple-proxy:found' &amp;&amp; e.origin === server) { var ft = tabForWindow(e.source); if (ft &amp;&amp; ft.id === activeId) drawFound(d.r); return; }
+    if (d.type === 'simple-proxy:filled' &amp;&amp; e.origin === server) { var lt = tabForWindow(e.source); if (lt &amp;&amp; lt.id === activeId) filledNote(d.r); return; }
     if (e.origin !== server || d.type !== 'simple-proxy:location') return;
     // The page passes up the keys chosen in Settings.
     try { e.source.postMessage({ type: 'simple-proxy:keys', keys: boundKeys() }, server); } catch (x) {}
@@ -5296,7 +5395,7 @@ return api;
     var baseEl = doc.createElement('base');
     baseEl.setAttribute('href', base);
     var rt = doc.createElement('script');
-    rt.textContent = '(' + spRuntime.toString() + ')(' + safeJson(cfg) + ',' + spRewrite.toString() + ');';
+    rt.textContent = '(' + spRuntime.toString() + ')(' + safeJson(cfg) + ',' + spRewrite.toString() + ',' + spToolsFor.toString() + ');';
     doc.head.insertBefore(rt, doc.head.firstChild);
     doc.head.insertBefore(baseEl, rt);
     doc.head.insertBefore(csp, baseEl);
@@ -5591,6 +5690,8 @@ return api;
       case 'store': if (doc.origin) siteStore[doc.origin] = d.data; break;
       case 'hist': if (d.n &lt; 0) back(t); else forward(t); break;
       case 'key': if (t.id === activeId) handleKey(d); break;
+      case 'found': if (isTop &amp;&amp; t.id === activeId) drawFound(d.r); break;
+      case 'filled': if (isTop &amp;&amp; t.id === activeId) filledNote(d.r); break;
       case 'note': if (isTop &amp;&amp; t.id === activeId) toast(String(d.text || '')); break;
       case 'log': if (DEBUG) console.log('[page ' + (doc.url || '').slice(0, 80) + '] ' + String(d.text || '')); break;
       case 'ws-open': frameSocket(t, doc, d); break;
@@ -5835,9 +5936,10 @@ return api;
   // storage) and passes everything it loads (fetch, XHR, WebSockets, scripts,
   // styles, images) to curl in this file. Copied into each page, so it must not use
   // anything outside itself.
-  function spRuntime(CFG, spRewrite) {
+  function spRuntime(CFG, spRewrite, spToolsFor) {
     'use strict';
     var W = window, D = document, P = W.parent, token = CFG.token;
+    var spTools = spToolsFor(W);
     // Runs a script kept out of the page's HTML (see pageScript), as a script element right
     // after the one calling this, so it runs at once, in order, like the original.
     var bigScripts = CFG.big || {};
@@ -5961,6 +6063,8 @@ return api;
       else if (d.op === 'keys') { if (Array.isArray(d.v)) spKeys = d.v; }
       else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
       else if (d.op === 'mute') spSetMute(!!d.v);
+      else if (d.op === 'find') post({ op: 'found', r: spTools.find(String(d.q || ''), !!d.back) });
+      else if (d.op === 'fill') post({ op: 'filled', r: spTools.fill(d.user, d.pass) });
       else if (d.op === 'debugEval' &amp;&amp; CFG.debug) {
         var res; try { res = String((0, eval)(String(d.code))); } catch (x) { res = 'ERR ' + x; }
         post({ op: 'log', text: 'eval: ' + res.slice(0, 6000) });
@@ -7578,7 +7682,7 @@ return api;
       if (typeof k !== 'string') return;
       var low = k.length === 1 ? k.toLowerCase() : k;
       var pos = e.code &amp;&amp; /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
-      var hit = (ctrl &amp;&amp; !alt &amp;&amp; low === 'l') ||
+      var hit = (ctrl &amp;&amp; !alt &amp;&amp; (low === 'l' || low === 'f')) ||
         (alt &amp;&amp; !ctrl &amp;&amp; (spKeys.indexOf(low) &gt;= 0 || (pos &amp;&amp; spKeys.indexOf(pos) &gt;= 0)));
       if (!hit) return;
       e.preventDefault(); e.stopImmediatePropagation();
@@ -7676,6 +7780,7 @@ return api;
     ['vpn', 'v', 'VPN on or off'],
     ['full', 'f', 'Full screen'],
     ['inspect', 'i', 'Inspect the page'],
+    ['find', 'k', 'Find in page (Ctrl+F works too)'],
     ['hide', 'b', 'Hide screen (choose what it does below)'],
   ];
   // Only these work in this copy (null: all of them).
@@ -7890,6 +7995,284 @@ return api;
 
   // Returns true when the key was a shortcut (so the page shouldn't also get it).
   // What each shortcut does. A copy of this file made for one game adds its own.
+  /* ------------------------------------------------- find in page, fill in logins */
+  // Runs inside a page (Private mode passes it to the page's runtime; pages without scripts
+  // are reached directly, and Full mode's client.js has the same steps).
+  function spToolsFor(W) {
+    var D = W.document, realFind = W.find, q0 = '', at = 0;
+    function count(q) {
+      var txt = ((D.body &amp;&amp; D.body.innerText) || '').toLowerCase(), ql = q.toLowerCase(), n = 0, i = 0;
+      while ((i = txt.indexOf(ql, i)) &gt;= 0) { n++; i += ql.length; if (n &gt; 9999) break; }
+      return n;
+    }
+    function find(q, back) {
+      var sel = W.getSelection();
+      if (!q) { q0 = ''; at = 0; try { sel.removeAllRanges(); } catch (e) {} return { n: 0, i: 0 }; }
+      var n = count(q);
+      if (q !== q0) { q0 = q; at = 0; back = false; try { sel.removeAllRanges(); } catch (e) {} }
+      var ok = false;
+      try { ok = realFind.call(W, q, false, !!back, true, false, false, false); } catch (e) {}
+      if (!ok || !n) return { n: n, i: 0 };
+      at = back ? (at &lt;= 1 ? n : at - 1) : (at &gt;= n ? 1 : at + 1);
+      try {
+        var rg = sel.getRangeAt(0), r = rg.getBoundingClientRect();
+        if (r.top &lt; 0 || r.bottom &gt; W.innerHeight) (rg.startContainer.parentElement || D.body).scrollIntoView({ block: 'center' });
+      } catch (e) {}
+      return { n: n, i: at };
+    }
+    function shown(el) { var r = el.getBoundingClientRect(); return r.width &gt; 0 &amp;&amp; r.height &gt; 0; }
+    function put(el, v) {
+      if (!el || v == null) return;
+      try { el.focus(); } catch (e) {}
+      Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype, 'value').set.call(el, String(v));
+      el.dispatchEvent(new W.Event('input', { bubbles: true }));
+      el.dispatchEvent(new W.Event('change', { bubbles: true }));
+    }
+    function fill(user, pass) {
+      var ins = [].slice.call(D.querySelectorAll('input')).filter(shown);
+      var pw = ins.filter(function (el) { return (el.type || '').toLowerCase() === 'password'; })[0] || null;
+      var texts = ins.filter(function (el) { return /^(text|email|tel|)$/i.test(el.getAttribute('type') || ''); });
+      var u = null;
+      if (pw) { for (var i = texts.length - 1; i &gt;= 0; i--) if (texts[i].compareDocumentPosition(pw) &amp; 4) { u = texts[i]; break; } }
+      else u = texts.filter(function (el) { return /user|email|login|account|name/i.test([el.name, el.id, el.autocomplete, el.placeholder].join(' ')); })[0] || texts[0] || null;
+      if (user) put(u, user);
+      if (pass) put(pw, pass);
+      return { user: !!(u &amp;&amp; user), pass: !!(pw &amp;&amp; pass) };
+    }
+    return { find: find, fill: fill };
+  }
+  function pageOpen() { var t = active(); return !!(t &amp;&amp; t.url &amp;&amp; !settingsOpen &amp;&amp; (t.frame || t.doc)); }
+  // Sends find/fill to the page in the tab.
+  function toPage(t, op, extra) {
+    if (!t) return false;
+    if (t.doc &amp;&amp; t.doc.alive) { var m = { sp: t.doc.token, op: op }; Object.keys(extra).forEach(function (k) { m[k] = extra[k]; }); t.doc.send(m); return true; }
+    if (t.mode === 'server' &amp;&amp; t.frame) {
+      var n = { type: 'simple-proxy:' + op }; Object.keys(extra).forEach(function (k) { n[k] = extra[k]; });
+      try { t.frame.contentWindow.postMessage(n, server); return true; } catch (e) { return false; }
+    }
+    var w = null; try { w = t.frame &amp;&amp; t.frame.contentWindow; if (w &amp;&amp; !w.document) w = null; } catch (e) { w = null; }
+    if (!w) return false;
+    if (!w.__spTools) w.__spTools = spToolsFor(w);
+    var r = op === 'find' ? w.__spTools.find(extra.q, extra.back) : w.__spTools.fill(extra.user, extra.pass);
+    if (op === 'find') drawFound(r); else filledNote(r);
+    return true;
+  }
+  var findTimer = 0;
+  function openFind() {
+    if (!pageOpen()) { toast('Open a page first, then find words on it.', true); return; }
+    $('findBar').hidden = false;
+    $('findInput').focus(); $('findInput').select();
+    if ($('findInput').value) findGo(false);
+  }
+  function closeFind() {
+    if ($('findBar').hidden) return;
+    $('findBar').hidden = true; $('findCount').textContent = '';
+    toPage(active(), 'find', { q: '', back: false });
+  }
+  function findGo(back) {
+    var q = $('findInput').value;
+    if (!q) { $('findCount').textContent = ''; toPage(active(), 'find', { q: '', back: false }); return; }
+    if (!toPage(active(), 'find', { q: q, back: !!back })) $('findCount').textContent = &quot;Can't search this page&quot;;
+  }
+  function drawFound(r) {
+    if ($('findBar').hidden || !r) return;
+    $('findCount').textContent = !$('findInput').value ? '' : r.n ? (r.i || 1) + ' of ' + r.n : 'No matches';
+  }
+  $('findInput').addEventListener('input', function () { clearTimeout(findTimer); findTimer = setTimeout(function () { findGo(false); }, 160); });
+  $('findInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(findTimer); findGo(e.shiftKey); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+  });
+  $('findNext').addEventListener('click', function () { findGo(false); });
+  $('findPrev').addEventListener('click', function () { findGo(true); });
+  $('findClose').addEventListener('click', closeFind);
+
+  /* ------------------------------------------------- skins */
+  var SKINS = [['dark', 'Dark', '#0f1115', '#5b8cff'], ['midnight', 'Midnight', '#0b1020', '#6aa0ff'], ['forest', 'Forest', '#0d1410', '#4cc38a'],
+               ['grape', 'Grape', '#120f1a', '#a77bff'], ['sunset', 'Sunset', '#17100e', '#ff8a5b'], ['ocean', 'Ocean', '#08161a', '#2ec4d6'],
+               ['light', 'Light', '#f4f5f8', '#3567e6'], ['contrast', 'High contrast', '#000000', '#ffd400']];
+  var KEY_SKIN = 'simpleProxyCurl.skin';
+  function setSkin(id) {
+    if (!SKINS.some(function (k) { return k[0] === id; })) id = 'dark';
+    if (id === 'dark') delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin = id;
+    document.querySelectorAll('#skins button').forEach(function (b) { b.classList.toggle('on', b.dataset.skin === id); });
+  }
+  SKINS.forEach(function (k) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.dataset.skin = k[0];
+    b.innerHTML = '&lt;i style=&quot;background:linear-gradient(135deg,' + k[2] + ' 55%,' + k[3] + ' 55%)&quot;&gt;&lt;/i&gt;' + esc(k[1]);
+    b.addEventListener('click', function () { setSkin(k[0]); store(KEY_SKIN, k[0] === 'dark' ? null : k[0]); });
+    $('skins').appendChild(b);
+  });
+  setSkin(load(KEY_SKIN) || 'dark');
+
+  /* ------------------------------------------------- password vault */
+  // Logins encrypted with AES-GCM. The key comes from your main password (PBKDF2, 250,000
+  // rounds) and is only kept in memory while unlocked.
+  var KEY_VAULT = 'simpleProxyCurl.vault';
+  var vault = { key: null, salt: '', items: null, lockAt: 0, shown: {} };
+  var memVault = null;   // copies that can't save keep the vault here until closed
+  function b64(u8) { var s = ''; for (var i = 0; i &lt; u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); }
+  function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i &lt; b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function vaultSaved() { try { var v = JSON.parse(load(KEY_VAULT) || memVault || 'null'); return v &amp;&amp; v.salt &amp;&amp; v.data ? v : null; } catch (e) { return null; } }
+  async function vaultKey(pw, salt) {
+    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(salt), iterations: 250000, hash: 'SHA-256' }, base,
+      { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function vaultWrite() {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, vault.key, new TextEncoder().encode(JSON.stringify(vault.items)));
+    var text = JSON.stringify({ v: 1, salt: vault.salt, iv: b64(iv), data: b64(new Uint8Array(data)) });
+    memVault = text; store(KEY_VAULT, text);
+  }
+  function vaultTouch() { vault.lockAt = Date.now() + 30 * 60 * 1000; }
+  function vaultLock() { vault.key = null; vault.items = null; vault.shown = {}; drawVault(); render(); }
+  setInterval(function () { if (vault.key &amp;&amp; Date.now() &gt; vault.lockAt) vaultLock(); }, 60000);
+  function siteOf(x) { x = String(x || '').trim().toLowerCase(); try { return new URL(/^[a-z]+:\/\//.test(x) ? x : 'https://' + x).hostname.replace(/^www\./, ''); } catch (e) { return x; } }
+  function siteMatches(item, url) { var h = siteOf(url), s = siteOf(item.site); return !!s &amp;&amp; (h === s || h.slice(-(s.length + 1)) === '.' + s); }
+  function drawVault() {
+    var saved = vaultSaved(), open = !!vault.key;
+    $('vaultLocked').hidden = open; $('vaultOpen').hidden = !open;
+    if (!open) {
+      $('vaultPw2').hidden = !!saved;
+      $('vaultGo').textContent = saved ? 'Unlock' : 'Create';
+      $('vaultErase').hidden = !saved;
+      $('vaultMsg').textContent = saved ? 'Your saved logins are locked. Enter your main password to see them.'
+        : &quot;Choose a main password to start. Make it one you'll remember: it can't be reset, and without it the saved logins can't be opened.&quot; +
+          (canStore ? '' : &quot; This copy can't save anything, so logins are kept only until you close it.&quot;);
+      return;
+    }
+    var q = $('vSearch').value.trim().toLowerCase();
+    var list = vault.items.map(function (it, i) { return { it: it, i: i }; })
+      .filter(function (x) { return !q || (x.it.site + ' ' + x.it.user).toLowerCase().indexOf(q) &gt;= 0; })
+      .sort(function (a, b) { return siteOf(a.it.site).localeCompare(siteOf(b.it.site)); });
+    $('vCount').textContent = vault.items.length === 1 ? '1 saved login' : vault.items.length + ' saved logins';
+    var box = $('vList'); box.innerHTML = '';
+    if (!list.length) { box.innerHTML = '&lt;p class=&quot;note&quot;&gt;' + (vault.items.length ? 'No logins match.' : 'No logins yet. Add one above.') + '&lt;/p&gt;'; return; }
+    list.forEach(function (x) {
+      var row = document.createElement('div'); row.className = 'vitem';
+      row.innerHTML = '&lt;div class=&quot;vw&quot;&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;va&quot;&gt;' +
+        '&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;fill&quot;&gt;Fill&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;user&quot;&gt;Copy name&lt;/button&gt;' +
+        '&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;pass&quot;&gt;Copy password&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;show&quot;&gt;&lt;/button&gt;' +
+        '&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;edit&quot;&gt;Edit&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;del&quot;&gt;Delete&lt;/button&gt;&lt;/div&gt;';
+      row.querySelector('b').textContent = siteOf(x.it.site) || x.it.site;
+      var sub = row.querySelector('.vw span');
+      sub.textContent = (x.it.user || '(no username)') + ' · ';
+      var pw = document.createElement('code'); pw.textContent = vault.shown[x.i] ? x.it.pass : '••••••••'; sub.appendChild(pw);
+      row.querySelector('[data-a=show]').textContent = vault.shown[x.i] ? 'Hide' : 'Show';
+      row.addEventListener('click', function (e) {
+        var a = e.target.dataset &amp;&amp; e.target.dataset.a; if (!a) return;
+        vaultTouch();
+        if (a === 'fill') fillLogin(x.it);
+        else if (a === 'user') copyText(x.it.user, 'Username copied.');
+        else if (a === 'pass') copyText(x.it.pass, 'Password copied.');
+        else if (a === 'show') { vault.shown[x.i] = !vault.shown[x.i]; drawVault(); }
+        else if (a === 'edit') { $('vSite').value = x.it.site; $('vUser').value = x.it.user; $('vPass').value = x.it.pass; $('vPass').type = 'text'; $('vSite').focus(); }
+        else if (a === 'del') {
+          if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Sure?'; return; }
+          vault.items.splice(x.i, 1); vault.shown = {};
+          vaultWrite().then(function () { drawVault(); render(); toast('Login deleted.', true); });
+        }
+      });
+      box.appendChild(row);
+    });
+  }
+  function copyText(text, done) {
+    var ok = function () { toast(done, true); };
+    var fallback = function () {
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); ok(); } catch (e) { toast(&quot;Couldn't copy here.&quot;, true); }
+      ta.remove();
+    };
+    if (navigator.clipboard &amp;&amp; navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
+  }
+  function fillLogin(it) {
+    var t = active();
+    if (!t || !t.url) { toast('Open the login page first, then press Fill.', true); return; }
+    if (!siteMatches(it, t.url)) { toast('This login is for ' + siteOf(it.site) + ', but the page is ' + siteOf(t.url) + &quot;, so it wasn't filled in.&quot;, true); return; }
+    closeSettings();
+    if (!toPage(t, 'fill', { user: it.user || '', pass: it.pass || '' })) toast(&quot;Couldn't reach this page to fill in the login.&quot;, true);
+  }
+  function filledNote(r) {
+    if (!r) return;
+    toast(r.pass &amp;&amp; r.user ? 'Filled in your username and password.' : r.pass ? 'Filled in your password.' : r.user ? 'Filled in your username.' :
+      &quot;There's no login box on this page right now.&quot;, true);
+  }
+  function vaultMatches() { var t = active(); return vault.key &amp;&amp; t &amp;&amp; t.url ? vault.items.filter(function (it) { return siteMatches(it, t.url); }) : []; }
+  var findFor = '';
+  function drawFillBtn() {
+    if (!vault) return;               // render() can run before this part of the file has
+    var t = active(), saved = !!vaultSaved(), m = vaultMatches();
+    var here = t ? t.id + ' ' + t.url : '';
+    if (here !== findFor) { findFor = here; $('findCount').textContent = ''; }
+    $('fillBtn').hidden = !saved || !t || !t.url || (!!vault.key &amp;&amp; !m.length);
+    $('fillBtn').title = !vault.key ? 'Unlock your saved logins' : m.length === 1 ? 'Fill in your login (' + (m[0].user || siteOf(m[0].site)) + ')' : 'Choose a saved login for this site';
+  }
+  $('fillBtn').addEventListener('click', function () {
+    var m = vaultMatches();
+    if (vault.key &amp;&amp; m.length === 1) { vaultTouch(); fillLogin(m[0]); return; }
+    openSettings('vault');
+    if (vault.key) { $('vSearch').value = siteOf(active().url); drawVault(); } else $('vaultPw').focus();
+  });
+  $('vaultUnlock').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var pw = $('vaultPw').value, saved = vaultSaved();
+    $('vaultErr').textContent = '';
+    if (!pw) { $('vaultPw').focus(); return; }
+    if (!saved) {
+      if (pw.length &lt; 6) { $('vaultErr').textContent = 'Use at least 6 characters.'; return; }
+      if (pw !== $('vaultPw2').value) { $('vaultErr').textContent = &quot;The two passwords don't match.&quot;; $('vaultPw2').focus(); return; }
+    }
+    $('vaultGo').disabled = true;
+    try {
+      if (!saved) {
+        vault.salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+        vault.key = await vaultKey(pw, vault.salt); vault.items = [];
+        await vaultWrite();
+      } else {
+        var key = await vaultKey(pw, saved.salt);
+        var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(saved.iv) }, key, unb64(saved.data));
+        vault.items = JSON.parse(new TextDecoder().decode(plain)); vault.key = key; vault.salt = saved.salt;
+      }
+      vaultTouch();
+      $('vaultPw').value = ''; $('vaultPw2').value = '';
+      drawVault(); render();
+    } catch (err) {
+      $('vaultErr').textContent = saved ? 'Wrong main password.' : &quot;Couldn't set up saved logins here.&quot;;
+    } finally { $('vaultGo').disabled = false; }
+  });
+  $('vaultErase').addEventListener('click', function () {
+    if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'Erase every saved login? Click again'; return; }
+    this.dataset.sure = ''; this.textContent = 'Forgot it? Erase all saved passwords';
+    memVault = null; store(KEY_VAULT, null); vaultLock(); toast('Saved logins erased.', true);
+  });
+  $('vaultLock').addEventListener('click', function () { vaultLock(); toast('Saved logins locked.', true); });
+  $('vSearch').addEventListener('input', drawVault);
+  $('vGen').addEventListener('click', function () {
+    var cs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&amp;*?-_', r = crypto.getRandomValues(new Uint32Array(18)), out = '';
+    for (var i = 0; i &lt; r.length; i++) out += cs[r[i] % cs.length];
+    $('vPass').value = out; $('vPass').type = 'text';
+  });
+  $('vaultAdd').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var site = $('vSite').value.trim(), user = $('vUser').value.trim(), pass = $('vPass').value;
+    if (!site) { $('vSite').focus(); return; }
+    if (!pass) { $('vPass').focus(); return; }
+    vaultTouch();
+    var same = vault.items.findIndex(function (it) { return siteOf(it.site) === siteOf(site) &amp;&amp; it.user === user; });
+    var item = { site: siteOf(site) || site, user: user, pass: pass, at: Date.now() };
+    if (same &gt;= 0) vault.items[same] = item; else vault.items.push(item);
+    vault.shown = {};
+    vaultWrite().then(function () {
+      $('vSite').value = ''; $('vUser').value = ''; $('vPass').value = ''; $('vPass').type = 'password';
+      drawVault(); render();
+      toast(same &gt;= 0 ? 'Login updated.' : 'Login saved.', true);
+    }, function () { toast(&quot;Couldn't save the login.&quot;, true); });
+  });
+  drawVault();
+
   var KEY_DO = {
     address: function () { focusAddress(); },
     back: function () { leaveOverlays(); back(); },
@@ -7906,6 +8289,7 @@ return api;
     vpn: function () { setVpnOn(!vpn.on); },
     full: function () { toggleFull(); },
     inspect: function () { inspect(); },
+    find: function () { openFind(); },
     hide: function () { hideScreen(); },
   };
   // Shortcuts that work before the file is set up.
@@ -7916,6 +8300,7 @@ return api;
     var key = k.key;
     if (typeof key !== 'string' || !key) return false;
     if (k.ctrl &amp;&amp; !k.alt &amp;&amp; (key === 'l' || key === 'L')) { if (!configured) return false; focusAddress(); return true; }
+    if (k.ctrl &amp;&amp; !k.alt &amp;&amp; (key === 'f' || key === 'F')) { if (!configured || !pageOpen()) return false; openFind(); return true; }
     if (!k.alt || k.ctrl || !keysOn) return false;
     // Alt+letter can arrive as another character on some keyboards; pages send the key's position too.
     var a = keyAction(key);
@@ -8424,7 +8809,8 @@ return api;
     $('techServerPick').hidden = SERVERS.indexOf(server) &lt; 0;
     $('techServerPick').value = server;
     $('techRelayPick').options[0].textContent = server ? &quot;Your server's (&quot; + serverName(server).replace(/ \(.*\)$/, '') + ')' : &quot;Your server's&quot;;
-    $('techRelayPick').value = relayCustom;
+    $('techRelayPick').value = relayCustom || (SERVERS.indexOf(server) &gt;= 0 ? 'srv:' + server : '');
+    $('techRelayPick').options[0].hidden = !relayCustom &amp;&amp; SERVERS.indexOf(server) &gt;= 0;
     drawRelayText();
     drawExp(); drawAds();
     showPane(pane || currentPane);
