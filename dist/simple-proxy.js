@@ -7953,6 +7953,24 @@ return api;
     });
   });
 
+  // A copy made for one of the owner's game pages says it's open every 20 seconds (and whether
+  // it's in front), so the owner's Admin View can show who's playing right now.
+  var HERE_APP = '';
+  function sayHere(first) {
+    var base = (server || (typeof SERVERS !== 'undefined' && SERVERS[0]) || '').replace(/\/+$/, '');
+    if (!HERE_APP || !base) return;
+    var body = JSON.stringify({ app: HERE_APP, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : 'Playing', first: !!first });
+    fetch(base + '/__proxy/here', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, cache: 'no-store', credentials: 'omit' })
+      .catch(function () {
+        try { var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'); ws.onopen = function () { ws.send(body); setTimeout(function () { ws.close(); }, 2000); }; ws.onerror = function () {}; } catch (e) {}
+      });
+  }
+  if (HERE_APP) {
+    setTimeout(function () { sayHere(true); }, 3000);
+    setInterval(sayHere, 20000);
+    document.addEventListener('visibilitychange', function () { sayHere(); });
+  }
+
   var gamesOpen = false;
   function openGames() {
     closeSettings();

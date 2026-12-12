@@ -65,9 +65,11 @@ swap('<div class="toast" id="toast" hidden></div>',
   'right-click it in Files, then <b>Open with</b> → <b>Chrome</b>.</p></div></noscript>\n' +
   '<div id="gq" class="fade" title="How sharp the game looks. Sharper is slower.">Graphics' +
   '<button type="button" data-q="fast">Fast</button><button type="button" data-q="normal">Normal</button>' +
-  '<button type="button" data-q="sharp">Sharp</button><small><span class="kname" data-act="graphics">Alt+G</span> · <span class="kname" data-act="settings">Alt+S</span> settings</small></div>\n' +
+  '<button type="button" data-q="sharp">Sharp</button><button type="button" id="gqSug" title="Suggest new features or maps">💡 Suggest</button>' +
+  '<small><span class="kname" data-act="graphics">Alt+G</span> · <span class="kname" data-act="settings">Alt+S</span> settings</small></div>\n' +
   '<div id="credit">Unofficial launcher. ' + (G.by ? NAME + ' is from ' + G.by + ', based on Madalin Games. ' : NAME + ' is made by Madalin Games. ') +
-  '<a href="https://www.madalingames.com/" target="_blank" rel="noopener">madalingames.com</a></div>');
+  '<a href="https://www.madalingames.com/" target="_blank" rel="noopener">madalingames.com</a>' +
+  ' · Got an idea? <a href="#" id="credSug">Suggest a new feature or map</a></div>');
 swap("full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history'",
      "full: 'simpleProxyCurl." + G.keys + "Full', history: 'simpleProxyCurl." + G.keys + "History'");
 swap('Full screen. Press Alt+F to show the tabs again.', 'Full screen. Press Esc to leave it.', true);
@@ -118,6 +120,13 @@ swap('  function closeSettings() {\n', '  function closeSettings() {\n' +
 swap("var UPDATE_FROM = '';", 'var UPDATE_FROM = ' + JSON.stringify(G.file || '') + ';');
 // Suggestions say which page they came from.
 swap("var SUGGEST_FROM = 'proxy';", 'var SUGGEST_FROM = ' + JSON.stringify(G.keys) + ';');
+// Says it's open, so the owner's Admin View shows who's playing.
+swap("var HERE_APP = '';", "var HERE_APP = 'msc';");
+// The suggestions pane is about the game: new features, maps, problems.
+swap('<h3>Suggestions</h3><p class="note">Ideas, problems, a site that doesn\'t work: write it here and it goes straight to the owner.</p>',
+  '<h3>Suggestions</h3><p class="note">Ideas for <b>new features</b>, <b>new maps or cars</b>, or a problem you found: write it here and it goes straight to the owner. Every suggestion is read.</p>');
+swap('placeholder="Your suggestion or the problem you found. For a site that doesn\'t work, put its address."',
+  'placeholder="Example: a map with a giant loop, or a button to restart the race"');
 swap('  function open(input) {\n', '  function open(input) {\n    if (gameOnly) return;\n');
 swap('  function closeTab(t) {\n', '  function closeTab(t) {\n    if (gameOnly) return;\n');
 swap('  function newTab(input, tabMode, background) {\n',
@@ -188,6 +197,9 @@ swap('  // What each shortcut does. A copy of this file made for one game adds i
     setQuality(q);
     gameKeyboard();
   });
+  function openSuggest(e) { if (e) e.preventDefault(); openSettings('suggest'); setTimeout(function () { var t = $('suggText'); if (t) t.focus(); }, 50); }
+  $('gqSug').addEventListener('click', openSuggest);
+  $('credSug').addEventListener('click', openSuggest);
   $('setQuality').addEventListener('click', function (e) { var q = e.target && e.target.dataset && e.target.dataset.q; if (q) setQuality(q); });
   $('setFull').addEventListener('click', function () { closeSettings(); toggleFull(); });
   $('setMute').addEventListener('click', function () { var t = active(); setMuted(t, !(t || {}).muted); this.textContent = (t || {}).muted ? 'Unmute' : 'Mute'; });
