@@ -946,6 +946,7 @@
       ticketAt = Date.now();
       return direct;
     }
+    if (r.status === 403) { showBlocked(text); throw new Error(text || 'The owner has blocked this computer'); }
     if (r.status === 401) throw new Error('Wrong password for ' + serverHost + '. Use "Change server" in Settings (Alt+S) → Technical to fix it');
     if (r.status === 429) throw new Error(text || 'Too many wrong passwords. Try again in a few minutes');
     ticketAt = Date.now();
@@ -2134,6 +2135,7 @@
       var text = (await r.text()).trim();
       clearTimeout(limit);
       if (r.status === 401) return 'Wrong password.';
+      if (r.status === 403) { showBlocked(text); return text || 'The owner has blocked this computer.'; }
       if (r.status === 429) return text || 'Too many wrong passwords. Try again in a few minutes.';
       if (r.ok && text === 'open') return "This server has no password set, so it can't lock this file. Set PROXY_PASSWORD on the server first.";
       if (r.ok && text) return '';
@@ -7021,6 +7023,17 @@
   // A copy made for one of the owner's game pages says it's open every 20 seconds (and whether
   // it's in front), so the owner's Admin View can show who's playing right now.
   var HERE_APP = '';
+  // The owner blocked this address (from their Admin View): say so over the whole page.
+  function showBlocked(text) {
+    if (document.getElementById('spBlocked')) return;
+    var d = document.createElement('div');
+    d.id = 'spBlocked';
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#0f1115;color:#e6e8ee;font:16px/1.5 system-ui,sans-serif;padding:24px;text-align:center';
+    d.innerHTML = '<div><div style="font-size:42px">⛔</div><h2 style="margin:8px 0">Blocked</h2><p style="color:#9aa1b2;max-width:420px"></p></div>';
+    d.querySelector('p').textContent = text || 'The owner has blocked this computer.';
+    document.body.appendChild(d);
+    try { tabs.forEach(function (t) { if (t.frame) t.frame.remove(); }); } catch (e) {}
+  }
   var hereAt = '';
   function sayHere(first) {
     if (!HERE_APP) return;
@@ -7032,13 +7045,13 @@
       var base = list[i];
       if (!base) return;
       fetch(base + '/__proxy/here', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, cache: 'no-store', credentials: 'omit' })
-        .then(function (r) { if (r.ok) hereAt = base; else next(i + 1); }, function () {
+        .then(function (r) { if (r.status === 403) { hereAt = base; r.text().then(showBlocked); } else if (r.ok) hereAt = base; else next(i + 1); }, function () {
           // Some networks block ordinary requests but let live connections through.
           try {
             var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'), done = false;
             var fail = function () { if (!done) { done = true; next(i + 1); } };
             ws.onopen = function () { ws.send(body); };
-            ws.onmessage = function () { done = true; hereAt = base; ws.close(); };
+            ws.onmessage = function (e) { done = true; hereAt = base; ws.close(); try { var m = JSON.parse(e.data); if (m.status === 403) showBlocked(m.text); } catch (x) {} };
             ws.onerror = ws.onclose = fail;
             setTimeout(function () { try { ws.close(); } catch (e) {} fail(); }, 8000);
           } catch (e) { next(i + 1); }
