@@ -880,6 +880,8 @@ function noteHere(req, raw) {
   const map = o.app === 'sp' ? usage : appUsage[o.app];
   if (!map) return { status: 400, text: 'Unknown app.' };
   if (isBlocked(o.app, req)) return { status: 403, text: BLOCKED_TEXT[o.app], blocked: true };
+  // Simple Proxy users only count once they've logged in to this server.
+  if (o.app === 'sp' && PASSWORD && !(/^[0-9a-f]{64}$/.test(o.key || '') && safeEqual(o.key, AUTH_TOKEN))) return { status: 401, text: 'Log in first.' };
   const u = userOf(req, map);
   u.here = Date.now();
   if (o.first) u.visits = (u.visits || 0) + 1;

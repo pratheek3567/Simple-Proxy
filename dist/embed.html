@@ -2154,7 +2154,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;f01804b12793&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T18:40Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;c8eac4800f13&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T18:47Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3580,6 +3580,7 @@ return api;
     if (canReload &amp;&amp; keep) { location.reload(); return; } // start again with the new server
     // Can't save or reload here (a reload would forget it, or come back empty): switch over in place.
     server = s; serverHost = s.replace(/^https?:\/\//, ''); token = key; configured = true; relayCustom = r;
+    setTimeout(function () { sayHere(true); }, 500);
     if (!server &amp;&amp; mode === 'server') { mode = 'curl'; store(KEY.mode, mode); }
     awake = null;
     $('passInput').value = '';
@@ -8753,8 +8754,10 @@ return api;
   }
   function sayHere(first) {
     if (!HERE_APP) return;
+    // Simple Proxy only shows up in the owner's Admin View once you've logged in.
+    if (HERE_APP === 'sp' &amp;&amp; !(configured &amp;&amp; token)) return;
     var list = hereServers();
-    var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first });
+    var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, key: HERE_APP === 'sp' ? token : undefined, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first });
     // The first server that answers gets it (and the next ones too); the others are tried in turn.
     (function next(i) {
       var base = list[i];
