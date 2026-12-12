@@ -361,6 +361,7 @@
         <select id="serverPick" title="Server">
           <option value="https://simple-proxy-xsjo.onrender.com">Server: Render (main)</option>
           <option value="https://simple-proxy-1e6mua.fly.dev">Server: Fly.io (backup)</option>
+          <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Server: Railway (backup)</option>
           <option value="other">Server: another address…</option>
         </select>
         <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com (or empty)" autocomplete="off">
@@ -509,6 +510,7 @@
               <select id="techServerPick" title="Server">
                 <option value="https://simple-proxy-xsjo.onrender.com">Render (main)</option>
                 <option value="https://simple-proxy-1e6mua.fly.dev">Fly.io (backup)</option>
+                <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Railway (backup)</option>
               </select>
               <button type="button" class="ghost" id="changeBtn">Change server</button></div>
             <div class="srow"><div class="what"><b>Private-mode relay</b><span id="techRelay"></span></div>
@@ -580,7 +582,7 @@
   // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
   // Your servers, in order. Same password on each: when one doesn't answer, the next is used.
-  var SERVERS = [DEFAULT_SERVER, 'https://simple-proxy-1e6mua.fly.dev'];
+  var SERVERS = [DEFAULT_SERVER, 'https://simple-proxy-1e6mua.fly.dev', 'https://simple-proxy-production-d7b6cc76.up.railway.app'];
   // A slow, salted fingerprint of the password (made by tools/set-password.js), so this file
   // asks for the password even when no server answers and it goes through public relays.
   var PW_CHECK = /*PW_CHECK*/null;
@@ -1029,6 +1031,7 @@
   function serverName(s) {
     if (s === SERVERS[0]) return 'Render (main server)';
     if (s === SERVERS[1]) return 'Fly.io (backup server)';
+    if (s === SERVERS[2]) return 'Railway (backup server)';
     return s ? s.replace(/^https?:\/\//, '') : 'No server';
   }
   // Switch to another of your servers in place (same password).
