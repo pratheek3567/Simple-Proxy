@@ -708,11 +708,78 @@ const isBlocked = (app, req) => !!(blocked[app] && blocked[app][clientAddress(re
 function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify(blocked), () => {}); }
 // Admin View's changes: {op: 'block' | 'unblock' | 'forget', app, address}.
 function adminOp(o) {
+  // Help: the owner offers to help one Simple Proxy browser. It's asked on its next check-in.
+  if (o.op === 'help' && /^[a-z0-9]{8,32}$/.test(o.client || '') && /^[0-9a-f]{24}$/.test(o.room || '')) {
+    helpWanted.set(o.client, { room: o.room, t: Date.now() });
+    helpRooms.set(o.room, { t: Date.now(), owner: null, user: null });
+    return;
+  }
   const app = BLOCK_APPS.includes(o.app) ? o.app : '', address = String(o.address || '').slice(0, 100);
   if (!app || !address) return;
   if (o.op === 'block') { blocked[app][address] = { t: Date.now() }; saveBlocked(); }
   else if (o.op === 'unblock') { delete blocked[app][address]; saveBlocked(); }
   else if (o.op === 'forget') (app === 'sp' ? usage : appUsage[app]).delete(address);
+}
+
+/* ---------------------------------------------- remote help (Admin View <-> a Simple Proxy file) */
+// The owner asks to help someone. Their file asks them; only if they agree does it share its own
+// tab (the browser asks them too), and only then can the owner see it, and click and type in it
+// if they also allowed that. Both sides connect to /wisp/help/ with the room's id; the server
+// passes messages between them (pictures of the tab one way, the owner's clicks the other).
+const HELP_ASK_MS = 3 * 60 * 1000;
+const helpWanted = new Map();   // browser id -> { room, t }
+const helpRooms = new Map();    // room -> { t, owner, user }
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of helpWanted) if (now - v.t > HELP_ASK_MS) helpWanted.delete(k);
+  for (const [k, v] of helpRooms) if (!v.owner && !v.user && now - v.t > HELP_ASK_MS * 2) helpRooms.delete(k);
+}, 60000).unref();
+let helpWs = null;
+function helpSocket(req, socket, head) {
+  if (!WS) return socket.destroy();
+  helpWs = helpWs || new WS.WebSocketServer({ noServer: true, maxPayload: 3 * 1024 * 1024 });
+  helpWs.handleUpgrade(req, socket, head, (ws) => {
+    let room = null, role = null;
+    const timer = setTimeout(() => ws.close(), 20000);
+    const say = (o) => { try { ws.send(JSON.stringify(o)); } catch {} };
+    ws.on('error', () => {});
+    ws.on('message', (data, isBinary) => {
+      if (role) {
+        // Passed straight to the other side.
+        const other = role === 'owner' ? room.user : room.owner;
+        if (other && other.readyState === 1 && other.bufferedAmount < 4 * 1024 * 1024) other.send(data, { binary: isBinary });
+        return;
+      }
+      clearTimeout(timer);
+      let o = {};
+      try { o = JSON.parse(String(data)); } catch { return ws.close(); }
+      const r = helpRooms.get(String(o.room || ''));
+      if (!r) { say({ t: 'gone', why: 'That help request has ended.' }); return ws.close(); }
+      if (o.role === 'owner') {
+        if (!ADMIN_PASSWORD) return ws.close();
+        const locked = lockedMinutes(req);
+        if (locked) { say({ t: 'gone', why: lockedText(locked) }); return ws.close(); }
+        if (!safeEqual(String(o.pw || ''), ADMIN_PASSWORD)) { recordFailure(req); say({ t: 'gone', why: 'Wrong admin password.' }); return ws.close(); }
+        recordSuccess(req);
+        role = 'owner';
+      } else if (o.role === 'user') {
+        if (isBlocked('sp', req)) return ws.close();
+        role = 'user';
+      } else return ws.close();
+      if (r[role]) { try { r[role].close(); } catch {} }
+      r[role] = ws; room = r;
+      const other = role === 'owner' ? r.user : r.owner;
+      if (other && other.readyState === 1) { try { other.send(JSON.stringify({ t: 'joined', role })); } catch {} say({ t: 'joined', role: role === 'owner' ? 'user' : 'owner' }); }
+    });
+    ws.on('close', () => {
+      clearTimeout(timer);
+      if (!room || room[role] !== ws) return;
+      room[role] = null;
+      const other = role === 'owner' ? room.user : room.owner;
+      if (other && other.readyState === 1) { try { other.send(JSON.stringify({ t: 'left', role })); } catch {} }
+      if (!room.owner && !room.user) for (const [k, v] of helpRooms) if (v === room) helpRooms.delete(k);
+    });
+  });
 }
 
 let suggestSaving = null;
@@ -745,7 +812,8 @@ function addSuggestion(req, raw) {
   if (!text) return { status: 400, text: 'Write something first.' };
   const address = clientAddress(req);
   const sApp = ['sp', 'msc', 'tag'].includes(o.app) ? o.app : appOfSuggestion(String(o.from || ''), text);
-  if (isBlocked(sApp, req)) return { status: 403, text: BLOCKED_TEXT[sApp] };
+  const appeal = o.kind === 'appeal';
+  if (!appeal && isBlocked(sApp, req)) return { status: 403, text: BLOCKED_TEXT[sApp] };
   if (!suggestAllowed(address)) return { status: 429, text: 'You sent a lot just now. Try again in a few minutes.' };
   const from = String(o.from || '').slice(0, 60);
   const s = {
@@ -753,6 +821,7 @@ function addSuggestion(req, raw) {
     t: Date.now(), text, address, browser: browserName(String(req.headers['user-agent'] || '')),
     from, page: String(o.page || '').slice(0, 300), name: String(o.name || '').slice(0, 40),
     app: ['sp', 'msc', 'tag'].includes(o.app) ? o.app : appOfSuggestion(from, text),
+    ...(appeal ? { kind: 'appeal' } : {}),
   };
   suggestions.push(s);
   if (suggestions.length > MAX_SUGGESTIONS) suggestions.splice(0, suggestions.length - MAX_SUGGESTIONS);
@@ -791,6 +860,7 @@ const STARTED = Date.now();
 const userData = (u) => ({
   address: u.address, browser: browserName(u.agent), first: u.first, last: Math.max(u.last, u.here || 0), connections: u.connections, online: isOnline(u), idle: u.open > 0 && !isOnline(u),
   page: u.page || '', doing: u.doing || '', visits: u.visits || 0,
+  clients: u.clients ? [...u.clients.values()].map((c) => ({ id: c.id, browser: browserName(c.agent), last: c.last })) : [],
   sites: [...u.sites.entries()].map(([host, x]) => ({ host, count: x.count, first: x.first, last: x.last })),
 });
 function adminData() {
@@ -807,7 +877,7 @@ function adminData() {
 function noteHere(req, raw) {
   let o = {};
   try { o = JSON.parse(String(raw)); } catch { return { status: 400, text: 'Bad message.' }; }
-  const map = appUsage[o.app];
+  const map = o.app === 'sp' ? usage : appUsage[o.app];
   if (!map) return { status: 400, text: 'Unknown app.' };
   if (isBlocked(o.app, req)) return { status: 403, text: BLOCKED_TEXT[o.app], blocked: true };
   const u = userOf(req, map);
@@ -815,6 +885,16 @@ function noteHere(req, raw) {
   if (o.first) u.visits = (u.visits || 0) + 1;
   u.page = String(o.page || '').slice(0, 40);
   u.doing = String(o.doing || '').slice(0, 80);
+  const id = /^[a-z0-9]{8,32}$/.test(o.id || '') ? o.id : '';
+  if (id) {
+    u.clients = u.clients || new Map();
+    u.clients.delete(id);
+    u.clients.set(id, { id, last: Date.now(), agent: String(req.headers['user-agent'] || '').slice(0, 300) });
+    if (u.clients.size > 12) u.clients.delete(u.clients.keys().next().value);
+    // The owner asked to help this browser: hand it the room (once).
+    const want = helpWanted.get(id);
+    if (want) { helpWanted.delete(id); if (Date.now() - want.t < HELP_ASK_MS) return { status: 200, text: JSON.stringify({ help: want.room }) }; }
+  }
   return { status: 200, text: 'ok' };
 }
 async function handleHere(req, res) {
@@ -1237,6 +1317,7 @@ function handleUpgrade(req, socket, head) {
   if (req.url.split('?')[0] === '/wisp/admin/') return adminSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/suggest/') return suggestSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/here/') return hereSocket(req, socket, head);
+  if (req.url.split('?')[0] === '/wisp/help/') return helpSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/game/') return gameRelay(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/gamefile/') return gameFile(req, socket, head);
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
