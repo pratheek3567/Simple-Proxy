@@ -710,7 +710,7 @@ function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify
 function adminOp(o) {
   // Help: the owner offers to help one Simple Proxy browser. It's asked on its next check-in.
   if (o.op === 'help' && /^[a-z0-9]{8,32}$/.test(o.client || '') && /^[0-9a-f]{24}$/.test(o.room || '')) {
-    helpWanted.set(o.client, { room: o.room, t: Date.now() });
+    helpWanted.set(o.client, { room: o.room, t: Date.now(), mode: o.mode === 'view' ? 'view' : 'control' });
     helpRooms.set(o.room, { t: Date.now(), owner: null, user: null });
     return;
   }
@@ -893,7 +893,7 @@ function noteHere(req, raw) {
     if (u.clients.size > 12) u.clients.delete(u.clients.keys().next().value);
     // The owner asked to help this browser: hand it the room (once).
     const want = helpWanted.get(id);
-    if (want) { helpWanted.delete(id); if (Date.now() - want.t < HELP_ASK_MS) return { status: 200, text: JSON.stringify({ help: want.room }) }; }
+    if (want) { helpWanted.delete(id); if (Date.now() - want.t < HELP_ASK_MS) return { status: 200, text: JSON.stringify({ help: want.room, mode: want.mode }) }; }
   }
   return { status: 200, text: 'ok' };
 }

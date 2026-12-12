@@ -7113,17 +7113,19 @@
      and click, scroll and type in it only if they allowed that too. A bar says so the whole time,
      with Stop. Nothing else on the computer is shared. */
   var help = null;
-  function askHelp(room, base) {
+  function askHelp(room, base, mode) {
+    var watch = mode === 'view';
     if (help || document.getElementById('spHelpAsk') || document.getElementById('spBlocked')) return;
     var d = document.createElement('div');
     d.id = 'spHelpAsk';
     d.style.cssText = BOX;
     d.innerHTML = '<div style="max-width:440px;width:100%;background:#181b22;border:1px solid #2a2f3a;border-radius:14px;padding:24px">' +
-      '<div style="font-size:40px">🛟</div><h2 style="margin:6px 0 8px">The owner wants to help you</h2>' +
+      '<div style="font-size:40px">' + (watch ? '👁' : '🛟') + '</div><h2 style="margin:6px 0 8px">' + (watch ? 'The owner would like to see this tab' : 'The owner wants to help you') + '</h2>' +
       '<p style="color:#9aa1b2;margin:0 0 14px">If you agree, they\'ll see <b style="color:#e6e8ee">this tab only</b>, not your other tabs or the rest of your computer. ' +
       'Your browser will ask you to share this tab. You can stop any time.</p>' +
-      '<button type="button" data-c="control" style="' + BTN + '">Let them see and control this tab</button>' +
-      '<button type="button" data-c="view" style="' + GHOST + '">Let them see it only</button>' +
+      (watch ? '<button type="button" data-c="view" style="' + BTN + '">Let them see this tab</button>'
+        : '<button type="button" data-c="control" style="' + BTN + '">Let them see and control this tab</button>' +
+          '<button type="button" data-c="view" style="' + GHOST + '">Let them see it only</button>') +
       '<button type="button" data-c="no" style="' + GHOST + '">No thanks</button></div>';
     var timer = setTimeout(function () { pick('no'); }, 120000);
     function pick(c) { clearTimeout(timer); d.remove(); startHelp(room, base, c); }
@@ -7225,7 +7227,7 @@
   var hereAt = '';
   function hereAnswer(text, base) {
     if (typeof text !== 'string' || text.charAt(0) !== '{') return;
-    try { var o = JSON.parse(text); if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base); } catch (e) {}
+    try { var o = JSON.parse(text); if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base, o.mode); } catch (e) {}
   }
   function sayHere(first) {
     if (!HERE_APP) return;

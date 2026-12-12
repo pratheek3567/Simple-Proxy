@@ -2154,7 +2154,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;d4f929f99dfa&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T17:56Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;f01804b12793&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T18:40Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -8635,17 +8635,19 @@ return api;
      and click, scroll and type in it only if they allowed that too. A bar says so the whole time,
      with Stop. Nothing else on the computer is shared. */
   var help = null;
-  function askHelp(room, base) {
+  function askHelp(room, base, mode) {
+    var watch = mode === 'view';
     if (help || document.getElementById('spHelpAsk') || document.getElementById('spBlocked')) return;
     var d = document.createElement('div');
     d.id = 'spHelpAsk';
     d.style.cssText = BOX;
     d.innerHTML = '&lt;div style=&quot;max-width:440px;width:100%;background:#181b22;border:1px solid #2a2f3a;border-radius:14px;padding:24px&quot;&gt;' +
-      '&lt;div style=&quot;font-size:40px&quot;&gt;🛟&lt;/div&gt;&lt;h2 style=&quot;margin:6px 0 8px&quot;&gt;The owner wants to help you&lt;/h2&gt;' +
+      '&lt;div style=&quot;font-size:40px&quot;&gt;' + (watch ? '👁' : '🛟') + '&lt;/div&gt;&lt;h2 style=&quot;margin:6px 0 8px&quot;&gt;' + (watch ? 'The owner would like to see this tab' : 'The owner wants to help you') + '&lt;/h2&gt;' +
       '&lt;p style=&quot;color:#9aa1b2;margin:0 0 14px&quot;&gt;If you agree, they\'ll see &lt;b style=&quot;color:#e6e8ee&quot;&gt;this tab only&lt;/b&gt;, not your other tabs or the rest of your computer. ' +
       'Your browser will ask you to share this tab. You can stop any time.&lt;/p&gt;' +
-      '&lt;button type=&quot;button&quot; data-c=&quot;control&quot; style=&quot;' + BTN + '&quot;&gt;Let them see and control this tab&lt;/button&gt;' +
-      '&lt;button type=&quot;button&quot; data-c=&quot;view&quot; style=&quot;' + GHOST + '&quot;&gt;Let them see it only&lt;/button&gt;' +
+      (watch ? '&lt;button type=&quot;button&quot; data-c=&quot;view&quot; style=&quot;' + BTN + '&quot;&gt;Let them see this tab&lt;/button&gt;'
+        : '&lt;button type=&quot;button&quot; data-c=&quot;control&quot; style=&quot;' + BTN + '&quot;&gt;Let them see and control this tab&lt;/button&gt;' +
+          '&lt;button type=&quot;button&quot; data-c=&quot;view&quot; style=&quot;' + GHOST + '&quot;&gt;Let them see it only&lt;/button&gt;') +
       '&lt;button type=&quot;button&quot; data-c=&quot;no&quot; style=&quot;' + GHOST + '&quot;&gt;No thanks&lt;/button&gt;&lt;/div&gt;';
     var timer = setTimeout(function () { pick('no'); }, 120000);
     function pick(c) { clearTimeout(timer); d.remove(); startHelp(room, base, c); }
@@ -8747,7 +8749,7 @@ return api;
   var hereAt = '';
   function hereAnswer(text, base) {
     if (typeof text !== 'string' || text.charAt(0) !== '{') return;
-    try { var o = JSON.parse(text); if (o.help &amp;&amp; HERE_APP === 'sp') askHelp(String(o.help), base); } catch (e) {}
+    try { var o = JSON.parse(text); if (o.help &amp;&amp; HERE_APP === 'sp') askHelp(String(o.help), base, o.mode); } catch (e) {}
   }
   function sayHere(first) {
     if (!HERE_APP) return;
