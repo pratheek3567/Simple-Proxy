@@ -203,7 +203,7 @@
     window.parent.postMessage({ type: 'simple-proxy:key', key: k, code: e.code || '', alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey }, '*');
   }, true);
 
-  // Find in page and filling in a saved login, asked for by index.html.
+  // Find in page, asked for by index.html.
   function spToolsFor(W) {
     var D = W.document, realFind = W.find, q0 = '', at = 0;
     function count(q) {
@@ -226,33 +226,13 @@
       } catch (e) {}
       return { n: n, i: at };
     }
-    function shown(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
-    function put(el, v) {
-      if (!el || v == null) return;
-      try { el.focus(); } catch (e) {}
-      Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype, 'value').set.call(el, String(v));
-      el.dispatchEvent(new W.Event('input', { bubbles: true }));
-      el.dispatchEvent(new W.Event('change', { bubbles: true }));
-    }
-    function fill(user, pass) {
-      var ins = [].slice.call(D.querySelectorAll('input')).filter(shown);
-      var pw = ins.filter(function (el) { return (el.type || '').toLowerCase() === 'password'; })[0] || null;
-      var texts = ins.filter(function (el) { return /^(text|email|tel|)$/i.test(el.getAttribute('type') || ''); });
-      var u = null;
-      if (pw) { for (var i = texts.length - 1; i >= 0; i--) if (texts[i].compareDocumentPosition(pw) & 4) { u = texts[i]; break; } }
-      else u = texts.filter(function (el) { return /user|email|login|account|name/i.test([el.name, el.id, el.autocomplete, el.placeholder].join(' ')); })[0] || texts[0] || null;
-      if (user) put(u, user);
-      if (pass) put(pw, pass);
-      return { user: !!(u && user), pass: !!(pw && pass) };
-    }
-    return { find: find, fill: fill };
+    return { find: find };
   }
   var spTools = spToolsFor(window);
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (e.source !== window.parent || !d) return;
     if (d.type === 'simple-proxy:find') window.parent.postMessage({ type: 'simple-proxy:found', r: spTools.find(String(d.q || ''), !!d.back) }, '*');
-    else if (d.type === 'simple-proxy:fill') window.parent.postMessage({ type: 'simple-proxy:filled', r: spTools.fill(d.user, d.pass) }, '*');
   });
 
   // Alt+I in index.html: developer tools (Eruda) in this page, loaded through the proxy.
