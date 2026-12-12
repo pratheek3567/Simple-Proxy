@@ -257,6 +257,8 @@
   .tag { font-size:11px; font-weight:700; color:var(--warn); border:1px solid #5a4a20; border-radius:999px; padding:1px 7px; margin-left:6px;
          text-transform:uppercase; letter-spacing:.4px; vertical-align:middle; }
   @media (max-width:640px) { .sgrid { flex-direction:column; } .snav { width:100%; flex-direction:row; flex-wrap:wrap; position:static; } }
+  /* Narrow screens: keep the address bar usable */
+  @media (max-width:600px) { #fwdBtn, #reloadBtn, #badge { display:none; } #barForm { min-width:110px; } .bar { gap:4px; } }
 
   /* game while a page loads */
   .playbtn { margin-top:6px; background:transparent; border:1px solid var(--line); color:var(--text); border-radius:999px; padding:7px 16px;
@@ -288,7 +290,7 @@
     <span class="badge" id="badge"></span>
   </div>
   <div class="wake" id="wake" hidden><div class="spinner"></div>
-    <span>Waking up the server… Free Render servers sleep when nobody uses them and can take up to a minute to start.</span></div>
+    <span>Waking up the server… Free servers sleep when nobody uses them and can take up to a minute to start.</span></div>
 </div>
 
 <div class="vpnpanel" id="vpnPanel" hidden role="dialog" aria-label="VPN">
@@ -362,7 +364,7 @@
         <select id="relayPick" title="Relay for Private mode">
           <option value="">Relay: your server's (best)</option>
           <option value="wss://wisp.freewisp.org/">Relay: wisp.freewisp.org (public)</option>
-          <option value="wss://holywisp.fracit.al/">Relay: holywisp.fracit.al (public)</option>
+          <option value="wss://anura.pro/">Relay: anura.pro (public)</option>
         </select>
         <button type="submit" id="setupBtn">Connect</button>
       </form>
@@ -503,7 +505,7 @@
               <select id="techRelayPick" title="Relay for Private mode">
                 <option value="">Your server's</option>
                 <option value="wss://wisp.freewisp.org/">wisp.freewisp.org</option>
-                <option value="wss://holywisp.fracit.al/">holywisp.fracit.al</option>
+                <option value="wss://anura.pro/">anura.pro</option>
               </select></div>
             <div class="srow"><div class="what"><b>Backup relay</b><span>When your server is asleep and doesn't answer within 8 seconds, Private mode uses a public relay until your server is up. Pages stay encrypted; the public relay only sees which sites you open.</span></div>
               <label class="switch"><input type="checkbox" id="backupToggle" checked aria-label="Backup relay"><span></span></label></div>
@@ -2102,9 +2104,9 @@ return api;
   }
   function localOk(key) { return !!PW_CHECK && !!key && stretchKey(key) === PW_CHECK.hash; }
   // Relays you can pick by hand (Settings → Technical, or when logging in).
-  var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://holywisp.fracit.al/'];
+  var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"dfe14d48735b","date":"2026-12-11","time":"2026-12-11T07:03Z"};
+  var BUILD = {"id":"58b3211077b5","date":"2026-12-11","time":"2026-12-11T16:06Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
   var LIBCURL_CDN = 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl_full.js';
@@ -5228,6 +5230,16 @@ return api;
         later.push(s);
         s.setAttribute('data-sp-type', s.getAttribute('type') || '');
         s.setAttribute('type', 'text/sp-later');
+        // A defer script runs in page order together with module scripts (pages count on
+        // modules before it having run), so a module script right after it starts it.
+        if (!s.hasAttribute('async')) {
+          var n = later.length;
+          s.setAttribute('data-sp-later', n);
+          var go = doc.createElement('script');
+          go.setAttribute('type', 'module');
+          go.textContent = 'window.__sp$runLater && __sp$runLater(' + n + ');';
+          s.after(go);
+        }
       }
       s.removeAttribute('defer'); s.removeAttribute('async');
       return add(function () {
@@ -7267,7 +7279,9 @@ return api;
     var scriptText = new Map(), chain = Promise.resolve();
     function getScript(u) {
       if (!scriptText.has(u)) {
-        scriptText.set(u, asset(u).then(function (d) { return spRewrite(new TextDecoder().decode(d.body), { base: d.url || u }); }));
+        // A script the page made itself (blob: or data:) is read here, not fetched from the web.
+        if (/^(blob|data):/i.test(u)) scriptText.set(u, realFetch(u).then(function (r) { return r.text(); }).then(function (t) { return spRewrite(t, { base: cur.href }); }));
+        else scriptText.set(u, asset(u).then(function (d) { return spRewrite(new TextDecoder().decode(d.body), { base: d.url || u }); }));
       }
       return scriptText.get(u);
     }
@@ -7560,9 +7574,10 @@ return api;
       post({ op: 'key', key: k, alt: alt, ctrl: ctrl });
     }, true);
 
-    // Scripts marked defer or async in the page's HTML (see buildDoc), in page order.
-    W.__sp$runLater = function () {
-      D.querySelectorAll('script[type="text/sp-later"]').forEach(function (s) {
+    // Scripts marked defer or async in the page's HTML (see buildDoc), in page order:
+    // async ones when the page has been read, each defer one from the module script after it.
+    W.__sp$runLater = function (n) {
+      D.querySelectorAll(n ? 'script[type="text/sp-later"][data-sp-later="' + n + '"]' : 'script[type="text/sp-later"]:not([data-sp-later])').forEach(function (s) {
         var type = getAttr.call(s, 'data-sp-type');
         removeAttr.call(s, 'data-sp-type');
         if (type) setAttr.call(s, 'type', type); else removeAttr.call(s, 'type');
