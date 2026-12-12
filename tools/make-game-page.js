@@ -90,7 +90,7 @@ swap('if (!tabs.length) newTab(); else render();',
 /* ---- only the game: home screen, settings, new tabs and the address bar do nothing ---- */
 swap('  function showHome(t) {\n', '  function showHome(t) {\n    if (gameOnly) return;\n');
 // Settings (Alt+S): graphics, shortcuts and the hide screen, suggestions, and updates.
-swap('</style>', '#snav [data-pane=general], #snav [data-pane=tech], #snav [data-pane=exp] { display:none!important }\n' +
+swap('</style>', '#snav [data-pane=general], #snav [data-pane=tech], #snav [data-pane=exp], #snav [data-pane=vault] { display:none!important }\n' +
   'body.only #settingsPage { z-index:50 }\n#appleCard { display:none!important }\n' +
   '.qrow { display:flex; gap:6px; flex-wrap:wrap }\n.qrow button.on { background:var(--accent); border-color:var(--accent); color:#fff }\n</style>');
 swap('<button type="button" data-pane="general" class="on">General</button>',
