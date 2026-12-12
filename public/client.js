@@ -183,15 +183,24 @@
   });
 
   // Keyboard shortcuts belong to index.html, even while this page has focus.
+  // The keys chosen in the app's Settings (sent when the page loads); these until then.
+  var appKeys = ['l', 'ArrowLeft', 'ArrowRight', 't', 'w', 'u', 'm', 'r', 'p', 'a', 'c', 's', 'v', 'f', 'i', 'b', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (e.source === window.parent && d && d.type === 'simple-proxy:keys' && Array.isArray(d.keys)) appKeys = d.keys.map(String);
+  });
   document.addEventListener('keydown', function (e) {
     if (window.parent === window) return;
     var k = e.key;
-    var mine = (e.altKey && !e.ctrlKey && /^(ArrowLeft|ArrowRight|[lLtTwWvVfFiIrRaAsSbBqQzZ1-9])$/.test(k)) ||
+    if (typeof k !== 'string') return;
+    var low = k.length === 1 ? k.toLowerCase() : k;
+    var pos = e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
+    var mine = (e.altKey && !e.ctrlKey && (appKeys.indexOf(low) >= 0 || (pos && appKeys.indexOf(pos) >= 0))) ||
       (e.ctrlKey && !e.altKey && (k === 'l' || k === 'L'));
     if (!mine) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    window.parent.postMessage({ type: 'simple-proxy:key', key: k, alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey }, '*');
+    window.parent.postMessage({ type: 'simple-proxy:key', key: k, code: e.code || '', alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey }, '*');
   }, true);
 
   // Alt+I in index.html: developer tools (Eruda) in this page, loaded through the proxy.
