@@ -18,7 +18,16 @@ const path = require('path');
 const crypto = require('crypto');
 const { Readable } = require('stream');
 
-const PORT = Number(process.env.PORT) || 8080;
+// Hosts that can't set environment variables (game-server panels): a .env file next to this
+// one, with lines like PROXY_PASSWORD=..., fills in whatever isn't already set.
+try {
+  fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split(/\r?\n/).forEach((line) => {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  });
+} catch (e) {}
+// SERVER_PORT is what those panels give the server.
+const PORT = Number(process.env.PORT) || Number(process.env.SERVER_PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 const PASSWORD = process.env.PROXY_PASSWORD || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
