@@ -159,7 +159,7 @@ swap("w2.textContent = 'Close Settings, Owner games or Apple Catcher';", "w2.tex
 // The hide screen's website opens in place of this page (there are no other tabs here).
 swap("if (hide.action === 'url' && hide.url.trim() && configured) { open(hide.url.trim()); return; }",
   "if (hide.action === 'url' && hide.url.trim()) { var hu = hide.url.trim(); location.href = /^https?:\\/\\//i.test(hu) ? hu : 'https://' + hu; return; }");
-swap("var hit = (ctrl && !alt && low === 'l') ||", 'var hit =');
+swap("var hit = (ctrl && !alt && (low === 'l' || low === 'f')) ||", 'var hit =');
 const QKEY = 'simpleProxyCurl.' + G.keys + 'Quality';
 swap('  // What each shortcut does. A copy of this file made for one game adds its own.\n',
 `  var QUALITY = { fast: 0.75, normal: 1, sharp: Math.max(1.5, window.devicePixelRatio || 1) };
