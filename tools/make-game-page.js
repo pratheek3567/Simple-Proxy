@@ -17,15 +17,16 @@ const GAMES = {
     files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
     cache: 'msc2-files-v3', oldCaches: ['msc2-files-v1', 'msc2-files-v2'], keys: 'game',
     play: 'https://madalin-cars.vercel.app/',
+    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
   },
   mcm: {
     name: 'Madalin Cars Multiplayer',
     url: 'https://madalin-cars-multiplayer.netlify.app/',
     files: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/Build\//i`,
     cache: 'mcm-files-v1', oldCaches: [], keys: 'mcm',
-    // A friend's copy of the game: shown exactly as it is, with nothing added to or hidden
-    // from the game itself (no graphics setting, no key fixes, nothing blocked).
-    plain: true, by: 'a friend',
+    // A friend's copy of the game. The page around it has the same settings as the other one.
+    by: 'a friend',
+    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Cars%20multiplayer.html',
   },
 };
 const G = GAMES[gameArg || 'msc2'];
@@ -62,9 +63,9 @@ swap('<div class="toast" id="toast" hidden></div>',
   (PLAY_URL ? '<p>Play it online instead: <a style="color:#8ab4ff" href="' + PLAY_URL + '">' + PLAY_URL.replace(/^https?:\/\//, '') + '</a></p>' : '') +
   '<p>On a Chromebook, a file opened from the Files app\'s preview never runs JavaScript. Open the file in Chrome instead: ' +
   'right-click it in Files, then <b>Open with</b> → <b>Chrome</b>.</p></div></noscript>\n' +
-  (G.plain ? '' : '<div id="gq" class="fade" title="How sharp the game looks. Sharper is slower.">Graphics' +
+  '<div id="gq" class="fade" title="How sharp the game looks. Sharper is slower.">Graphics' +
   '<button type="button" data-q="fast">Fast</button><button type="button" data-q="normal">Normal</button>' +
-  '<button type="button" data-q="sharp">Sharp</button><small>Alt+G</small></div>\n') +
+  '<button type="button" data-q="sharp">Sharp</button><small><span class="kname" data-act="graphics">Alt+G</span> · <span class="kname" data-act="settings">Alt+S</span> settings</small></div>\n' +
   '<div id="credit">Unofficial launcher. ' + (G.by ? NAME + ' is from ' + G.by + ', based on Madalin Games. ' : NAME + ' is made by Madalin Games. ') +
   '<a href="https://www.madalingames.com/" target="_blank" rel="noopener">madalingames.com</a></div>');
 swap("full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history'",
@@ -84,11 +85,39 @@ swap('if (!tabs.length) newTab(); else render();',
   'while (tabs.length) { var old = tabs.pop(); if (old.el) old.el.remove(); if (old.frame) old.frame.remove(); }' +
   'newTab(' + JSON.stringify(GAME) + ', "curl"); gameOnly = true;' +
   'setTimeout(function () { $("credit").classList.add("fade"); }, 8000);' +
-  (G.plain ? '' : 'showQuality(12000);'));
+  'showQuality(12000);');
 
 /* ---- only the game: home screen, settings, new tabs and the address bar do nothing ---- */
 swap('  function showHome(t) {\n', '  function showHome(t) {\n    if (gameOnly) return;\n');
-swap('  function openSettings(pane) {\n', '  function openSettings(pane) {\n    if (gameOnly) return;\n');
+// Settings (Alt+S): graphics, shortcuts and the hide screen, suggestions, and updates.
+swap('</style>', '#snav [data-pane=general], #snav [data-pane=tech], #snav [data-pane=exp] { display:none!important }\n' +
+  'body.only #settingsPage { z-index:50 }\n#appleCard { display:none!important }\n' +
+  '.qrow { display:flex; gap:6px; flex-wrap:wrap }\n.qrow button.on { background:var(--accent); border-color:var(--accent); color:#fff }\n</style>');
+swap('<button type="button" data-pane="general" class="on">General</button>',
+  '<button type="button" data-pane="graphics" class="on">Graphics</button>\n        <button type="button" data-pane="general">General</button>');
+swap('        <section class="spane" data-pane="general">',
+`        <section class="spane" data-pane="graphics">
+          <h3>Graphics</h3><p class="note">How sharp the game looks. Sharper is slower: on a slow computer, pick Fast.</p>
+          <div class="scard"><h4>Sharpness</h4>
+            <div class="srow"><div class="what"><b>Graphics</b><span><span class="kname" data-act="graphics">Alt+G</span> switches between them while you play.</span></div>
+              <div class="qrow" id="setQuality"><button type="button" class="ghost" data-q="fast">Fast</button><button type="button" class="ghost" data-q="normal">Normal</button><button type="button" class="ghost" data-q="sharp">Sharp</button></div></div>
+          </div>
+          <div class="scard"><h4>Screen and sound</h4>
+            <div class="srow"><div class="what"><b>Full screen</b><span><span class="kname" data-act="full">Alt+F</span>. Esc leaves it.</span></div>
+              <button type="button" class="ghost" id="setFull">Full screen</button></div>
+            <div class="srow"><div class="what"><b>Sound</b><span><span class="kname" data-act="mute">Alt+M</span> mutes or unmutes the game.</span></div>
+              <button type="button" class="ghost" id="setMute">Mute</button></div>
+          </div>
+        </section>
+        <section class="spane" data-pane="general" hidden>`);
+swap("  var currentPane = 'general';", "  var currentPane = 'graphics';");
+// Done (or Alt+S again) goes back to the game, with the keyboard.
+swap('  function closeSettings() {\n', '  function closeSettings() {\n' +
+  '    if (gameOnly && settingsOpen) setTimeout(function () { tabs.forEach(function (t) { try { if (t.frame) t.frame.contentWindow.focus(); } catch (x) {} }); }, 0);\n');
+// Updates come from where this page is published.
+swap("var UPDATE_FROM = '';", 'var UPDATE_FROM = ' + JSON.stringify(G.file || '') + ';');
+// Suggestions say which page they came from.
+swap("var SUGGEST_FROM = 'proxy';", 'var SUGGEST_FROM = ' + JSON.stringify(G.keys) + ';');
 swap('  function open(input) {\n', '  function open(input) {\n    if (gameOnly) return;\n');
 swap('  function closeTab(t) {\n', '  function closeTab(t) {\n    if (gameOnly) return;\n');
 swap('  function newTab(input, tabMode, background) {\n',
@@ -118,27 +147,28 @@ if (/Simple Proxy|Simple-Proxy/.test(s)) {
   throw new Error('still mentions the app: ' + (m && m[0]));
 }
 
-/* ---- graphics: how many pixels the game draws. Fewer is faster on a slow Chromebook ---- */
-if (G.plain) {
-  swap('  function handleKey(k) {\n',
-`  function handleKey(k) {
-    // The game page is only the game: no other shortcuts (no home screen, tabs or settings).
-    if (k.alt && !k.ctrl && (k.key === 'f' || k.key === 'F')) { toggleFull(); return true; }
-    if (k.alt && !k.ctrl && (k.key === 'm' || k.key === 'M')) { setMuted(active(), !(active() || {}).muted); return true; }
-    return false;
-`);
-  swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmMuU1-9])$/.test(k))', '(alt && !ctrl && /^[fFmM]$/.test(k))');
-  swap("var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||", 'var hit =');
-} else {
+/* ---- graphics and shortcuts ---- */
+// Shortcuts here: hide screen, full screen, mute, settings and graphics, each one changeable
+// in Settings → Keyboard shortcuts. No tabs, home screen or address bar.
+swap("    ['hide', 'b', 'Hide screen (choose what it does below)'],\n  ];",
+     "    ['hide', 'b', 'Hide screen (choose what it does below)'],\n    ['graphics', 'g', 'Graphics: Fast, Normal or Sharp'],\n  ];");
+swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = ['hide', 'full', 'mute', 'settings', 'graphics'];");
+swap('  var KEYS_TABS = true;', '  var KEYS_TABS = false;');
+swap("    ['mute', 'm', 'Mute or unmute the tab'],", "    ['mute', 'm', 'Mute or unmute the game'],");
+swap("w2.textContent = 'Close Settings, Owner games or Apple Catcher';", "w2.textContent = 'Close Settings';");
+// The hide screen's website opens in place of this page (there are no other tabs here).
+swap("if (hide.action === 'url' && hide.url.trim() && configured) { open(hide.url.trim()); return; }",
+  "if (hide.action === 'url' && hide.url.trim()) { var hu = hide.url.trim(); location.href = /^https?:\\/\\//i.test(hu) ? hu : 'https://' + hu; return; }");
+swap("var hit = (ctrl && !alt && low === 'l') ||", 'var hit =');
 const QKEY = 'simpleProxyCurl.' + G.keys + 'Quality';
-swap('  function handleKey(k) {\n',
+swap('  // What each shortcut does. A copy of this file made for one game adds its own.\n',
 `  var QUALITY = { fast: 0.75, normal: 1, sharp: Math.max(1.5, window.devicePixelRatio || 1) };
   var quality = QUALITY[load(${JSON.stringify(QKEY)})] ? load(${JSON.stringify(QKEY)}) : 'normal';
   window.__spGameDpr = QUALITY[quality];
   var qTimer = 0;
   function showQuality(ms) {
     var box = $('gq');
-    box.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.q === quality); });
+    document.querySelectorAll('#gq button, #setQuality button').forEach(function (b) { b.classList.toggle('on', b.dataset.q === quality); });
     box.classList.remove('fade');
     clearTimeout(qTimer);
     qTimer = setTimeout(function () { box.classList.add('fade'); }, ms || 4000);
@@ -151,28 +181,20 @@ swap('  function handleKey(k) {\n',
     showQuality();
     toast('Graphics: ' + q.charAt(0).toUpperCase() + q.slice(1) + (q === 'sharp' ? '. If it lags, pick Normal or Fast.' : ''));
   }
+  function gameKeyboard() { tabs.forEach(function (t) { try { if (t.frame) t.frame.contentWindow.focus(); } catch (x) {} }); }
   $('gq').addEventListener('click', function (e) {
     var q = e.target && e.target.dataset && e.target.dataset.q;
     if (!q) return;
     setQuality(q);
-    // Give the keyboard back to the game.
-    tabs.forEach(function (t) { try { if (t.frame) t.frame.contentWindow.focus(); } catch (x) {} });
+    gameKeyboard();
   });
-  function handleKey(k) {
-    if (k.alt && !k.ctrl && (k.key === 'g' || k.key === 'G')) {
-      var order = ['fast', 'normal', 'sharp'];
-      setQuality(order[(order.indexOf(quality) + 1) % order.length]);
-      return true;
-    }
-    // The game page is only the game: no other shortcuts (no home screen, tabs or settings).
-    if (k.alt && !k.ctrl && (k.key === 'f' || k.key === 'F')) { toggleFull(); return true; }
-    if (k.alt && !k.ctrl && (k.key === 'm' || k.key === 'M')) { setMuted(active(), !(active() || {}).muted); return true; }
-    return false;
+  $('setQuality').addEventListener('click', function (e) { var q = e.target && e.target.dataset && e.target.dataset.q; if (q) setQuality(q); });
+  $('setFull').addEventListener('click', function () { closeSettings(); toggleFull(); });
+  $('setMute').addEventListener('click', function () { var t = active(); setMuted(t, !(t || {}).muted); this.textContent = (t || {}).muted ? 'Unmute' : 'Mute'; });
+  // What each shortcut does. A copy of this file made for one game adds its own.
 `);
-// Alt+G reaches the launcher even while the game has the keyboard.
-swap('(alt && !ctrl && /^(ArrowLeft|ArrowRight|[tTwWvVfFiIrRaAsSbBqQzZmMuU1-9])$/.test(k))',
-     '(alt && !ctrl && /^[gGfFmM]$/.test(k))');
-swap("var hit = ((alt || ctrl) && !(alt && ctrl) && (k === 'l' || k === 'L')) ||", 'var hit =');
+swap('    hide: function () { hideScreen(); },\n  };',
+     "    hide: function () { hideScreen(); },\n    graphics: function () { var order = ['fast', 'normal', 'sharp']; setQuality(order[(order.indexOf(quality) + 1) % order.length]); },\n  };");
 swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0,');
 swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
   "else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');\n" +
@@ -209,7 +231,6 @@ swap('    var EP = Event.prototype, realPD = EP.preventDefault;',
       D.addEventListener('visibilitychange', function () { if (D.hidden) letGo(); });
     })();
     var EP = Event.prototype, realPD = EP.preventDefault;`);
-}
 
 /* ---- public: no password, the server's game-only relay ---- */
 // Online play uses ports other than 80 and 443: public relays that allow them come first.
