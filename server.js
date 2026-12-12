@@ -501,6 +501,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
   if (pathname === '/__proxy/suggest') return handleSuggest(req, res);
+  if (pathname === '/__proxy/here') return handleHere(req, res);
   if (pathname === '/__proxy/update') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
 
@@ -581,13 +582,16 @@ function serveEngine(req, res, pathname) {
 // ADMIN_PASSWORD. Private mode keeps pages encrypted, so only site names are seen.
 const MAX_USERS = 1000, MAX_SITES = 300;
 const usage = new Map();
-function userOf(req) {
+// Players of the owner's game pages, kept apart from proxy users: Madalin Stunt Cars (its pages
+// use the game door and say they're open every 20 seconds) and the Tag game (only says it's open).
+const appUsage = { msc: new Map(), tag: new Map() };
+function userOf(req, map = usage) {
   const address = clientAddress(req);
-  let u = usage.get(address);
+  let u = map.get(address);
   if (!u) {
-    if (usage.size >= MAX_USERS) usage.delete([...usage.values()].sort((a, b) => a.last - b.last)[0].address);
+    if (map.size >= MAX_USERS) map.delete([...map.values()].sort((a, b) => a.last - b.last)[0].address);
     u = { address, n: (userOf.count = (userOf.count || 0) + 1), agent: '', first: Date.now(), last: Date.now(), connections: 0, open: 0, sites: new Map() };
-    usage.set(address, u);
+    map.set(address, u);
   }
   u.last = Date.now();
   if (req.headers['user-agent']) u.agent = String(req.headers['user-agent']).slice(0, 300);
@@ -596,7 +600,8 @@ function userOf(req) {
 // Someone counts as online while a connection is open and it was used in the last few minutes.
 // A tab left open (or a laptop that went to sleep without closing it) shows as idle instead.
 const ACTIVE_MS = 3 * 60 * 1000;
-const isOnline = (u) => u.open > 0 && Date.now() - u.last < ACTIVE_MS;
+const HERE_MS = 90 * 1000;          // a game page that said "I'm open" this recently counts as online
+const isOnline = (u) => (u.open > 0 && Date.now() - u.last < ACTIVE_MS) || (u.here > 0 && Date.now() - u.here < HERE_MS);
 function track(u, socket) {
   u.connections++; u.open++;
   // Dead connections (a sleeping laptop) get noticed and closed instead of staying "open" forever.
@@ -652,7 +657,9 @@ details{margin-top:6px}summary{cursor:pointer;color:#8ab4ff;font-size:12px}ul{ma
 </style></head><body><main><h1>Simple Proxy · Admin</h1>
 <div class=dim>Updates every 20 seconds. Kept in memory, so it starts empty when the server restarts or wakes up.
 Private mode pages are encrypted: only the names of the sites are seen, not what's on them.</div>
-<div class=cards><div class=card><b>${online}</b>online now</div><div class=card><b>${users.length}</b>users seen</div></div>
+<div class=cards><div class=card><b>${online}</b>online now</div><div class=card><b>${users.length}</b>users seen</div>
+<div class=card><b>${[...appUsage.msc.values()].filter(isOnline).length}</b>playing Madalin</div><div class=card><b>${[...appUsage.tag.values()].filter(isOnline).length}</b>playing Tag</div></div>
+<div class=dim>Admin View (the owner's file) shows the games' players and who they are.</div>
 <h2 style="font-size:15px;margin:22px 0 10px">Suggestions (${suggestions.length})</h2>
 ${suggestions.length ? '<table><tr><th>When</th><th>From</th><th>Suggestion</th></tr>' + suggestions.slice().reverse().map((x) =>
     `<tr><td class=dim>${ago(x.t)}</td><td>${escHtml(x.from || 'Simple Proxy')}<div class=dim>${escHtml(x.address)} · ${escHtml(x.browser)}</div></td><td style="white-space:pre-wrap">${escHtml(x.text)}</td></tr>`).join('') + '</table>'
@@ -669,7 +676,9 @@ ${users.length ? `<table><tr><th>User</th><th>Status</th><th>Browser</th><th>Con
 // Kept in memory and, when SUGGEST_FILE (default: data/suggestions.json, if that folder
 // exists) can be written, on disk too. The admin tracker file keeps every one it has seen.
 const MAX_SUGGESTIONS = 500, SUGGEST_MAX_CHARS = 2000;
-const SUGGEST_FILE = process.env.SUGGEST_FILE || (fs.existsSync(path.join(__dirname, 'data')) ? path.join(__dirname, 'data', 'suggestions.json') : '');
+// On Railway a storage volume (RAILWAY_VOLUME_MOUNT_PATH) keeps them through restarts and updates.
+const SUGGEST_FILE = process.env.SUGGEST_FILE || (process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'suggestions.json')
+  : fs.existsSync(path.join(__dirname, 'data')) ? path.join(__dirname, 'data', 'suggestions.json') : '');
 let suggestions = [];
 try { if (SUGGEST_FILE) suggestions = JSON.parse(fs.readFileSync(SUGGEST_FILE, 'utf8')).slice(-MAX_SUGGESTIONS); } catch { suggestions = []; }
 let suggestSaving = null;
@@ -689,6 +698,12 @@ function suggestAllowed(address) {
   if (suggestTimes.size > 5000) suggestTimes.delete(suggestTimes.keys().next().value);
   return true;
 }
+// Which of the owner's things a suggestion is about: Simple Proxy, Madalin Stunt Cars or Tag.
+function appOfSuggestion(from, text) {
+  if (['game', 'mcm', 'msc', 'msc2'].includes(from)) return 'msc';
+  if (from === 'tag' || /^Tag game:/.test(String(text || ''))) return 'tag';
+  return 'sp';
+}
 function addSuggestion(req, raw) {
   let o = {};
   try { o = JSON.parse(String(raw)); } catch { o = { text: String(raw) }; }
@@ -696,10 +711,12 @@ function addSuggestion(req, raw) {
   if (!text) return { status: 400, text: 'Write something first.' };
   const address = clientAddress(req);
   if (!suggestAllowed(address)) return { status: 429, text: 'You sent a lot just now. Try again in a few minutes.' };
+  const from = String(o.from || '').slice(0, 60);
   const s = {
     id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
     t: Date.now(), text, address, browser: browserName(String(req.headers['user-agent'] || '')),
-    from: String(o.from || '').slice(0, 60), page: String(o.page || '').slice(0, 300),
+    from, page: String(o.page || '').slice(0, 300), name: String(o.name || '').slice(0, 40),
+    app: ['sp', 'msc', 'tag'].includes(o.app) ? o.app : appOfSuggestion(from, text),
   };
   suggestions.push(s);
   if (suggestions.length > MAX_SUGGESTIONS) suggestions.splice(0, suggestions.length - MAX_SUGGESTIONS);
@@ -735,14 +752,52 @@ function suggestSocket(req, socket, head) {
 
 // The same data for the admin tracker file, which keeps its own history across restarts.
 const STARTED = Date.now();
+const userData = (u) => ({
+  address: u.address, browser: browserName(u.agent), first: u.first, last: Math.max(u.last, u.here || 0), connections: u.connections, online: isOnline(u), idle: u.open > 0 && !isOnline(u),
+  page: u.page || '', doing: u.doing || '', visits: u.visits || 0,
+  sites: [...u.sites.entries()].map(([host, x]) => ({ host, count: x.count, first: x.first, last: x.last })),
+});
 function adminData() {
   return {
-    started: STARTED, now: Date.now(), suggestions,
-    users: [...usage.values()].map((u) => ({
-      address: u.address, browser: browserName(u.agent), first: u.first, last: u.last, connections: u.connections, online: isOnline(u), idle: u.open > 0 && !isOnline(u),
-      sites: [...u.sites.entries()].map(([host, x]) => ({ host, count: x.count, first: x.first, last: x.last })),
-    })),
+    started: STARTED, now: Date.now(),
+    suggestions: suggestions.map((x) => (x.app ? x : { ...x, app: appOfSuggestion(x.from, x.text) })),
+    users: [...usage.values()].map(userData),
+    players: { msc: [...appUsage.msc.values()].map(userData), tag: [...appUsage.tag.values()].map(userData) },
   };
+}
+
+/* "I'm open" from a game page: {app: 'msc' | 'tag', page, doing, first: true on its first one}. */
+function noteHere(req, raw) {
+  let o = {};
+  try { o = JSON.parse(String(raw)); } catch { return { status: 400, text: 'Bad message.' }; }
+  const map = appUsage[o.app];
+  if (!map) return { status: 400, text: 'Unknown app.' };
+  const u = userOf(req, map);
+  u.here = Date.now();
+  if (o.first) u.visits = (u.visits || 0) + 1;
+  u.page = String(o.page || '').slice(0, 40);
+  u.doing = String(o.doing || '').slice(0, 80);
+  return { status: 200, text: 'ok' };
+}
+async function handleHere(req, res) {
+  const cors = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+  if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' }); return res.end(); }
+  if (req.method !== 'POST') return sendText(res, 405, 'Send it with POST.', undefined, cors);
+  let body;
+  try { body = await readBody(req); } catch { return sendText(res, 413, 'Too long.', undefined, cors); }
+  const r = noteHere(req, body.toString('utf8').slice(0, 2000));
+  sendText(res, r.status, r.text, undefined, cors);
+}
+// The same over a websocket that stays open, for networks that block ordinary requests.
+let hereWs = null;
+function hereSocket(req, socket, head) {
+  if (!WS) return socket.destroy();
+  hereWs = hereWs || new WS.WebSocketServer({ noServer: true, maxPayload: 2000 });
+  hereWs.handleUpgrade(req, socket, head, (ws) => {
+    ws.on('error', () => {});
+    let n = 0;
+    ws.on('message', (data) => { if (++n > 2000) return ws.close(); const r = noteHere(req, String(data)); try { ws.send(JSON.stringify(r)); } catch {} });
+  });
 }
 
 async function handleAdmin(req, res) {
@@ -888,7 +943,7 @@ function gameRelay(req, socket, head) {
   if (!wisp) return socket.destroy();
   if (!gameOriginOk(req)) return refuse(socket, 403, 'Forbidden');
   if (gameOverLimit()) return refuse(socket, 429, 'Monthly game limit reached');
-  const u = userOf(req);
+  const u = userOf(req, appUsage.msc);
   track(u, socket);
   socketUser.set(socket, u);
   gameSockets.add(socket);
@@ -1129,6 +1184,7 @@ function handleUpgrade(req, socket, head) {
   if (req.url.startsWith(PREFIX)) return proxyWebSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/admin/') return adminSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/suggest/') return suggestSocket(req, socket, head);
+  if (req.url.split('?')[0] === '/wisp/here/') return hereSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/game/') return gameRelay(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/gamefile/') return gameFile(req, socket, head);
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
