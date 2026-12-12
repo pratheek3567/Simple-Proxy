@@ -2117,7 +2117,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;081a8c0e7c23&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T01:51Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;f69a3f5ace06&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T02:32Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2269,6 +2269,22 @@ return api;
       if (!/\/$/.test(u.pathname)) u.pathname += '/';
       return u.href;
     } catch (e) { return ''; }
+  }
+  // The relay Private mode uses right now and why, worded the same on the home screen and in Settings.
+  function serverShort(s) { return s === SERVERS[0] ? 'the main server' : 'the ' + serverName(s).replace(/ \(.*\)$/, '') + ' server'; }
+  function relayNow() {
+    var host = relayHost(), why;
+    if (!server &amp;&amp; !relayCustom) why = 'public relay, no server';
+    else if (server &amp;&amp; host === serverHost) why = serverName(server).replace(/ \(.*\)$/, '') + ', your server';
+    else if (relayCustom &amp;&amp; host === hostOf(relayCustom)) why = 'public relay you picked';
+    else why = 'public backup relay, because ' + serverShort(server) + (serverDown ? &quot; isn't answering&quot; : ' is waking up');
+    return { host: host, why: why };
+  }
+  function drawRelayText() {
+    var n = relayNow(), el = $('techRelay');
+    if (!el) return;
+    el.textContent = 'In use now: ' + n.host + ' (' + n.why + '). You chose: ' +
+      (relayCustom ? hostOf(relayCustom) + ' (public relay)' : server ? &quot;your server's own relay (&quot; + serverHost + ')' : 'none') + '.';
   }
   function relayHost() {
     if (relay) { try { return new URL(relay).host; } catch (e) {} }
@@ -3453,7 +3469,9 @@ return api;
     }
     setStatus('warn', 'Starting…');
     startCurl().then(function () {
-      setStatus('ok', 'Private mode · ready · relay ' + relayHost() + (!server ? ' (public relay, no server)' : serverDown ? &quot; (the main server isn't answering)&quot; : ''));
+      var n = relayNow();
+      setStatus('ok', 'Private mode · ready · relay ' + n.host + ' (' + n.why + ')');
+      drawRelayText();
     }, function (e) { setStatus('bad', e.message); });
   }
 
@@ -3968,18 +3986,10 @@ return api;
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
         var html = await r.text();
         if (my !== t.navId) return;
-        // Reddit refuses shared relays (&quot;blocked by network security&quot;). Redlib, a lighter
-        // Reddit site, shows the same posts and comments from its own server.
-        if (/(^|\.)reddit\.com$/i.test(hostOf(finalUrl)) &amp;&amp; (r.status === 403 &amp;&amp; /blocked by network security|whoa there, pardner/i.test(html.slice(0, 200000)) ||
-            /&lt;title&gt;[^&lt;]*prove your humanity/i.test(html.slice(0, 20000)))) {
-          setLoading(t, 'Reddit blocks this relay. Opening the page in Redlib…');
-          var alt = await redditAlt(finalUrl);
-          if (my !== t.navId) return;
-          if (alt) {
-            toast('Reddit blocks shared relays, so this opened in Redlib (' + hostOf(alt) + '), which shows the same posts.');
-            clearTimeout(slow);
-            return go(t, { url: alt }, false);
-          }
+        // Reddit only lets people who are signed in use it through a shared relay. Its own page
+        // says so and has a &quot;log in&quot; link; the sign-in page asks you to tick &quot;I'm not a robot&quot; first.
+        if (/(^|\.)reddit\.com$/i.test(hostOf(finalUrl)) &amp;&amp; r.status === 403 &amp;&amp; /blocked by network security/i.test(html.slice(0, 200000))) {
+          setTimeout(function () { toast(&quot;Reddit lets you in here once you're signed in. Click \&quot;log in\&quot;, tick \&quot;I'm not a robot\&quot;, then sign in to your Reddit account.&quot;); }, 800);
         }
         if (srch &amp;&amp; looksBlocked(html, finalUrl, !!req.search)) {
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
@@ -4008,29 +4018,6 @@ return api;
       clearTimeout(slow);
       if (my === t.navId) setLoading(t, '');
     }
-  }
-
-  /* ------------------------------------------------- Reddit */
-  // Public Redlib sites (github.com/redlib-org/redlib-instances), tried in turn; the last one
-  // that worked goes first next time.
-  var REDLIB = ['https://redlib.privadency.com', 'https://redlib.reallyaweso.me', 'https://redlib.utilibre.org',
-                'https://redlib.hbubli.cc', 'https://safereddit.com', 'https://redlib.catsarch.com'];
-  var KEY_REDLIB = 'simpleProxyCurl.redlib';
-  async function redditAlt(url) {
-    var u; try { u = new URL(url); } catch (e) { return null; }
-    var path = u.pathname + u.search;
-    var last = load(KEY_REDLIB), list = REDLIB.slice();
-    if (last &amp;&amp; list.indexOf(last) &gt; 0) { list.splice(list.indexOf(last), 1); list.unshift(last); }
-    for (var i = 0; i &lt; list.length; i++) {
-      var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 9000);
-      try {
-        var r = await curlFetch(list[i] + path, { signal: ctrl.signal, headers: { Accept: 'text/html' } });
-        var ok = r.status === 200 &amp;&amp; /html/i.test(r.headers.get('content-type') || '');
-        try { r.body &amp;&amp; r.body.cancel(); } catch (e) {}
-        if (ok) { store(KEY_REDLIB, list[i]); return list[i] + path; }
-      } catch (e) {} finally { clearTimeout(limit); }
-    }
-    return null;
   }
 
   /* ------------------------------------------------- YouTube */
@@ -8435,8 +8422,7 @@ return api;
     $('techServerPick').value = server;
     $('techRelayPick').options[0].textContent = server ? &quot;Your server's (&quot; + serverName(server).replace(/ \(.*\)$/, '') + ')' : &quot;Your server's&quot;;
     $('techRelayPick').value = relayCustom;
-    $('techRelay').textContent = relayCustom ? relayCustom + ' (public relay)' : (server ? &quot;Your server's relay (&quot; + serverHost + ')' : 'None') +
-      (serverDown ? &quot;. Right now the main server isn't answering, so a public relay (&quot; + hostOf(relay || backupRelay()) + ') is used.' : usingBackup() ? '. Right now: backup relay ' + hostOf(relay) + ' while your server wakes up.' : '');
+    drawRelayText();
     drawExp(); drawAds();
     showPane(pane || currentPane);
     $('settingsPage').scrollTop = 0;
