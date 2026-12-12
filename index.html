@@ -2154,7 +2154,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"503bcfe56488","date":"2026-12-12","time":"2026-12-12T05:44Z"};
+  var BUILD = {"id":"e0204f6704b4","date":"2026-12-12","time":"2026-12-12T05:51Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -8543,14 +8543,29 @@ return api;
   // A copy made for one of the owner's game pages says it's open every 20 seconds (and whether
   // it's in front), so the owner's Admin View can show who's playing right now.
   var HERE_APP = '';
+  var hereAt = '';
   function sayHere(first) {
-    var base = (server || (typeof SERVERS !== 'undefined' && SERVERS[0]) || '').replace(/\/+$/, '');
-    if (!HERE_APP || !base) return;
+    if (!HERE_APP) return;
+    var list = [];
+    [hereAt, server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { u = (u || '').replace(/\/+$/, ''); if (u && list.indexOf(u) < 0) list.push(u); });
     var body = JSON.stringify({ app: HERE_APP, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : 'Playing', first: !!first });
-    fetch(base + '/__proxy/here', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, cache: 'no-store', credentials: 'omit' })
-      .catch(function () {
-        try { var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'); ws.onopen = function () { ws.send(body); setTimeout(function () { ws.close(); }, 2000); }; ws.onerror = function () {}; } catch (e) {}
-      });
+    // The first server that answers gets it (and the next ones too); the others are tried in turn.
+    (function next(i) {
+      var base = list[i];
+      if (!base) return;
+      fetch(base + '/__proxy/here', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, cache: 'no-store', credentials: 'omit' })
+        .then(function (r) { if (r.ok) hereAt = base; else next(i + 1); }, function () {
+          // Some networks block ordinary requests but let live connections through.
+          try {
+            var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'), done = false;
+            var fail = function () { if (!done) { done = true; next(i + 1); } };
+            ws.onopen = function () { ws.send(body); };
+            ws.onmessage = function () { done = true; hereAt = base; ws.close(); };
+            ws.onerror = ws.onclose = fail;
+            setTimeout(function () { try { ws.close(); } catch (e) {} fail(); }, 8000);
+          } catch (e) { next(i + 1); }
+        });
+    })(0);
   }
   if (HERE_APP) {
     setTimeout(function () { sayHere(true); }, 3000);
