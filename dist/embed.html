@@ -49,19 +49,6 @@
   .findbar #findCount { font-size:13px; color:var(--muted); min-width:70px; }
   #findBar button.icon { background:transparent; color:var(--muted); border:0; border-radius:8px; padding:5px 9px; font-size:16px; line-height:1; font-weight:500; }
   #findBar button.icon:hover { background:var(--hover); color:var(--text); filter:none; }
-  #fillBtn { color:var(--ok); }
-  .vgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  #settingsPage .vgrid input, #settingsPage .vrow input, #settingsPage .vhead input { padding:9px 12px; font-size:14px; border-radius:9px; }
-  .vgrid .vpw { display:flex; gap:6px; } .vgrid .vpw input { flex:1; min-width:0; }
-  .vgrid button[type=submit], .vrow button { padding:9px 16px; font-size:14px; }
-  .vrow { display:flex; gap:8px; flex-wrap:wrap; } #settingsPage .vrow input { flex:1 1 200px; }
-  .vhead { display:flex; align-items:center; gap:8px; margin-bottom:8px; } .vhead h4 { margin:0; flex:1; } #settingsPage .vhead input { flex:0 0 160px; width:160px; }
-  .vitem { display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
-  .vitem .vw { flex:1; min-width:0; } .vitem .vw b, .vitem .vw span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .vitem .vw span { color:var(--muted); font-size:13px; } .vitem code { font-size:13px; }
-  .vitem .va { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
-  .vitem .va button { padding:5px 9px; font-size:12px; }
-  @media (max-width:600px) { .vgrid { grid-template-columns:1fr; } }
   * { box-sizing: border-box; }
   html, body { height:100%; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
@@ -327,7 +314,6 @@
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;fwdBtn&quot; title=&quot;Forward (Alt+&amp;#8594;)&quot;&gt;&amp;#8594;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;reloadBtn&quot; title=&quot;Reload&quot;&gt;&amp;#8635;&lt;/button&gt;
     &lt;form id=&quot;barForm&quot;&gt;&lt;input type=&quot;text&quot; id=&quot;barInput&quot; autocomplete=&quot;off&quot; placeholder=&quot;example.com or search words&quot;&gt;&lt;/form&gt;
-    &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;fillBtn&quot; title=&quot;Fill in your saved login&quot; aria-label=&quot;Fill in your saved login&quot; hidden&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;circle cx=&quot;8&quot; cy=&quot;15&quot; r=&quot;4&quot;/&gt;&lt;path d=&quot;M10.8 12.2 20 3M16 7l3 3M14 9l2 2&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;icon&quot; id=&quot;starBtn&quot; title=&quot;Bookmark this page&quot;&gt;&amp;#9734;&lt;/button&gt;
     &lt;button type=&quot;button&quot; class=&quot;vpnbtn&quot; id=&quot;vpnBtn&quot; title=&quot;VPN (Alt+V turns it on or off)&quot;&gt;&lt;span class=&quot;d&quot;&gt;&lt;/span&gt;VPN&lt;/button&gt;
     &lt;span class=&quot;badge&quot; id=&quot;badge&quot;&gt;&lt;/span&gt;
@@ -486,7 +472,6 @@
         &lt;button type=&quot;button&quot; data-pane=&quot;keys&quot;&gt;Keyboard shortcuts&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;tech&quot;&gt;Technical&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;exp&quot;&gt;Scramjet or Ultraviolet&lt;/button&gt;
-        &lt;button type=&quot;button&quot; data-pane=&quot;vault&quot;&gt;Passwords&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;suggest&quot;&gt;Suggestions&lt;/button&gt;
         &lt;button type=&quot;button&quot; data-pane=&quot;about&quot;&gt;About&lt;/button&gt;
       &lt;/nav&gt;
@@ -516,7 +501,7 @@
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;adToggle&quot; checked aria-label=&quot;Block ads and trackers&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
           &lt;/div&gt;
           &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Backup&lt;/h4&gt;
-            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Back up settings&lt;/b&gt;&lt;span&gt;Saves your bookmarks, history and settings to a file, to bring them back later or to another copy of this file. Your server password isn't in it; saved logins are, still locked with your main password.&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Back up settings&lt;/b&gt;&lt;span&gt;Saves your bookmarks, history and settings to a file, to bring them back later or to another copy of this file. Your password isn't in it.&lt;/span&gt;&lt;/div&gt;
               &lt;div style=&quot;display:flex;gap:6px;flex:none&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;backupSave&quot;&gt;Save backup&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;backupLoad&quot;&gt;Restore&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
           &lt;/div&gt;
         &lt;/section&gt;
@@ -538,36 +523,6 @@
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;gameToggle&quot; checked aria-label=&quot;Game while pages load&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Close the game when the page is ready&lt;/b&gt;&lt;span&gt;Goes straight to your page as soon as it has loaded. Off: the game stays until you close it (Esc or Close game).&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;gameAutoToggle&quot; aria-label=&quot;Close the game when the page is ready&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
-          &lt;/div&gt;
-        &lt;/section&gt;
-
-        &lt;section class=&quot;spane&quot; data-pane=&quot;vault&quot; hidden&gt;
-          &lt;h3&gt;Passwords&lt;/h3&gt;&lt;p class=&quot;note&quot;&gt;Keep your logins for sites here, locked with a main password. They're encrypted and stay in this browser; nothing is sent anywhere. On a site you have a login for, the key button in the toolbar fills it in.&lt;/p&gt;
-          &lt;div class=&quot;scard&quot; id=&quot;vaultLocked&quot;&gt;
-            &lt;p class=&quot;note&quot; id=&quot;vaultMsg&quot; style=&quot;margin-top:0&quot;&gt;&lt;/p&gt;
-            &lt;form id=&quot;vaultUnlock&quot; class=&quot;vrow&quot;&gt;
-              &lt;input type=&quot;password&quot; id=&quot;vaultPw&quot; placeholder=&quot;Main password&quot; autocomplete=&quot;off&quot; aria-label=&quot;Main password&quot;&gt;
-              &lt;input type=&quot;password&quot; id=&quot;vaultPw2&quot; placeholder=&quot;Type it again&quot; autocomplete=&quot;off&quot; aria-label=&quot;Main password again&quot; hidden&gt;
-              &lt;button type=&quot;submit&quot; id=&quot;vaultGo&quot;&gt;Unlock&lt;/button&gt;
-            &lt;/form&gt;
-            &lt;p class=&quot;err&quot; id=&quot;vaultErr&quot;&gt;&lt;/p&gt;
-            &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;vaultErase&quot; hidden&gt;Forgot it? Erase all saved passwords&lt;/button&gt;
-          &lt;/div&gt;
-          &lt;div id=&quot;vaultOpen&quot; hidden&gt;
-            &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Add a login&lt;/h4&gt;
-              &lt;form id=&quot;vaultAdd&quot; class=&quot;vgrid&quot;&gt;
-                &lt;input type=&quot;text&quot; id=&quot;vSite&quot; placeholder=&quot;Site, e.g. github.com&quot; autocomplete=&quot;off&quot; aria-label=&quot;Site&quot;&gt;
-                &lt;input type=&quot;text&quot; id=&quot;vUser&quot; placeholder=&quot;Username or email&quot; autocomplete=&quot;off&quot; aria-label=&quot;Username or email&quot;&gt;
-                &lt;div class=&quot;vpw&quot;&gt;&lt;input type=&quot;password&quot; id=&quot;vPass&quot; placeholder=&quot;Password&quot; autocomplete=&quot;new-password&quot; aria-label=&quot;Password&quot;&gt;
-                  &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;vGen&quot; title=&quot;Make a strong password&quot;&gt;Make one&lt;/button&gt;&lt;/div&gt;
-                &lt;button type=&quot;submit&quot;&gt;Save login&lt;/button&gt;
-              &lt;/form&gt;
-            &lt;/div&gt;
-            &lt;div class=&quot;scard&quot;&gt;
-              &lt;div class=&quot;vhead&quot;&gt;&lt;h4 id=&quot;vCount&quot;&gt;Saved logins&lt;/h4&gt;&lt;input type=&quot;text&quot; id=&quot;vSearch&quot; placeholder=&quot;Search&quot; aria-label=&quot;Search logins&quot;&gt;
-                &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;vaultLock&quot;&gt;Lock&lt;/button&gt;&lt;/div&gt;
-              &lt;div id=&quot;vList&quot;&gt;&lt;/div&gt;
-            &lt;/div&gt;
           &lt;/div&gt;
         &lt;/section&gt;
 
@@ -2199,7 +2154,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;1142ab161215&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T03:27Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;26b02869482c&quot;,&quot;date&quot;:&quot;2026-12-12&quot;,&quot;time&quot;:&quot;2026-12-12T04:12Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3428,7 +3383,7 @@ return api;
 
   // Shows the active tab: its page, or the home screen.
   function render() {
-    if (typeof drawFillBtn === 'function') drawFillBtn();
+    if (typeof findReset === 'function') findReset();
     var t = active();
     tabs.forEach(function (x) {
       x.el.querySelector('.t').textContent = x.frame ? (x.title || x.url.replace(/^https?:\/\//, '') || 'Loading…') : 'New tab';
@@ -3969,7 +3924,6 @@ return api;
     if (d.type === 'simple-proxy:key' &amp;&amp; e.origin === server) { handleKey(d); return; }
     if (d.type === 'simple-proxy:note' &amp;&amp; e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
     if (d.type === 'simple-proxy:found' &amp;&amp; e.origin === server) { var ft = tabForWindow(e.source); if (ft &amp;&amp; ft.id === activeId) drawFound(d.r); return; }
-    if (d.type === 'simple-proxy:filled' &amp;&amp; e.origin === server) { var lt = tabForWindow(e.source); if (lt &amp;&amp; lt.id === activeId) filledNote(d.r); return; }
     if (e.origin !== server || d.type !== 'simple-proxy:location') return;
     // The page passes up the keys chosen in Settings.
     try { e.source.postMessage({ type: 'simple-proxy:keys', keys: boundKeys() }, server); } catch (x) {}
@@ -5691,7 +5645,6 @@ return api;
       case 'hist': if (d.n &lt; 0) back(t); else forward(t); break;
       case 'key': if (t.id === activeId) handleKey(d); break;
       case 'found': if (isTop &amp;&amp; t.id === activeId) drawFound(d.r); break;
-      case 'filled': if (isTop &amp;&amp; t.id === activeId) filledNote(d.r); break;
       case 'note': if (isTop &amp;&amp; t.id === activeId) toast(String(d.text || '')); break;
       case 'log': if (DEBUG) console.log('[page ' + (doc.url || '').slice(0, 80) + '] ' + String(d.text || '')); break;
       case 'ws-open': frameSocket(t, doc, d); break;
@@ -6064,7 +6017,6 @@ return api;
       else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
       else if (d.op === 'mute') spSetMute(!!d.v);
       else if (d.op === 'find') post({ op: 'found', r: spTools.find(String(d.q || ''), !!d.back) });
-      else if (d.op === 'fill') post({ op: 'filled', r: spTools.fill(d.user, d.pass) });
       else if (d.op === 'debugEval' &amp;&amp; CFG.debug) {
         var res; try { res = String((0, eval)(String(d.code))); } catch (x) { res = 'ERR ' + x; }
         post({ op: 'log', text: 'eval: ' + res.slice(0, 6000) });
@@ -7995,7 +7947,7 @@ return api;
 
   // Returns true when the key was a shortcut (so the page shouldn't also get it).
   // What each shortcut does. A copy of this file made for one game adds its own.
-  /* ------------------------------------------------- find in page, fill in logins */
+  /* ------------------------------------------------- find in page */
   // Runs inside a page (Private mode passes it to the page's runtime; pages without scripts
   // are reached directly, and Full mode's client.js has the same steps).
   function spToolsFor(W) {
@@ -8020,29 +7972,10 @@ return api;
       } catch (e) {}
       return { n: n, i: at };
     }
-    function shown(el) { var r = el.getBoundingClientRect(); return r.width &gt; 0 &amp;&amp; r.height &gt; 0; }
-    function put(el, v) {
-      if (!el || v == null) return;
-      try { el.focus(); } catch (e) {}
-      Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype, 'value').set.call(el, String(v));
-      el.dispatchEvent(new W.Event('input', { bubbles: true }));
-      el.dispatchEvent(new W.Event('change', { bubbles: true }));
-    }
-    function fill(user, pass) {
-      var ins = [].slice.call(D.querySelectorAll('input')).filter(shown);
-      var pw = ins.filter(function (el) { return (el.type || '').toLowerCase() === 'password'; })[0] || null;
-      var texts = ins.filter(function (el) { return /^(text|email|tel|)$/i.test(el.getAttribute('type') || ''); });
-      var u = null;
-      if (pw) { for (var i = texts.length - 1; i &gt;= 0; i--) if (texts[i].compareDocumentPosition(pw) &amp; 4) { u = texts[i]; break; } }
-      else u = texts.filter(function (el) { return /user|email|login|account|name/i.test([el.name, el.id, el.autocomplete, el.placeholder].join(' ')); })[0] || texts[0] || null;
-      if (user) put(u, user);
-      if (pass) put(pw, pass);
-      return { user: !!(u &amp;&amp; user), pass: !!(pw &amp;&amp; pass) };
-    }
-    return { find: find, fill: fill };
+    return { find: find };
   }
   function pageOpen() { var t = active(); return !!(t &amp;&amp; t.url &amp;&amp; !settingsOpen &amp;&amp; (t.frame || t.doc)); }
-  // Sends find/fill to the page in the tab.
+  // Sends a find to the page in the tab.
   function toPage(t, op, extra) {
     if (!t) return false;
     if (t.doc &amp;&amp; t.doc.alive) { var m = { sp: t.doc.token, op: op }; Object.keys(extra).forEach(function (k) { m[k] = extra[k]; }); t.doc.send(m); return true; }
@@ -8053,8 +7986,7 @@ return api;
     var w = null; try { w = t.frame &amp;&amp; t.frame.contentWindow; if (w &amp;&amp; !w.document) w = null; } catch (e) { w = null; }
     if (!w) return false;
     if (!w.__spTools) w.__spTools = spToolsFor(w);
-    var r = op === 'find' ? w.__spTools.find(extra.q, extra.back) : w.__spTools.fill(extra.user, extra.pass);
-    if (op === 'find') drawFound(r); else filledNote(r);
+    drawFound(w.__spTools.find(extra.q, extra.back));
     return true;
   }
   var findTimer = 0;
@@ -8086,6 +8018,11 @@ return api;
   $('findNext').addEventListener('click', function () { findGo(false); });
   $('findPrev').addEventListener('click', function () { findGo(true); });
   $('findClose').addEventListener('click', closeFind);
+  var findFor = '';
+  function findReset() {
+    var t = active(), here = t ? t.id + ' ' + t.url : '';
+    if (here !== findFor) { findFor = here; $('findCount').textContent = ''; }
+  }
 
   /* ------------------------------------------------- skins */
   var SKINS = [['dark', 'Dark', '#0f1115', '#5b8cff'], ['midnight', 'Midnight', '#0b1020', '#6aa0ff'], ['forest', 'Forest', '#0d1410', '#4cc38a'],
@@ -8106,172 +8043,6 @@ return api;
   });
   setSkin(load(KEY_SKIN) || 'dark');
 
-  /* ------------------------------------------------- password vault */
-  // Logins encrypted with AES-GCM. The key comes from your main password (PBKDF2, 250,000
-  // rounds) and is only kept in memory while unlocked.
-  var KEY_VAULT = 'simpleProxyCurl.vault';
-  var vault = { key: null, salt: '', items: null, lockAt: 0, shown: {} };
-  var memVault = null;   // copies that can't save keep the vault here until closed
-  function b64(u8) { var s = ''; for (var i = 0; i &lt; u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); }
-  function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i &lt; b.length; i++) u[i] = b.charCodeAt(i); return u; }
-  function vaultSaved() { try { var v = JSON.parse(load(KEY_VAULT) || memVault || 'null'); return v &amp;&amp; v.salt &amp;&amp; v.data ? v : null; } catch (e) { return null; } }
-  async function vaultKey(pw, salt) {
-    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(salt), iterations: 250000, hash: 'SHA-256' }, base,
-      { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  }
-  async function vaultWrite() {
-    var iv = crypto.getRandomValues(new Uint8Array(12));
-    var data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, vault.key, new TextEncoder().encode(JSON.stringify(vault.items)));
-    var text = JSON.stringify({ v: 1, salt: vault.salt, iv: b64(iv), data: b64(new Uint8Array(data)) });
-    memVault = text; store(KEY_VAULT, text);
-  }
-  function vaultTouch() { vault.lockAt = Date.now() + 30 * 60 * 1000; }
-  function vaultLock() { vault.key = null; vault.items = null; vault.shown = {}; drawVault(); render(); }
-  setInterval(function () { if (vault.key &amp;&amp; Date.now() &gt; vault.lockAt) vaultLock(); }, 60000);
-  function siteOf(x) { x = String(x || '').trim().toLowerCase(); try { return new URL(/^[a-z]+:\/\//.test(x) ? x : 'https://' + x).hostname.replace(/^www\./, ''); } catch (e) { return x; } }
-  function siteMatches(item, url) { var h = siteOf(url), s = siteOf(item.site); return !!s &amp;&amp; (h === s || h.slice(-(s.length + 1)) === '.' + s); }
-  function drawVault() {
-    var saved = vaultSaved(), open = !!vault.key;
-    $('vaultLocked').hidden = open; $('vaultOpen').hidden = !open;
-    if (!open) {
-      $('vaultPw2').hidden = !!saved;
-      $('vaultGo').textContent = saved ? 'Unlock' : 'Create';
-      $('vaultErase').hidden = !saved;
-      $('vaultMsg').textContent = saved ? 'Your saved logins are locked. Enter your main password to see them.'
-        : &quot;Choose a main password to start. Make it one you'll remember: it can't be reset, and without it the saved logins can't be opened.&quot; +
-          (canStore ? '' : &quot; This copy can't save anything, so logins are kept only until you close it.&quot;);
-      return;
-    }
-    var q = $('vSearch').value.trim().toLowerCase();
-    var list = vault.items.map(function (it, i) { return { it: it, i: i }; })
-      .filter(function (x) { return !q || (x.it.site + ' ' + x.it.user).toLowerCase().indexOf(q) &gt;= 0; })
-      .sort(function (a, b) { return siteOf(a.it.site).localeCompare(siteOf(b.it.site)); });
-    $('vCount').textContent = vault.items.length === 1 ? '1 saved login' : vault.items.length + ' saved logins';
-    var box = $('vList'); box.innerHTML = '';
-    if (!list.length) { box.innerHTML = '&lt;p class=&quot;note&quot;&gt;' + (vault.items.length ? 'No logins match.' : 'No logins yet. Add one above.') + '&lt;/p&gt;'; return; }
-    list.forEach(function (x) {
-      var row = document.createElement('div'); row.className = 'vitem';
-      row.innerHTML = '&lt;div class=&quot;vw&quot;&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;va&quot;&gt;' +
-        '&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;fill&quot;&gt;Fill&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;user&quot;&gt;Copy name&lt;/button&gt;' +
-        '&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;pass&quot;&gt;Copy password&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;show&quot;&gt;&lt;/button&gt;' +
-        '&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;edit&quot;&gt;Edit&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-a=&quot;del&quot;&gt;Delete&lt;/button&gt;&lt;/div&gt;';
-      row.querySelector('b').textContent = siteOf(x.it.site) || x.it.site;
-      var sub = row.querySelector('.vw span');
-      sub.textContent = (x.it.user || '(no username)') + ' · ';
-      var pw = document.createElement('code'); pw.textContent = vault.shown[x.i] ? x.it.pass : '••••••••'; sub.appendChild(pw);
-      row.querySelector('[data-a=show]').textContent = vault.shown[x.i] ? 'Hide' : 'Show';
-      row.addEventListener('click', function (e) {
-        var a = e.target.dataset &amp;&amp; e.target.dataset.a; if (!a) return;
-        vaultTouch();
-        if (a === 'fill') fillLogin(x.it);
-        else if (a === 'user') copyText(x.it.user, 'Username copied.');
-        else if (a === 'pass') copyText(x.it.pass, 'Password copied.');
-        else if (a === 'show') { vault.shown[x.i] = !vault.shown[x.i]; drawVault(); }
-        else if (a === 'edit') { $('vSite').value = x.it.site; $('vUser').value = x.it.user; $('vPass').value = x.it.pass; $('vPass').type = 'text'; $('vSite').focus(); }
-        else if (a === 'del') {
-          if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Sure?'; return; }
-          vault.items.splice(x.i, 1); vault.shown = {};
-          vaultWrite().then(function () { drawVault(); render(); toast('Login deleted.', true); });
-        }
-      });
-      box.appendChild(row);
-    });
-  }
-  function copyText(text, done) {
-    var ok = function () { toast(done, true); };
-    var fallback = function () {
-      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); ok(); } catch (e) { toast(&quot;Couldn't copy here.&quot;, true); }
-      ta.remove();
-    };
-    if (navigator.clipboard &amp;&amp; navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
-  }
-  function fillLogin(it) {
-    var t = active();
-    if (!t || !t.url) { toast('Open the login page first, then press Fill.', true); return; }
-    if (!siteMatches(it, t.url)) { toast('This login is for ' + siteOf(it.site) + ', but the page is ' + siteOf(t.url) + &quot;, so it wasn't filled in.&quot;, true); return; }
-    closeSettings();
-    if (!toPage(t, 'fill', { user: it.user || '', pass: it.pass || '' })) toast(&quot;Couldn't reach this page to fill in the login.&quot;, true);
-  }
-  function filledNote(r) {
-    if (!r) return;
-    toast(r.pass &amp;&amp; r.user ? 'Filled in your username and password.' : r.pass ? 'Filled in your password.' : r.user ? 'Filled in your username.' :
-      &quot;There's no login box on this page right now.&quot;, true);
-  }
-  function vaultMatches() { var t = active(); return vault.key &amp;&amp; t &amp;&amp; t.url ? vault.items.filter(function (it) { return siteMatches(it, t.url); }) : []; }
-  var findFor = '';
-  function drawFillBtn() {
-    if (!vault) return;               // render() can run before this part of the file has
-    var t = active(), saved = !!vaultSaved(), m = vaultMatches();
-    var here = t ? t.id + ' ' + t.url : '';
-    if (here !== findFor) { findFor = here; $('findCount').textContent = ''; }
-    $('fillBtn').hidden = !saved || !t || !t.url || (!!vault.key &amp;&amp; !m.length);
-    $('fillBtn').title = !vault.key ? 'Unlock your saved logins' : m.length === 1 ? 'Fill in your login (' + (m[0].user || siteOf(m[0].site)) + ')' : 'Choose a saved login for this site';
-  }
-  $('fillBtn').addEventListener('click', function () {
-    var m = vaultMatches();
-    if (vault.key &amp;&amp; m.length === 1) { vaultTouch(); fillLogin(m[0]); return; }
-    openSettings('vault');
-    if (vault.key) { $('vSearch').value = siteOf(active().url); drawVault(); } else $('vaultPw').focus();
-  });
-  $('vaultUnlock').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    var pw = $('vaultPw').value, saved = vaultSaved();
-    $('vaultErr').textContent = '';
-    if (!pw) { $('vaultPw').focus(); return; }
-    if (!saved) {
-      if (pw.length &lt; 6) { $('vaultErr').textContent = 'Use at least 6 characters.'; return; }
-      if (pw !== $('vaultPw2').value) { $('vaultErr').textContent = &quot;The two passwords don't match.&quot;; $('vaultPw2').focus(); return; }
-    }
-    $('vaultGo').disabled = true;
-    try {
-      if (!saved) {
-        vault.salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-        vault.key = await vaultKey(pw, vault.salt); vault.items = [];
-        await vaultWrite();
-      } else {
-        var key = await vaultKey(pw, saved.salt);
-        var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(saved.iv) }, key, unb64(saved.data));
-        vault.items = JSON.parse(new TextDecoder().decode(plain)); vault.key = key; vault.salt = saved.salt;
-      }
-      vaultTouch();
-      $('vaultPw').value = ''; $('vaultPw2').value = '';
-      drawVault(); render();
-    } catch (err) {
-      $('vaultErr').textContent = saved ? 'Wrong main password.' : &quot;Couldn't set up saved logins here.&quot;;
-    } finally { $('vaultGo').disabled = false; }
-  });
-  $('vaultErase').addEventListener('click', function () {
-    if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'Erase every saved login? Click again'; return; }
-    this.dataset.sure = ''; this.textContent = 'Forgot it? Erase all saved passwords';
-    memVault = null; store(KEY_VAULT, null); vaultLock(); toast('Saved logins erased.', true);
-  });
-  $('vaultLock').addEventListener('click', function () { vaultLock(); toast('Saved logins locked.', true); });
-  $('vSearch').addEventListener('input', drawVault);
-  $('vGen').addEventListener('click', function () {
-    var cs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&amp;*?-_', r = crypto.getRandomValues(new Uint32Array(18)), out = '';
-    for (var i = 0; i &lt; r.length; i++) out += cs[r[i] % cs.length];
-    $('vPass').value = out; $('vPass').type = 'text';
-  });
-  $('vaultAdd').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var site = $('vSite').value.trim(), user = $('vUser').value.trim(), pass = $('vPass').value;
-    if (!site) { $('vSite').focus(); return; }
-    if (!pass) { $('vPass').focus(); return; }
-    vaultTouch();
-    var same = vault.items.findIndex(function (it) { return siteOf(it.site) === siteOf(site) &amp;&amp; it.user === user; });
-    var item = { site: siteOf(site) || site, user: user, pass: pass, at: Date.now() };
-    if (same &gt;= 0) vault.items[same] = item; else vault.items.push(item);
-    vault.shown = {};
-    vaultWrite().then(function () {
-      $('vSite').value = ''; $('vUser').value = ''; $('vPass').value = ''; $('vPass').type = 'password';
-      drawVault(); render();
-      toast(same &gt;= 0 ? 'Login updated.' : 'Login saved.', true);
-    }, function () { toast(&quot;Couldn't save the login.&quot;, true); });
-  });
-  drawVault();
 
   var KEY_DO = {
     address: function () { focusAddress(); },
