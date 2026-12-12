@@ -8167,7 +8167,7 @@ return api;
   }
   function sayHere(first) {
     if (!HERE_APP) return;
-    // Simple Proxy only shows up in the owner's Admin View once you've logged in.
+    // The proxy file only shows up in the owner's Admin View once you've logged in.
     if (HERE_APP === 'sp' && !(configured && token)) return;
     var list = hereServers();
     var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, key: HERE_APP === 'sp' ? token : undefined, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first });
