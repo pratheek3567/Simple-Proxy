@@ -3050,7 +3050,7 @@ return api;
     store(KEY.server, s);
     // The password is asked each time the file is opened, unless it's saved.
     var keep = !canStore ? true : await askSavePassword();
-    store(KEY.token, keep ? key : null);
+    store(KEY.token, keep ? key : null); store(KEY_GRANT, null);
     if (canReload && keep) { location.reload(); return; } // start again with the new server
     // Can't save or reload here (a reload would forget it, or come back empty): switch over in place.
     server = s; serverHost = s.replace(/^https?:\/\//, ''); token = key; configured = true; relayCustom = r;
@@ -8207,6 +8207,13 @@ return api;
   }
   // A daily time limit: a heads-up when 5 minutes and 1 minute are left.
   var leftWarned = {};
+  var grantWarned = {};
+  function grantLeft(min) {
+    var at = min <= 1 ? 1 : min <= 5 ? 5 : 0;
+    if (!at || grantWarned[at] || grantWarned[1]) return;
+    grantWarned[at] = true;
+    toast(min <= 1 ? 'About 1 minute left of the access the owner gave you.' : 'About ' + min + ' minutes left of the access the owner gave you.');
+  }
   function timeLeft(min) {
     var at = min <= 1 ? 1 : min <= 5 ? 5 : 0;
     if (!at || leftWarned[at] || leftWarned[1]) return;
@@ -8402,6 +8409,7 @@ return api;
       if (Array.isArray(o.close)) o.close.forEach(function (id) { tabs.filter(function (t) { return t.id === id; }).forEach(function (t) { closeTab(t); toast('The owner closed a tab.'); }); });
       if (HERE_APP === 'sp') overSites(Array.isArray(o.over) ? o.over : []);
       if (o.left != null) timeLeft(+o.left);
+      if (o.grantLeft != null) grantLeft(+o.grantLeft);
       if (o.msgs) ownerMessages(o.msgs);
       if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base, o.mode);
       if (o.goto) { if (HERE_APP === 'sp') newTab(String(o.goto)); else window.open(String(o.goto), '_blank'); toast('The owner opened a page for you.'); }
@@ -8471,11 +8479,43 @@ return api;
     document.body.appendChild(d);
     setTimeout(function () { try { ok.focus(); } catch (e) {} }, 50);
   }
+  // Access the owner gave without the password: saved like a password, and ended the same way.
+  var KEY_GRANT = 'simpleProxyCurl.granted';
+  function useGrant(key, base) {
+    store(KEY.server, base); store(KEY.token, key); store(KEY_GRANT, '1');
+    if (canReload && load(KEY.token) === key) { location.reload(); return; }
+    server = base; serverHost = base.replace(/^https?:\/\//, ''); token = key; configured = true;
+    showApp(); toast('The owner let you in.');
+    setTimeout(function () { sayHere(true); }, 500);
+    if (curlReady) curlReady.then(refreshTicket, function () {});
+  }
+  function grantEnded() {
+    store(KEY.token, null); store(KEY_GRANT, null);
+    token = null; configured = false;
+    tabs.slice().forEach(function (t) { try { closeTab(t); } catch (e) {} });
+    showSetup();
+    $('setupErr').textContent = 'The access the owner gave you has ended. Enter the password, or ask the owner.';
+  }
   function sayHere(first) {
     if (!HERE_APP) return;
-    // The proxy file only shows up in the owner's Admin View once you've logged in.
-    if (HERE_APP === 'sp' && !(configured && token)) return;
     var list = hereServers();
+    // At the password screen the file still says it's open, so the owner can let them in
+    // without the password (Admin View → Control → Grant access).
+    if (HERE_APP === 'sp' && !(configured && token)) {
+      if ($('setup').hidden) return;
+      var wbody = JSON.stringify({ app: 'sp', id: HERE_ID, waiting: true, page: SUGGEST_FROM, tz: new Date().getTimezoneOffset() });
+      (function nextW(i) {
+        var base = list[i];
+        if (!base) return;
+        fetch(base + '/__proxy/here', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: wbody, cache: 'no-store', credentials: 'omit' })
+          .then(function (r) { return r.text().then(function (t) {
+            if (r.status === 403) { showBlocked(t); return; }
+            var o = null; try { o = JSON.parse(t); } catch (e) {}
+            if (r.ok && o && /^[0-9a-f]{64}$/.test(o.grant || '')) useGrant(o.grant, base); else nextW(i + 1);
+          }); }, function () { nextW(i + 1); });
+      })(0);
+      return;
+    }
     var seenNow = seenToSay.slice(0, 10);
     var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, key: HERE_APP === 'sp' ? token : undefined, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first,
       tz: new Date().getTimezoneOffset(), seen: seenNow.length ? seenNow : undefined,
@@ -8495,7 +8535,7 @@ return api;
       var base = list[i];
       if (!base) return;
       fetch(base + '/__proxy/here', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, cache: 'no-store', credentials: 'omit' })
-        .then(function (r) { if (r.status === 403) { hereAt = base; said(); r.text().then(showBlocked); } else if (r.ok) { hereAt = base; said(); r.text().then(function (t) { hereAnswer(t, base); }); } else next(i + 1); }, function () {
+        .then(function (r) { if (r.status === 401 && load(KEY_GRANT) === '1') { r.text().then(function (t) { if (t === 'Access ended.') grantEnded(); else next(i + 1); }); } else if (r.status === 403) { hereAt = base; said(); r.text().then(showBlocked); } else if (r.ok) { hereAt = base; said(); r.text().then(function (t) { hereAnswer(t, base); }); } else next(i + 1); }, function () {
           // Some networks block ordinary requests but let live connections through.
           try {
             var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'), done = false;
@@ -8643,9 +8683,10 @@ return api;
     // the file locks itself until the password is entered again.
     if (server) pwGate = checkPassword(server, token, OFFLINE).then(function (problem) {
       if (problem === HELD) return false;
-      if (problem === OFFLINE && (!PW_CHECK || localOk(token))) { pwGate = null; markServerDown('password check'); return true; }
+      if (problem === OFFLINE && (!PW_CHECK || localOk(token) || load(KEY_GRANT) === '1')) { pwGate = null; markServerDown('password check'); return true; }
       if (problem === OFFLINE) problem = 'Wrong password.';
       if (!problem) { pwGate = null; verifier(server, token).then(function (v) { store(KEY_VERIFY, v); }); return true; }
+      if (load(KEY_GRANT) === '1') { grantEnded(); return; }
       store(KEY.token, null);
       token = null; configured = false;
       tabs.slice().forEach(function (t) { try { closeTab(t); } catch (e) {} });

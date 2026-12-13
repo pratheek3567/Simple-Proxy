@@ -44,6 +44,34 @@ const MAX_BODY = 25 * 1024 * 1024; // 25 MB upload limit through the web proxy
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest();
 const AUTH_TOKEN = PASSWORD ? sha('simple-proxy:' + PASSWORD).toString('hex') : '';
+// Access the owner gives someone without the password (Admin View → Control → Grant access).
+// The key holds its id, when it ends and how many minutes of use it allows, signed with the
+// password, so every server with the same password accepts it. Each server remembers how much
+// of it was used and whether the owner took it back.
+const grantState = new Map(); // id -> { address, until, useMin, usedMs, last, revoked, t }
+function grantKey(id, untilMin, useMin) {
+  const b = Buffer.alloc(14);
+  Buffer.from(id, 'hex').copy(b, 0, 0, 8);
+  b.writeUInt32BE(untilMin >>> 0, 8); b.writeUInt16BE(useMin & 0xffff, 12);
+  const sig = crypto.createHmac('sha256', AUTH_TOKEN).update(b).digest().subarray(0, 18);
+  return Buffer.concat([b, sig]).toString('hex');
+}
+/** The grant this key is, if it's real: { id, until, useMin, ended } (ended: over or taken back). */
+function grantOf(key) {
+  if (!PASSWORD || !/^[0-9a-f]{64}$/.test(key || '')) return null;
+  const b = Buffer.from(key, 'hex'), id = b.subarray(0, 8).toString('hex');
+  if (grantKey(id, b.readUInt32BE(8), b.readUInt16BE(12)) !== key) return null;
+  const until = b.readUInt32BE(8) * 60000, useMin = b.readUInt16BE(12), st = grantState.get(id);
+  const ended = !!(st && st.revoked) || (until && Date.now() > until) || (useMin && st && st.usedMs >= useMin * 60000);
+  return { id, until, useMin, st, ended };
+}
+/** The password's key, or access the owner gave that hasn't ended. */
+function keyOk(key) {
+  if (!/^[0-9a-f]{64}$/.test(key || '')) return false;
+  if (safeEqual(key, AUTH_TOKEN)) return true;
+  const g = grantOf(key);
+  return !!g && !g.ended;
+}
 
 const PUBLIC = path.join(__dirname, 'public');
 const read = (f) => fs.readFileSync(path.join(PUBLIC, f), 'utf8');
@@ -322,7 +350,7 @@ function isSecureRequest(req) {
 function isLoggedIn(req) {
   if (!PASSWORD) return true;
   const c = parseCookies(req.headers.cookie)[AUTH_COOKIE];
-  return !!c && safeEqual(c, AUTH_TOKEN);
+  return !!c && keyOk(c);
 }
 
 /** Only allows a same-site path like "/go?url=..." as the page to return to after logging in. */
@@ -348,11 +376,11 @@ async function handleLogin(req, res) {
   const next = safeNext(params.get('next'));
   const locked = lockedMinutes(req);
   if (locked) return sendText(res, 429, loginPage(next, lockedText(locked)), 'text/html; charset=utf-8');
-  if (PASSWORD && ((pw && safeEqual(pw, PASSWORD)) || (/^[0-9a-f]{64}$/.test(key) && safeEqual(key, AUTH_TOKEN)))) {
+  if (PASSWORD && ((pw && safeEqual(pw, PASSWORD)) || keyOk(key))) {
     recordSuccess(req);
     res.writeHead(303, {
       location: next,
-      'set-cookie': `${AUTH_COOKIE}=${AUTH_TOKEN}; Path=/; HttpOnly; Max-Age=2592000${cookieAttrs(req)}`,
+      'set-cookie': `${AUTH_COOKIE}=${pw ? AUTH_TOKEN : key}; Path=/; HttpOnly; Max-Age=2592000${cookieAttrs(req)}`,
     });
     return res.end();
   }
@@ -379,7 +407,9 @@ async function handleTicket(req, res) {
   const locked = lockedMinutes(req);
   if (locked) return sendText(res, 429, lockedText(locked), undefined, cors);
   const key = (await readBody(req)).toString().trim();
-  if (!/^[0-9a-f]{64}$/.test(key) || !safeEqual(key, AUTH_TOKEN)) {
+  if (!keyOk(key)) {
+    const g = grantOf(key);
+    if (g) return sendText(res, 401, 'Access ended.', undefined, cors);
     recordFailure(req);
     return sendText(res, 401, 'Wrong password.', undefined, cors);
   }
@@ -405,7 +435,7 @@ async function handleUpdate(req, res) {
   if (locked) return sendText(res, 429, lockedText(locked), undefined, cors);
   if (PASSWORD) {
     const key = (await readBody(req)).toString().trim();
-    if (!/^[0-9a-f]{64}$/.test(key) || !safeEqual(key, AUTH_TOKEN)) {
+    if (!keyOk(key)) {
       recordFailure(req);
       return sendText(res, 401, 'Wrong password.', undefined, cors);
     }
@@ -757,6 +787,14 @@ const LIMIT_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'limits.
 let limits = { sp: {}, msc: {}, tag: {} };
 const DEVICE_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'devices.json') : '';
 try { if (DEVICE_FILE) for (const [d, a] of Object.entries(JSON.parse(fs.readFileSync(DEVICE_FILE, 'utf8')))) devAddr.set(d, a); } catch { /* none yet */ }
+const GRANT_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'grants.json') : '';
+try { if (GRANT_FILE) for (const [id, st] of Object.entries(JSON.parse(fs.readFileSync(GRANT_FILE, 'utf8')))) grantState.set(id, st); } catch { /* none yet */ }
+let grantSave = null;
+function saveGrants() {
+  if (grantState.size > 500) for (const [id, st] of grantState) { if (grantState.size <= 400) break; if (st.revoked || (st.untilMin && st.untilMin * 60000 < Date.now())) grantState.delete(id); }
+  if (!GRANT_FILE || grantSave) return;
+  grantSave = setTimeout(() => { grantSave = null; fs.writeFile(GRANT_FILE, JSON.stringify(Object.fromEntries(grantState)), () => {}); }, 5000);
+}
 let deviceSave = null;
 function saveDevices() {
   if (!DEVICE_FILE || deviceSave) return;
@@ -957,6 +995,14 @@ function adminOp(o) {
   }
   if (o.op === 'unmsg') { messages = messages.filter((m) => m.id !== o.id); saveMessages(); return; }
   // Clears message history: one person's chat (address), or every message for the app.
+  // Let someone use the proxy without the password: {op: 'grant', address, id, minutes (for that long), use (minutes of use)}.
+  if (o.op === 'grant' && o.address && /^[0-9a-f]{16}$/.test(o.id || '') && PASSWORD) {
+    const min = Math.max(0, Math.min(Math.round(+o.minutes || 0), 525600)), use = Math.max(0, Math.min(Math.round(+o.use || 0), 60000));
+    for (const st of grantState.values()) if (st.address === String(o.address)) st.revoked = true; // one at a time
+    grantState.set(o.id, { address: String(o.address).slice(0, 100), untilMin: min ? Math.round(Date.now() / 60000) + min : 0, useMin: use, usedMs: 0, t: Date.now() });
+    saveGrants(); return;
+  }
+  if (o.op === 'ungrant' && o.address) { for (const st of grantState.values()) if (st.address === String(o.address)) st.revoked = true; saveGrants(); return; }
   if (o.op === 'clearmsgs' && BLOCK_APPS.includes(o.app)) {
     const a = String(o.address || '');
     messages = messages.filter((m) => a
@@ -1188,6 +1234,7 @@ function adminData() {
     usage: Object.fromEntries(BLOCK_APPS.map((a) => [a, Object.fromEntries(Object.entries(usageDays[a]).map(([k, days]) => [k, Object.fromEntries(Object.entries(days).map(([d, t]) => [d, {
       minutes: Math.round(t.ms / 60000), sites: Object.entries(t.sites || {}).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([h, ms]) => [h, Math.round(ms / 60000)]) }]))]))])),
     warns, warnMax, attempts,
+    grants: [...grantState.entries()].map(([id, st]) => ({ id, address: st.address, until: st.untilMin * 60000, use: st.useMin, used: Math.round(st.usedMs / 60000), revoked: !!st.revoked, t: st.t })),
   };
 }
 
@@ -1200,7 +1247,20 @@ function noteHere(req, raw) {
   noteDevice(req, o.dev || o.id);
   if (activeBlock(o.app, clientAddress(req))) return { status: 403, text: blockedWhy(o.app, clientAddress(req)), blocked: true };
   // Simple Proxy users only count once they've logged in to this server.
-  if (o.app === 'sp' && PASSWORD && !(/^[0-9a-f]{64}$/.test(o.key || '') && safeEqual(o.key, AUTH_TOKEN))) return { status: 401, text: 'Log in first.' };
+  if (o.app === 'sp' && PASSWORD && !keyOk(o.key)) {
+    if (grantOf(o.key)) return { status: 401, text: 'Access ended.' };
+    // At the password screen: the owner sees them, and can let them in from Admin View.
+    if (!o.waiting) return { status: 401, text: 'Log in first.' };
+    const w = userOf(req, map);
+    w.here = Date.now(); w.page = String(o.page || '').slice(0, 40); w.doing = 'At the password screen (no password)';
+    for (const [id, st] of grantState) {
+      if (st.address !== w.address || st.revoked) continue;
+      const key = grantKey(id, st.untilMin, st.useMin), g = grantOf(key);
+      if (g && !g.ended) return { status: 200, text: JSON.stringify({ grant: key }) };
+    }
+    return { status: 401, text: 'Log in first.' };
+  }
+  const grant = o.app === 'sp' ? grantOf(o.key) : null;
   const u = userOf(req, map);
   // Messages this page has shown (the person pressed OK): the owner sees who read them.
   if (Array.isArray(o.seen)) for (const id of o.seen.slice(0, 10)) {
@@ -1237,6 +1297,18 @@ function noteHere(req, raw) {
   const over = o.app === 'sp' ? sitesOver(lim, u.address) : [];
   if (over.length) out.over = over;
   out.you = u.address;
+  if (grant) {
+    let st = grant.st;
+    if (!st) { st = { address: u.address, untilMin: grant.until / 60000, useMin: grant.useMin, usedMs: 0, t: Date.now() }; grantState.set(grant.id, st); }
+    // Time in front counts (each open copy keeps its own clock, so a background tab doesn't reset it).
+    const by = st.lastBy = st.lastBy || {}, cid = id0 || 'x', prev = by[cid];
+    if (!/background/i.test(String(o.doing || '')) && prev) st.usedMs += Math.min(Date.now() - prev, 15000);
+    by[cid] = Date.now();
+    for (const k of Object.keys(by)) if (Date.now() - by[k] > 60000) delete by[k];
+    saveGrants();
+    const left = [grant.until ? (grant.until - Date.now()) / 60000 : Infinity, grant.useMin ? grant.useMin - st.usedMs / 60000 : Infinity];
+    if (Math.min(...left) < Infinity) out.grantLeft = Math.max(0, Math.ceil(Math.min(...left)));
+  }
   const kick = kicks.get(o.app + '|' + u.address);
   if (kick && Date.now() - kick < 5 * 60000) out.kick = kick;
   if (id0 && closeWanted.has(id0)) { out.close = closeWanted.get(id0); closeWanted.delete(id0); }
@@ -1689,7 +1761,7 @@ function handleUpgrade(req, socket, head) {
     if (m[1]) ok = validTicket(m[1]);
     else if (m[2]) {
       if (lockedMinutes(req)) return socket.end('HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n');
-      ok = safeEqual(m[2], AUTH_TOKEN);
+      ok = keyOk(m[2]);
       if (ok) recordSuccess(req); else recordFailure(req);
     }
     if (!ok) return socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
