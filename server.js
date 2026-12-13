@@ -717,8 +717,15 @@ const BLOCKED_TEXT = {
   msc: 'The owner has blocked this computer from playing here.',
   tag: 'The owner has blocked this computer from playing Tag.',
 };
+// A block that's still on (a timed pause ends by itself).
+function activeBlock(app, a) {
+  const b = blocked[app] && blocked[app][a];
+  if (!b) return null;
+  if (b.until && Date.now() >= b.until) { delete blocked[app][a]; saveBlocked(); return null; }
+  return b;
+}
 // Blocked by the owner, or out of time for today (a daily limit).
-const isBlocked = (app, req) => { const a = clientAddress(req); return !!(blocked[app] && blocked[app][a]) || timeUp(app, a); };
+const isBlocked = (app, req) => { const a = clientAddress(req); return !!activeBlock(app, a) || timeUp(app, a); };
 
 // Limits the owner sets for one address (Admin View → "limit access"). Simple Proxy:
 // {search: false (no searching), engines: [search engines turned off], full: false, private: false,
@@ -770,7 +777,14 @@ function cleanLimit(app, o) {
 }
 const limitOf = (app, address) => (limits[app] && limits[app][address]) || null;
 // Kicks (app|address -> when) and tabs to close (browser id -> tab ids), handed out on check-in.
-const kicks = new Map(), closeWanted = new Map();
+const kicks = new Map(), closeWanted = new Map(), gotoWanted = new Map(), updateWanted = new Map();
+// Who tried to open a blocked site or a turned-off search, per app and address (last 30).
+let attempts = { sp: {}, msc: {}, tag: {} };
+function noteAttempt(app, address, what) {
+  const a = attempts[app][address] = attempts[app][address] || [];
+  a.push({ t: Date.now(), what: String(what).slice(0, 80) });
+  if (a.length > 30) a.splice(0, a.length - 30);
+}
 // Warnings per app and address, and how many lead to a block (0 = never).
 const WARN_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'warnings.json') : '';
 let warns = { sp: {}, msc: {}, tag: {} }, warnMax = 3;
@@ -868,13 +882,15 @@ function heldText(app, address) {
 function timeUp(app, address) { return !!heldText(app, address); }
 // The blocked text, saying so when it was the warnings that did it.
 function blockedWhy(app, a) {
-  const b = blocked[app] && blocked[app][a];
-  return b && b.why === 'warnings' ? BLOCKED_TEXT[app] + ' You were warned too many times.' : BLOCKED_TEXT[app];
+  const b = activeBlock(app, a);
+  if (b && b.why === 'warnings') return BLOCKED_TEXT[app] + ' You were warned too many times.';
+  if (b && b.why === 'pause' && b.until) { const m = Math.max(1, Math.ceil((b.until - Date.now()) / 60000)); return '⏸ The owner paused this for a bit. Try again in ' + m + ' minute' + (m === 1 ? '' : 's') + '.'; }
+  return BLOCKED_TEXT[app];
 }
 // What a refused page says: blocked, out of time, or outside the schedule.
 function blockText(app, req) {
   const a = clientAddress(req);
-  if (blocked[app] && blocked[app][a]) return blockedWhy(app, a);
+  if (activeBlock(app, a)) return blockedWhy(app, a);
   return heldText(app, a) || BLOCKED_TEXT[app];
 }
 
@@ -888,15 +904,17 @@ function saveMessages() {
   messages = messages.filter((m) => Date.now() - m.t < MSG_KEEP).slice(-60);
   if (MSG_FILE) fs.writeFile(MSG_FILE, JSON.stringify(messages), () => {});
 }
-const messagesFor = (app, address) => messages.filter((m) => (m.app === app || m.app === 'all') && (!m.to || m.to === address) && Date.now() - m.t < MSG_KEEP)
+const messagesFor = (app, address) => messages.filter((m) => !m.reply && (m.app === app || m.app === 'all') && (!m.to || m.to === address) && Date.now() - m.t < MSG_KEEP)
   .slice(-5).map((m) => ({ id: m.id, t: m.t, text: m.text, warn: m.warn || undefined }));
 function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify(blocked), () => {}); }
 // Admin View's changes: {op: 'block' | 'unblock' | 'forget', app, address}.
 function adminOp(o) {
   // Help: the owner offers to help one Simple Proxy browser. It's asked on its next check-in.
-  if (o.op === 'help' && /^[a-z0-9]{8,32}$/.test(o.client || '') && /^[0-9a-f]{24}$/.test(o.room || '')) {
-    helpWanted.set(o.client, { room: o.room, t: Date.now(), mode: o.mode === 'view' ? 'view' : 'control' });
+  if (o.op === 'help' && /^[0-9a-f]{24}$/.test(o.room || '')) {
+    const mode = o.mode === 'view' ? 'view' : 'control';
     helpRooms.set(o.room, { t: Date.now(), owner: null, user: null });
+    if (/^[a-z0-9]{8,32}$/.test(o.client || '')) helpWanted.set(o.client, { room: o.room, t: Date.now(), mode });
+    else if (o.address) helpWantedAddr.set(String(o.address).slice(0, 100), { room: o.room, t: Date.now(), mode });
     return;
   }
   // A message: {op: 'msg', id, app, address ('' = everyone using that app), text}.
@@ -946,6 +964,26 @@ function adminOp(o) {
   }
   if (o.op === 'unwarn' && BLOCK_APPS.includes(o.app) && o.address) { delete warns[o.app][String(o.address)]; saveWarns(); return; }
   if (o.op === 'warnmax') { warnMax = Math.max(0, Math.min(20, Math.round(Number(o.n) || 0))); saveWarns(); return; }
+  // Pause: block that ends by itself after some minutes.
+  if (o.op === 'pause' && BLOCK_APPS.includes(o.app) && o.address) {
+    const min = Math.max(1, Math.min(1440, Math.round(Number(o.minutes) || 0)));
+    blocked[o.app][String(o.address).slice(0, 100)] = { t: Date.now(), until: Date.now() + min * 60000, why: 'pause' };
+    saveBlocked(); return;
+  }
+  // Bonus time: take some minutes off what they've used today (gives them that much more).
+  if (o.op === 'bonustime' && BLOCK_APPS.includes(o.app) && o.address) {
+    const min = Math.max(1, Math.min(1440, Math.round(Number(o.minutes) || 0)));
+    const days = usageDays[o.app][String(o.address)], t = days && days[dayOf(lastTz.get(String(o.address)))];
+    if (t) { t.ms = Math.max(0, t.ms - min * 60000); usageDirty = true; }
+    return;
+  }
+  // Open a page on their screen (handed over on their next check-in).
+  if (o.op === 'goto' && BLOCK_APPS.includes(o.app) && o.address && /^https?:\/\//i.test(String(o.url || ''))) {
+    gotoWanted.set(o.app + '|' + String(o.address).slice(0, 100), { url: String(o.url).slice(0, 300), t: Date.now() });
+    return;
+  }
+  // Tell their file to update itself to the newest version.
+  if (o.op === 'update' && BLOCK_APPS.includes(o.app) && o.address) { updateWanted.set(o.app + '|' + String(o.address).slice(0, 100), Date.now()); return; }
   const app = BLOCK_APPS.includes(o.app) ? o.app : '', address = String(o.address || '').slice(0, 100);
   if (!app || !address) return;
   if (o.op === 'block') { blocked[app][address] = { t: Date.now() }; saveBlocked(); }
@@ -960,10 +998,12 @@ function adminOp(o) {
 // passes messages between them (pictures of the tab one way, the owner's clicks the other).
 const HELP_ASK_MS = 3 * 60 * 1000;
 const helpWanted = new Map();   // browser id -> { room, t }
+const helpWantedAddr = new Map();   // address -> { room, t, mode } (watch request with no known browser yet)
 const helpRooms = new Map();    // room -> { t, owner, user }
 setInterval(() => {
   const now = Date.now();
   for (const [k, v] of helpWanted) if (now - v.t > HELP_ASK_MS) helpWanted.delete(k);
+  for (const [k, v] of helpWantedAddr) if (now - v.t > HELP_ASK_MS) helpWantedAddr.delete(k);
   for (const [k, v] of helpRooms) if (!v.owner && !v.user && now - v.t > HELP_ASK_MS * 2) helpRooms.delete(k);
 }, 60000).unref();
 let helpWs = null;
@@ -1045,7 +1085,7 @@ function addSuggestion(req, raw) {
   const address = clientAddress(req);
   const sApp = ['sp', 'msc', 'tag'].includes(o.app) ? o.app : appOfSuggestion(String(o.from || ''), text);
   const appeal = o.kind === 'appeal';
-  if (!appeal && blocked[sApp] && blocked[sApp][clientAddress(req)]) return { status: 403, text: BLOCKED_TEXT[sApp] };
+  if (!appeal && activeBlock(sApp, clientAddress(req))) return { status: 403, text: BLOCKED_TEXT[sApp] };
   if (!suggestAllowed(address)) return { status: 429, text: 'You sent a lot just now. Try again in a few minutes.' };
   const from = String(o.from || '').slice(0, 60);
   const s = {
@@ -1109,7 +1149,7 @@ function adminData() {
     // The last 8 days, for the reports: minutes and the top sites by minutes.
     usage: Object.fromEntries(BLOCK_APPS.map((a) => [a, Object.fromEntries(Object.entries(usageDays[a]).map(([k, days]) => [k, Object.fromEntries(Object.entries(days).map(([d, t]) => [d, {
       minutes: Math.round(t.ms / 60000), sites: Object.entries(t.sites || {}).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([h, ms]) => [h, Math.round(ms / 60000)]) }]))]))])),
-    warns, warnMax,
+    warns, warnMax, attempts,
   };
 }
 
@@ -1119,7 +1159,7 @@ function noteHere(req, raw) {
   try { o = JSON.parse(String(raw)); } catch { return { status: 400, text: 'Bad message.' }; }
   const map = o.app === 'sp' ? usage : appUsage[o.app];
   if (!map) return { status: 400, text: 'Unknown app.' };
-  if (blocked[o.app] && blocked[o.app][clientAddress(req)]) return { status: 403, text: blockedWhy(o.app, clientAddress(req)), blocked: true };
+  if (activeBlock(o.app, clientAddress(req))) return { status: 403, text: blockedWhy(o.app, clientAddress(req)), blocked: true };
   // Simple Proxy users only count once they've logged in to this server.
   if (o.app === 'sp' && PASSWORD && !(/^[0-9a-f]{64}$/.test(o.key || '') && safeEqual(o.key, AUTH_TOKEN))) return { status: 401, text: 'Log in first.' };
   const u = userOf(req, map);
@@ -1128,6 +1168,13 @@ function noteHere(req, raw) {
     const m = messages.find((x) => x.id === String(id));
     if (m && (m.seen = m.seen || []).length < 200 && !m.seen.includes(u.address)) { m.seen.push(u.address); saveMessages(); }
   }
+  // A reply the person typed back to the owner (the Control chat shows it).
+  if (typeof o.say === 'string' && o.say.trim()) {
+    messages.push({ id: 'r' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), t: Date.now(), app: o.app, from: u.address, reply: true, text: o.say.trim().slice(0, 500), seen: [] });
+    saveMessages();
+  }
+  // Sites or searches the owner turned off that they just tried (for the "tried" log).
+  if (Array.isArray(o.tried)) for (const x of o.tried.slice(0, 10)) noteAttempt(o.app, u.address, x);
   const lim = limitOf(o.app, u.address);
   // Simple Proxy's open tabs (site and title only), for the owner's Control panel.
   const id0 = /^[a-z0-9]{8,32}$/.test(o.id || '') ? o.id : '';
@@ -1154,6 +1201,10 @@ function noteHere(req, raw) {
   const kick = kicks.get(o.app + '|' + u.address);
   if (kick && Date.now() - kick < 5 * 60000) out.kick = kick;
   if (id0 && closeWanted.has(id0)) { out.close = closeWanted.get(id0); closeWanted.delete(id0); }
+  const goKey = o.app + '|' + u.address, goTo = gotoWanted.get(goKey);
+  if (goTo && Date.now() - goTo.t < 2 * 60000) { out.goto = goTo.url; gotoWanted.delete(goKey); }
+  const upd = updateWanted.get(goKey);
+  if (upd && Date.now() - upd < 2 * 60000) { out.update = true; updateWanted.delete(goKey); }
   if (id) {
     u.clients = u.clients || new Map();
     u.clients.delete(id);
@@ -1162,6 +1213,7 @@ function noteHere(req, raw) {
     // The owner asked to help this browser: hand it the room (once).
     const want = helpWanted.get(id);
     if (want) { helpWanted.delete(id); if (Date.now() - want.t < HELP_ASK_MS) { out.help = want.room; out.mode = want.mode; } }
+    if (!out.help) { const wa = helpWantedAddr.get(u.address); if (wa && Date.now() - wa.t < HELP_ASK_MS) { helpWantedAddr.delete(u.address); out.help = wa.room; out.mode = wa.mode; } }
   }
   return { status: 200, text: Object.keys(out).length ? JSON.stringify(out) : 'ok' };
 }
