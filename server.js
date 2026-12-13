@@ -94,7 +94,30 @@ const failures = new Map(); // address -> { count, first, lockedUntil }
 // last entry in X-Forwarded-For; anywhere else that header could be faked.
 const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || process.env.RENDER || '');
 
+// Some networks (school Wi-Fi, mobile data) change a person's address every few minutes.
+// Each page sends a lasting browser id with its check-in, so that browser keeps the
+// address it was first seen with, and its new addresses count as that one for a while.
+const devAddr = new Map(); // browser id -> the address it was first seen with
+const addrAlias = new Map(); // newer address -> { to: first address, t }
+const ALIAS_TIME = 30 * 60 * 1000;
 function clientAddress(req) {
+  const raw = rawAddress(req), x = addrAlias.get(raw);
+  return x && Date.now() - x.t < ALIAS_TIME ? x.to : raw;
+}
+/** Ties this check-in's browser id to one lasting address (see devAddr above). */
+function noteDevice(req, dev) {
+  if (!/^[a-z0-9]{8,32}$/.test(dev || '')) return;
+  const raw = rawAddress(req);
+  let a = devAddr.get(dev);
+  if (!a) {
+    a = clientAddress(req);
+    devAddr.set(dev, a);
+    if (devAddr.size > 3000) devAddr.delete(devAddr.keys().next().value);
+    saveDevices();
+  }
+  if (a !== raw) addrAlias.set(raw, { to: a, t: Date.now() }); else addrAlias.delete(raw);
+}
+function rawAddress(req) {
   if (TRUST_PROXY && req.headers['x-forwarded-for']) {
     const list = String(req.headers['x-forwarded-for']).split(',').map((s) => s.trim()).filter(Boolean);
     if (list.length) return list[list.length - 1];
@@ -732,6 +755,13 @@ const isBlocked = (app, req) => { const a = clientAddress(req); return !!activeB
 // games: false, sites: [blocked sites], minutes: a daily time limit}. Tag and Madalin: {minutes}.
 const LIMIT_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'limits.json') : '';
 let limits = { sp: {}, msc: {}, tag: {} };
+const DEVICE_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'devices.json') : '';
+try { if (DEVICE_FILE) for (const [d, a] of Object.entries(JSON.parse(fs.readFileSync(DEVICE_FILE, 'utf8')))) devAddr.set(d, a); } catch { /* none yet */ }
+let deviceSave = null;
+function saveDevices() {
+  if (!DEVICE_FILE || deviceSave) return;
+  deviceSave = setTimeout(() => { deviceSave = null; fs.writeFile(DEVICE_FILE, JSON.stringify(Object.fromEntries(devAddr)), () => {}); }, 5000);
+}
 try { if (LIMIT_FILE) { const b = JSON.parse(fs.readFileSync(LIMIT_FILE, 'utf8')); for (const a of BLOCK_APPS) limits[a] = b[a] || {}; } } catch { /* none yet */ }
 const ENGINE_KEYS = ['ddg', 'ddglite', 'brave', 'startpage', 'bing', 'google', 'yahoo'];
 // Where each search engine's results are (to stop searches in Full mode too).
@@ -1159,6 +1189,7 @@ function noteHere(req, raw) {
   try { o = JSON.parse(String(raw)); } catch { return { status: 400, text: 'Bad message.' }; }
   const map = o.app === 'sp' ? usage : appUsage[o.app];
   if (!map) return { status: 400, text: 'Unknown app.' };
+  noteDevice(req, o.dev || o.id);
   if (activeBlock(o.app, clientAddress(req))) return { status: 403, text: blockedWhy(o.app, clientAddress(req)), blocked: true };
   // Simple Proxy users only count once they've logged in to this server.
   if (o.app === 'sp' && PASSWORD && !(/^[0-9a-f]{64}$/.test(o.key || '') && safeEqual(o.key, AUTH_TOKEN))) return { status: 401, text: 'Log in first.' };
