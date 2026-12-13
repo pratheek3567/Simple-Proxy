@@ -351,7 +351,7 @@ async function handleTicket(req, res) {
   }
   if (req.method !== 'POST') return sendText(res, 405, 'Use POST', undefined, cors);
   if (!wisp) return sendText(res, 503, 'The relay is off on this server.', undefined, cors);
-  if (isBlocked('sp', req)) return sendText(res, 403, BLOCKED_TEXT.sp, undefined, cors);
+  if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req), undefined, cors);
   if (!PASSWORD) return sendText(res, 200, 'open', undefined, cors); // no password: use /wisp/
   const locked = lockedMinutes(req);
   if (locked) return sendText(res, 429, lockedText(locked), undefined, cors);
@@ -398,6 +398,8 @@ async function handleUpdate(req, res) {
 function handleGo(req, res) {
   const q = (new URL(req.url, 'http://x').searchParams.get('url') || '').trim();
   if (!q) { res.writeHead(303, { location: '/' }); return res.end(); }
+  const why = siteLimited(limitOf('sp', clientAddress(req)), /^https?:\/\//i.test(q) || /^[^\s]+\.[^\s]{2,}$/.test(q) ? (/^https?:/i.test(q) ? q : 'https://' + q) : 'https://duckduckgo.com/html/?q=x');
+  if (why) return errorPage(res, 403, why);
   let target;
   if (/^https?:\/\//i.test(q)) target = q;
   else if (/^[^\s]+\.[^\s]{2,}$/.test(q) || /^localhost(:\d+)?(\/|$)/i.test(q)) target = 'https://' + q;
@@ -408,6 +410,8 @@ function handleGo(req, res) {
 
 async function handleWebProxy(req, res, target) {
   if (target.protocol === 'wss:') target.protocol = 'https:';
+  const why = siteLimited(limitOf('sp', clientAddress(req)), target.href);
+  if (why) return errorPage(res, 403, why);
   if (target.protocol === 'ws:') target.protocol = 'http:';
   if (isBlockedHost(target.hostname)) {
     return errorPage(res, 403, 'Local and private network addresses are blocked. Set ALLOW_PRIVATE=true to allow them.');
@@ -515,7 +519,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/update') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
   // Everything after this is Simple Proxy itself (its pages and the web proxy).
-  if (isBlocked('sp', req)) return sendText(res, 403, BLOCKED_TEXT.sp);
+  if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req));
 
   if (!isLoggedIn(req)) {
     // Show the login page here and come back to this address afterwards.
@@ -713,7 +717,76 @@ const BLOCKED_TEXT = {
   msc: 'The owner has blocked this computer from playing here.',
   tag: 'The owner has blocked this computer from playing Tag.',
 };
-const isBlocked = (app, req) => !!(blocked[app] && blocked[app][clientAddress(req)]);
+// Blocked by the owner, or out of time for today (a daily limit).
+const isBlocked = (app, req) => { const a = clientAddress(req); return !!(blocked[app] && blocked[app][a]) || timeUp(app, a); };
+
+// Limits the owner sets for one address (Admin View → "limit access"). Simple Proxy:
+// {search: false (no searching), engines: [search engines turned off], full: false, private: false,
+// games: false, sites: [blocked sites], minutes: a daily time limit}. Tag and Madalin: {minutes}.
+const LIMIT_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'limits.json') : '';
+let limits = { sp: {}, msc: {}, tag: {} };
+try { if (LIMIT_FILE) { const b = JSON.parse(fs.readFileSync(LIMIT_FILE, 'utf8')); for (const a of BLOCK_APPS) limits[a] = b[a] || {}; } } catch { /* none yet */ }
+const ENGINE_KEYS = ['ddg', 'ddglite', 'brave', 'startpage', 'bing', 'google', 'yahoo'];
+// Where each search engine's results are (to stop searches in Full mode too).
+const ENGINE_SEARCH = {
+  ddg: /^https:\/\/(html\.)?duckduckgo\.com\/(html\/?)?\?/i, ddglite: /^https:\/\/lite\.duckduckgo\.com\/lite\/?\?/i,
+  brave: /^https:\/\/search\.brave\.com\/search\?/i, startpage: /^https:\/\/(www\.)?startpage\.com\/(do\/search|sp\/search)/i,
+  bing: /^https:\/\/(www\.)?bing\.com\/search\?/i, google: /^https:\/\/(www\.)?google\.[a-z.]+\/search\?/i, yahoo: /^https:\/\/search\.yahoo\.com\/search/i,
+};
+const cleanHost = (s) => String(s || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/?#:].*$/, '').replace(/^www\./, '');
+function cleanLimit(app, o) {
+  const l = {};
+  const min = Math.round(Number(o.minutes) || 0);
+  if (min > 0) l.minutes = Math.min(min, 24 * 60);
+  if (app === 'sp') {
+    if (o.search === false) l.search = false;
+    const eng = (Array.isArray(o.engines) ? o.engines : []).filter((k) => ENGINE_KEYS.includes(k));
+    if (eng.length) l.engines = [...new Set(eng)];
+    if (o.full === false) l.full = false;
+    if (o.private === false && o.full !== false) l.private = false;   // at least one mode stays on
+    if (o.games === false) l.games = false;
+    const sites = (Array.isArray(o.sites) ? o.sites : []).map(cleanHost).filter((h) => /^[a-z0-9.-]+\.[a-z0-9-]{2,}$/.test(h)).slice(0, 100);
+    if (sites.length) l.sites = [...new Set(sites)];
+  }
+  return Object.keys(l).length ? l : null;
+}
+const limitOf = (app, address) => (limits[app] && limits[app][address]) || null;
+function siteLimited(l, url) {
+  if (!l) return '';
+  const u = String(url);
+  if (l.full === false) return 'The owner turned off Full mode for you.';
+  let host = ''; try { host = new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { /* not a web address */ }
+  if (host && (l.sites || []).some((s) => host === s || host.endsWith('.' + s))) return 'The owner has blocked ' + host + ' for you.';
+  for (const k of ENGINE_KEYS) {
+    if (!ENGINE_SEARCH[k].test(u)) continue;
+    if (l.search === false) return 'The owner turned off searching for you.';
+    if ((l.engines || []).includes(k)) return 'The owner turned off this search engine for you.';
+  }
+  return '';
+}
+// Time used today, per app and address. Counted from each page's check-ins while it's in front.
+const timeUsed = { sp: new Map(), msc: new Map(), tag: new Map() };
+function dayOf(tz) { const off = Number.isFinite(+tz) ? Math.max(-840, Math.min(840, +tz)) : 0; return new Date(Date.now() - off * 60000).toISOString().slice(0, 10); }
+function noteTime(app, address, front, tz) {
+  const day = dayOf(tz), now = Date.now();
+  let t = timeUsed[app].get(address);
+  if (!t || t.day !== day) { t = { day, ms: 0, last: 0 }; timeUsed[app].set(address, t); }
+  t.tz = tz;
+  if (front) { if (t.last) t.ms += Math.min(now - t.last, 30000); t.last = now; }
+  return t;
+}
+function timeUp(app, address) {
+  const l = limitOf(app, address), t = timeUsed[app] && timeUsed[app].get(address);
+  return !!(l && l.minutes && t && t.day === dayOf(t.tz) && t.ms >= l.minutes * 60000);
+}
+// What a refused page says: blocked, or out of time for today.
+function blockText(app, req) {
+  const a = clientAddress(req);
+  if (blocked[app] && blocked[app][a]) return BLOCKED_TEXT[app];
+  const l = limitOf(app, a);
+  return l && l.minutes ? TIME_UP(l.minutes) : BLOCKED_TEXT[app];
+}
+const TIME_UP = (min) => '⏰ You\'ve used your ' + min + ' minute' + (min === 1 ? '' : 's') + ' for today. You can come back tomorrow.';
 
 // Messages from the owner (Admin View) to one address, or to everyone using an app. Each open
 // file or game picks them up on its next check-in and shows them once. Kept for a day.
@@ -725,7 +798,7 @@ function saveMessages() {
   messages = messages.filter((m) => Date.now() - m.t < MSG_KEEP).slice(-60);
   if (MSG_FILE) fs.writeFile(MSG_FILE, JSON.stringify(messages), () => {});
 }
-const messagesFor = (app, address) => messages.filter((m) => m.app === app && (!m.to || m.to === address) && Date.now() - m.t < MSG_KEEP)
+const messagesFor = (app, address) => messages.filter((m) => (m.app === app || m.app === 'all') && (!m.to || m.to === address) && Date.now() - m.t < MSG_KEEP)
   .slice(-5).map((m) => ({ id: m.id, t: m.t, text: m.text }));
 function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify(blocked), () => {}); }
 // Admin View's changes: {op: 'block' | 'unblock' | 'forget', app, address}.
@@ -737,14 +810,23 @@ function adminOp(o) {
     return;
   }
   // A message: {op: 'msg', id, app, address ('' = everyone using that app), text}.
-  if (o.op === 'msg' && BLOCK_APPS.includes(o.app) && /^[a-z0-9]{6,32}$/.test(o.id || '') && String(o.text || '').trim()) {
+  if (o.op === 'msg' && (BLOCK_APPS.includes(o.app) || o.app === 'all') && /^[a-z0-9]{6,32}$/.test(o.id || '') && String(o.text || '').trim()) {
     if (!messages.some((m) => m.id === o.id)) {
-      messages.push({ id: o.id, t: Date.now(), app: o.app, to: String(o.address || '').slice(0, 100), text: String(o.text).trim().slice(0, 500) });
+      messages.push({ id: o.id, t: Date.now(), app: o.app, to: String(o.address || '').slice(0, 100), text: String(o.text).trim().slice(0, 500), seen: [] });
       saveMessages();
     }
     return;
   }
   if (o.op === 'unmsg') { messages = messages.filter((m) => m.id !== o.id); saveMessages(); return; }
+  // Limits for one address: {op: 'limit', app, address, limit: {...} or null to remove them}.
+  if (o.op === 'limit' && BLOCK_APPS.includes(o.app) && o.address) {
+    const address = String(o.address).slice(0, 100), l = o.limit && typeof o.limit === 'object' ? cleanLimit(o.app, o.limit) : null;
+    if (l) limits[o.app][address] = l; else delete limits[o.app][address];
+    if (LIMIT_FILE) fs.writeFile(LIMIT_FILE, JSON.stringify(limits), () => {});
+    return;
+  }
+  // Give back today's time to someone who ran out.
+  if (o.op === 'moretime' && BLOCK_APPS.includes(o.app) && o.address) { timeUsed[o.app].delete(String(o.address)); return; }
   const app = BLOCK_APPS.includes(o.app) ? o.app : '', address = String(o.address || '').slice(0, 100);
   if (!app || !address) return;
   if (o.op === 'block') { blocked[app][address] = { t: Date.now() }; saveBlocked(); }
@@ -844,7 +926,7 @@ function addSuggestion(req, raw) {
   const address = clientAddress(req);
   const sApp = ['sp', 'msc', 'tag'].includes(o.app) ? o.app : appOfSuggestion(String(o.from || ''), text);
   const appeal = o.kind === 'appeal';
-  if (!appeal && isBlocked(sApp, req)) return { status: 403, text: BLOCKED_TEXT[sApp] };
+  if (!appeal && blocked[sApp] && blocked[sApp][clientAddress(req)]) return { status: 403, text: BLOCKED_TEXT[sApp] };
   if (!suggestAllowed(address)) return { status: 429, text: 'You sent a lot just now. Try again in a few minutes.' };
   const from = String(o.from || '').slice(0, 60);
   const s = {
@@ -902,6 +984,8 @@ function adminData() {
     players: { msc: [...appUsage.msc.values()].map(userData), tag: [...appUsage.tag.values()].map(userData) },
     blocked,
     messages: messages.filter((m) => Date.now() - m.t < MSG_KEEP),
+    limits,
+    today: Object.fromEntries(BLOCK_APPS.map((a) => [a, Object.fromEntries([...timeUsed[a]].map(([k, t]) => [k, { day: t.day, minutes: Math.floor(t.ms / 60000) }]))])),
   };
 }
 
@@ -911,10 +995,18 @@ function noteHere(req, raw) {
   try { o = JSON.parse(String(raw)); } catch { return { status: 400, text: 'Bad message.' }; }
   const map = o.app === 'sp' ? usage : appUsage[o.app];
   if (!map) return { status: 400, text: 'Unknown app.' };
-  if (isBlocked(o.app, req)) return { status: 403, text: BLOCKED_TEXT[o.app], blocked: true };
+  if (blocked[o.app] && blocked[o.app][clientAddress(req)]) return { status: 403, text: BLOCKED_TEXT[o.app], blocked: true };
   // Simple Proxy users only count once they've logged in to this server.
   if (o.app === 'sp' && PASSWORD && !(/^[0-9a-f]{64}$/.test(o.key || '') && safeEqual(o.key, AUTH_TOKEN))) return { status: 401, text: 'Log in first.' };
   const u = userOf(req, map);
+  // Messages this page has shown (the person pressed OK): the owner sees who read them.
+  if (Array.isArray(o.seen)) for (const id of o.seen.slice(0, 10)) {
+    const m = messages.find((x) => x.id === String(id));
+    if (m && (m.seen = m.seen || []).length < 200 && !m.seen.includes(u.address)) { m.seen.push(u.address); saveMessages(); }
+  }
+  const lim = limitOf(o.app, u.address);
+  const used = noteTime(o.app, u.address, !/background/i.test(String(o.doing || '')), o.tz);
+  if (lim && lim.minutes && used.ms >= lim.minutes * 60000) return { status: 403, text: TIME_UP(lim.minutes), blocked: true };
   u.here = Date.now();
   if (o.first) u.visits = (u.visits || 0) + 1;
   u.page = String(o.page || '').slice(0, 40);
@@ -922,6 +1014,8 @@ function noteHere(req, raw) {
   const id = /^[a-z0-9]{8,32}$/.test(o.id || '') ? o.id : '', out = {};
   const msgs = messagesFor(o.app, u.address);
   if (msgs.length) out.msgs = msgs;
+  if (lim) out.limits = lim;
+  if (lim && lim.minutes) out.left = Math.max(0, Math.ceil((lim.minutes * 60000 - used.ms) / 60000));
   if (id) {
     u.clients = u.clients || new Map();
     u.clients.delete(id);
