@@ -540,6 +540,7 @@
           <div class="scard">
             <div class="srow"><div class="what"><b>Server</b><span id="techServer"></span></div>
               <select id="techServerPick" title="Server">
+                <option value="auto">Fastest (automatic)</option>
                 <option value="https://simple-proxy-xsjo.onrender.com">Render (main)</option>
                 <option value="https://simple-proxy-1e6mua.fly.dev">Fly.io (backup)</option>
                 <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Railway (backup)</option>
@@ -640,7 +641,7 @@
 
   var KEY = {
     server: 'simpleProxyCurl.server', token: 'simpleProxyCurl.token', mode: 'simpleProxyCurl.mode', relay: 'simpleProxyCurl.relay', scripts: 'simpleProxyCurl.scripts',
-    engine: 'simpleProxyCurl.engine', vpn: 'simpleProxyCurl.vpn', adblock: 'simpleProxyCurl.adblock', backup: 'simpleProxyCurl.backup', updated: 'simpleProxyCurl.updateCheck', hide: 'simpleProxyCurl.hide', full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
+    engine: 'simpleProxyCurl.engine', vpn: 'simpleProxyCurl.vpn', adblock: 'simpleProxyCurl.adblock', backup: 'simpleProxyCurl.backup', pin: 'simpleProxyCurl.serverPin', updated: 'simpleProxyCurl.updateCheck', hide: 'simpleProxyCurl.hide', full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history', bookmarks: 'simpleProxyCurl.bookmarks',
   };
   var ENGINES = {
     ddg: ['DuckDuckGo', 'https://html.duckduckgo.com/html/?q='],
@@ -1029,11 +1030,38 @@
       });
     });
   }
-  // Without a password (the public game page): whichever server answers first.
-  // With one: the server you picked, unless it doesn't answer; then the first other one that does.
+  // How fast each of your servers answers here, fastest first: [{ o, ms }]. Each is asked twice
+  // and the second answer counts (the first includes setting up the connection). Servers still
+  // asleep aren't waited for long once one has answered.
+  var serverTimes = null;   // the last measurement, shown in Settings → Technical
+  function timeServers(list, ms) {
+    return new Promise(function (resolve) {
+      var out = [], left = list.length, done = false, wait = null;
+      function fin() { if (done) return; done = true; clearTimeout(wait); out.sort(function (a, b) { return a.ms - b.ms; }); resolve(out); }
+      if (!left) return fin();
+      list.forEach(function (o) {
+        pingServer(o, ms).then(function (t) { return t === null ? null : pingServer(o, 5000); }).then(function (t) {
+          if (t !== null && !done) { out.push({ o: o, ms: t }); if (!wait) wait = setTimeout(fin, 1500); }
+          if (--left === 0) fin();
+        });
+      });
+    });
+  }
+  function serverPinned() { return load(KEY.pin) === '1'; }
+  // Automatic (the usual): the fastest of your servers that answers and takes the password.
+  // The one in use stays unless another is clearly faster, so it doesn't hop back and forth.
+  // Picked by hand in Settings: that one, unless it doesn't answer; then the first other one that does.
   async function pickServer() {
     if (SERVERS.indexOf(server) < 0) return (await pingServer(server, 10000)) !== null ? server : null;
-    if (!token) return fastestServer(SERVERS, 10000);
+    if (!serverPinned() || !token) {
+      var times = await timeServers(SERVERS, 10000);
+      serverTimes = { at: Date.now(), list: times };
+      if (DEBUG) console.log('[simple-proxy] server times:', JSON.stringify(times));
+      var cur = times.filter(function (x) { return x.o === server; })[0];
+      if (cur && times[0] && cur.ms <= times[0].ms * 1.3 + 40) times = [cur].concat(times.filter(function (x) { return x !== cur; }));
+      for (var i = 0; i < times.length; i++) if (!token || (await serverCheck(times[i].o)) === '') return times[i].o;
+      return null;
+    }
     var others = fastestServer(SERVERS.filter(function (x) { return x !== server; }), 10000);
     if ((await pingServer(server, 10000)) !== null) return server;
     return others;
@@ -1047,7 +1075,11 @@
       var best = await pickServer();
       if (DEBUG) console.log('[simple-proxy] server picked:', best);
       if (!best) markServerDown('no answer');
-      else if (best !== server) { var was = serverName(server); switchServer(best); toast(was + " isn't answering, so " + serverName(best) + ' is used.'); }
+      else if (best !== server) {
+        var was = serverName(server), slow = serverTimes && serverTimes.list.some(function (x) { return x.o === server; });
+        switchServer(best);
+        toast(slow ? 'Using ' + serverName(best) + ', the fastest of your servers right now.' : was + " isn't answering, so " + serverName(best) + ' is used.');
+      }
     })();
     return picking;
   }
@@ -1981,7 +2013,7 @@
       setStatus('warn', 'Checking ' + serverHost + '…');
       wakeServer().then(function (ok) {
         // A failed check doesn't mean pages won't load; see wakeServer().
-        setStatus(ok ? 'ok' : 'warn', 'Full mode · ' + serverHost + (ok ? '' : " (couldn't check it from here)"));
+        setStatus(ok ? 'ok' : 'warn', 'Full mode · ' + (SERVERS.indexOf(server) >= 0 ? serverName(server).replace(/ \(.*\)$/, '') : serverHost) + (ok ? '' : " (couldn't check it from here)"));
       });
       return;
     }
@@ -2074,16 +2106,26 @@
   // Settings → Technical: switch between your servers (same password).
   $('techServerPick').addEventListener('change', async function () {
     var o = this.value, pick = this;
-    if (o === server) return;
+    if (o === 'auto') {
+      store(KEY.pin, null); pick.disabled = true; toast('Timing your servers…');
+      var best = await pickServer();
+      pick.disabled = false;
+      if (best && best !== server) { store(KEY.server, best); useServer(best); }
+      else if (settingsOpen) openSettings();
+      toast(best ? 'Automatic: using ' + serverName(best) + ', the fastest right now.' : "None of your servers is answering right now.");
+      return;
+    }
+    if (o === server && serverPinned()) return;
+    if (o === server) { store(KEY.pin, '1'); toast('Staying on ' + serverName(o) + '.'); if (settingsOpen) openSettings(); return; }
     pick.disabled = true;
     toast('Checking ' + serverName(o) + '…');
     var p = await serverCheck(o);
     pick.disabled = false;
     if (p === OFFLINE) { pick.value = server; toast(serverName(o) + " isn't answering right now, so nothing changed."); return; }
     if (p) { pick.value = server; toast(p); return; }
-    store(KEY.server, o);
+    store(KEY.server, o); store(KEY.pin, '1');
     useServer(o);
-    toast('Now using ' + serverName(o) + '.');
+    toast('Now using ' + serverName(o) + '. Pick "Fastest (automatic)" to go back.');
   });
 
   $('techRelayPick').addEventListener('change', async function () {
@@ -7315,6 +7357,14 @@
 
   /* ------------------------------------------------------------ settings */
 
+  // "Render: not answering · Fly.io: 120 ms · Railway: 85 ms" from the last check.
+  function serverSpeeds() {
+    if (!serverTimes || SERVERS.indexOf(server) < 0) return '';
+    return ' Last check: ' + SERVERS.map(function (o) {
+      var t = serverTimes.list.filter(function (x) { return x.o === o; })[0];
+      return serverName(o).replace(/ \(.*\)$/, '') + ' ' + (t ? t.ms + ' ms' : 'not answering');
+    }).join(' · ') + '.';
+  }
   var settingsOpen = false;
   function openSettings(pane) {
     if (!configured) return;
@@ -7327,9 +7377,10 @@
     syncModeRadios();
     var chosen = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
     $('techServer').textContent = !server ? 'None. Private mode uses a relay directly.'
-      : serverName(server) + ' · ' + server + (chosen && chosen !== server ? '. Used because ' + serverName(chosen) + ' is down; it switches back when you reopen the file.' : '');
+      : serverName(server) + ' · ' + server + (!serverPinned() ? '. Picked automatically: the fastest of your servers that answers.'
+        : chosen && chosen !== server ? '. Used because ' + serverName(chosen) + ' is down; it switches back when you reopen the file.' : '') + serverSpeeds();
     $('techServerPick').hidden = SERVERS.indexOf(server) < 0;
-    $('techServerPick').value = server;
+    $('techServerPick').value = serverPinned() ? server : 'auto';
     $('techRelayPick').options[0].textContent = server ? "Your server's (" + serverName(server).replace(/ \(.*\)$/, '') + ')' : "Your server's";
     $('techRelayPick').value = relayCustom || (SERVERS.indexOf(server) >= 0 ? 'srv:' + server : '');
     $('techRelayPick').options[0].hidden = !relayCustom && SERVERS.indexOf(server) >= 0;
