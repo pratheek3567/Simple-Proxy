@@ -2155,7 +2155,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"ccef5ba91198","date":"2026-12-13","time":"2026-12-13T06:12Z"};
+  var BUILD = {"id":"e08c1ba3a153","date":"2026-12-13","time":"2026-12-13T06:21Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -8737,7 +8737,6 @@ return api;
   }
   // Your internet address and server, at the top left under the toolbar (everyone sees their own).
   function drawYou(addr, base) {
-    if (HERE_APP !== 'sp') return;
     var el = document.getElementById('spYou');
     if (!el) {
       el = document.createElement('div');
@@ -8753,6 +8752,8 @@ return api;
   function placeYou() {
     var el = document.getElementById('spYou'), c = $('chrome');
     if (!el) return;
+    // The game pages have no toolbar: the label goes in the top left corner.
+    if (HERE_APP !== 'sp') { el.hidden = false; el.style.top = '8px'; return; }
     var r = c && !c.hidden ? c.getBoundingClientRect() : null;
     el.hidden = !r || !r.height || !configured;
     if (r) el.style.top = (r.bottom + 4) + 'px';

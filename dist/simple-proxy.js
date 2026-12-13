@@ -8149,7 +8149,6 @@ return api;
   }
   // Your internet address and server, at the top left under the toolbar (everyone sees their own).
   function drawYou(addr, base) {
-    if (HERE_APP !== 'sp') return;
     var el = document.getElementById('spYou');
     if (!el) {
       el = document.createElement('div');
@@ -8165,6 +8164,8 @@ return api;
   function placeYou() {
     var el = document.getElementById('spYou'), c = $('chrome');
     if (!el) return;
+    // The game pages have no toolbar: the label goes in the top left corner.
+    if (HERE_APP !== 'sp') { el.hidden = false; el.style.top = '8px'; return; }
     var r = c && !c.hidden ? c.getBoundingClientRect() : null;
     el.hidden = !r || !r.height || !configured;
     if (r) el.style.top = (r.bottom + 4) + 'px';
