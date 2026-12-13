@@ -455,8 +455,8 @@
   <div id="gamesPage" hidden role="region" aria-label="Owner games">
   <div class="wrap">
     <div class="top"><h2>Owner games</h2><button type="button" id="gamesDone">Done</button></div>
-    <p class="note"><b>Play</b> opens the game in a new browser tab; <b>Play here</b> opens it through this proxy,
-       for networks that block the game's site. <b>Download file</b> saves a copy you open from your computer.</p>
+    <p class="note"><b>Link</b> opens the game in a new browser tab. <b>File</b> saves a copy you open from your computer.
+       <b>Play here</b> opens it through this proxy.</p>
     <div class="ggrid" id="gamesList"></div>
   </div>
   </div>
@@ -2153,7 +2153,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"2be46884cde1","date":"2026-12-13","time":"2026-12-13T17:22Z"};
+  var BUILD = {"id":"01c16608d4e5","date":"2026-12-13","time":"2026-12-13T17:42Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -8573,7 +8573,7 @@ return api;
   }
 
   /* --------------------------------------------------------- owner games */
-  // Games from the owner and friends. repo: their GitHub; site: where the game runs; file: a
+  // Games on the games page. repo: their GitHub; site: where the game runs; file: a
   // copy to download and open from the computer.
   var OWNER_GAMES = [
     { name: 'Madalin Stunt Cars 2', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
@@ -8584,12 +8584,12 @@ return api;
     { name: 'Tag', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Tag-Game',
       site: 'https://pratheek3567.github.io/Tag-Game/', proxy: false,
       file: 'https://raw.githubusercontent.com/pratheek3567/Tag-Game/main/index.html',
-      fileName: 'Tag.html', tip: 'The file is recommended: it works even when the link is blocked.',
+      fileName: 'Tag.html',
       text: 'Chase or run in 2D or 3D, against a bot, with a friend on the same computer, or online.' },
-    { name: 'PolyTrack Ranked', by: 'qwerty-website (a friend)', repo: 'https://github.com/qwerty-website/PolyTrack-0.6.3-Ranked',
+    { name: 'PolyTrack Ranked', by: 'qwerty-website (a small contributor)', repo: 'https://github.com/qwerty-website/PolyTrack-0.6.3-Ranked',
       site: 'https://polytrack12.netlify.app/', proxy: true,
       text: 'A low-poly racing game with ranked leaderboards, daily and weekly events, ghosts, extra tracks and a route planner.' },
-    { name: 'Rocketpult', by: 'qwerty-website (a friend)', repo: 'https://github.com/qwerty-website/rocket-pult',
+    { name: 'Rocketpult', by: 'qwerty-website (a small contributor)', repo: 'https://github.com/qwerty-website/rocket-pult',
       site: 'https://rocket-pult.netlify.app/', proxy: true,
       text: 'Launch a rocket as far as it can go, then upgrade it and try again.' }
   ];
@@ -8606,10 +8606,8 @@ return api;
       var h = document.createElement('h3'); h.textContent = g.name;
       var by = document.createElement('p'); by.className = 'by'; by.textContent = 'By ' + g.by;
       var p = document.createElement('p'); p.textContent = g.text;
-      var tip = null;
-      if (g.tip) { tip = document.createElement('p'); tip.className = 'by'; tip.textContent = '⭐ ' + g.tip; }
       var btns = document.createElement('div'); btns.className = 'gbtns';
-      var play = document.createElement('button'); play.type = 'button'; play.textContent = 'Play';
+      var play = document.createElement('button'); play.type = 'button'; play.textContent = 'Link';
       play.addEventListener('click', function () { window.open(g.site, '_blank', 'noopener'); });
       btns.appendChild(play);
       if (g.proxy) {
@@ -8619,12 +8617,12 @@ return api;
         btns.appendChild(here);
       }
       if (g.file) {
-        var dl = document.createElement('button'); dl.type = 'button'; dl.className = 'ghost'; dl.textContent = 'Download file';
+        var dl = document.createElement('button'); dl.type = 'button'; dl.className = 'ghost'; dl.textContent = 'File';
         dl.title = 'A copy of the game to open from your computer';
         dl.addEventListener('click', function () { downloadGame(g, dl); });
         btns.appendChild(dl);
       }
-      card.appendChild(a); card.appendChild(h); card.appendChild(by); card.appendChild(p); if (tip) card.appendChild(tip); card.appendChild(btns);
+      card.appendChild(a); card.appendChild(h); card.appendChild(by); card.appendChild(p); card.appendChild(btns);
       list.appendChild(card);
     });
   }
