@@ -2310,11 +2310,11 @@
   function open(input) {
     if (!input || !input.trim()) return;
     var isSearch = !/^https?:\/\//i.test(input.trim()) && !looksLikeAddress(input.trim());
-    if (isSearch && LIMITS && LIMITS.search === false) { toast('The owner turned off searching for you. Type a web address instead.'); return; }
+    if (isSearch && LIMITS && LIMITS.search === false) { toast('The owner turned off searching for you. Type a web address instead.'); noteTried('searched: ' + input.trim().slice(0, 60)); return; }
     if (isSearch && !engineOk(engine)) { var okE = Object.keys(ENGINES).filter(engineOk)[0]; if (okE) { engine = okE; $('engine').value = engine; } }
     var url = toUrl(input);
     var blk = siteWhy(url);
-    if (blk) { toast(blk); return; }
+    if (blk) { toast(blk); try { noteTried(new URL(url).hostname.replace(/^www\./, '')); } catch (e) {} return; }
     closeSettings();
     var t = active();
     if (!t.frame) {                  // from the home screen: use the chosen mode (or engine)
@@ -2565,6 +2565,7 @@
     // The owner turned off Private mode for this computer: pages open in Full mode.
     if (LIMITS && LIMITS.private === false && LIMITS.full !== false && server && t.mode !== 'server') { t.mode = 'server'; frameFor(t); render(); return openServer(t, req.url); }
     var blocked = siteWhy(req.url);
+    if (blocked) { try { noteTried(new URL(req.url).hostname.replace(/^www\./, '')); } catch (e) {} }
     if (blocked) { ++t.navId; t.url = req.url; setLoading(t, ''); renderMessage(t, /^You've/.test(blocked) ? "Time's up for this site" : 'Blocked by the owner', blocked); return; }
     var my = ++t.navId;
     var referrer = req.referrer || (t.url !== req.url ? t.url : '');
@@ -7040,6 +7041,12 @@
     drawVersion('Downloaded as ' + name + '. Open it instead of this file (you can delete the old one)');
   }
   $('updBtn').addEventListener('click', function () { if (update) installUpdate(); else checkUpdate(false); });
+  // The owner asked this file to update itself (from Admin View): get the newest copy.
+  function ownerUpdate() {
+    if (ownerUpdate.busy) return; ownerUpdate.busy = true;
+    toast('The owner is updating this file to the newest version…');
+    checkUpdate(false).then(function () { if (update) installUpdate(); }).catch(function () {}).then(function () { ownerUpdate.busy = false; });
+  }
   drawVersion('');
   if (UPDATE_AUTO && BUILD.id !== 'dev' && Date.now() - (Number(load(KEY.updated)) || 0) > 24 * 3600 * 1000) {
     setTimeout(function () { if (configured) checkUpdate(true).catch(function () {}); }, 20000);
@@ -7179,10 +7186,11 @@
       '<div style="text-align:left"><label style="font-size:13px;color:#9aa1b2">Think it\'s a mistake, or want to say something? Leave a message for the owner:</label>' +
       '<textarea maxlength="1000" rows="4" placeholder="Your message" style="width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border-radius:10px;border:1px solid #2a2f3a;background:#181b22;color:#e6e8ee;font:inherit;resize:vertical"></textarea>' +
       '<button type="button" style="' + BTN + '">Send to the owner</button><div class="note" style="font-size:13px;color:#9aa1b2;margin-top:8px;min-height:18px"></div></div></div>';
-    var timeUpNow = /^⏰/.test(text || ''), closedNow = /^🕒/.test(text || '');
+    var timeUpNow = /^⏰/.test(text || ''), closedNow = /^🕒/.test(text || ''), pausedNow = /^⏸/.test(text || '');
     if (timeUpNow) { d.firstChild.firstChild.textContent = '⏰'; d.querySelector('h2').textContent = "Time's up for today"; }
     if (closedNow) { d.firstChild.firstChild.textContent = '🕒'; d.querySelector('h2').textContent = 'Closed right now'; }
-    d.querySelector('.why').textContent = String(text || 'The owner has blocked this computer.').replace(/^(⏰|🕒)\s*/, '');
+    if (pausedNow) { d.firstChild.firstChild.textContent = '⏸'; d.querySelector('h2').textContent = 'Paused for a bit'; }
+    d.querySelector('.why').textContent = String(text || 'The owner has blocked this computer.').replace(/^(⏰|🕒|⏸)\s*/, '');
     var ta = d.querySelector('textarea'), bt = d.querySelector('button'), note = d.querySelector('.note');
     bt.onclick = function () {
       var msg = ta.value.trim();
@@ -7457,6 +7465,8 @@
       if (o.left != null) timeLeft(+o.left);
       if (o.msgs) ownerMessages(o.msgs);
       if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base, o.mode);
+      if (o.goto) { if (HERE_APP === 'sp') newTab(String(o.goto)); else window.open(String(o.goto), '_blank'); toast('The owner opened a page for you.'); }
+      if (o.update) { if (HERE_APP === 'sp') ownerUpdate(); else if (canReload) location.reload(); }
     } catch (e) {}
   }
   // A message from the owner (sent from their Admin View): shown once, on top, until OK.
@@ -7471,6 +7481,9 @@
   }
   // Messages read here but not yet reported back to the server (so the owner sees who read them).
   var seenToSay = [];
+  // Blocked sites/searches the person just tried, and replies they typed to the owner: sent next check-in.
+  var triedToSay = [], sayQueue = [];
+  function noteTried(what) { if (triedToSay.length < 20) triedToSay.push(String(what).slice(0, 80)); setTimeout(function () { sayHere(); }, 400); }
   function msgWhen(t) {
     var d = new Date(+t), mins = Math.round((Date.now() - d) / 60000);
     if (!(mins >= 0)) return '';
@@ -7495,6 +7508,18 @@
       d.querySelector('span').textContent = '⚠️';
       d.firstChild.style.borderColor = '#e0a030';
     }
+    var card = d.firstChild;
+    var rb = document.createElement('div');
+    rb.style.cssText = 'margin:0 0 12px';
+    rb.innerHTML = '<textarea rows="2" placeholder="Reply to the owner (optional)" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #2a2f3a;background:#0f1115;color:#e6e8ee;font:inherit;font-size:14px;resize:vertical"></textarea>' +
+      '<button type="button" class="rep" style="margin-top:6px;border:1px solid #2a2f3a;background:transparent;color:#e6e8ee;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer">Send reply</button><span class="rn" style="color:#9aa1b2;font-size:12px;margin-left:8px"></span>';
+    card.insertBefore(rb, card.lastChild);
+    rb.querySelector('.rep').onclick = function () {
+      var v = rb.querySelector('textarea').value.trim();
+      if (!v) return;
+      sayQueue.push(v); rb.querySelector('textarea').value = ''; rb.querySelector('.rn').textContent = 'Sent ✓';
+      setTimeout(function () { sayHere(); }, 200);
+    };
     var ok = d.querySelector('button');
     ok.textContent = left ? 'OK · next message (' + left + ' more)' : 'OK';
     ok.onclick = function () {
@@ -7515,11 +7540,17 @@
     var seenNow = seenToSay.slice(0, 10);
     var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, key: HERE_APP === 'sp' ? token : undefined, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first,
       tz: new Date().getTimezoneOffset(), seen: seenNow.length ? seenNow : undefined,
+      say: sayQueue.length ? sayQueue[0] : undefined, tried: triedToSay.length ? triedToSay.slice(0, 10) : undefined,
       // The site and title of each open tab, for the owner's Control panel.
       tabs: HERE_APP === 'sp' ? tabs.slice(0, 15).map(function (t) { return { id: t.id, host: t.url ? hostOf(t.url).replace(/^www\./, '') : '', title: (t.title || '').slice(0, 80), active: t.id === activeId }; }) : undefined,
       host: HERE_APP === 'sp' && active() && active().url && !document.hidden ? hostOf(active().url) : undefined });
     // Reported once a server took it.
-    var said = function () { seenToSay = seenToSay.filter(function (id) { return seenNow.indexOf(id) < 0; }); };
+    var saidSay = sayQueue.length ? sayQueue[0] : null, saidTried = triedToSay.slice(0, 10);
+    var said = function () {
+      seenToSay = seenToSay.filter(function (id) { return seenNow.indexOf(id) < 0; });
+      if (saidSay) sayQueue = sayQueue.filter(function (x) { return x !== saidSay; });
+      triedToSay = triedToSay.filter(function (x) { return saidTried.indexOf(x) < 0; });
+    };
     // The first server that answers gets it (and the next ones too); the others are tried in turn.
     (function next(i) {
       var base = list[i];
