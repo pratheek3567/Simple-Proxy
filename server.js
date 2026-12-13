@@ -956,6 +956,14 @@ function adminOp(o) {
     return;
   }
   if (o.op === 'unmsg') { messages = messages.filter((m) => m.id !== o.id); saveMessages(); return; }
+  // Clears message history: one person's chat (address), or every message for the app.
+  if (o.op === 'clearmsgs' && BLOCK_APPS.includes(o.app)) {
+    const a = String(o.address || '');
+    messages = messages.filter((m) => a
+      ? !((m.reply && m.from === a && m.app === o.app) || (!m.reply && m.to === a && (m.app === o.app || m.app === 'all')))
+      : !(m.app === o.app || m.app === 'all'));
+    saveMessages(); return;
+  }
   // Limits for one address: {op: 'limit', app, address, limit: {...} or null to remove them}.
   if (o.op === 'limit' && BLOCK_APPS.includes(o.app) && o.address) {
     const address = String(o.address).slice(0, 100), l = o.limit && typeof o.limit === 'object' ? cleanLimit(o.app, o.limit) : null;
