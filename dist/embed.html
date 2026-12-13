@@ -2155,7 +2155,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;0beba978a59e&quot;,&quot;date&quot;:&quot;2026-12-13&quot;,&quot;time&quot;:&quot;2026-12-13T05:23Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;3067a92b6923&quot;,&quot;date&quot;:&quot;2026-12-13&quot;,&quot;time&quot;:&quot;2026-12-13T05:48Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2220,6 +2220,9 @@ return api;
   // each check-in. {search: false, engines: [turned off], full: false, private: false, games: false,
   // sites: [blocked], minutes: daily time}.
   var LIMITS = (function () { try { var l = JSON.parse(load('simpleProxyCurl.limits') || 'null'); return l &amp;&amp; typeof l === 'object' ? l : null; } catch (e) { return null; } })();
+  // A feature the owner turned off for this computer: the message to show, or ''.
+  var LIMIT_SAYS = { settings: 'Settings', vpn: 'the VPN', exp: 'Scramjet and Ultraviolet', scripts: 'site scripts', inspect: 'Inspect tools', hide: 'Hide screen', apple: 'Apple Catcher', games: 'Owner games', server: 'changing the server or relay', suggest: 'suggestions' };
+  function limitOff(k) { return LIMITS &amp;&amp; LIMIT_SAYS[k] &amp;&amp; LIMITS[k] === false ? 'The owner turned off ' + LIMIT_SAYS[k] + ' for you.' : ''; }
   function engineOk(k) { return !!ENGINES[k] &amp;&amp; !(LIMITS &amp;&amp; (LIMITS.search === false || (LIMITS.engines || []).indexOf(k) &gt;= 0)); }
   function siteBlocked(url) {
     if (!LIMITS || !LIMITS.sites || !LIMITS.sites.length) return '';
@@ -3029,6 +3032,7 @@ return api;
     tabs.forEach(function (t) { if (t.frame &amp;&amp; t.mode !== 'server' &amp;&amp; t.pos &gt;= 0) reload(t); });
   }
   function setVpnOn(on) {
+    if (on &amp;&amp; limitOff('vpn')) { toast(limitOff('vpn')); return; }
     if (on &amp;&amp; vpn.type === 'socks' &amp;&amp; !socksUrl()) {
       vpn.on = false;
       openVpnPanel();
@@ -3074,6 +3078,7 @@ return api;
   }
   var panelFrom = null;
   function openVpnPanel(btn) {
+    if (limitOff('vpn')) { toast(limitOff('vpn')); return; }
     btn = btn || $('vpnBtn');
     panelFrom = btn;
     placePanel(btn);
@@ -3301,6 +3306,10 @@ return api;
   }
 
   function newTab(input, tabMode, background) {
+    if (LIMITS &amp;&amp; LIMITS.tabs &amp;&amp; tabs.length &gt;= LIMITS.tabs &amp;&amp; active()) {
+      toast('The owner lets you have ' + LIMITS.tabs + ' tab' + (LIMITS.tabs &gt; 1 ? 's' : '') + ' open at most.');
+      return active();
+    }
     var previous = active();
     var t = { id: nextId++, mode: tabMode || mode, frame: null, hist: [], pos: -1, url: '', title: '', navId: 0,
               loading: '', blobs: [], assetCache: new Map(), expect: null };
@@ -3821,7 +3830,7 @@ return api;
     closeSettings();
     var t = active();
     if (!t.frame) {                  // from the home screen: use the chosen mode (or engine)
-      t.exp = expEngine &amp;&amp; server ? expEngine : null;
+      t.exp = expEngine &amp;&amp; server &amp;&amp; !limitOff('exp') ? expEngine : null;
       t.mode = t.exp ? 'server' : mode;
     }
     frameFor(t);
@@ -7950,6 +7959,7 @@ return api;
       : hk + ' covers everything with black. Press it again to come back.') + ' Change the key in the list above.';
   }
   function hideScreen() {
+    if (limitOff('hide')) { toast(limitOff('hide')); return; }
     var b = $('blackout');
     if (!b.hidden) {
       b.hidden = true;
@@ -7999,6 +8009,7 @@ return api;
     return erudaLoading;
   }
   function inspect() {
+    if (limitOff('inspect')) { toast(limitOff('inspect')); return; }
     var t = active();
     if (!t || !t.frame) { toast('Open a page first, then press Alt+I to inspect it.'); return; }
     if (t.mode === 'server') { try { t.frame.contentWindow.postMessage({ type: 'simple-proxy:inspect', src: ERUDA }, server); } catch (e) {} return; }
@@ -8186,6 +8197,7 @@ return api;
     if (!a &amp;&amp; k.code &amp;&amp; /^Key[A-Z]$/.test(k.code)) a = keyAction(k.code.slice(3));
     if (a) {
       if (!configured &amp;&amp; KEY_ANYTIME.indexOf(a) &lt; 0) return false;
+      if (limitOff(a)) { toast(limitOff(a)); return true; }
       KEY_DO[a]();
       return true;
     }
@@ -8340,6 +8352,7 @@ return api;
     return gameUrl;
   }
   function openGame() {
+    if (limitOff('apple')) { toast(limitOff('apple')); return; }
     var src = gameSource();
     if (!src) { toast('The game is only in the built file (npm run build).'); return; }
     var box = $('gameBox');
@@ -8633,6 +8646,7 @@ return api;
   }
   $('suggSend').addEventListener('click', function () {
     var text = $('suggText').value.trim(), btn = this, note = $('suggNote');
+    if (limitOff('suggest')) { note.textContent = limitOff('suggest'); return; }
     if (!text) { note.textContent = 'Write your suggestion first.'; $('suggText').focus(); return; }
     var list = [];
     [server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { if (u &amp;&amp; list.indexOf(u) &lt; 0) list.push(u); });
@@ -8655,9 +8669,10 @@ return api;
   // One id per browser, so the owner's help reaches this browser and not everyone on the same network.
   var HERE_ID = load('simpleProxyCurl.clientId') || '';
   if (!/^[a-z0-9]{8,32}$/.test(HERE_ID)) { HERE_ID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store('simpleProxyCurl.clientId', HERE_ID); }
+  // Check-ins go to Railway first (where the owner's Admin View looks), then the others.
   function hereServers() {
     var list = [];
-    [hereAt, server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { u = (u || '').replace(/\/+$/, ''); if (u &amp;&amp; list.indexOf(u) &lt; 0) list.push(u); });
+    SERVERS.filter(function (u) { return /railway\.app/.test(u); }).concat([hereAt, server]).concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { u = (u || '').replace(/\/+$/, ''); if (u &amp;&amp; list.indexOf(u) &lt; 0) list.push(u); });
     return list;
   }
   var BOX = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:rgba(10,12,16,.92);color:#e6e8ee;font:15px/1.5 system-ui,sans-serif;padding:24px;text-align:center';
@@ -8752,6 +8767,24 @@ return api;
     var noGames = L.games === false;
     $('gamesBtn').hidden = noGames; $('gamesOpenHome').hidden = noGames;
     if (noGames &amp;&amp; gamesOpen) closeGames();
+    // Settings, VPN and the rest.
+    $('setBtn').hidden = L.settings === false;
+    if (L.settings === false &amp;&amp; settingsOpen) closeSettings();
+    $('vpnBtn').hidden = L.vpn === false;
+    if (L.vpn === false &amp;&amp; vpn.on) setVpnOn(false);
+    if (L.vpn === false) $('vpnPanel').hidden = true;
+    if (L.exp === false &amp;&amp; expEngine) { expEngine = ''; store(KEY_EXP, null); }
+    $('expEngine').disabled = L.exp === false || !server;
+    if (L.scripts === false &amp;&amp; runScripts) { runScripts = false; store(KEY.scripts, '0'); }
+    $('scriptsToggle').disabled = L.scripts === false;
+    if (L.adblock === true &amp;&amp; !adblockOn) { adblockOn = true; store(KEY.adblock, '1'); $('adToggle').checked = true; }
+    $('adToggle').disabled = L.adblock === true;
+    if (L.apple === false &amp;&amp; !$('gameBox').hidden) closeGame(false);
+    ['techServerPick', 'techRelayPick', 'backupToggle'].forEach(function (id) { $(id).disabled = L.server === false; });
+    $('changeBtn').hidden = L.server === false;
+    $('suggSend').disabled = L.suggest === false;
+    $('suggNote').textContent = L.suggest === false ? limitOff('suggest') : '';
+    syncModeRadios();
   }
 
   /* ---------------- remote help ----------------
@@ -8997,6 +9030,7 @@ return api;
   var settingsOpen = false;
   function openSettings(pane) {
     if (!configured) return;
+    if (limitOff('settings')) { toast(limitOff('settings')); return; }
     settingsOpen = true;
     if (typeof closeGames === 'function') closeGames();
     hideSuggest();
