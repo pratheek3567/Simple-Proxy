@@ -2155,7 +2155,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"bb7e55d4cb8e","date":"2026-12-13","time":"2026-12-13T03:15Z"};
+  var BUILD = {"id":"0beba978a59e","date":"2026-12-13","time":"2026-12-13T05:23Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2216,6 +2216,16 @@ return api;
   var token = load(KEY.token);               // null = not set up yet, '' = no password
   var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
   var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
+  // Limits the owner set for this computer in their Admin View ("limit access"); they come with
+  // each check-in. {search: false, engines: [turned off], full: false, private: false, games: false,
+  // sites: [blocked], minutes: daily time}.
+  var LIMITS = (function () { try { var l = JSON.parse(load('simpleProxyCurl.limits') || 'null'); return l && typeof l === 'object' ? l : null; } catch (e) { return null; } })();
+  function engineOk(k) { return !!ENGINES[k] && !(LIMITS && (LIMITS.search === false || (LIMITS.engines || []).indexOf(k) >= 0)); }
+  function siteBlocked(url) {
+    if (!LIMITS || !LIMITS.sites || !LIMITS.sites.length) return '';
+    var h = ''; try { h = new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) { return ''; }
+    return LIMITS.sites.some(function (s) { return h === s || h.slice(-s.length - 1) === '.' + s; }) ? h : '';
+  }
   // Your server's relay, unless you picked one of PICK_RELAYS. Other public relays only
   // take over by themselves while your server is down.
   var relayCustom = PICK_RELAYS.indexOf(load(KEY.relay)) >= 0 ? load(KEY.relay) : '';
@@ -3595,6 +3605,7 @@ return api;
     $('setupBtn').disabled = true;
     $('setupBtn').textContent = 'Checking…';
     var problem = await checkPassword(s, key, OFFLINE), down = false;
+    if (problem === HELD) { $('setupBtn').disabled = false; $('setupBtn').textContent = 'Connect'; return; }
     if (problem === OFFLINE || problem.indexOf("Couldn't log in. Either") === 0) {
       var was = problem === OFFLINE ? downText(s) : problem;
       if (PW_CHECK ? localOk(key) : load(KEY_VERIFY) && load(KEY_VERIFY) === await verifier(s, key)) { problem = ''; down = true; }
@@ -3689,6 +3700,7 @@ return api;
 
   // Returns why the password doesn't work, or '' only when the server said it's right.
   // offline: what to return when the server can't be reached (for a saved password).
+  var HELD = '\u0000held';
   async function checkPassword(s, key, offline) {
     var wait = setTimeout(function () { $('setupWait').hidden = false; }, 2500);
     try {
@@ -3700,7 +3712,8 @@ return api;
       var text = (await r.text()).trim();
       clearTimeout(limit);
       if (r.status === 401) return 'Wrong password.';
-      if (r.status === 403) { showBlocked(text); return text || 'The owner has blocked this computer.'; }
+      // Blocked, or out of time for today: the saved password stays; the file waits.
+      if (r.status === 403) { showBlocked(text); return HELD; }
       if (r.status === 429) return text || 'Too many wrong passwords. Try again in a few minutes.';
       if (r.ok && text === 'open') return "This server has no password set, so it can't lock this file. Set PROXY_PASSWORD on the server first.";
       if (r.ok && text) return '';
@@ -3799,6 +3812,12 @@ return api;
   // Opens an address or search in the active tab.
   function open(input) {
     if (!input || !input.trim()) return;
+    var isSearch = !/^https?:\/\//i.test(input.trim()) && !looksLikeAddress(input.trim());
+    if (isSearch && LIMITS && LIMITS.search === false) { toast('The owner turned off searching for you. Type a web address instead.'); return; }
+    if (isSearch && !engineOk(engine)) { var okE = Object.keys(ENGINES).filter(engineOk)[0]; if (okE) { engine = okE; $('engine').value = engine; } }
+    var url = toUrl(input);
+    var blk = siteBlocked(url);
+    if (blk) { toast('The owner has blocked ' + blk + ' for you.'); return; }
     closeSettings();
     var t = active();
     if (!t.frame) {                  // from the home screen: use the chosen mode (or engine)
@@ -3807,7 +3826,6 @@ return api;
     }
     frameFor(t);
     render();
-    var url = toUrl(input);
     var search = url.indexOf(ENGINES[engine][1]) === 0 ? { q: input.trim(), tried: [engine] } : null;
     if (t.mode === 'server') openServer(t, url);
     else go(t, { url: url, search: search }, true);
@@ -3884,6 +3902,8 @@ return api;
   // tab stays on this file. Pages report their real address back for the bar.
   function openServer(t, url) {
     $('fullBlocked').hidden = true;
+    // The owner turned off Full mode for this computer: the page opens in Private mode.
+    if (LIMITS && LIMITS.full === false) { t.mode = 'curl'; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }
     if (!server) return noServer(t, url);
     if (t.exp) { pushHistory(t, { url: url }); return openExp(t, url); }
     var my = ++t.navId;
@@ -4004,7 +4024,7 @@ return api;
 
   // Moves a search on to the next engine it hasn't tried. False when all were tried.
   function nextSearch(t, srch) {
-    var next = FALLBACK.filter(function (k) { return srch.tried.indexOf(k) < 0; })[0];
+    var next = FALLBACK.filter(function (k) { return srch.tried.indexOf(k) < 0 && engineOk(k); })[0];
     if (!next) return false;
     srch.tried.push(next);
     t.lastSearch = null;
@@ -4045,6 +4065,10 @@ return api;
     if (req.search) t.lastSearch = { search: req.search, at: Date.now(), host: hostOf(req.url) };
     else if (t.lastSearch && Date.now() - t.lastSearch.at < 60000 && hostOf(req.url) === t.lastSearch.host) srch = t.lastSearch.search;
     if (srch && !req.search && /^https:\/\/(www\.)?google\.[^/]+\/(sorry\/|httpservice\/retry\/enablejs)/i.test(req.url) && nextSearch(t, srch)) return;
+    // The owner turned off Private mode for this computer: pages open in Full mode.
+    if (LIMITS && LIMITS.private === false && LIMITS.full !== false && server && t.mode !== 'server') { t.mode = 'server'; frameFor(t); render(); return openServer(t, req.url); }
+    var blocked = siteBlocked(req.url);
+    if (blocked) { ++t.navId; t.url = req.url; setLoading(t, ''); renderMessage(t, 'Blocked by the owner', 'The owner has blocked ' + blocked + ' for you.'); return; }
     var my = ++t.navId;
     var referrer = req.referrer || (t.url !== req.url ? t.url : '');
     t.url = req.url;
@@ -8651,7 +8675,9 @@ return api;
       '<div style="text-align:left"><label style="font-size:13px;color:#9aa1b2">Think it\'s a mistake, or want to say something? Leave a message for the owner:</label>' +
       '<textarea maxlength="1000" rows="4" placeholder="Your message" style="width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border-radius:10px;border:1px solid #2a2f3a;background:#181b22;color:#e6e8ee;font:inherit;resize:vertical"></textarea>' +
       '<button type="button" style="' + BTN + '">Send to the owner</button><div class="note" style="font-size:13px;color:#9aa1b2;margin-top:8px;min-height:18px"></div></div></div>';
-    d.querySelector('.why').textContent = text || 'The owner has blocked this computer.';
+    var timeUpNow = /^⏰/.test(text || '');
+    if (timeUpNow) { d.querySelector('div > div').textContent = '⏰'; d.querySelector('h2').textContent = "Time's up for today"; }
+    d.querySelector('.why').textContent = String(text || 'The owner has blocked this computer.').replace(/^⏰\s*/, '');
     var ta = d.querySelector('textarea'), bt = d.querySelector('button'), note = d.querySelector('.note');
     bt.onclick = function () {
       var msg = ta.value.trim();
@@ -8670,6 +8696,62 @@ return api;
     };
     document.body.appendChild(d);
     try { tabs.forEach(function (t) { if (t.frame) t.frame.remove(); }); } catch (e) {}
+  }
+
+  // Allowed again (unblocked, or a new day after the time ran out): start fresh.
+  function unblocked() {
+    var d = document.getElementById('spBlocked');
+    if (!d) return;
+    if (canReload) { location.reload(); return; }
+    d.remove(); render();
+  }
+  // A daily time limit: a heads-up when 5 minutes and 1 minute are left.
+  var leftWarned = {};
+  function timeLeft(min) {
+    var at = min <= 1 ? 1 : min <= 5 ? 5 : 0;
+    if (!at || leftWarned[at] || leftWarned[1]) return;
+    leftWarned[at] = true;
+    toast(min <= 1 ? 'About 1 minute left for today.' : 'About ' + min + ' minutes left for today.');
+  }
+  var limitsShown = JSON.stringify(LIMITS || null);
+  function applyLimits(l) {
+    var k = JSON.stringify(l || null);
+    if (k === limitsShown) return;
+    limitsShown = k;
+    LIMITS = l || null;
+    store('simpleProxyCurl.limits', l ? k : null);
+    leftWarned = {};
+    drawLimits();
+    toast(l ? 'The owner changed what you can use here.' : 'The owner removed your limits.');
+  }
+  // Shows the limits in Settings and the toolbar: turned-off search engines, modes and games.
+  function drawLimits(start) {
+    var L = LIMITS || {};
+    [].forEach.call($('engine').options, function (o) {
+      var off = !engineOk(o.value);
+      o.disabled = off;
+      o.textContent = ENGINES[o.value][0] + (off && L.search !== false ? ' (turned off by the owner)' : '');
+    });
+    if (!engineOk(engine)) { var e = Object.keys(ENGINES).filter(engineOk)[0]; if (e) { engine = e; $('engine').value = e; } }
+    $('engine').disabled = L.search === false;
+    $('engine').title = L.search === false ? 'The owner turned off searching for you.' : '';
+    var full = document.querySelector('input[name=mode][value=server]'), priv = document.querySelector('input[name=mode][value=curl]');
+    var noFull = L.full === false, noPriv = L.private === false && !noFull && !!server;
+    full.disabled = noFull || !server;
+    priv.disabled = noPriv;
+    if (noFull) full.parentNode.title = 'The owner turned off Full mode for you.';
+    else if (server) full.parentNode.title = '';
+    priv.parentNode.title = noPriv ? 'The owner turned off Private mode for you.' : '';
+    var want = noFull && mode === 'server' ? 'curl' : noPriv && mode === 'curl' ? 'server' : '';
+    if (want) {
+      mode = want; store(KEY.mode, mode);
+      tabs.forEach(function (t) { if (!t.frame) t.mode = mode; });
+      syncModeRadios();
+      if (!start) { updateStatus(); updateBar(); }
+    }
+    var noGames = L.games === false;
+    $('gamesBtn').hidden = noGames; $('gamesOpenHome').hidden = noGames;
+    if (noGames && gamesOpen) closeGames();
   }
 
   /* ---------------- remote help ----------------
@@ -8791,9 +8873,13 @@ return api;
   }
   var hereAt = '';
   function hereAnswer(text, base) {
-    if (typeof text !== 'string' || text.charAt(0) !== '{') return;
+    if (typeof text !== 'string') return;
+    unblocked();
+    if (text.charAt(0) !== '{') { if (HERE_APP === 'sp') applyLimits(null); return; }
     try {
       var o = JSON.parse(text);
+      if (HERE_APP === 'sp') applyLimits(o.limits || null);
+      if (o.left != null) timeLeft(+o.left);
       if (o.msgs) ownerMessages(o.msgs);
       if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base, o.mode);
     } catch (e) {}
@@ -8808,41 +8894,61 @@ return api;
     });
     nextOwnerMessage();
   }
+  // Messages read here but not yet reported back to the server (so the owner sees who read them).
+  var seenToSay = [];
+  function msgWhen(t) {
+    var d = new Date(+t), mins = Math.round((Date.now() - d) / 60000);
+    if (!(mins >= 0)) return '';
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return mins + ' min ago';
+    try { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
+  }
   function nextOwnerMessage() {
     if (document.getElementById('spOwnerMsg') || !msgQueue.length) return;
-    var m = msgQueue.shift();
+    var m = msgQueue.shift(), left = msgQueue.length;
     var d = document.createElement('div');
-    d.id = 'spOwnerMsg'; d.setAttribute('role', 'alertdialog');
-    d.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147483646;width:min(440px,calc(100vw - 24px));box-sizing:border-box;background:#181b22;color:#e6e8ee;border:1px solid #3b6ff5;border-radius:14px;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.5);font:15px/1.5 system-ui,sans-serif';
-    d.innerHTML = '<div style="font-weight:700;margin-bottom:6px">📣 Message from the owner</div><div class="t" style="white-space:pre-wrap;word-wrap:break-word"></div>' +
-      '<div style="display:flex;align-items:center;margin-top:12px"><span class="w" style="color:#9aa1b2;font-size:12px;flex:1"></span><button type="button" style="border:0;border-radius:10px;padding:8px 20px;background:#3b6ff5;color:#fff;font:inherit;font-weight:600;cursor:pointer">OK</button></div>';
+    d.id = 'spOwnerMsg';
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(8,10,14,.55);font:15px/1.5 system-ui,sans-serif';
+    d.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="spOwnerMsgH" style="width:min(420px,100%);box-sizing:border-box;background:#181b22;color:#e6e8ee;border:1px solid #2a2f3a;border-radius:16px;padding:20px 20px 16px;box-shadow:0 16px 50px rgba(0,0,0,.55)">' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span style="font-size:22px;line-height:1">📣</span><div><div id="spOwnerMsgH" style="font-weight:700">Message from the owner</div><div class="w" style="color:#9aa1b2;font-size:12px"></div></div></div>' +
+      '<div class="t" style="white-space:pre-wrap;word-wrap:break-word;font-size:16px;margin:0 0 16px"></div>' +
+      '<button type="button" style="display:block;width:100%;border:0;border-radius:10px;padding:10px;background:#3b6ff5;color:#fff;font:inherit;font-weight:600;cursor:pointer"></button></div>';
     d.querySelector('.t').textContent = String(m.text || '');
-    try { d.querySelector('.w').textContent = new Date(+m.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) {}
-    d.querySelector('button').onclick = function () {
+    d.querySelector('.w').textContent = msgWhen(m.t);
+    var ok = d.querySelector('button');
+    ok.textContent = left ? 'OK · next message (' + left + ' more)' : 'OK';
+    ok.onclick = function () {
       var seen = (load('simpleProxyCurl.seenMsgs') || '').split(',').filter(Boolean);
       seen.push(m.id); store('simpleProxyCurl.seenMsgs', seen.slice(-40).join(','));
+      if (seenToSay.indexOf(m.id) < 0) seenToSay.push(m.id);
       d.remove(); nextOwnerMessage();
+      setTimeout(function () { sayHere(); }, 300);
     };
     document.body.appendChild(d);
+    setTimeout(function () { try { ok.focus(); } catch (e) {} }, 50);
   }
   function sayHere(first) {
     if (!HERE_APP) return;
     // The proxy file only shows up in the owner's Admin View once you've logged in.
     if (HERE_APP === 'sp' && !(configured && token)) return;
     var list = hereServers();
-    var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, key: HERE_APP === 'sp' ? token : undefined, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first });
+    var seenNow = seenToSay.slice(0, 10);
+    var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, key: HERE_APP === 'sp' ? token : undefined, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first,
+      tz: new Date().getTimezoneOffset(), seen: seenNow.length ? seenNow : undefined });
+    // Reported once a server took it.
+    var said = function () { seenToSay = seenToSay.filter(function (id) { return seenNow.indexOf(id) < 0; }); };
     // The first server that answers gets it (and the next ones too); the others are tried in turn.
     (function next(i) {
       var base = list[i];
       if (!base) return;
       fetch(base + '/__proxy/here', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: body, cache: 'no-store', credentials: 'omit' })
-        .then(function (r) { if (r.status === 403) { hereAt = base; r.text().then(showBlocked); } else if (r.ok) { hereAt = base; r.text().then(function (t) { hereAnswer(t, base); }); } else next(i + 1); }, function () {
+        .then(function (r) { if (r.status === 403) { hereAt = base; said(); r.text().then(showBlocked); } else if (r.ok) { hereAt = base; said(); r.text().then(function (t) { hereAnswer(t, base); }); } else next(i + 1); }, function () {
           // Some networks block ordinary requests but let live connections through.
           try {
             var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'), done = false;
             var fail = function () { if (!done) { done = true; next(i + 1); } };
             ws.onopen = function () { ws.send(body); };
-            ws.onmessage = function (e) { done = true; hereAt = base; ws.close(); try { var m = JSON.parse(e.data); if (m.status === 403) showBlocked(m.text); else hereAnswer(m.text, base); } catch (x) {} };
+            ws.onmessage = function (e) { done = true; hereAt = base; said(); ws.close(); try { var m = JSON.parse(e.data); if (m.status === 403) showBlocked(m.text); else hereAnswer(m.text, base); } catch (x) {} };
             ws.onerror = ws.onclose = fail;
             setTimeout(function () { try { ws.close(); } catch (e) {} fail(); }, 8000);
           } catch (e) { next(i + 1); }
@@ -8857,6 +8963,7 @@ return api;
 
   var gamesOpen = false;
   function openGames() {
+    if (LIMITS && LIMITS.games === false) { toast('The owner turned off Owner games for you.'); return; }
     closeSettings();
     closeGame(false);
     hideSuggest();
@@ -8967,6 +9074,7 @@ return api;
     full.disabled = !server;
     full.parentNode.title = server ? '' : 'Full mode needs your own server. Add it with "Change server".';
     syncModeRadios();
+    drawLimits(true);
     if (!tabs.length) newTab(); else render();
     updateStatus();
   }
@@ -8980,6 +9088,7 @@ return api;
     // for it. If the server says no (the password was changed) or can't confirm it,
     // the file locks itself until the password is entered again.
     if (server) pwGate = checkPassword(server, token, OFFLINE).then(function (problem) {
+      if (problem === HELD) return false;
       if (problem === OFFLINE && (!PW_CHECK || localOk(token))) { pwGate = null; markServerDown('password check'); return true; }
       if (problem === OFFLINE) problem = 'Wrong password.';
       if (!problem) { pwGate = null; verifier(server, token).then(function (v) { store(KEY_VERIFY, v); }); return true; }
