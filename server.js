@@ -738,6 +738,11 @@ function cleanLimit(app, o) {
   const l = {};
   const min = Math.round(Number(o.minutes) || 0);
   if (min > 0) l.minutes = Math.min(min, 24 * 60);
+  // When it may be used: one [from, to] in minutes after midnight per weekday (0 = Sunday), or null for not at all.
+  if (Array.isArray(o.sched) && o.sched.length === 7) {
+    const sc = o.sched.map((d) => (Array.isArray(d) && d.length === 2 && d.every((x) => Number.isFinite(+x) && +x >= 0 && +x <= 1440) && +d[0] < +d[1] ? [Math.round(+d[0]), Math.round(+d[1])] : null));
+    l.sched = sc;
+  }
   if (app === 'sp') {
     if (o.search === false) l.search = false;
     const eng = (Array.isArray(o.engines) ? o.engines : []).filter((k) => ENGINE_KEYS.includes(k));
@@ -753,10 +758,24 @@ function cleanLimit(app, o) {
     if (tabsMax > 0) l.tabs = Math.min(tabsMax, 50);
     const sites = (Array.isArray(o.sites) ? o.sites : []).map(cleanHost).filter((h) => /^[a-z0-9.-]+\.[a-z0-9-]{2,}$/.test(h)).slice(0, 100);
     if (sites.length) l.sites = [...new Set(sites)];
+    // Minutes a day on one site.
+    const sm = {};
+    for (const [k, v] of Object.entries(o.siteMin && typeof o.siteMin === 'object' ? o.siteMin : {}).slice(0, 50)) {
+      const h = cleanHost(k), m = Math.round(Number(v) || 0);
+      if (/^[a-z0-9.-]+\.[a-z0-9-]{2,}$/.test(h) && m > 0) sm[h] = Math.min(m, 1440);
+    }
+    if (Object.keys(sm).length) l.siteMin = sm;
   }
   return Object.keys(l).length ? l : null;
 }
 const limitOf = (app, address) => (limits[app] && limits[app][address]) || null;
+// Kicks (app|address -> when) and tabs to close (browser id -> tab ids), handed out on check-in.
+const kicks = new Map(), closeWanted = new Map();
+// Warnings per app and address, and how many lead to a block (0 = never).
+const WARN_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'warnings.json') : '';
+let warns = { sp: {}, msc: {}, tag: {} }, warnMax = 3;
+try { if (WARN_FILE) { const b = JSON.parse(fs.readFileSync(WARN_FILE, 'utf8')); for (const a of BLOCK_APPS) warns[a] = (b.warns || {})[a] || {}; if (Number.isFinite(b.max)) warnMax = b.max; } } catch { /* none yet */ }
+function saveWarns() { if (WARN_FILE) fs.writeFile(WARN_FILE, JSON.stringify({ warns, max: warnMax }), () => {}); }
 function siteLimited(l, url) {
   if (!l) return '';
   const u = String(url);
@@ -770,29 +789,94 @@ function siteLimited(l, url) {
   }
   return '';
 }
-// Time used today, per app and address. Counted from each page's check-ins while it's in front.
-const timeUsed = { sp: new Map(), msc: new Map(), tag: new Map() };
+// Time used, per app, address and day (their own day), with the time on each site for Simple
+// Proxy. Counted from check-ins while the page is in front. Kept 8 days, for the owner's
+// daily and weekly reports, and saved so a restart doesn't give anyone their time back.
+const USAGE_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'usage.json') : '';
+let usageDays = { sp: {}, msc: {}, tag: {} };
+try { if (USAGE_FILE) { const b = JSON.parse(fs.readFileSync(USAGE_FILE, 'utf8')); for (const a of BLOCK_APPS) usageDays[a] = b[a] || {}; } } catch { /* none yet */ }
+const lastFront = new Map(), lastTz = new Map();
+let usageDirty = false;
+setInterval(() => {
+  if (!usageDirty) return;
+  usageDirty = false;
+  const keep = new Date(Date.now() - 8 * 86400000).toISOString().slice(0, 10);
+  for (const a of BLOCK_APPS) for (const [addr, days] of Object.entries(usageDays[a])) {
+    for (const d of Object.keys(days)) if (d < keep) delete days[d];
+    if (!Object.keys(days).length) delete usageDays[a][addr];
+  }
+  if (USAGE_FILE) fs.writeFile(USAGE_FILE, JSON.stringify(usageDays), () => {});
+}, 60000).unref();
 function dayOf(tz) { const off = Number.isFinite(+tz) ? Math.max(-840, Math.min(840, +tz)) : 0; return new Date(Date.now() - off * 60000).toISOString().slice(0, 10); }
-function noteTime(app, address, front, tz) {
-  const day = dayOf(tz), now = Date.now();
-  let t = timeUsed[app].get(address);
-  if (!t || t.day !== day) { t = { day, ms: 0, last: 0 }; timeUsed[app].set(address, t); }
-  t.tz = tz;
-  if (front) { if (t.last) t.ms += Math.min(now - t.last, 30000); t.last = now; }
+function usageToday(app, address) { const d = usageDays[app][address]; return (d && d[dayOf(lastTz.get(address))]) || { ms: 0, sites: {} }; }
+function noteTime(app, address, front, tz, host) {
+  if (Number.isFinite(+tz)) lastTz.set(address, +tz);
+  const day = dayOf(tz), now = Date.now(), key = app + '|' + address;
+  const days = usageDays[app][address] = usageDays[app][address] || {};
+  const t = days[day] = days[day] || { ms: 0, sites: {} };
+  t.sites = t.sites || {};
+  if (front) {
+    const last = lastFront.get(key);
+    if (last) {
+      const add = Math.min(now - last, 30000);
+      t.ms += add;
+      const h = cleanHost(host);
+      if (h && /\./.test(h) && (h in t.sites || Object.keys(t.sites).length < 200)) t.sites[h] = (t.sites[h] || 0) + add;
+      usageDirty = true;
+    }
+    lastFront.set(key, now);
+  } else lastFront.delete(key);
   return t;
 }
-function timeUp(app, address) {
-  const l = limitOf(app, address), t = timeUsed[app] && timeUsed[app].get(address);
-  return !!(l && l.minutes && t && t.day === dayOf(t.tz) && t.ms >= l.minutes * 60000);
+// Minutes after midnight and weekday, in the person's own time.
+function localNow(address) {
+  const d = new Date(Date.now() - (lastTz.get(address) || 0) * 60000);
+  return { day: d.getUTCDay(), min: d.getUTCHours() * 60 + d.getUTCMinutes() };
 }
-// What a refused page says: blocked, or out of time for today.
-function blockText(app, req) {
-  const a = clientAddress(req);
-  if (blocked[app] && blocked[app][a]) return BLOCKED_TEXT[app];
-  const l = limitOf(app, a);
-  return l && l.minutes ? TIME_UP(l.minutes) : BLOCKED_TEXT[app];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const hhmm = (m) => { const h = Math.floor(m / 60) % 24, mm = m % 60; return (h % 12 || 12) + ':' + String(mm).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
+// '' when the schedule allows it now; otherwise what to say (when it opens again).
+function schedClosed(l, address) {
+  if (!l || !l.sched) return '';
+  const n = localNow(address), today = l.sched[n.day];
+  if (today && n.min >= today[0] && n.min < today[1]) return '';
+  for (let i = 0; i < 8; i++) {
+    const d = (n.day + i) % 7, w = l.sched[d];
+    if (!w || (i === 0 && n.min >= w[0])) continue;
+    return '🕒 The owner has set times when you can use this, and it\'s closed now. It opens again ' + (i === 0 ? 'today' : i === 1 ? 'tomorrow' : 'on ' + DAY_NAMES[d]) + ' at ' + hhmm(w[0]) + '.';
+  }
+  return '🕒 The owner has closed this for you for now.';
+}
+// Sites over their daily minutes.
+function sitesOver(l, address) {
+  if (!l || !l.siteMin) return [];
+  const t = usageToday('sp', address).sites || {};
+  return Object.keys(l.siteMin).filter((k) => {
+    let ms = 0;
+    for (const [h, v] of Object.entries(t)) if (h === k || h.endsWith('.' + k)) ms += v;
+    return ms >= l.siteMin[k] * 60000;
+  });
 }
 const TIME_UP = (min) => '⏰ You\'ve used your ' + min + ' minute' + (min === 1 ? '' : 's') + ' for today. You can come back tomorrow.';
+// Why this address can't use the app right now (out of time, or outside its schedule), or ''.
+function heldText(app, address) {
+  const l = limitOf(app, address);
+  if (!l) return '';
+  if (l.minutes && usageToday(app, address).ms >= l.minutes * 60000) return TIME_UP(l.minutes);
+  return schedClosed(l, address);
+}
+function timeUp(app, address) { return !!heldText(app, address); }
+// The blocked text, saying so when it was the warnings that did it.
+function blockedWhy(app, a) {
+  const b = blocked[app] && blocked[app][a];
+  return b && b.why === 'warnings' ? BLOCKED_TEXT[app] + ' You were warned too many times.' : BLOCKED_TEXT[app];
+}
+// What a refused page says: blocked, out of time, or outside the schedule.
+function blockText(app, req) {
+  const a = clientAddress(req);
+  if (blocked[app] && blocked[app][a]) return blockedWhy(app, a);
+  return heldText(app, a) || BLOCKED_TEXT[app];
+}
 
 // Messages from the owner (Admin View) to one address, or to everyone using an app. Each open
 // file or game picks them up on its next check-in and shows them once. Kept for a day.
@@ -805,7 +889,7 @@ function saveMessages() {
   if (MSG_FILE) fs.writeFile(MSG_FILE, JSON.stringify(messages), () => {});
 }
 const messagesFor = (app, address) => messages.filter((m) => (m.app === app || m.app === 'all') && (!m.to || m.to === address) && Date.now() - m.t < MSG_KEEP)
-  .slice(-5).map((m) => ({ id: m.id, t: m.t, text: m.text }));
+  .slice(-5).map((m) => ({ id: m.id, t: m.t, text: m.text, warn: m.warn || undefined }));
 function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify(blocked), () => {}); }
 // Admin View's changes: {op: 'block' | 'unblock' | 'forget', app, address}.
 function adminOp(o) {
@@ -832,7 +916,36 @@ function adminOp(o) {
     return;
   }
   // Give back today's time to someone who ran out.
-  if (o.op === 'moretime' && BLOCK_APPS.includes(o.app) && o.address) { timeUsed[o.app].delete(String(o.address)); return; }
+  if (o.op === 'moretime' && BLOCK_APPS.includes(o.app) && o.address) {
+    const days = usageDays[o.app][String(o.address)], t = days && days[dayOf(lastTz.get(String(o.address)))];
+    if (t) { t.ms = 0; t.sites = {}; usageDirty = true; }
+    return;
+  }
+  // Kick: close the app on every screen of this address now (they can open it again).
+  if (o.op === 'kick' && BLOCK_APPS.includes(o.app) && o.address) { kicks.set(o.app + '|' + String(o.address).slice(0, 100), Date.now()); return; }
+  // Close one tab of one Simple Proxy browser.
+  if (o.op === 'closetab' && /^[a-z0-9]{8,32}$/.test(o.client || '') && Number.isInteger(o.tab)) {
+    const l = closeWanted.get(o.client) || [];
+    if (l.length < 20) l.push(o.tab);
+    if (closeWanted.size > 500) closeWanted.clear();
+    closeWanted.set(o.client, l);
+    return;
+  }
+  // A warning: a message that counts. After warnMax of them the address is blocked.
+  if (o.op === 'warn' && BLOCK_APPS.includes(o.app) && o.address && /^[a-z0-9]{6,32}$/.test(o.id || '')) {
+    const address = String(o.address).slice(0, 100), w = warns[o.app][address] = warns[o.app][address] || { n: 0 };
+    w.n++; w.t = Date.now();
+    const last = warnMax > 0 && w.n >= warnMax;
+    const text = String(o.text || '').trim().slice(0, 400) || 'Please stop what you are doing.';
+    messages.push({ id: o.id, t: Date.now(), app: o.app, to: address, warn: w.n, of: warnMax, seen: [],
+      text: text + (last ? '\n\nThis was your last warning, so you are now blocked.' : warnMax > 0 ? '\n\nWarning ' + w.n + ' of ' + warnMax + '. At ' + warnMax + ' you are blocked.' : '') });
+    saveMessages();
+    if (last) { blocked[o.app][address] = { t: Date.now(), why: 'warnings' }; w.n = 0; saveBlocked(); }
+    saveWarns();
+    return;
+  }
+  if (o.op === 'unwarn' && BLOCK_APPS.includes(o.app) && o.address) { delete warns[o.app][String(o.address)]; saveWarns(); return; }
+  if (o.op === 'warnmax') { warnMax = Math.max(0, Math.min(20, Math.round(Number(o.n) || 0))); saveWarns(); return; }
   const app = BLOCK_APPS.includes(o.app) ? o.app : '', address = String(o.address || '').slice(0, 100);
   if (!app || !address) return;
   if (o.op === 'block') { blocked[app][address] = { t: Date.now() }; saveBlocked(); }
@@ -981,6 +1094,7 @@ const userData = (u) => ({
   page: u.page || '', doing: u.doing || '', visits: u.visits || 0,
   clients: u.clients ? [...u.clients.values()].map((c) => ({ id: c.id, browser: browserName(c.agent), last: c.last })) : [],
   sites: [...u.sites.entries()].map(([host, x]) => ({ host, count: x.count, first: x.first, last: x.last })),
+  tabs: u.tabs && Date.now() - u.tabs.t < 60000 ? u.tabs.list : [],
 });
 function adminData() {
   return {
@@ -991,7 +1105,11 @@ function adminData() {
     blocked,
     messages: messages.filter((m) => Date.now() - m.t < MSG_KEEP),
     limits,
-    today: Object.fromEntries(BLOCK_APPS.map((a) => [a, Object.fromEntries([...timeUsed[a]].map(([k, t]) => [k, { day: t.day, minutes: Math.floor(t.ms / 60000) }]))])),
+    today: Object.fromEntries(BLOCK_APPS.map((a) => [a, Object.fromEntries(Object.keys(usageDays[a]).map((k) => { const d = dayOf(lastTz.get(k)); return [k, { day: d, minutes: Math.floor(((usageDays[a][k][d] || {}).ms || 0) / 60000) }]; }))])),
+    // The last 8 days, for the reports: minutes and the top sites by minutes.
+    usage: Object.fromEntries(BLOCK_APPS.map((a) => [a, Object.fromEntries(Object.entries(usageDays[a]).map(([k, days]) => [k, Object.fromEntries(Object.entries(days).map(([d, t]) => [d, {
+      minutes: Math.round(t.ms / 60000), sites: Object.entries(t.sites || {}).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([h, ms]) => [h, Math.round(ms / 60000)]) }]))]))])),
+    warns, warnMax,
   };
 }
 
@@ -1001,7 +1119,7 @@ function noteHere(req, raw) {
   try { o = JSON.parse(String(raw)); } catch { return { status: 400, text: 'Bad message.' }; }
   const map = o.app === 'sp' ? usage : appUsage[o.app];
   if (!map) return { status: 400, text: 'Unknown app.' };
-  if (blocked[o.app] && blocked[o.app][clientAddress(req)]) return { status: 403, text: BLOCKED_TEXT[o.app], blocked: true };
+  if (blocked[o.app] && blocked[o.app][clientAddress(req)]) return { status: 403, text: blockedWhy(o.app, clientAddress(req)), blocked: true };
   // Simple Proxy users only count once they've logged in to this server.
   if (o.app === 'sp' && PASSWORD && !(/^[0-9a-f]{64}$/.test(o.key || '') && safeEqual(o.key, AUTH_TOKEN))) return { status: 401, text: 'Log in first.' };
   const u = userOf(req, map);
@@ -1011,8 +1129,16 @@ function noteHere(req, raw) {
     if (m && (m.seen = m.seen || []).length < 200 && !m.seen.includes(u.address)) { m.seen.push(u.address); saveMessages(); }
   }
   const lim = limitOf(o.app, u.address);
-  const used = noteTime(o.app, u.address, !/background/i.test(String(o.doing || '')), o.tz);
-  if (lim && lim.minutes && used.ms >= lim.minutes * 60000) return { status: 403, text: TIME_UP(lim.minutes), blocked: true };
+  // Simple Proxy's open tabs (site and title only), for the owner's Control panel.
+  const id0 = /^[a-z0-9]{8,32}$/.test(o.id || '') ? o.id : '';
+  if (o.app === 'sp' && Array.isArray(o.tabs)) {
+    const list = o.tabs.slice(0, 15).map((t) => ({ id: Math.round(+t.id) || 0, host: cleanHost(t.host).slice(0, 80), title: String(t.title || '').slice(0, 80), active: !!t.active, client: id0 }));
+    const others = u.tabs && Date.now() - u.tabs.t < 60000 ? u.tabs.list.filter((t) => t.client !== id0) : [];
+    u.tabs = { t: Date.now(), list: others.concat(list).slice(0, 30) };
+  }
+  noteTime(o.app, u.address, !/background/i.test(String(o.doing || '')), o.tz, o.app === 'sp' ? o.host : '');
+  const held = heldText(o.app, u.address);
+  if (held) return { status: 403, text: held, blocked: true };
   u.here = Date.now();
   if (o.first) u.visits = (u.visits || 0) + 1;
   u.page = String(o.page || '').slice(0, 40);
@@ -1021,7 +1147,13 @@ function noteHere(req, raw) {
   const msgs = messagesFor(o.app, u.address);
   if (msgs.length) out.msgs = msgs;
   if (lim) out.limits = lim;
-  if (lim && lim.minutes) out.left = Math.max(0, Math.ceil((lim.minutes * 60000 - used.ms) / 60000));
+  if (lim && lim.minutes) out.left = Math.max(0, Math.ceil((lim.minutes * 60000 - usageToday(o.app, u.address).ms) / 60000));
+  const over = o.app === 'sp' ? sitesOver(lim, u.address) : [];
+  if (over.length) out.over = over;
+  out.you = u.address;
+  const kick = kicks.get(o.app + '|' + u.address);
+  if (kick && Date.now() - kick < 5 * 60000) out.kick = kick;
+  if (id0 && closeWanted.has(id0)) { out.close = closeWanted.get(id0); closeWanted.delete(id0); }
   if (id) {
     u.clients = u.clients || new Map();
     u.clients.delete(id);
@@ -1039,14 +1171,14 @@ async function handleHere(req, res) {
   if (req.method !== 'POST') return sendText(res, 405, 'Send it with POST.', undefined, cors);
   let body;
   try { body = await readBody(req); } catch { return sendText(res, 413, 'Too long.', undefined, cors); }
-  const r = noteHere(req, body.toString('utf8').slice(0, 2000));
+  const r = noteHere(req, body.toString('utf8').slice(0, 8000));
   sendText(res, r.status, r.text, undefined, cors);
 }
 // The same over a websocket that stays open, for networks that block ordinary requests.
 let hereWs = null;
 function hereSocket(req, socket, head) {
   if (!WS) return socket.destroy();
-  hereWs = hereWs || new WS.WebSocketServer({ noServer: true, maxPayload: 2000 });
+  hereWs = hereWs || new WS.WebSocketServer({ noServer: true, maxPayload: 8000 });
   hereWs.handleUpgrade(req, socket, head, (ws) => {
     ws.on('error', () => {});
     let n = 0;

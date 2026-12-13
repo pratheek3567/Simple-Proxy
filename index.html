@@ -2155,7 +2155,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"3067a92b6923","date":"2026-12-13","time":"2026-12-13T05:48Z"};
+  var BUILD = {"id":"6797d225bc9b","date":"2026-12-13","time":"2026-12-13T06:11Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2224,10 +2224,19 @@ return api;
   var LIMIT_SAYS = { settings: 'Settings', vpn: 'the VPN', exp: 'Scramjet and Ultraviolet', scripts: 'site scripts', inspect: 'Inspect tools', hide: 'Hide screen', apple: 'Apple Catcher', games: 'Owner games', server: 'changing the server or relay', suggest: 'suggestions' };
   function limitOff(k) { return LIMITS && LIMIT_SAYS[k] && LIMITS[k] === false ? 'The owner turned off ' + LIMIT_SAYS[k] + ' for you.' : ''; }
   function engineOk(k) { return !!ENGINES[k] && !(LIMITS && (LIMITS.search === false || (LIMITS.engines || []).indexOf(k) >= 0)); }
+  // Sites whose daily minutes ran out (the server says which, on each check-in).
+  var OVER = [];
+  function siteMatch(h, list) { return (list || []).some(function (s) { return h === s || h.slice(-s.length - 1) === '.' + s; }); }
   function siteBlocked(url) {
-    if (!LIMITS || !LIMITS.sites || !LIMITS.sites.length) return '';
     var h = ''; try { h = new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) { return ''; }
-    return LIMITS.sites.some(function (s) { return h === s || h.slice(-s.length - 1) === '.' + s; }) ? h : '';
+    return LIMITS && siteMatch(h, LIMITS.sites) ? h : '';
+  }
+  // What to say when a page can't open: blocked, or its time is up for today. '' = it can.
+  function siteWhy(url) {
+    var b = siteBlocked(url);
+    if (b) return 'The owner has blocked ' + b + ' for you.';
+    var h = ''; try { h = new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) { return ''; }
+    return siteMatch(h, OVER) ? "You've used today's time on " + h + '. You can come back tomorrow.' : '';
   }
   // Your server's relay, unless you picked one of PICK_RELAYS. Other public relays only
   // take over by themselves while your server is down.
@@ -3435,6 +3444,7 @@ return api;
 
   // Shows the active tab: its page, or the home screen.
   function render() {
+    placeYou();
     if (typeof findReset === 'function') findReset();
     var t = active();
     tabs.forEach(function (x) {
@@ -3825,8 +3835,8 @@ return api;
     if (isSearch && LIMITS && LIMITS.search === false) { toast('The owner turned off searching for you. Type a web address instead.'); return; }
     if (isSearch && !engineOk(engine)) { var okE = Object.keys(ENGINES).filter(engineOk)[0]; if (okE) { engine = okE; $('engine').value = engine; } }
     var url = toUrl(input);
-    var blk = siteBlocked(url);
-    if (blk) { toast('The owner has blocked ' + blk + ' for you.'); return; }
+    var blk = siteWhy(url);
+    if (blk) { toast(blk); return; }
     closeSettings();
     var t = active();
     if (!t.frame) {                  // from the home screen: use the chosen mode (or engine)
@@ -4076,8 +4086,8 @@ return api;
     if (srch && !req.search && /^https:\/\/(www\.)?google\.[^/]+\/(sorry\/|httpservice\/retry\/enablejs)/i.test(req.url) && nextSearch(t, srch)) return;
     // The owner turned off Private mode for this computer: pages open in Full mode.
     if (LIMITS && LIMITS.private === false && LIMITS.full !== false && server && t.mode !== 'server') { t.mode = 'server'; frameFor(t); render(); return openServer(t, req.url); }
-    var blocked = siteBlocked(req.url);
-    if (blocked) { ++t.navId; t.url = req.url; setLoading(t, ''); renderMessage(t, 'Blocked by the owner', 'The owner has blocked ' + blocked + ' for you.'); return; }
+    var blocked = siteWhy(req.url);
+    if (blocked) { ++t.navId; t.url = req.url; setLoading(t, ''); renderMessage(t, /^You've/.test(blocked) ? "Time's up for this site" : 'Blocked by the owner', blocked); return; }
     var my = ++t.navId;
     var referrer = req.referrer || (t.url !== req.url ? t.url : '');
     t.url = req.url;
@@ -7762,6 +7772,7 @@ return api;
   // Remembered, so the file opens the same way next time.
   var full = load(KEY.full) === '1';
   function setFull(on, quiet) {
+    setTimeout(placeYou, 50);
     full = !!on;
     store(KEY.full, full ? '1' : '0');
     document.body.classList.toggle('full', full);
@@ -8690,9 +8701,10 @@ return api;
       '<div style="text-align:left"><label style="font-size:13px;color:#9aa1b2">Think it\'s a mistake, or want to say something? Leave a message for the owner:</label>' +
       '<textarea maxlength="1000" rows="4" placeholder="Your message" style="width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border-radius:10px;border:1px solid #2a2f3a;background:#181b22;color:#e6e8ee;font:inherit;resize:vertical"></textarea>' +
       '<button type="button" style="' + BTN + '">Send to the owner</button><div class="note" style="font-size:13px;color:#9aa1b2;margin-top:8px;min-height:18px"></div></div></div>';
-    var timeUpNow = /^⏰/.test(text || '');
-    if (timeUpNow) { d.querySelector('div > div').textContent = '⏰'; d.querySelector('h2').textContent = "Time's up for today"; }
-    d.querySelector('.why').textContent = String(text || 'The owner has blocked this computer.').replace(/^⏰\s*/, '');
+    var timeUpNow = /^⏰/.test(text || ''), closedNow = /^🕒/.test(text || '');
+    if (timeUpNow) { d.firstChild.firstChild.textContent = '⏰'; d.querySelector('h2').textContent = "Time's up for today"; }
+    if (closedNow) { d.firstChild.firstChild.textContent = '🕒'; d.querySelector('h2').textContent = 'Closed right now'; }
+    d.querySelector('.why').textContent = String(text || 'The owner has blocked this computer.').replace(/^(⏰|🕒)\s*/, '');
     var ta = d.querySelector('textarea'), bt = d.querySelector('button'), note = d.querySelector('.note');
     bt.onclick = function () {
       var msg = ta.value.trim();
@@ -8713,6 +8725,53 @@ return api;
     try { tabs.forEach(function (t) { if (t.frame) t.frame.remove(); }); } catch (e) {}
   }
 
+  // Sites whose time ran out today: pages open on them close with a note.
+  function overSites(list) {
+    var was = OVER.join(',');
+    OVER = list;
+    if (OVER.join(',') === was || !OVER.length) return;
+    tabs.forEach(function (t) {
+      var why = t.url && siteWhy(t.url);
+      if (why && /^You've/.test(why)) { ++t.navId; renderMessage(t, "Time's up for this site", why); }
+    });
+  }
+  // Your internet address and server, at the top left under the toolbar (everyone sees their own).
+  function drawYou(addr, base) {
+    if (HERE_APP !== 'sp') return;
+    var el = document.getElementById('spYou');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'spYou';
+      el.style.cssText = 'position:fixed;left:8px;z-index:2147483600;pointer-events:none;padding:2px 8px;border-radius:999px;background:rgba(15,17,21,.78);color:#cfd3dc;border:1px solid #2a2f3a;font:11px/1.6 system-ui,sans-serif;white-space:nowrap';
+      el.title = 'Your internet address and the server you are connected to. The owner sees this, and the sites of your open tabs.';
+      document.body.appendChild(el);
+      addEventListener('resize', placeYou);
+    }
+    el.textContent = addr + ' · ' + serverName(base || server).replace(/ \(.*\)$/, '');
+    placeYou();
+  }
+  function placeYou() {
+    var el = document.getElementById('spYou'), c = $('chrome');
+    if (!el) return;
+    var r = c && !c.hidden ? c.getBoundingClientRect() : null;
+    el.hidden = !r || !r.height || !configured;
+    if (r) el.style.top = (r.bottom + 4) + 'px';
+  }
+  // The owner closed this for now (a kick): it stops, and can be opened again.
+  function kicked(t) {
+    if (!(t > (+load('simpleProxyCurl.kicked') || 0))) return;
+    store('simpleProxyCurl.kicked', String(t));
+    stopHelp();
+    if (document.getElementById('spKicked')) return;
+    var d = document.createElement('div');
+    d.id = 'spKicked';
+    d.style.cssText = BOX + ';background:#0f1115;z-index:2147483647';
+    d.innerHTML = '<div style="max-width:420px"><div style="font-size:42px">👋</div><h2 style="margin:8px 0">The owner closed this</h2>' +
+      '<p style="color:#9aa1b2;margin:0 0 18px">You can open it again, but the owner may not want you to right now.</p><button type="button" style="' + BTN + '">Open it again</button></div>';
+    d.querySelector('button').onclick = function () { if (canReload) location.reload(); else { d.remove(); render(); } };
+    document.body.appendChild(d);
+    try { tabs.forEach(function (t) { if (t.frame) t.frame.remove(); t.frame = null; }); } catch (e) {}
+  }
   // Allowed again (unblocked, or a new day after the time ran out): start fresh.
   function unblocked() {
     var d = document.getElementById('spBlocked');
@@ -8912,6 +8971,10 @@ return api;
     try {
       var o = JSON.parse(text);
       if (HERE_APP === 'sp') applyLimits(o.limits || null);
+      if (o.you) drawYou(String(o.you), base);
+      if (o.kick) kicked(+o.kick);
+      if (Array.isArray(o.close)) o.close.forEach(function (id) { tabs.filter(function (t) { return t.id === id; }).forEach(function (t) { closeTab(t); toast('The owner closed a tab.'); }); });
+      if (HERE_APP === 'sp') overSites(Array.isArray(o.over) ? o.over : []);
       if (o.left != null) timeLeft(+o.left);
       if (o.msgs) ownerMessages(o.msgs);
       if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base, o.mode);
@@ -8948,6 +9011,11 @@ return api;
       '<button type="button" style="display:block;width:100%;border:0;border-radius:10px;padding:10px;background:#3b6ff5;color:#fff;font:inherit;font-weight:600;cursor:pointer"></button></div>';
     d.querySelector('.t').textContent = String(m.text || '');
     d.querySelector('.w').textContent = msgWhen(m.t);
+    if (m.warn) {
+      d.querySelector('#spOwnerMsgH').textContent = 'Warning from the owner';
+      d.querySelector('span').textContent = '⚠️';
+      d.firstChild.style.borderColor = '#e0a030';
+    }
     var ok = d.querySelector('button');
     ok.textContent = left ? 'OK · next message (' + left + ' more)' : 'OK';
     ok.onclick = function () {
@@ -8967,7 +9035,10 @@ return api;
     var list = hereServers();
     var seenNow = seenToSay.slice(0, 10);
     var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, key: HERE_APP === 'sp' ? token : undefined, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first,
-      tz: new Date().getTimezoneOffset(), seen: seenNow.length ? seenNow : undefined });
+      tz: new Date().getTimezoneOffset(), seen: seenNow.length ? seenNow : undefined,
+      // Simple Proxy: the site and title of each open tab, for the owner's Control panel.
+      tabs: HERE_APP === 'sp' ? tabs.slice(0, 15).map(function (t) { return { id: t.id, host: t.url ? hostOf(t.url).replace(/^www\./, '') : '', title: (t.title || '').slice(0, 80), active: t.id === activeId }; }) : undefined,
+      host: HERE_APP === 'sp' && active() && active().url && !document.hidden ? hostOf(active().url) : undefined });
     // Reported once a server took it.
     var said = function () { seenToSay = seenToSay.filter(function (id) { return seenNow.indexOf(id) < 0; }); };
     // The first server that answers gets it (and the next ones too); the others are tried in turn.
