@@ -745,6 +745,12 @@ function cleanLimit(app, o) {
     if (o.full === false) l.full = false;
     if (o.private === false && o.full !== false) l.private = false;   // at least one mode stays on
     if (o.games === false) l.games = false;
+    // Features of the file the owner can turn off: Settings, VPN, Scramjet/Ultraviolet, site
+    // scripts, Inspect tools, Hide screen, Apple Catcher, changing server or relay, suggestions.
+    for (const k of ['settings', 'vpn', 'exp', 'scripts', 'inspect', 'hide', 'apple', 'server', 'suggest']) if (o[k] === false) l[k] = false;
+    if (o.adblock === true) l.adblock = true;   // the ad blocker stays on
+    const tabsMax = Math.round(Number(o.tabs) || 0);
+    if (tabsMax > 0) l.tabs = Math.min(tabsMax, 50);
     const sites = (Array.isArray(o.sites) ? o.sites : []).map(cleanHost).filter((h) => /^[a-z0-9.-]+\.[a-z0-9-]{2,}$/.test(h)).slice(0, 100);
     if (sites.length) l.sites = [...new Set(sites)];
   }

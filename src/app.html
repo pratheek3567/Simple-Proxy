@@ -698,6 +698,9 @@
   // each check-in. {search: false, engines: [turned off], full: false, private: false, games: false,
   // sites: [blocked], minutes: daily time}.
   var LIMITS = (function () { try { var l = JSON.parse(load('simpleProxyCurl.limits') || 'null'); return l && typeof l === 'object' ? l : null; } catch (e) { return null; } })();
+  // A feature the owner turned off for this computer: the message to show, or ''.
+  var LIMIT_SAYS = { settings: 'Settings', vpn: 'the VPN', exp: 'Scramjet and Ultraviolet', scripts: 'site scripts', inspect: 'Inspect tools', hide: 'Hide screen', apple: 'Apple Catcher', games: 'Owner games', server: 'changing the server or relay', suggest: 'suggestions' };
+  function limitOff(k) { return LIMITS && LIMIT_SAYS[k] && LIMITS[k] === false ? 'The owner turned off ' + LIMIT_SAYS[k] + ' for you.' : ''; }
   function engineOk(k) { return !!ENGINES[k] && !(LIMITS && (LIMITS.search === false || (LIMITS.engines || []).indexOf(k) >= 0)); }
   function siteBlocked(url) {
     if (!LIMITS || !LIMITS.sites || !LIMITS.sites.length) return '';
@@ -1507,6 +1510,7 @@
     tabs.forEach(function (t) { if (t.frame && t.mode !== 'server' && t.pos >= 0) reload(t); });
   }
   function setVpnOn(on) {
+    if (on && limitOff('vpn')) { toast(limitOff('vpn')); return; }
     if (on && vpn.type === 'socks' && !socksUrl()) {
       vpn.on = false;
       openVpnPanel();
@@ -1552,6 +1556,7 @@
   }
   var panelFrom = null;
   function openVpnPanel(btn) {
+    if (limitOff('vpn')) { toast(limitOff('vpn')); return; }
     btn = btn || $('vpnBtn');
     panelFrom = btn;
     placePanel(btn);
@@ -1779,6 +1784,10 @@
   }
 
   function newTab(input, tabMode, background) {
+    if (LIMITS && LIMITS.tabs && tabs.length >= LIMITS.tabs && active()) {
+      toast('The owner lets you have ' + LIMITS.tabs + ' tab' + (LIMITS.tabs > 1 ? 's' : '') + ' open at most.');
+      return active();
+    }
     var previous = active();
     var t = { id: nextId++, mode: tabMode || mode, frame: null, hist: [], pos: -1, url: '', title: '', navId: 0,
               loading: '', blobs: [], assetCache: new Map(), expect: null };
@@ -2299,7 +2308,7 @@
     closeSettings();
     var t = active();
     if (!t.frame) {                  // from the home screen: use the chosen mode (or engine)
-      t.exp = expEngine && server ? expEngine : null;
+      t.exp = expEngine && server && !limitOff('exp') ? expEngine : null;
       t.mode = t.exp ? 'server' : mode;
     }
     frameFor(t);
@@ -6428,6 +6437,7 @@
       : hk + ' covers everything with black. Press it again to come back.') + ' Change the key in the list above.';
   }
   function hideScreen() {
+    if (limitOff('hide')) { toast(limitOff('hide')); return; }
     var b = $('blackout');
     if (!b.hidden) {
       b.hidden = true;
@@ -6477,6 +6487,7 @@
     return erudaLoading;
   }
   function inspect() {
+    if (limitOff('inspect')) { toast(limitOff('inspect')); return; }
     var t = active();
     if (!t || !t.frame) { toast('Open a page first, then press Alt+I to inspect it.'); return; }
     if (t.mode === 'server') { try { t.frame.contentWindow.postMessage({ type: 'simple-proxy:inspect', src: ERUDA }, server); } catch (e) {} return; }
@@ -6664,6 +6675,7 @@
     if (!a && k.code && /^Key[A-Z]$/.test(k.code)) a = keyAction(k.code.slice(3));
     if (a) {
       if (!configured && KEY_ANYTIME.indexOf(a) < 0) return false;
+      if (limitOff(a)) { toast(limitOff(a)); return true; }
       KEY_DO[a]();
       return true;
     }
@@ -6818,6 +6830,7 @@
     return gameUrl;
   }
   function openGame() {
+    if (limitOff('apple')) { toast(limitOff('apple')); return; }
     var src = gameSource();
     if (!src) { toast('The game is only in the built file (npm run build).'); return; }
     var box = $('gameBox');
@@ -7111,6 +7124,7 @@
   }
   $('suggSend').addEventListener('click', function () {
     var text = $('suggText').value.trim(), btn = this, note = $('suggNote');
+    if (limitOff('suggest')) { note.textContent = limitOff('suggest'); return; }
     if (!text) { note.textContent = 'Write your suggestion first.'; $('suggText').focus(); return; }
     var list = [];
     [server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { if (u && list.indexOf(u) < 0) list.push(u); });
@@ -7133,9 +7147,10 @@
   // One id per browser, so the owner's help reaches this browser and not everyone on the same network.
   var HERE_ID = load('simpleProxyCurl.clientId') || '';
   if (!/^[a-z0-9]{8,32}$/.test(HERE_ID)) { HERE_ID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store('simpleProxyCurl.clientId', HERE_ID); }
+  // Check-ins go to Railway first (where the owner's Admin View looks), then the others.
   function hereServers() {
     var list = [];
-    [hereAt, server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { u = (u || '').replace(/\/+$/, ''); if (u && list.indexOf(u) < 0) list.push(u); });
+    SERVERS.filter(function (u) { return /railway\.app/.test(u); }).concat([hereAt, server]).concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { u = (u || '').replace(/\/+$/, ''); if (u && list.indexOf(u) < 0) list.push(u); });
     return list;
   }
   var BOX = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:rgba(10,12,16,.92);color:#e6e8ee;font:15px/1.5 system-ui,sans-serif;padding:24px;text-align:center';
@@ -7230,6 +7245,24 @@
     var noGames = L.games === false;
     $('gamesBtn').hidden = noGames; $('gamesOpenHome').hidden = noGames;
     if (noGames && gamesOpen) closeGames();
+    // Settings, VPN and the rest.
+    $('setBtn').hidden = L.settings === false;
+    if (L.settings === false && settingsOpen) closeSettings();
+    $('vpnBtn').hidden = L.vpn === false;
+    if (L.vpn === false && vpn.on) setVpnOn(false);
+    if (L.vpn === false) $('vpnPanel').hidden = true;
+    if (L.exp === false && expEngine) { expEngine = ''; store(KEY_EXP, null); }
+    $('expEngine').disabled = L.exp === false || !server;
+    if (L.scripts === false && runScripts) { runScripts = false; store(KEY.scripts, '0'); }
+    $('scriptsToggle').disabled = L.scripts === false;
+    if (L.adblock === true && !adblockOn) { adblockOn = true; store(KEY.adblock, '1'); $('adToggle').checked = true; }
+    $('adToggle').disabled = L.adblock === true;
+    if (L.apple === false && !$('gameBox').hidden) closeGame(false);
+    ['techServerPick', 'techRelayPick', 'backupToggle'].forEach(function (id) { $(id).disabled = L.server === false; });
+    $('changeBtn').hidden = L.server === false;
+    $('suggSend').disabled = L.suggest === false;
+    $('suggNote').textContent = L.suggest === false ? limitOff('suggest') : '';
+    syncModeRadios();
   }
 
   /* ---------------- remote help ----------------
@@ -7475,6 +7508,7 @@
   var settingsOpen = false;
   function openSettings(pane) {
     if (!configured) return;
+    if (limitOff('settings')) { toast(limitOff('settings')); return; }
     settingsOpen = true;
     if (typeof closeGames === 'function') closeGames();
     hideSuggest();
