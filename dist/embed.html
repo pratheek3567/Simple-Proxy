@@ -244,7 +244,6 @@
   .gcard .by { color:var(--muted); font-size:12px; margin:0; }
   .gcard p { margin:0; font-size:13.5px; line-height:1.45; }
   .gcard .gbtns { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:6px; }
-  .gmore { margin-top:18px; color:var(--muted); font-size:13.5px; border:1px dashed var(--line); border-radius:14px; padding:14px 16px; }
 
   /* settings */
   #settingsPage { position:absolute; inset:0; overflow:auto; background:var(--bg); z-index:8; display:flex; justify-content:center;
@@ -435,7 +434,7 @@
       &lt;/div&gt;
       &lt;div class=&quot;row&quot;&gt;
         &lt;div class=&quot;status&quot;&gt;&lt;span class=&quot;dot&quot; id=&quot;dot&quot;&gt;&lt;/span&gt;&lt;span id=&quot;statusText&quot;&gt;Starting…&lt;/span&gt;&lt;/div&gt;
-        &lt;span class=&quot;homebtns&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;gamesOpenHome&quot; title=&quot;Games from the owner and friends&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;6&quot; width=&quot;20&quot; height=&quot;12&quot; rx=&quot;4&quot;/&gt;&lt;path d=&quot;M7 10v4M5 12h4&quot;/&gt;&lt;circle cx=&quot;15.5&quot; cy=&quot;11&quot; r=&quot;1&quot; fill=&quot;currentColor&quot;/&gt;&lt;circle cx=&quot;18&quot; cy=&quot;13.5&quot; r=&quot;1&quot; fill=&quot;currentColor&quot;/&gt;&lt;/svg&gt; Owner games&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;setOpenHome&quot; title=&quot;Mode, search engine, shortcuts and more (Alt+S)&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path fill=&quot;currentColor&quot; fill-rule=&quot;evenodd&quot; d=&quot;M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z&quot;/&gt;&lt;/svg&gt; Settings&lt;/button&gt;&lt;/span&gt;
+        &lt;span class=&quot;homebtns&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;gamesOpenHome&quot; title=&quot;Games you can play&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;6&quot; width=&quot;20&quot; height=&quot;12&quot; rx=&quot;4&quot;/&gt;&lt;path d=&quot;M7 10v4M5 12h4&quot;/&gt;&lt;circle cx=&quot;15.5&quot; cy=&quot;11&quot; r=&quot;1&quot; fill=&quot;currentColor&quot;/&gt;&lt;circle cx=&quot;18&quot; cy=&quot;13.5&quot; r=&quot;1&quot; fill=&quot;currentColor&quot;/&gt;&lt;/svg&gt; Owner games&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;setOpenHome&quot; title=&quot;Mode, search engine, shortcuts and more (Alt+S)&quot;&gt;&lt;svg class=&quot;ico&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path fill=&quot;currentColor&quot; fill-rule=&quot;evenodd&quot; d=&quot;M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z&quot;/&gt;&lt;/svg&gt; Settings&lt;/button&gt;&lt;/span&gt;
       &lt;/div&gt;
 
       &lt;div class=&quot;list&quot;&gt;
@@ -456,10 +455,9 @@
   &lt;div id=&quot;gamesPage&quot; hidden role=&quot;region&quot; aria-label=&quot;Owner games&quot;&gt;
   &lt;div class=&quot;wrap&quot;&gt;
     &lt;div class=&quot;top&quot;&gt;&lt;h2&gt;Owner games&lt;/h2&gt;&lt;button type=&quot;button&quot; id=&quot;gamesDone&quot;&gt;Done&lt;/button&gt;&lt;/div&gt;
-    &lt;p class=&quot;note&quot;&gt;Games from the owner and his friends. &lt;b&gt;Play&lt;/b&gt; opens the game in a new browser tab;
-       &lt;b&gt;Play here&lt;/b&gt; opens it through this proxy, for networks that block the game's site.&lt;/p&gt;
+    &lt;p class=&quot;note&quot;&gt;&lt;b&gt;Play&lt;/b&gt; opens the game in a new browser tab; &lt;b&gt;Play here&lt;/b&gt; opens it through this proxy,
+       for networks that block the game's site. &lt;b&gt;Download file&lt;/b&gt; saves a copy you open from your computer.&lt;/p&gt;
     &lt;div class=&quot;ggrid&quot; id=&quot;gamesList&quot;&gt;&lt;/div&gt;
-    &lt;div class=&quot;gmore&quot;&gt;More games are on the way: the owner keeps making new games and adding his friends' games here. Check back soon.&lt;/div&gt;
   &lt;/div&gt;
   &lt;/div&gt;
 
@@ -2155,7 +2153,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;3210bee5e7ae&quot;,&quot;date&quot;:&quot;2026-12-13&quot;,&quot;time&quot;:&quot;2026-12-13T06:41Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;2be46884cde1&quot;,&quot;date&quot;:&quot;2026-12-13&quot;,&quot;time&quot;:&quot;2026-12-13T17:22Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -8583,6 +8581,11 @@ return api;
       file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
       fileName: 'Madalin Stunt Cars.html',
       text: 'Drive supercars on huge stunt maps, alone or online with friends. Fast loading, graphics settings for slower computers.' },
+    { name: 'Tag', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Tag-Game',
+      site: 'https://pratheek3567.github.io/Tag-Game/', proxy: false,
+      file: 'https://raw.githubusercontent.com/pratheek3567/Tag-Game/main/index.html',
+      fileName: 'Tag.html', tip: 'The file is recommended: it works even when the link is blocked.',
+      text: 'Chase or run in 2D or 3D, against a bot, with a friend on the same computer, or online.' },
     { name: 'PolyTrack Ranked', by: 'qwerty-website (a friend)', repo: 'https://github.com/qwerty-website/PolyTrack-0.6.3-Ranked',
       site: 'https://polytrack12.netlify.app/', proxy: true,
       text: 'A low-poly racing game with ranked leaderboards, daily and weekly events, ghosts, extra tracks and a route planner.' },
@@ -8603,6 +8606,8 @@ return api;
       var h = document.createElement('h3'); h.textContent = g.name;
       var by = document.createElement('p'); by.className = 'by'; by.textContent = 'By ' + g.by;
       var p = document.createElement('p'); p.textContent = g.text;
+      var tip = null;
+      if (g.tip) { tip = document.createElement('p'); tip.className = 'by'; tip.textContent = '⭐ ' + g.tip; }
       var btns = document.createElement('div'); btns.className = 'gbtns';
       var play = document.createElement('button'); play.type = 'button'; play.textContent = 'Play';
       play.addEventListener('click', function () { window.open(g.site, '_blank', 'noopener'); });
@@ -8619,7 +8624,7 @@ return api;
         dl.addEventListener('click', function () { downloadGame(g, dl); });
         btns.appendChild(dl);
       }
-      card.appendChild(a); card.appendChild(h); card.appendChild(by); card.appendChild(p); card.appendChild(btns);
+      card.appendChild(a); card.appendChild(h); card.appendChild(by); card.appendChild(p); if (tip) card.appendChild(tip); card.appendChild(btns);
       list.appendChild(card);
     });
   }
