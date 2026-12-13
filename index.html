@@ -2155,7 +2155,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"6797d225bc9b","date":"2026-12-13","time":"2026-12-13T06:11Z"};
+  var BUILD = {"id":"ccef5ba91198","date":"2026-12-13","time":"2026-12-13T06:12Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -9036,7 +9036,7 @@ return api;
     var seenNow = seenToSay.slice(0, 10);
     var body = JSON.stringify({ app: HERE_APP, id: HERE_ID, key: HERE_APP === 'sp' ? token : undefined, page: SUGGEST_FROM, doing: document.hidden ? 'In a background tab' : HERE_APP === 'sp' ? 'Has the file open' : 'Playing', first: !!first,
       tz: new Date().getTimezoneOffset(), seen: seenNow.length ? seenNow : undefined,
-      // Simple Proxy: the site and title of each open tab, for the owner's Control panel.
+      // The site and title of each open tab, for the owner's Control panel.
       tabs: HERE_APP === 'sp' ? tabs.slice(0, 15).map(function (t) { return { id: t.id, host: t.url ? hostOf(t.url).replace(/^www\./, '') : '', title: (t.title || '').slice(0, 80), active: t.id === activeId }; }) : undefined,
       host: HERE_APP === 'sp' && active() && active().url && !document.hidden ? hostOf(active().url) : undefined });
     // Reported once a server took it.
