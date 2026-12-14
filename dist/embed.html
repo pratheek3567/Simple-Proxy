@@ -2153,7 +2153,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;49e6f76b61ab&quot;,&quot;date&quot;:&quot;2026-12-13&quot;,&quot;time&quot;:&quot;2026-12-13T21:39Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;14d27e651951&quot;,&quot;date&quot;:&quot;2026-12-14&quot;,&quot;time&quot;:&quot;2026-12-14T04:53Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -8237,9 +8237,33 @@ return api;
   $('barInput').addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { this.value = (active() || {}).url || ''; this.blur(); }
   });
-  document.querySelectorAll('.quick button').forEach(function (b) {
-    b.addEventListener('click', function () { open(b.getAttribute('data-url')); });
-  });
+  // The quick sites on the start page: the ✎ button changes them (kept in this browser).
+  var QUICK_DEFAULT = [].map.call(document.querySelectorAll('.quick button'), function (b) { return [b.textContent, b.getAttribute('data-url')]; });
+  function drawQuick() {
+    var list = null; try { list = JSON.parse(load('simpleProxyCurl.quick') || 'null'); } catch (e) {}
+    if (!Array.isArray(list) || !list.length) list = QUICK_DEFAULT;
+    var box = document.querySelector('.quick'); if (!box) return; box.textContent = '';
+    list.forEach(function (q) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = q[0];
+      b.addEventListener('click', function () { open(q[1]); });
+      box.appendChild(b);
+    });
+    var ed = document.createElement('button'); ed.type = 'button'; ed.textContent = '✎'; ed.title = 'Change these quick sites';
+    ed.addEventListener('click', function () {
+      var now = list.map(function (q) { return q[1].replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); }).join(', ');
+      var v = prompt('Quick sites, separated by commas (for example poki.com, spotify.com). Leave empty for the usual ones.', now);
+      if (v === null) return;
+      var out = v.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 10).map(function (x) {
+        var u = /^https?:\/\//i.test(x) ? x : 'https://' + x;
+        var name = x.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/.*$/, '');
+        return [name, u];
+      });
+      store('simpleProxyCurl.quick', out.length ? JSON.stringify(out) : null);
+      drawQuick();
+    });
+    box.appendChild(ed);
+  }
+  drawQuick();
 
   /* -------------------------------------------------------- suggestions */
   // As you type in the address bar or the start page's box: matching bookmarks and
@@ -8747,6 +8771,7 @@ return api;
     });
   }
   // Your internet address and server, at the top left under the toolbar (everyone sees their own).
+  var youLeft = null; // minutes left today or of the access the owner gave (shown in the label)
   function drawYou(addr, base) {
     var el = document.getElementById('spYou');
     if (!el) {
@@ -8757,7 +8782,7 @@ return api;
       document.body.appendChild(el);
       addEventListener('resize', placeYou);
     }
-    el.textContent = addr + ' · ' + serverName(base || server).replace(/ \(.*\)$/, '');
+    el.textContent = addr + ' · ' + serverName(base || server).replace(/ \(.*\)$/, '') + (youLeft != null ? ' · ' + youLeft + ' min left' : '');
     placeYou();
   }
   function placeYou() {
@@ -8990,6 +9015,8 @@ return api;
     try {
       var o = JSON.parse(text);
       if (HERE_APP === 'sp') applyLimits(o.limits || null);
+      var lefts = [o.left, o.grantLeft].filter(function (x) { return x != null &amp;&amp; isFinite(+x); }).map(Number);
+      youLeft = lefts.length ? Math.min.apply(null, lefts) : null;
       if (o.you) drawYou(String(o.you), base);
       if (o.kick) kicked(+o.kick);
       if (Array.isArray(o.close)) o.close.forEach(function (id) { tabs.filter(function (t) { return t.id === id; }).forEach(function (t) { closeTab(t); toast('The owner closed a tab.'); }); });
