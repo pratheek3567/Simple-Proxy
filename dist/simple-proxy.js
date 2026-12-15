@@ -8128,6 +8128,7 @@ return api;
   // One id per browser, so the owner's help reaches this browser and not everyone on the same network.
   var HERE_ID = load('simpleProxyCurl.clientId') || '';
   if (!/^[a-z0-9]{8,32}$/.test(HERE_ID)) { HERE_ID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store('simpleProxyCurl.clientId', HERE_ID); }
+  try { if (HERE_APP === 'sp') document.cookie = 'spdev=' + HERE_ID + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch (e) {}
   // Check-ins go to Railway first (where the owner's Admin View looks), then the others.
   function hereServers() {
     var list = [];
@@ -8191,12 +8192,14 @@ return api;
     if (!el) {
       el = document.createElement('div');
       el.id = 'spYou';
-      el.style.cssText = 'position:fixed;left:8px;z-index:2147483600;pointer-events:none;padding:2px 8px;border-radius:999px;background:rgba(15,17,21,.78);color:#cfd3dc;border:1px solid #2a2f3a;font:11px/1.6 system-ui,sans-serif;white-space:nowrap';
-      el.title = 'Your internet address and the server you are connected to. The owner sees this, and the sites of your open tabs.';
+      el.style.cssText = 'position:fixed;left:8px;z-index:2147483600;cursor:pointer;padding:2px 8px;border-radius:999px;background:rgba(15,17,21,.78);color:#cfd3dc;border:1px solid #2a2f3a;font:11px/1.6 system-ui,sans-serif;white-space:nowrap';
+      el.title = 'Click to show or hide your internet address. The owner sees it, and the sites of your open tabs.';
+      el.addEventListener('click', function () { store('simpleProxyCurl.showAddr', load('simpleProxyCurl.showAddr') === '1' ? '0' : '1'); drawYou(el.dataset.addr, el.dataset.base); });
       document.body.appendChild(el);
       addEventListener('resize', placeYou);
     }
-    el.textContent = addr + ' · ' + serverName(base || server).replace(/ \(.*\)$/, '') + (youLeft != null ? ' · ' + youLeft + ' min left' : '');
+    el.dataset.addr = addr; el.dataset.base = base || '';
+    el.textContent = (load('simpleProxyCurl.showAddr') === '1' ? addr : '🙈 Address hidden') + ' · ' + serverName(base || server).replace(/ \(.*\)$/, '') + (youLeft != null ? ' · ' + youLeft + ' min left' : '');
     placeYou();
   }
   function placeYou() {

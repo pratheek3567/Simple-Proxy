@@ -129,21 +129,32 @@ const devAddr = new Map(); // browser id -> the address it was first seen with
 const addrAlias = new Map(); // newer address -> { to: first address, t }
 const ALIAS_TIME = 30 * 60 * 1000;
 function clientAddress(req) {
+  // A check-in names its browser; Simple Proxy's own requests carry it in the spdev cookie.
+  if (req._addr) return req._addr;
+  const ck = /(?:^|;\s*)spdev=([a-z0-9]{8,32})/.exec(String(req.headers.cookie || ''));
+  if (ck && devAddr.has('sp:' + ck[1])) return devAddr.get('sp:' + ck[1]);
   const raw = rawAddress(req), x = addrAlias.get(raw);
   return x && Date.now() - x.t < ALIAS_TIME ? x.to : raw;
 }
 /** Ties this check-in's browser id to one lasting address (see devAddr above). */
-function noteDevice(req, dev) {
+// Browsers that share one network (a school, a family) each get their own label: the
+// first is the plain address, the next ones "address #2", "#3" and so on (per game or app).
+function noteDevice(req, dev, app) {
   if (!/^[a-z0-9]{8,32}$/.test(dev || '')) return;
-  const raw = rawAddress(req);
-  let a = devAddr.get(dev);
+  const raw = rawAddress(req), key = app + ':' + dev;
+  let a = devAddr.get(key);
   if (!a) {
-    a = clientAddress(req);
-    devAddr.set(dev, a);
+    const taken = new Set();
+    for (const [k, v] of devAddr) if (k.startsWith(app + ':')) taken.add(v);
+    a = raw;
+    for (let n = 2; taken.has(a); n++) a = raw + ' #' + n;
+    devAddr.set(key, a);
     if (devAddr.size > 3000) devAddr.delete(devAddr.keys().next().value);
     saveDevices();
   }
-  if (a !== raw) addrAlias.set(raw, { to: a, t: Date.now() }); else addrAlias.delete(raw);
+  req._addr = a;
+  const base = a.replace(/ #\d+$/, '');
+  if (base !== raw) addrAlias.set(raw, { to: a, t: Date.now() }); else addrAlias.delete(raw);
 }
 function rawAddress(req) {
   if (TRUST_PROXY && req.headers['x-forwarded-for']) {
@@ -786,7 +797,7 @@ const isBlocked = (app, req) => { const a = clientAddress(req); return !!activeB
 const LIMIT_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'limits.json') : '';
 let limits = { sp: {}, msc: {}, tag: {} };
 const DEVICE_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'devices.json') : '';
-try { if (DEVICE_FILE) for (const [d, a] of Object.entries(JSON.parse(fs.readFileSync(DEVICE_FILE, 'utf8')))) devAddr.set(d, a); } catch { /* none yet */ }
+try { if (DEVICE_FILE) for (const [d, a] of Object.entries(JSON.parse(fs.readFileSync(DEVICE_FILE, 'utf8')))) if (d.includes(':')) devAddr.set(d, a); } catch { /* none yet */ }
 const GRANT_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'grants.json') : '';
 try { if (GRANT_FILE) for (const [id, st] of Object.entries(JSON.parse(fs.readFileSync(GRANT_FILE, 'utf8')))) grantState.set(id, st); } catch { /* none yet */ }
 let grantSave = null;
@@ -1244,7 +1255,7 @@ function noteHere(req, raw) {
   try { o = JSON.parse(String(raw)); } catch { return { status: 400, text: 'Bad message.' }; }
   const map = o.app === 'sp' ? usage : appUsage[o.app];
   if (!map) return { status: 400, text: 'Unknown app.' };
-  noteDevice(req, o.dev || o.id);
+  noteDevice(req, o.dev || o.id, o.app);
   if (activeBlock(o.app, clientAddress(req))) return { status: 403, text: blockedWhy(o.app, clientAddress(req)), blocked: true };
   // Simple Proxy users only count once they've logged in to this server.
   if (o.app === 'sp' && PASSWORD && !keyOk(o.key)) {
@@ -1322,9 +1333,9 @@ function noteHere(req, raw) {
     u.clients.set(id, { id, last: Date.now(), agent: String(req.headers['user-agent'] || '').slice(0, 300) });
     if (u.clients.size > 12) u.clients.delete(u.clients.keys().next().value);
     // The owner asked to help this browser: hand it the room (once).
-    const want = helpWanted.get(id);
+    const want = o.app === 'sp' && helpWanted.get(id);
     if (want) { helpWanted.delete(id); if (Date.now() - want.t < HELP_ASK_MS) { out.help = want.room; out.mode = want.mode; } }
-    if (!out.help) { const wa = helpWantedAddr.get(u.address); if (wa && Date.now() - wa.t < HELP_ASK_MS) { helpWantedAddr.delete(u.address); out.help = wa.room; out.mode = wa.mode; } }
+    if (!out.help && o.app === 'sp') { const wa = helpWantedAddr.get(u.address); if (wa && Date.now() - wa.t < HELP_ASK_MS) { helpWantedAddr.delete(u.address); out.help = wa.room; out.mode = wa.mode; } }
   }
   return { status: 200, text: Object.keys(out).length ? JSON.stringify(out) : 'ok' };
 }
