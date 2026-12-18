@@ -2168,7 +2168,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;50554259ce50&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T04:28Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;0b80ac13675d&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T04:40Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -4048,19 +4048,40 @@ return api;
     setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
     var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
     var launch = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
-    // Inside this page (another site's frame) the browser holds back what the engines need,
-    // so they run in their own browser tab unless this page comes from the server itself.
-    var sameSite = false; try { sameSite = new URL(server).origin === location.origin; } catch (e) {}
-    if (sameSite) { t.frame.src = launch; render(); return; }
-    var w = null; try { w = window.open(launch, '_blank'); } catch (e) {}
-    t.loading = '';
-    t.frame.srcdoc = '&lt;!DOCTYPE html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;body style=&quot;font:15px/1.5 system-ui,sans-serif;background:#0f1115;color:#9aa1b2;text-align:center;padding:18vh 20px&quot;&gt;' +
-      '&lt;div style=&quot;font-size:34px&quot;&gt;🚀&lt;/div&gt;&lt;h2 style=&quot;color:#e8eaf0;margin:8px 0&quot;&gt;' + esc(EXP_NAMES[t.exp]) + (w ? ' opened in a new browser tab' : ' runs in its own browser tab') + '&lt;/h2&gt;' +
-      '&lt;p&gt;It can\'t run inside this page, so it gets a tab of its own.&lt;/p&gt;' +
-      '&lt;p&gt;&lt;a href=&quot;' + esc(launch) + '&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot; style=&quot;display:inline-block;margin-top:8px;padding:9px 18px;border-radius:8px;background:#5b8cff;color:#fff;text-decoration:none&quot;&gt;' + (w ? 'Open it again' : 'Open ' + esc(url.replace(/^https?:\/\//, '').slice(0, 40))) + '&lt;/a&gt;&lt;/p&gt;' +
-      '&lt;p style=&quot;font-size:13px;margin-top:22px&quot;&gt;Want it inside the page, with your tabs?&lt;br&gt;&lt;a href=&quot;' + esc(server + '/app') + '&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot; style=&quot;color:#8fb0ff&quot;&gt;Open this app from the server&lt;/a&gt; (log in once there). Ultraviolet and Scramjet then run right in the page.&lt;/p&gt;&lt;/body&gt;';
+    // It runs right here in the tab. Where the browser won't let it (some school settings block
+    // storage for other sites inside a page), the launcher says so and it gets a browser tab of its own.
+    t.expLaunch = launch;
+    t.frame.removeAttribute('srcdoc');
+    t.frame.src = launch;
     render();
   }
+  function expOwnTab(t) {
+    var launch = t.expLaunch, url = t.url || '';
+    if (!launch || !t.frame) return;
+    var w = null; try { w = window.open(launch, '_blank'); } catch (e) {}
+    t.loading = '';
+    t.frame.removeAttribute('src');
+    t.frame.srcdoc = '&lt;!DOCTYPE html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;body style=&quot;font:15px/1.5 system-ui,sans-serif;background:#0f1115;color:#9aa1b2;text-align:center;padding:18vh 20px&quot;&gt;' +
+      '&lt;div style=&quot;font-size:34px&quot;&gt;🚀&lt;/div&gt;&lt;h2 style=&quot;color:#e8eaf0;margin:8px 0&quot;&gt;' + esc(EXP_NAMES[t.exp] || 'The engine') + (w ? ' opened in a new browser tab' : ' needs its own browser tab') + '&lt;/h2&gt;' +
+      '&lt;p&gt;This browser won\'t let it run inside this page (a setting blocks storage for other sites here).&lt;/p&gt;' +
+      '&lt;p&gt;&lt;a href=&quot;' + esc(launch) + '&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot; style=&quot;display:inline-block;margin-top:8px;padding:9px 18px;border-radius:8px;background:#5b8cff;color:#fff;text-decoration:none&quot;&gt;' + (w ? 'Open it again' : 'Open ' + esc(url.replace(/^https?:\/\//, '').slice(0, 40))) + '&lt;/a&gt;&lt;/p&gt;' +
+      '&lt;p style=&quot;font-size:13px;margin-top:22px&quot;&gt;Or &lt;a href=&quot;' + esc(server + '/app') + '&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot; style=&quot;color:#8fb0ff&quot;&gt;open this app from the server&lt;/a&gt; (log in once there), where it always runs inside the page.&lt;/p&gt;&lt;/body&gt;';
+    render();
+  }
+  // The engine launcher tells this page when it can't start inside a frame.
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || (d.spExp !== 'own-tab' &amp;&amp; d.spExp !== 'page')) return;
+    var t = tabs.find(function (x) { return x.frame &amp;&amp; x.frame.contentWindow === e.source; });
+    if (!t || !t.exp) return;
+    if (d.spExp === 'own-tab') return expOwnTab(t);
+    // Where the engine's page went (a link clicked in it): show it in the bar and on the tab.
+    var u = String(d.url || ''); if (!/^https?:\/\//i.test(u)) return;
+    t.loading = '';
+    if (u !== t.url) { t.url = u; try { addVisit(u, d.title || ''); } catch (x) {} }
+    t.title = String(d.title || '').slice(0, 200);
+    render();
+  });
 
   function noServer(t, url) {
     t.url = url; t.title = ''; t.loading = false;
@@ -8689,6 +8710,11 @@ return api;
       file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
       fileName: 'Madalin Stunt Cars.html',
       text: 'Drive supercars on huge stunt maps, alone or online with friends. Fast loading, graphics settings for slower computers.' },
+    { name: 'Madalin Stunt Cars 3', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
+      site: 'https://madalin-cars.vercel.app/msc3', proxy: false,
+      file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%203.html',
+      fileName: 'Madalin Stunt Cars 3.html',
+      text: 'The newer Madalin game, with more maps, alone or online.' },
     { name: 'Tag', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Tag-Game',
       site: 'https://pratheek3567.github.io/Tag-Game/', proxy: false,
       file: 'https://raw.githubusercontent.com/pratheek3567/Tag-Game/main/index.html',
