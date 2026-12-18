@@ -1732,6 +1732,17 @@ try {
 const BARE_RE = /^\/bare\/([0-9a-f]{64})\//;
 // Checks the key and blocks; returns an error text, or '' and rewrites the address for Bare.
 function bareGate(req) {
+  // /bare/tag/: no password, but only to taggame.io (for the joke page where live connections are blocked).
+  if ((req.url || '').startsWith('/bare/tag/')) {
+    if (!bare) return 'Not found';
+    if (isBlocked('tag', req)) return 'Blocked';
+    const to = req.headers['x-bare-url'];
+    if (to) { let h = ''; try { h = new URL(String(to)).hostname; } catch { /* bad */ } if (!tagHostOk(h)) return 'Blocked'; }
+    else if (!/^\/bare\/tag\/(\?.*)?$/.test(req.url)) return 'Blocked';
+    const u = userOf(req, appUsage.tag); u.last = Date.now();
+    req.url = '/bare/' + req.url.slice('/bare/tag/'.length);
+    return '';
+  }
   const m = BARE_RE.exec(req.url || '');
   if (!bare || !m) return 'Not found';
   if (isBlocked('sp', req)) return 'Blocked';
@@ -1844,6 +1855,7 @@ function handleUpgrade(req, socket, head) {
   if (req.url.split('?')[0] === '/wisp/game/') return gameRelay(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/gamefile/') return gameFile(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/tag/') return tagRelay(req, socket, head);
+  if (req.url.startsWith('/bare/tag/')) return refuse(socket, 403, 'Blocked');
   if (req.url.startsWith('/bare/')) { const why = bareGate(req); if (why) return refuse(socket, 403, why); return bare.routeUpgrade(req, socket, head); }
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
   // password) also works, for browsers where the file can't ask for a ticket.
