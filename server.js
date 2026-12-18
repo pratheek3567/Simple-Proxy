@@ -1188,7 +1188,7 @@ function suggestAllowed(address) {
 }
 // Which of the owner's things a suggestion is about: Simple Proxy, Madalin Stunt Cars or Tag.
 function appOfSuggestion(from, text) {
-  if (['game', 'mcm', 'msc', 'msc2'].includes(from)) return 'msc';
+  if (['game', 'mcm', 'msc', 'msc2', 'msc3'].includes(from)) return 'msc';
   if (from === 'tag' || /^Tag game:/.test(String(text || ''))) return 'tag';
   return 'sp';
 }
