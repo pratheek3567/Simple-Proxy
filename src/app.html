@@ -2525,7 +2525,7 @@
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
     var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
-    var launch = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
+    var launch = server + '/x/?n=' + Date.now().toString(36) + '#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
     // It runs right here in the tab. Where the browser won't let it (some school settings block
     // storage for other sites inside a page), the launcher says so and it gets a browser tab of its own.
     t.expLaunch = launch;
