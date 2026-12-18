@@ -75,6 +75,20 @@
     var conn = new BareMux.BareMuxConnection('/x/baremux/worker.js');
     await conn.setTransport('/x/libcurl/index.mjs', [{ wisp: relay }]);
   } catch (e) { return fail('Couldn’t connect to the relay (' + (e && e.message || e) + ').'); }
+  // The relay's connection code (libcurl) loads in the background. A page opened before it's
+  // ready fails with "wasm not loaded yet", so wait until a test request gets through.
+  msg.textContent = 'Loading the connection…';
+  var client = new BareMux.BareClient(), ready = false, lastErr = '';
+  for (var i = 0; i < 60 && !ready; i++) {
+    // "Not loaded yet" comes back at once; a request still on its way means it's loaded.
+    try { await Promise.race([client.fetch(url, { method: 'HEAD' }), new Promise(function (ok) { setTimeout(ok, 2500); })]); ready = true; }
+    catch (e) {
+      lastErr = String(e && e.message || e);
+      if (!/wasm|not loaded|not ready|no transport|transport/i.test(lastErr)) ready = true;   // the site itself said no: the page will show why
+      else await new Promise(function (ok) { setTimeout(ok, 250); });
+    }
+  }
+  if (!ready) return fail('The connection didn’t finish loading (' + lastErr + '). Reload to try again.');
   var dest;
   msg.textContent = 'Getting ' + (engine === 'uv' ? 'Ultraviolet' : 'Scramjet') + ' ready…';
   if (engine === 'scramjet') {

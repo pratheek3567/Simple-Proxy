@@ -1,7 +1,7 @@
-// Makes a public game page (Madalin Stunt Cars 2, or Madalin Cars Multiplayer) from the built
+// Makes a public game page (Madalin Stunt Cars 2 or 3, or Madalin Cars Multiplayer) from the built
 // Simple Proxy file: no password, uses the server's game-only relay, and downloads the game's
 // files through the server's fast game-file door (kept in the browser after the first time).
-// Usage: node tools/make-game-page.js . <output file> [server address] [msc2|mcm]
+// Usage: node tools/make-game-page.js . <output file> [server address] [msc2|msc3|mcm]
 //        (run "node tools/build.js" first)
 // The server needs GAME_SITES set to the address the page will run from.
 'use strict';
@@ -18,6 +18,14 @@ const GAMES = {
     cache: 'msc2-files-v3', oldCaches: ['msc2-files-v1', 'msc2-files-v2'], keys: 'game',
     play: 'https://madalin-cars.vercel.app/',
     file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
+  },
+  msc3: {
+    name: 'Madalin Stunt Cars 3',
+    url: 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/msc3-files/005/msc3-webgl/',
+    files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
+    cache: 'msc3-files-v1', oldCaches: [], keys: 'msc3',
+    play: 'https://madalin-cars.vercel.app/msc3',
+    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%203.html',
   },
   mcm: {
     name: 'Madalin Cars Multiplayer',

@@ -2149,7 +2149,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;74fc840e01d6&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T01:52Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;0eb5bdf338c3&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T02:37Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3977,7 +3977,18 @@ return api;
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
     var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
-    t.frame.src = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
+    var launch = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
+    // Inside this page (another site's frame) the browser holds back what the engines need,
+    // so they run in their own browser tab unless this page comes from the server itself.
+    var sameSite = false; try { sameSite = new URL(server).origin === location.origin; } catch (e) {}
+    if (sameSite) { t.frame.src = launch; render(); return; }
+    var w = null; try { w = window.open(launch, '_blank'); } catch (e) {}
+    t.loading = '';
+    t.frame.srcdoc = '&lt;!DOCTYPE html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;body style=&quot;font:15px/1.5 system-ui,sans-serif;background:#0f1115;color:#9aa1b2;text-align:center;padding:18vh 20px&quot;&gt;' +
+      '&lt;div style=&quot;font-size:34px&quot;&gt;🚀&lt;/div&gt;&lt;h2 style=&quot;color:#e8eaf0;margin:8px 0&quot;&gt;' + esc(EXP_NAMES[t.exp]) + (w ? ' opened in a new browser tab' : ' runs in its own browser tab') + '&lt;/h2&gt;' +
+      '&lt;p&gt;It can\'t run inside this page, so it gets a tab of its own.&lt;/p&gt;' +
+      '&lt;p&gt;&lt;a href=&quot;' + esc(launch) + '&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot; style=&quot;display:inline-block;margin-top:8px;padding:9px 18px;border-radius:8px;background:#5b8cff;color:#fff;text-decoration:none&quot;&gt;' + (w ? 'Open it again' : 'Open ' + esc(url.replace(/^https?:\/\//, '').slice(0, 40))) + '&lt;/a&gt;&lt;/p&gt;' +
+      '&lt;p style=&quot;font-size:13px&quot;&gt;To use it inside this page instead, open Simple Proxy from its server address.&lt;/p&gt;&lt;/body&gt;';
     render();
   }
 

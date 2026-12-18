@@ -3395,7 +3395,18 @@ return api;
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
     var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
-    t.frame.src = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
+    var launch = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
+    // Inside this page (another site's frame) the browser holds back what the engines need,
+    // so they run in their own browser tab unless this page comes from the server itself.
+    var sameSite = false; try { sameSite = new URL(server).origin === location.origin; } catch (e) {}
+    if (sameSite) { t.frame.src = launch; render(); return; }
+    var w = null; try { w = window.open(launch, '_blank'); } catch (e) {}
+    t.loading = '';
+    t.frame.srcdoc = '<!DOCTYPE html><meta charset="utf-8"><body style="font:15px/1.5 system-ui,sans-serif;background:#0f1115;color:#9aa1b2;text-align:center;padding:18vh 20px">' +
+      '<div style="font-size:34px">🚀</div><h2 style="color:#e8eaf0;margin:8px 0">' + esc(EXP_NAMES[t.exp]) + (w ? ' opened in a new browser tab' : ' runs in its own browser tab') + '</h2>' +
+      '<p>It can\'t run inside this page, so it gets a tab of its own.</p>' +
+      '<p><a href="' + esc(launch) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:9px 18px;border-radius:8px;background:#5b8cff;color:#fff;text-decoration:none">' + (w ? 'Open it again' : 'Open ' + esc(url.replace(/^https?:\/\//, '').slice(0, 40))) + '</a></p>' +
+      '<p style="font-size:13px">To use it inside this page instead, open Simple Proxy from its server address.</p></body>';
     render();
   }
 
