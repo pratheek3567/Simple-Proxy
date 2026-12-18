@@ -384,9 +384,8 @@
          on their own. Enter your Simple Proxy server's address and its password. Without the right password, nothing opens.</p>
       <form id="setupForm" class="fields">
         <select id="serverPick" title="Server">
-          <option value="https://simple-proxy-xsjo.onrender.com">Server: Render (main)</option>
-          <option value="https://simple-proxy-1e6mua.fly.dev">Server: Fly.io (backup)</option>
-          <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Server: Railway (backup)</option>
+          <option value="https://simple-proxy-xsjo.onrender.com">Server: Render (backup)</option>
+          <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Server: Railway (main)</option>
           <option value="other">Server: another address…</option>
         </select>
         <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com (or empty)" autocomplete="off">
@@ -394,7 +393,6 @@
         <select id="relayPick" title="Relay for Private mode">
           <option value="">Relay: your server's (best)</option>
           <option value="srv:https://simple-proxy-xsjo.onrender.com">Relay: Render server</option>
-          <option value="srv:https://simple-proxy-1e6mua.fly.dev">Relay: Fly.io server</option>
           <option value="srv:https://simple-proxy-production-d7b6cc76.up.railway.app">Relay: Railway server</option>
           <option value="wss://wisp.freewisp.org/">Relay: wisp.freewisp.org (public)</option>
           <option value="wss://anura.pro/">Relay: anura.pro (public)</option>
@@ -540,16 +538,14 @@
             <div class="srow"><div class="what"><b>Server</b><span id="techServer"></span></div>
               <select id="techServerPick" title="Server">
                 <option value="auto">Fastest (automatic)</option>
-                <option value="https://simple-proxy-xsjo.onrender.com">Render (main)</option>
-                <option value="https://simple-proxy-1e6mua.fly.dev">Fly.io (backup)</option>
-                <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Railway (backup)</option>
+                <option value="https://simple-proxy-xsjo.onrender.com">Render (backup)</option>
+                <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Railway (main)</option>
               </select>
               <button type="button" class="ghost" id="changeBtn">Change server</button></div>
             <div class="srow"><div class="what"><b>Private-mode relay</b><span id="techRelay"></span></div>
               <select id="techRelayPick" title="Relay for Private mode">
                 <option value="">Your server's</option>
                 <option value="srv:https://simple-proxy-xsjo.onrender.com">Render server</option>
-                <option value="srv:https://simple-proxy-1e6mua.fly.dev">Fly.io server</option>
                 <option value="srv:https://simple-proxy-production-d7b6cc76.up.railway.app">Railway server</option>
                 <option value="wss://wisp.freewisp.org/">wisp.freewisp.org</option>
                 <option value="wss://anura.pro/">anura.pro</option>
@@ -2136,9 +2132,9 @@ return api;
 (function () {
   'use strict';
   // The relay server this file uses unless you pick another with "Change server".
-  var DEFAULT_SERVER = 'https://simple-proxy-xsjo.onrender.com';
+  var DEFAULT_SERVER = 'https://simple-proxy-production-d7b6cc76.up.railway.app';
   // Your servers, in order. Same password on each: when one doesn't answer, the next is used.
-  var SERVERS = [DEFAULT_SERVER, 'https://simple-proxy-1e6mua.fly.dev', 'https://simple-proxy-production-d7b6cc76.up.railway.app'];
+  var SERVERS = [DEFAULT_SERVER, 'https://simple-proxy-xsjo.onrender.com'];
   // A slow, salted fingerprint of the password (made by tools/set-password.js), so this file
   // asks for the password even when no server answers and it goes through public relays.
   var PW_CHECK = {"salt":"5da6bee731d50f253d9c710847e24ec3","rounds":60000,"hash":"65ae754d6c34aa03eac6fbad93fba2f2984bac44a7da459b60c8689299470209"};
@@ -2153,7 +2149,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"50a6e7efd2c0","date":"2026-12-15","time":"2026-12-15T03:41Z"};
+  var BUILD = {"id":"74fc840e01d6","date":"2026-12-18","time":"2026-12-18T01:52Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2210,6 +2206,8 @@ return api;
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   // An empty saved server means "no server, only a relay"; nothing saved means the default.
+  // The Fly.io server stops every 5 minutes now (trial), so anyone saved on it moves to Railway.
+  ['server', 'pin', 'relay'].forEach(function (k) { var v = load(KEY[k]); if (v && /fly\.dev/.test(v)) store(KEY[k], k === 'relay' ? '' : DEFAULT_SERVER); });
   var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
   var token = load(KEY.token);               // null = not set up yet, '' = no password
   var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
@@ -8931,7 +8929,9 @@ return api;
       nws.onopen = function () { nws.send(JSON.stringify({ t: 'declined' })); setTimeout(function () { try { nws.close(); } catch (e) {} }, 800); };
       return;
     }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { toast("This browser can't share a tab, so the owner can't see it."); startHelp(room, base, 'no'); return; }
+    // School Chromebooks often block tab sharing: then a copy of the page is sent instead.
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { copyHelp(room, base, choice); return; }
+    var askedAt = Date.now();
     navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 6, displaySurface: 'browser' }, audio: false,
       preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude' })
       .then(function (stream) {
@@ -8971,15 +8971,81 @@ return api;
         ws.addEventListener('close', function () { if (help && help.ws === ws) stopHelp('Help ended.'); });
         track.addEventListener('ended', function () { stopHelp('You stopped sharing.'); });
       }, function () {
+        // Refused at once (blocked by the school or the browser): send page copies instead.
+        if (Date.now() - askedAt < 1500) { copyHelp(room, base, choice); return; }
         toast('Sharing was cancelled, so the owner can\'t see this tab.');
         startHelp(room, base, 'no');
       });
+  }
+  // A copy of what this tab shows (the page's HTML, without its scripts), sent about once a second
+  // while it changes. Works where tab sharing is blocked. Clicks and typing work the same way.
+  function pageCopy() {
+    function clean(root, doc) {
+      [].forEach.call(root.querySelectorAll('script,noscript,#spHelpBar,#spHelpAsk,#spYou'), function (e) { e.remove(); });
+      [].forEach.call(root.querySelectorAll('*'), function (e) {
+        for (var i = e.attributes.length - 1; i >= 0; i--) { var n = e.attributes[i].name; if (/^on/i.test(n) || (/^(href|src|action)$/i.test(n) && /^\s*javascript:/i.test(e.attributes[i].value))) e.removeAttribute(n); }
+      });
+    }
+    function copyDoc(doc, depth) {
+      var live = doc.querySelectorAll('input,textarea,select,iframe'), root = doc.documentElement.cloneNode(true), dead = root.querySelectorAll('input,textarea,select,iframe');
+      for (var i = 0; i < live.length && i < dead.length; i++) {
+        var a = live[i], b = dead[i];
+        if (a.tagName === 'IFRAME') {
+          var inner = ''; try { if (depth < 2 && a.offsetParent && a.contentDocument && a.contentDocument.documentElement) inner = copyDoc(a.contentDocument, depth + 1); } catch (e) {}
+          b.removeAttribute('src');
+          b.setAttribute('srcdoc', inner || '<p style="font:14px system-ui;color:#888;padding:20px">This page (Full mode) can\'t be copied. Ask them to switch it to Private mode.</p>');
+        } else if (a.type === 'password') b.setAttribute('value', '');
+        else if (a.type === 'checkbox' || a.type === 'radio') { if (a.checked) b.setAttribute('checked', ''); else b.removeAttribute('checked'); }
+        else if (a.tagName === 'TEXTAREA') b.textContent = a.value;
+        else if (a.tagName === 'SELECT') [].forEach.call(b.options, function (o, k) { if (k === a.selectedIndex) o.setAttribute('selected', ''); else o.removeAttribute('selected'); });
+        else b.setAttribute('value', a.value);
+      }
+      clean(root, doc);
+      var w = doc.defaultView, head = root.querySelector('head');
+      if (head && !root.querySelector('base') && /^https?:/.test(doc.baseURI || '')) { var bs = doc.createElement('base'); bs.href = doc.baseURI; head.insertBefore(bs, head.firstChild); }
+      // Its scroll position, set again on the owner's side.
+      var sx = w ? Math.round(w.scrollX) : 0, sy = w ? Math.round(w.scrollY) : 0;
+      return '<!DOCTYPE html>' + root.outerHTML.replace(/<\/body>(?![\s\S]*<\/body>)/i, '<script>scrollTo(' + sx + ',' + sy + ')<\/script></body>');
+    }
+    return copyDoc(document, 0);
+  }
+  function copyHelp(room, base, choice) {
+    var control = choice === 'control';
+    var ws = helpSocket(base, room), last = '';
+    help = { ws: ws, stream: null, control: control, timer: 0 };
+    var bar = document.createElement('div');
+    bar.id = 'spHelpBar';
+    bar.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483646;display:flex;gap:12px;align-items:center;padding:8px 10px 8px 16px;border-radius:999px;background:#c0392b;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)';
+    bar.innerHTML = '<span></span><button type="button" style="border:0;border-radius:999px;padding:6px 14px;background:#fff;color:#c0392b;font:inherit;cursor:pointer">Stop</button>';
+    bar.querySelector('span').textContent = '🛟 The owner can see this tab' + (control ? ' and click and type in it' : '');
+    bar.querySelector('button').onclick = function () { stopHelp('You stopped the help.'); };
+    document.body.appendChild(bar);
+    help.bar = bar;
+    ws.addEventListener('open', function () {
+      ws.send(JSON.stringify({ t: 'allowed', control: control, surface: 'copy', wanted: choice }));
+      function send() {
+        if (!help || help.ws !== ws || ws.readyState !== 1 || ws.bufferedAmount > 1500000) return;
+        var html = ''; try { html = pageCopy(); } catch (e) { return; }
+        if (html === last || html.length > 2800000) return;
+        last = html;
+        ws.send(JSON.stringify({ t: 'snap', w: innerWidth, h: innerHeight, html: html }));
+      }
+      send();
+      help.timer = setInterval(send, 1000);
+    });
+    ws.addEventListener('message', function (e) {
+      if (typeof e.data !== 'string') return;
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.t === 'in' && help && help.control) { remoteInput(m); setTimeout(function () { last = ''; }, 300); }
+      else if (m.t === 'left' || m.t === 'gone' || m.t === 'end') stopHelp('The owner finished helping.');
+    });
+    ws.addEventListener('close', function () { if (help && help.ws === ws) stopHelp('Help ended.'); });
   }
   function stopHelp(msg) {
     if (!help) return;
     var h = help; help = null;
     clearInterval(h.timer);
-    try { h.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { if (h.stream) h.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
     try { if (h.ws.readyState === 1) h.ws.send(JSON.stringify({ t: 'stopped' })); h.ws.close(); } catch (e) {}
     if (h.bar) h.bar.remove();
     if (msg) toast(msg);
