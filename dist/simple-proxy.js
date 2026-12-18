@@ -3447,19 +3447,40 @@ return api;
     setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
     var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
     var launch = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
-    // Inside this page (another site's frame) the browser holds back what the engines need,
-    // so they run in their own browser tab unless this page comes from the server itself.
-    var sameSite = false; try { sameSite = new URL(server).origin === location.origin; } catch (e) {}
-    if (sameSite) { t.frame.src = launch; render(); return; }
-    var w = null; try { w = window.open(launch, '_blank'); } catch (e) {}
-    t.loading = '';
-    t.frame.srcdoc = '<!DOCTYPE html><meta charset="utf-8"><body style="font:15px/1.5 system-ui,sans-serif;background:#0f1115;color:#9aa1b2;text-align:center;padding:18vh 20px">' +
-      '<div style="font-size:34px">🚀</div><h2 style="color:#e8eaf0;margin:8px 0">' + esc(EXP_NAMES[t.exp]) + (w ? ' opened in a new browser tab' : ' runs in its own browser tab') + '</h2>' +
-      '<p>It can\'t run inside this page, so it gets a tab of its own.</p>' +
-      '<p><a href="' + esc(launch) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:9px 18px;border-radius:8px;background:#5b8cff;color:#fff;text-decoration:none">' + (w ? 'Open it again' : 'Open ' + esc(url.replace(/^https?:\/\//, '').slice(0, 40))) + '</a></p>' +
-      '<p style="font-size:13px;margin-top:22px">Want it inside the page, with your tabs?<br><a href="' + esc(server + '/app') + '" target="_blank" rel="noopener" style="color:#8fb0ff">Open this app from the server</a> (log in once there). Ultraviolet and Scramjet then run right in the page.</p></body>';
+    // It runs right here in the tab. Where the browser won't let it (some school settings block
+    // storage for other sites inside a page), the launcher says so and it gets a browser tab of its own.
+    t.expLaunch = launch;
+    t.frame.removeAttribute('srcdoc');
+    t.frame.src = launch;
     render();
   }
+  function expOwnTab(t) {
+    var launch = t.expLaunch, url = t.url || '';
+    if (!launch || !t.frame) return;
+    var w = null; try { w = window.open(launch, '_blank'); } catch (e) {}
+    t.loading = '';
+    t.frame.removeAttribute('src');
+    t.frame.srcdoc = '<!DOCTYPE html><meta charset="utf-8"><body style="font:15px/1.5 system-ui,sans-serif;background:#0f1115;color:#9aa1b2;text-align:center;padding:18vh 20px">' +
+      '<div style="font-size:34px">🚀</div><h2 style="color:#e8eaf0;margin:8px 0">' + esc(EXP_NAMES[t.exp] || 'The engine') + (w ? ' opened in a new browser tab' : ' needs its own browser tab') + '</h2>' +
+      '<p>This browser won\'t let it run inside this page (a setting blocks storage for other sites here).</p>' +
+      '<p><a href="' + esc(launch) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:9px 18px;border-radius:8px;background:#5b8cff;color:#fff;text-decoration:none">' + (w ? 'Open it again' : 'Open ' + esc(url.replace(/^https?:\/\//, '').slice(0, 40))) + '</a></p>' +
+      '<p style="font-size:13px;margin-top:22px">Or <a href="' + esc(server + '/app') + '" target="_blank" rel="noopener" style="color:#8fb0ff">open this app from the server</a> (log in once there), where it always runs inside the page.</p></body>';
+    render();
+  }
+  // The engine launcher tells this page when it can't start inside a frame.
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || (d.spExp !== 'own-tab' && d.spExp !== 'page')) return;
+    var t = tabs.find(function (x) { return x.frame && x.frame.contentWindow === e.source; });
+    if (!t || !t.exp) return;
+    if (d.spExp === 'own-tab') return expOwnTab(t);
+    // Where the engine's page went (a link clicked in it): show it in the bar and on the tab.
+    var u = String(d.url || ''); if (!/^https?:\/\//i.test(u)) return;
+    t.loading = '';
+    if (u !== t.url) { t.url = u; try { addVisit(u, d.title || ''); } catch (x) {} }
+    t.title = String(d.title || '').slice(0, 200);
+    render();
+  });
 
   function noServer(t, url) {
     t.url = url; t.title = ''; t.loading = false;
@@ -8088,6 +8109,11 @@ return api;
       file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
       fileName: 'Madalin Stunt Cars.html',
       text: 'Drive supercars on huge stunt maps, alone or online with friends. Fast loading, graphics settings for slower computers.' },
+    { name: 'Madalin Stunt Cars 3', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
+      site: 'https://madalin-cars.vercel.app/msc3', proxy: false,
+      file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%203.html',
+      fileName: 'Madalin Stunt Cars 3.html',
+      text: 'The newer Madalin game, with more maps, alone or online.' },
     { name: 'Tag', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Tag-Game',
       site: 'https://pratheek3567.github.io/Tag-Game/', proxy: false,
       file: 'https://raw.githubusercontent.com/pratheek3567/Tag-Game/main/index.html',
