@@ -70,8 +70,11 @@
   }
   msg.textContent = 'Starting the service worker…';
   try {
-    await navigator.serviceWorker.register('/x/sw.js', { scope: '/x/' });
-    await navigator.serviceWorker.ready;
+    // Some browsers (blocked third-party storage) never answer here inside another site's page.
+    await Promise.race([
+      navigator.serviceWorker.register('/x/sw.js', { scope: '/x/' }).then(function () { return navigator.serviceWorker.ready; }),
+      new Promise(function (ok, no) { setTimeout(function () { no(new Error('it took too long')); }, framed ? 8000 : 20000); }),
+    ]);
   } catch (e) {
     return fail('The browser didn’t allow its service worker (' + (e && e.message || e) + '). ' +
       'Browsers often block them in pages opened inside other pages.', true);
