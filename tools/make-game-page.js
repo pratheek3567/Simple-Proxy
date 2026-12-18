@@ -172,7 +172,9 @@ swap("var hit = (ctrl && !alt && (low === 'l' || low === 'f')) ||", 'var hit =')
 const QKEY = 'simpleProxyCurl.' + G.keys + 'Quality';
 swap('  // What each shortcut does. A copy of this file made for one game adds its own.\n',
 `  var QUALITY = { fast: 0.75, normal: 1, sharp: Math.max(1.5, window.devicePixelRatio || 1) };
-  var quality = QUALITY[load(${JSON.stringify(QKEY)})] ? load(${JSON.stringify(QKEY)}) : 'normal';
+  // Chromebooks and other low-power computers start on Fast (it can be changed any time).
+  var LOW_DEVICE = /CrOS/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+  var quality = QUALITY[load(${JSON.stringify(QKEY)})] ? load(${JSON.stringify(QKEY)}) : LOW_DEVICE ? 'fast' : 'normal';
   window.__spGameDpr = QUALITY[quality];
   var qTimer = 0;
   function showQuality(ms) {
@@ -207,7 +209,7 @@ swap('  // What each shortcut does. A copy of this file made for one game adds i
 `);
 swap('    hide: function () { hideScreen(); },\n  };',
      "    hide: function () { hideScreen(); },\n    graphics: function () { var order = ['fast', 'normal', 'sharp']; setQuality(order[(order.indexOf(quality) + 1) % order.length]); },\n  };");
-swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0,');
+swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0, lite: LOW_DEVICE ? 1 : 0,');
 swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
   "else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');\n" +
   "      else if (d.op === 'dpr') { spDpr = +d.v || 0; try { W.dispatchEvent(new Event('resize')); } catch (e) {} }");
@@ -216,6 +218,14 @@ swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 
 swap('    var EP = Event.prototype, realPD = EP.preventDefault;',
 `    // The game draws at the chosen sharpness (window.devicePixelRatio is what it reads).
     var spDpr = +CFG.dpr || 0;
+    // On low-power computers: no edge smoothing, and ask for the faster graphics chip.
+    if (CFG.lite) try {
+      var realGC = W.HTMLCanvasElement.prototype.getContext;
+      W.HTMLCanvasElement.prototype.getContext = function (kind, o) {
+        if (/^(webgl2?|experimental-webgl)$/.test(kind)) o = Object.assign({}, o || {}, { antialias: false, powerPreference: 'high-performance' });
+        return realGC.call(this, kind, o);
+      };
+    } catch (e) {}
     try {
       var dprDesc = Object.getOwnPropertyDescriptor(W, 'devicePixelRatio') || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(W), 'devicePixelRatio');
       var realDpr = function () { try { return dprDesc && dprDesc.get ? dprDesc.get.call(W) : 1; } catch (e) { return 1; } };
