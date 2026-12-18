@@ -1727,6 +1727,9 @@ let bare = null;
 try {
   bare = require('@tomphttp/bare-server-node').createBareServer('/bare/', {
     blockLocal: !ALLOW_PRIVATE, logErrors: false,
+    // Its own limit (10 per minute per address) is far too low: one page makes dozens of requests,
+    // and behind Railway everyone shares one address. Only people with the password get here.
+    connectionLimiter: { maxConnectionsPerIP: 100000, windowDuration: 60, blockDuration: 1 },
   });
 } catch { /* package not installed */ }
 const BARE_RE = /^\/bare\/([0-9a-f]{64})\//;
