@@ -44,6 +44,11 @@
                   background:var(--bg); color:var(--text); border:1px solid var(--line); }
   .skins button.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
   .skins i { width:22px; height:22px; border-radius:6px; border:1px solid rgba(128,128,128,.4); flex:none; }
+  .bmbar { display:flex; gap:4px; padding:3px 8px; background:var(--card); border-top:1px solid var(--line); overflow-x:auto; scrollbar-width:none; }
+  .bmbar::-webkit-scrollbar { display:none; }
+  .bmbar button { flex:none; max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:0; border-radius:6px; padding:3px 9px; background:transparent; color:var(--text); font:inherit; font-size:12.5px; cursor:pointer; }
+  .bmbar button:hover { background:var(--line); }
+  .bmbar .empty { font-size:12.5px; color:var(--muted); padding:3px 4px; }
   .findbar { display:flex; align-items:center; gap:6px; padding:5px 10px; background:var(--card); border-top:1px solid var(--line); }
   #findBar input { flex:0 1 300px; min-width:120px; padding:6px 10px; font-size:14px; border-radius:8px; }
   .findbar #findCount { font-size:13px; color:var(--muted); min-width:70px; }
@@ -317,6 +322,7 @@
     &lt;button type=&quot;button&quot; class=&quot;vpnbtn&quot; id=&quot;vpnBtn&quot; title=&quot;VPN (Alt+V turns it on or off)&quot;&gt;&lt;span class=&quot;d&quot;&gt;&lt;/span&gt;VPN&lt;/button&gt;
     &lt;span class=&quot;badge&quot; id=&quot;badge&quot;&gt;&lt;/span&gt;
   &lt;/div&gt;
+  &lt;div class=&quot;bmbar&quot; id=&quot;bmBar&quot; hidden&gt;&lt;/div&gt;
   &lt;div class=&quot;findbar&quot; id=&quot;findBar&quot; hidden&gt;
     &lt;input type=&quot;text&quot; id=&quot;findInput&quot; placeholder=&quot;Find in page&quot; autocomplete=&quot;off&quot; aria-label=&quot;Find in page&quot;&gt;
     &lt;span id=&quot;findCount&quot;&gt;&lt;/span&gt;
@@ -495,6 +501,19 @@
           &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Ads and trackers&lt;/h4&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Block ads and trackers&lt;/b&gt;&lt;span id=&quot;adNote&quot;&gt;Pages load faster, and ad and tracking companies don't see what you do. Private mode only.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;adToggle&quot; checked aria-label=&quot;Block ads and trackers&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
+          &lt;/div&gt;
+          &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Browsing&lt;/h4&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Bookmarks bar&lt;/b&gt;&lt;span&gt;Your bookmarks in a row under the address bar, one click away.&lt;/span&gt;&lt;/div&gt;
+              &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;bmBarToggle&quot; aria-label=&quot;Show the bookmarks bar&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Browser that sites see&lt;/b&gt;&lt;span&gt;Some sites show a different page to phones or other browsers. Private mode only.&lt;/span&gt;&lt;/div&gt;
+              &lt;select id=&quot;uaPick&quot; aria-label=&quot;Browser that sites see&quot;&gt;
+                &lt;option value=&quot;&quot;&gt;This browser (normal)&lt;/option&gt;
+                &lt;option value=&quot;win&quot;&gt;Chrome on Windows&lt;/option&gt;
+                &lt;option value=&quot;mac&quot;&gt;Safari on a Mac&lt;/option&gt;
+                &lt;option value=&quot;iphone&quot;&gt;Safari on an iPhone&lt;/option&gt;
+                &lt;option value=&quot;android&quot;&gt;Chrome on Android&lt;/option&gt;
+              &lt;/select&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Ad blocking paused on&lt;/b&gt;&lt;span id=&quot;adPausedList&quot;&gt;No sites. Right-click a tab to pause ad blocking on its site.&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
           &lt;/div&gt;
           &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Backup&lt;/h4&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Back up settings&lt;/b&gt;&lt;span&gt;Saves your bookmarks, history and settings to a file, to bring them back later or to another copy of this file. Your password isn't in it.&lt;/span&gt;&lt;/div&gt;
@@ -2149,7 +2168,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;574ffec3494a&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T03:11Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;50554259ce50&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T04:28Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -2510,6 +2529,31 @@ return api;
   }
   function hostOf(u) { try { return new URL(u).host; } catch (e) { return u; } }
 
+  // Ad blocking can be paused for single sites (for sites that break or ask you to turn it off).
+  var adPaused = (function () { try { var a = JSON.parse(load('simpleProxyCurl.adPause') || '[]'); return Array.isArray(a) ? a.slice(0, 200) : []; } catch (e) { return []; } })();
+  function siteOf(u) { return /^https?:/i.test(u || '') ? hostOf(u).replace(/^www\./, '') : ''; }
+  function adsPausedOn(u) { var h = siteOf(u); return !!h &amp;&amp; adPaused.indexOf(h) &gt;= 0; }
+  function adsPausedHere() { var t = typeof active === 'function' ? active() : null; return !!(t &amp;&amp; adsPausedOn(t.url)); }
+  function drawAdPaused() {
+    var el = document.getElementById('adPausedList'); if (!el) return;
+    el.textContent = '';
+    if (!adPaused.length) { el.textContent = 'No sites. Right-click a tab to pause ad blocking on its site.'; return; }
+    adPaused.forEach(function (h) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.style.cssText = 'margin:4px 6px 0 0;padding:2px 8px;font-size:12px';
+      b.textContent = h + ' ×'; b.title = 'Turn ad blocking back on for ' + h;
+      b.onclick = function () { adPaused = adPaused.filter(function (x) { return x !== h; }); store('simpleProxyCurl.adPause', JSON.stringify(adPaused)); drawAdPaused(); };
+      el.appendChild(b);
+    });
+  }
+  function toggleAdPause(t) {
+    var h = siteOf(t.url); if (!h) return;
+    var was = adPaused.indexOf(h) &gt;= 0;
+    adPaused = was ? adPaused.filter(function (x) { return x !== h; }) : adPaused.concat([h]);
+    store('simpleProxyCurl.adPause', JSON.stringify(adPaused)); drawAdPaused();
+    toast(was ? 'Ad blocking is back on for ' + h + '.' : 'Ad blocking paused on ' + h + '. Reloading…');
+    try { reload(t); } catch (e) {}
+  }
+
   /* Backup relay. While your free server is asleep (it takes up to a minute to start),
      Private mode uses a public relay instead, then goes back to your server once it's up.
      Pages stay encrypted: the public relay only sees which sites you open. */
@@ -2752,8 +2796,15 @@ return api;
     return curlReady;
   }
 
+  var UAS = {
+    win: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+    iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+  };
+  var uaPick = UAS[load('simpleProxyCurl.ua')] ? load('simpleProxyCurl.ua') : '';
   var BROWSER_HEADERS = {
-    'User-Agent': navigator.userAgent,
+    'User-Agent': UAS[uaPick] || navigator.userAgent,
     'Accept-Language': (navigator.languages || [navigator.language]).join(',') + ';q=0.9'
   };
 
@@ -2818,7 +2869,7 @@ return api;
       return h;
     }
     opts = opts || {};
-    if (adblockOn &amp;&amp; isAdUrl(url) &amp;&amp; !/^document$/i.test((opts.headers || {})['Sec-Fetch-Dest'] || '')) return blockedAnswer(url);
+    if (adblockOn &amp;&amp; !adsPausedHere() &amp;&amp; isAdUrl(url) &amp;&amp; !/^document$/i.test((opts.headers || {})['Sec-Fetch-Dest'] || '')) return blockedAnswer(url);
     await startCurl();
     await ensureRelay();   // tickets last 15 minutes; this also renews them in time
     var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
@@ -2907,7 +2958,7 @@ return api;
     'iframe[src*=&quot;doubleclick.net&quot;],iframe[src*=&quot;googlesyndication.com&quot;],iframe[src*=&quot;amazon-adsystem.com&quot;],' +
     '.trc_related_container,.OUTBRAIN,[data-ad-slot],[data-google-query-id]{display:none!important}';
   function addAdCss(doc) {
-    if (!adblockOn || !doc.head) return;
+    if (!adblockOn || adsPausedHere() || !doc.head) return;
     var st = doc.createElement('style');
     st.textContent = AD_CSS;
     doc.head.appendChild(st);
@@ -3180,7 +3231,7 @@ return api;
     if (isBookmarked(t.url)) bookmarks = bookmarks.filter(function (b) { return b.url !== t.url; });
     else bookmarks.unshift({ url: t.url, title: t.title || '' });
     store(KEY.bookmarks, JSON.stringify(bookmarks));
-    updateBar();
+    updateBar(); drawBmBar();
   }
 
   function when(time) {
@@ -3212,7 +3263,25 @@ return api;
     });
   }
 
+  var bmBarOn = load('simpleProxyCurl.bmBar') === '1';
+  function drawBmBar() {
+    var bar = $('bmBar');
+    bar.hidden = !bmBarOn;
+    setTimeout(function () { try { placeYou(); } catch (e) {} }, 0);
+    if (!bmBarOn) return;
+    bar.textContent = '';
+    if (!bookmarks.length) { var e = document.createElement('span'); e.className = 'empty'; e.textContent = 'Press ☆ to add a bookmark here.'; bar.appendChild(e); return; }
+    bookmarks.slice(0, 40).forEach(function (b) {
+      var x = document.createElement('button'); x.type = 'button';
+      x.textContent = b.title || b.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      x.title = b.url + ' (middle-click or Ctrl+click opens a new tab)';
+      x.addEventListener('click', function (ev) { if (ev.ctrlKey || ev.metaKey) newTab(b.url); else open(b.url); });
+      x.addEventListener('auxclick', function (ev) { if (ev.button === 1) { ev.preventDefault(); newTab(b.url); } });
+      bar.appendChild(x);
+    });
+  }
   function renderLists() {
+    drawBmBar();
     fillList($('bookmarks'), $('noBookmarks'), bookmarks, function (i) {
       bookmarks.splice(i, 1); store(KEY.bookmarks, JSON.stringify(bookmarks)); renderLists();
     }, false);
@@ -3282,6 +3351,7 @@ return api;
       ['Duplicate tab', '', !t.url, function () { newTab(t.url, t.mode); }],
       ['Close tab', 'Alt+W', false, function () { closeTab(t); }],
       ['Reopen closed tab', 'Alt+U', !closedTabs.length, reopenTab],
+      [adsPausedOn(t.url) ? 'Turn ad blocking back on for this site' : 'Pause ad blocking on this site', '', !t.url || !adblockOn, function () { toggleAdPause(t); }],
     ];
     m.innerHTML = '';
     items.forEach(function (it) {
@@ -8473,6 +8543,11 @@ return api;
   $('gameToggle').checked = gameOn;
   $('gameToggle').addEventListener('change', function () { gameOn = this.checked; store(KEY_GAME, gameOn ? '1' : '0'); render(); });
 
+  $('bmBarToggle').checked = bmBarOn;
+  $('bmBarToggle').addEventListener('change', function () { bmBarOn = this.checked; store('simpleProxyCurl.bmBar', bmBarOn ? '1' : null); drawBmBar(); });
+  $('uaPick').value = uaPick;
+  $('uaPick').addEventListener('change', function () { uaPick = UAS[this.value] ? this.value : ''; store('simpleProxyCurl.ua', uaPick || null); BROWSER_HEADERS['User-Agent'] = UAS[uaPick] || navigator.userAgent; toast('Sites now see ' + (uaPick ? this.options[this.selectedIndex].textContent : 'this browser') + '. Reload a page to see the change.'); });
+  drawAdPaused();
   $('adToggle').checked = adblockOn;
   $('adToggle').addEventListener('change', function () { adblockOn = this.checked; store(KEY.adblock, adblockOn ? '1' : '0'); drawAds(); });
   function drawAds() {

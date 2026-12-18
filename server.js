@@ -582,6 +582,12 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/here') return handleHere(req, res);
   if (pathname === '/__proxy/update') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
+  if (pathname.startsWith('/bare/')) {
+    if (req.method === 'OPTIONS') return bare ? bare.routeRequest(req, res) : sendText(res, 404, 'Not found');
+    const why = bareGate(req);
+    if (why) return sendText(res, why === 'Not found' ? 404 : why === 'Blocked' ? 403 : 401, why, undefined, { 'access-control-allow-origin': '*' });
+    return bare.routeRequest(req, res);
+  }
   // Everything after this is Simple Proxy itself (its pages and the web proxy).
   if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req));
 
@@ -627,6 +633,7 @@ const ENGINE_DIRS = {
   scram: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'scramjet', 'dist'),
   baremux: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'bare-mux', 'dist'),
   libcurl: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'libcurl-transport', 'dist'),
+  bare: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'bare-as-module3', 'dist'),
 };
 const ENGINE_TYPES = { '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8',
   '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.map': 'application/json' };
@@ -1690,6 +1697,34 @@ try {
   };
 } catch { /* package not installed */ }
 
+/* ------------------------------------------------ Bare (fallback relay) */
+
+// Ultraviolet and Scramjet normally reach sites over the Wisp relay (one WebSocket).
+// Some networks block WebSockets, so the engines can fall back to Bare, which uses
+// ordinary requests. Its address carries the password key: /bare/<key>/...
+let bare = null;
+try {
+  bare = require('@tomphttp/bare-server-node').createBareServer('/bare/', {
+    blockLocal: !ALLOW_PRIVATE, logErrors: false,
+  });
+} catch { /* package not installed */ }
+const BARE_RE = /^\/bare\/([0-9a-f]{64})\//;
+// Checks the key and blocks; returns an error text, or '' and rewrites the address for Bare.
+function bareGate(req) {
+  const m = BARE_RE.exec(req.url || '');
+  if (!bare || !m) return 'Not found';
+  if (isBlocked('sp', req)) return 'Blocked';
+  if (PASSWORD) {
+    if (lockedMinutes(req)) return 'Too many tries';
+    if (!keyOk(m[1])) { recordFailure(req); return 'Wrong key'; }
+  }
+  const u = userOf(req);
+  u.last = Date.now();
+  try { const to = req.headers['x-bare-url']; if (to) noteSite(u, new URL(String(to)).hostname); } catch { /* not counted */ }
+  req.url = '/bare/' + req.url.slice(m[0].length);
+  return '';
+}
+
 /* ------------------------------------------------ WebSockets (Full mode) */
 
 // Sites that use WebSockets (chat, live updates, games) open
@@ -1787,6 +1822,7 @@ function handleUpgrade(req, socket, head) {
   if (req.url.split('?')[0] === '/wisp/help/') return helpSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/game/') return gameRelay(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/gamefile/') return gameFile(req, socket, head);
+  if (req.url.startsWith('/bare/')) { const why = bareGate(req); if (why) return refuse(socket, 403, why); return bare.routeUpgrade(req, socket, head); }
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
   // password) also works, for browsers where the file can't ask for a ticket.
   const m = /^\/wisp\/(?:t\/([0-9a-f]{48})\/|([0-9a-f]{64})\/)?$/.exec(req.url.split('?')[0]);
