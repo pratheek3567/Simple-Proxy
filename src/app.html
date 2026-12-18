@@ -7183,7 +7183,8 @@
     var list = [];
     [server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { if (u && list.indexOf(u) < 0) list.push(u); });
     if (!list.length) { note.textContent = 'This copy has no server to send it to.'; return; }
-    var body = JSON.stringify({ text: text, from: SUGGEST_FROM });
+    var sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    var body = JSON.stringify({ id: sid, text: text, from: SUGGEST_FROM });
     btn.disabled = true; note.textContent = 'Sending…';
     Promise.all(list.map(function (u) { return suggestTo(u, body); })).then(function (rs) {
       btn.disabled = false;
@@ -7583,7 +7584,7 @@
       if (o.grantLeft != null) grantLeft(+o.grantLeft);
       if (o.msgs) ownerMessages(o.msgs);
       if (o.help && HERE_APP === 'sp') askHelp(String(o.help), base, o.mode);
-      if (o.goto) { if (HERE_APP === 'sp') newTab(String(o.goto)); else window.open(String(o.goto), '_blank'); toast('The owner opened a page for you.'); }
+      if (o.goto) { if (HERE_APP === 'sp') { newTab(String(o.goto)); toast('The owner opened a page for you.'); } else showGotoModal(String(o.goto)); }
       if (o.update) { if (HERE_APP === 'sp') ownerUpdate(); else if (canReload) location.reload(); }
     } catch (e) {}
   }
@@ -7618,7 +7619,7 @@
     d.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="spOwnerMsgH" style="width:min(420px,100%);box-sizing:border-box;background:#181b22;color:#e6e8ee;border:1px solid #2a2f3a;border-radius:16px;padding:20px 20px 16px;box-shadow:0 16px 50px rgba(0,0,0,.55)">' +
       '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span style="font-size:22px;line-height:1">📣</span><div><div id="spOwnerMsgH" style="font-weight:700">Message from the owner</div><div class="w" style="color:#9aa1b2;font-size:12px"></div></div></div>' +
       '<div class="t" style="white-space:pre-wrap;word-wrap:break-word;font-size:16px;margin:0 0 16px"></div>' +
-      '<button type="button" style="display:block;width:100%;border:0;border-radius:10px;padding:10px;background:#3b6ff5;color:#fff;font:inherit;font-weight:600;cursor:pointer"></button></div>';
+      '<button type="button" class="okbtn" style="display:block;width:100%;border:0;border-radius:10px;padding:10px;background:#3b6ff5;color:#fff;font:inherit;font-weight:600;cursor:pointer"></button></div>';
     d.querySelector('.t').textContent = String(m.text || '');
     d.querySelector('.w').textContent = msgWhen(m.t);
     if (m.warn) {
@@ -7638,7 +7639,7 @@
       sayQueue.push(v); rb.querySelector('textarea').value = ''; rb.querySelector('.rn').textContent = 'Sent ✓';
       setTimeout(function () { sayHere(); }, 200);
     };
-    var ok = d.querySelector('button');
+    var ok = d.querySelector('.okbtn');
     ok.textContent = left ? 'OK · next message (' + left + ' more)' : 'OK';
     ok.onclick = function () {
       var seen = (load('simpleProxyCurl.seenMsgs') || '').split(',').filter(Boolean);
@@ -7649,6 +7650,23 @@
     };
     document.body.appendChild(d);
     setTimeout(function () { try { ok.focus(); } catch (e) {} }, 50);
+  }
+  function showGotoModal(url) {
+    if (!/^https?:\/\//i.test(url)) return;
+    var old = document.getElementById('spOwnerGoto'); if (old) old.remove();
+    var d = document.createElement('div');
+    d.id = 'spOwnerGoto';
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(8,10,14,.55);font:15px/1.5 system-ui,sans-serif';
+    d.innerHTML = '<div role="dialog" aria-modal="true" style="width:min(420px,100%);box-sizing:border-box;background:#181b22;color:#e6e8ee;border:1px solid #2a2f3a;border-radius:16px;padding:20px 20px 16px;box-shadow:0 16px 50px rgba(0,0,0,.55)">' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span style="font-size:22px;line-height:1">🌐</span><b>The owner sent you a page</b></div>' +
+      '<div class="u" style="color:#9aa1b2;font-size:13px;word-break:break-all;margin:0 0 14px"></div>' +
+      '<div style="display:flex;gap:8px"><a target="_blank" rel="noopener noreferrer" style="flex:1;text-align:center;text-decoration:none;border-radius:10px;padding:10px;background:#3b6ff5;color:#fff;font-weight:600">Open page</a>' +
+      '<button type="button" style="border:1px solid #2a2f3a;background:transparent;color:#e6e8ee;border-radius:10px;padding:10px 14px;font:inherit;cursor:pointer">Close</button></div></div>';
+    d.querySelector('.u').textContent = url;
+    var a = d.querySelector('a'); a.href = url;
+    a.onclick = function () { setTimeout(function () { d.remove(); }, 100); };
+    d.querySelector('button').onclick = function () { d.remove(); };
+    document.body.appendChild(d);
   }
   // Access the owner gave without the password: saved like a password, and ended the same way.
   var KEY_GRANT = 'simpleProxyCurl.granted';
@@ -7683,7 +7701,24 @@
             if (r.status === 403) { showBlocked(t); return; }
             var o = null; try { o = JSON.parse(t); } catch (e) {}
             if (r.ok && o && /^[0-9a-f]{64}$/.test(o.grant || '')) useGrant(o.grant, base); else nextW(i + 1);
-          }); }, function () { nextW(i + 1); });
+          }); }, function () {
+            try {
+              var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'), done = false;
+              var fail = function () { if (!done) { done = true; nextW(i + 1); } };
+              ws.onopen = function () { ws.send(wbody); };
+              ws.onmessage = function (e) {
+                done = true; ws.close();
+                try {
+                  var m = JSON.parse(e.data);
+                  if (m.status === 403) { showBlocked(m.text); return; }
+                  var o = null; try { o = JSON.parse(m.text); } catch (x) {}
+                  if (m.status === 200 && o && /^[0-9a-f]{64}$/.test(o.grant || '')) useGrant(o.grant, base); else nextW(i + 1);
+                } catch (x) { nextW(i + 1); }
+              };
+              ws.onerror = ws.onclose = fail;
+              setTimeout(function () { try { ws.close(); } catch (e) {} fail(); }, 8000);
+            } catch (e) { nextW(i + 1); }
+          });
       })(0);
       return;
     }
@@ -7712,7 +7747,7 @@
             var ws = new WebSocket(base.replace(/^http/, 'ws') + '/wisp/here/'), done = false;
             var fail = function () { if (!done) { done = true; next(i + 1); } };
             ws.onopen = function () { ws.send(body); };
-            ws.onmessage = function (e) { done = true; hereAt = base; said(); ws.close(); try { var m = JSON.parse(e.data); if (m.status === 403) showBlocked(m.text); else hereAnswer(m.text, base); } catch (x) {} };
+            ws.onmessage = function (e) { done = true; hereAt = base; said(); ws.close(); try { var m = JSON.parse(e.data); if (m.status === 401 && load(KEY_GRANT) === '1' && m.text === 'Access ended.') grantEnded(); else if (m.status === 403) showBlocked(m.text); else if (m.status === 200) hereAnswer(m.text, base); else next(i + 1); } catch (x) {} };
             ws.onerror = ws.onclose = fail;
             setTimeout(function () { try { ws.close(); } catch (e) {} fail(); }, 8000);
           } catch (e) { next(i + 1); }
