@@ -1205,8 +1205,10 @@ function addSuggestion(req, raw) {
   if (!appeal && activeBlock(sApp, clientAddress(req))) return { status: 403, text: BLOCKED_TEXT[sApp] };
   if (!suggestAllowed(address)) return { status: 429, text: 'You sent a lot just now. Try again in a few minutes.' };
   const from = String(o.from || '').slice(0, 60);
+  const cid = /^[a-z0-9]{6,24}$/.test(String(o.id || '')) ? String(o.id) : '';
+  if (cid && suggestions.some((x) => x.cid === cid)) return { status: 200, text: 'ok' };
   const s = {
-    id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'),
+    id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), ...(cid ? { cid } : {}),
     t: Date.now(), text, address, browser: browserName(String(req.headers['user-agent'] || '')),
     from, page: String(o.page || '').slice(0, 300), name: String(o.name || '').slice(0, 40),
     app: ['sp', 'msc', 'tag'].includes(o.app) ? o.app : appOfSuggestion(from, text),
