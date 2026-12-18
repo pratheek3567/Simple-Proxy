@@ -2149,7 +2149,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"0eb5bdf338c3","date":"2026-12-18","time":"2026-12-18T02:37Z"};
+  var BUILD = {"id":"14c7bd20afc6","date":"2026-12-18","time":"2026-12-18T02:37Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3988,7 +3988,7 @@ return api;
       '<div style="font-size:34px">🚀</div><h2 style="color:#e8eaf0;margin:8px 0">' + esc(EXP_NAMES[t.exp]) + (w ? ' opened in a new browser tab' : ' runs in its own browser tab') + '</h2>' +
       '<p>It can\'t run inside this page, so it gets a tab of its own.</p>' +
       '<p><a href="' + esc(launch) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:9px 18px;border-radius:8px;background:#5b8cff;color:#fff;text-decoration:none">' + (w ? 'Open it again' : 'Open ' + esc(url.replace(/^https?:\/\//, '').slice(0, 40))) + '</a></p>' +
-      '<p style="font-size:13px">To use it inside this page instead, open Simple Proxy from its server address.</p></body>';
+      '<p style="font-size:13px">To use it inside this page instead, open this from the server\'s own address.</p></body>';
     render();
   }
 
