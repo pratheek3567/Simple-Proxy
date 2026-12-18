@@ -34,6 +34,7 @@
   function ownTab() { if (!framed) return false; try { parent.postMessage({ spExp: 'own-tab' }, '*'); return true; } catch (e) { return false; } }
   function fail(text, storage) {
     if (storage && ownTab()) return;
+    if (framed) try { parent.postMessage({ spExp: 'failed', text: String(text).slice(0, 200) }, '*'); } catch (e) {}
     document.getElementById('spin').remove();
     msg.innerHTML = '<b>The experimental engine couldn’t start.</b><br><span class="bad"></span>' +
       '<br><br>Turn it off in Settings → Experimental to use the normal modes.';
@@ -93,6 +94,7 @@
     else await conn.setTransport('/x/libcurl/index.mjs', [{ wisp: relay }]);
   } catch (e) { return fail('Couldn’t connect to the relay (' + (e && e.message || e) + ').'); }
   if (useBare) console.log('Simple engine: using the Bare fallback');
+  if (framed) try { parent.postMessage({ spExp: 'transport', kind: useBare ? 'bare' : 'wisp' }, '*'); } catch (e) {}
   // The relay's connection code (libcurl) loads in the background. A page opened before it's
   // ready fails with "wasm not loaded yet", so wait until a test request gets through.
   msg.textContent = 'Loading the connection…';
@@ -150,7 +152,10 @@
       var real = href; try { real = decode(href); } catch (e) {}
       document.title = title || real;
       var key = real + '\n' + title;
-      if (key !== lastSent) { lastSent = key; parent.postMessage({ spExp: 'page', url: String(real).slice(0, 2000), title: title.slice(0, 200) }, '*'); }
+      // The engines' own error pages ("Error processing your request", "Uh oh!").
+      var bad = false; try { var bt = (w.document.body && w.document.body.innerText || '').slice(0, 300); bad = /^(Error processing your request|Uh oh!)/m.test(bt) || /^Error/.test(title); } catch (e) {}
+      key += bad ? '!' : '';
+      if (key !== lastSent) { lastSent = key; parent.postMessage({ spExp: 'page', url: String(real).slice(0, 2000), title: title.slice(0, 200), failed: bad }, '*'); }
     } catch (e) {}
   }, 700);
 })();
