@@ -85,7 +85,6 @@
   // Wisp needs a WebSocket. Where the network blocks those, Bare (ordinary requests) is used instead.
   var bareUrl = '', km = /\/wisp\/([0-9a-f]{64})\/$/.exec(relay);
   if (km) bareUrl = relay.replace(/^ws/, 'http').replace(/\/wisp\/[0-9a-f]{64}\/$/, '/bare/' + km[1] + '/');
-  else if (/\/wisp\/tag\/$/.test(relay)) bareUrl = relay.replace(/^ws/, 'http').replace(/\/wisp\/tag\/$/, '/bare/tag/');
   var wsOk = await new Promise(function (ok) {
     var s, done = function (v) { if (s) { s.onopen = s.onerror = s.onclose = null; try { s.close(); } catch (e) {} } ok(v); };
     try { s = new WebSocket(relay); } catch (e) { return ok(false); }
