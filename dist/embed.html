@@ -2168,7 +2168,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;0b80ac13675d&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T04:40Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;cc8cf3dfd9c3&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T04:55Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -4047,7 +4047,7 @@ return api;
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
     var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
-    var launch = server + '/x/#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
+    var launch = server + '/x/?n=' + Date.now().toString(36) + '#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
     // It runs right here in the tab. Where the browser won't let it (some school settings block
     // storage for other sites inside a page), the launcher says so and it gets a browser tab of its own.
     t.expLaunch = launch;
