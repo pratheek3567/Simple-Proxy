@@ -1246,7 +1246,7 @@ function suggestSocket(req, socket, head) {
 const STARTED = Date.now();
 const userData = (u) => ({
   address: u.address, browser: browserName(u.agent), first: u.first, last: Math.max(u.last, u.here || 0), connections: u.connections, online: isOnline(u), idle: u.open > 0 && !isOnline(u),
-  page: u.page || '', doing: u.doing || '', visits: u.visits || 0,
+  page: u.page || '', doing: u.doing || '', visits: u.visits || 0, ipNow: u.ipNow || '',
   clients: u.clients ? [...u.clients.values()].map((c) => ({ id: c.id, browser: browserName(c.agent), last: c.last })) : [],
   sites: [...u.sites.entries()].map(([host, x]) => ({ host, count: x.count, first: x.first, last: x.last })),
   tabs: u.tabs && Date.now() - u.tabs.t < 60000 ? u.tabs.list : [],
@@ -1293,6 +1293,7 @@ function noteHere(req, raw) {
   }
   const grant = o.app === 'sp' ? grantOf(o.key) : null;
   const u = userOf(req, map);
+  u.ipNow = rawAddress(req);   // where they are right now (the label keeps the first address)
   // Messages this page has shown (the person pressed OK): the owner sees who read them.
   if (Array.isArray(o.seen)) for (const id of o.seen.slice(0, 10)) {
     const m = messages.find((x) => x.id === String(id));
