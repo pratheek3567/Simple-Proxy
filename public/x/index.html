@@ -71,10 +71,23 @@
       'Browsers often block them in pages opened inside other pages.');
   }
   msg.textContent = 'Connecting to the relay…';
+  // Wisp needs a WebSocket. Where the network blocks those, Bare (ordinary requests) is used instead.
+  var bareUrl = '', km = /\/wisp\/([0-9a-f]{64})\/$/.exec(relay);
+  if (km) bareUrl = relay.replace(/^ws/, 'http').replace(/\/wisp\/[0-9a-f]{64}\/$/, '/bare/' + km[1] + '/');
+  var wsOk = await new Promise(function (ok) {
+    var s, done = function (v) { if (s) { s.onopen = s.onerror = s.onclose = null; try { s.close(); } catch (e) {} } ok(v); };
+    try { s = new WebSocket(relay); } catch (e) { return ok(false); }
+    s.onopen = function () { done(true); }; s.onerror = s.onclose = function () { done(false); };
+    setTimeout(function () { done(false); }, 6000);
+  });
+  var useBare = !wsOk && !!bareUrl;
+  if (p.get('b') === '1' && bareUrl) useBare = true;   // for testing
   try {
     var conn = new BareMux.BareMuxConnection('/x/baremux/worker.js');
-    await conn.setTransport('/x/libcurl/index.mjs', [{ wisp: relay }]);
+    if (useBare) await conn.setTransport('/x/bare/index.mjs', [bareUrl]);
+    else await conn.setTransport('/x/libcurl/index.mjs', [{ wisp: relay }]);
   } catch (e) { return fail('Couldn’t connect to the relay (' + (e && e.message || e) + ').'); }
+  if (useBare) console.log('Simple engine: using the Bare fallback');
   // The relay's connection code (libcurl) loads in the background. A page opened before it's
   // ready fails with "wasm not loaded yet", so wait until a test request gets through.
   msg.textContent = 'Loading the connection…';
