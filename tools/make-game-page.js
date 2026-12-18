@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const [repo, outFile, serverArg, gameArg] = process.argv.slice(2);
-const SERVER = (serverArg || 'https://simple-proxy-xsjo.onrender.com').replace(/\/+$/, '');
+const SERVER = (serverArg || 'https://simple-proxy-production-d7b6cc76.up.railway.app').replace(/\/+$/, '');
 
 const GAMES = {
   msc2: {

@@ -782,7 +782,16 @@ const BLOCKED_TEXT = {
   tag: 'The owner has blocked this computer from playing Tag.',
 };
 // A block that's still on (a timed pause ends by itself).
+// The owner can pause a whole app for everyone ({app: {t, until (0 = until resumed), text}}).
+const lockdown = {};
+function activeLockdown(app) {
+  const l = lockdown[app];
+  if (l && l.until && Date.now() >= l.until) { delete lockdown[app]; return null; }
+  return l || null;
+}
 function activeBlock(app, a) {
+  const lk = activeLockdown(app);
+  if (lk) return { t: lk.t, until: lk.until, why: 'lockdown', text: lk.text };
   const b = blocked[app] && blocked[app][a];
   if (!b) return null;
   if (b.until && Date.now() >= b.until) { delete blocked[app][a]; saveBlocked(); return null; }
@@ -963,6 +972,7 @@ function timeUp(app, address) { return !!heldText(app, address); }
 function blockedWhy(app, a) {
   const b = activeBlock(app, a);
   if (b && b.why === 'warnings') return BLOCKED_TEXT[app] + ' You were warned too many times.';
+  if (b && b.why === 'lockdown') { const m = b.until ? Math.max(1, Math.ceil((b.until - Date.now()) / 60000)) : 0; return '⏸ The owner paused this for everyone' + (m ? ' for ' + m + ' more minute' + (m === 1 ? '' : 's') : '') + '.' + (b.text ? ' ' + b.text : ''); }
   if (b && b.why === 'pause' && b.until) { const m = Math.max(1, Math.ceil((b.until - Date.now()) / 60000)); return '⏸ The owner paused this for a bit. Try again in ' + m + ' minute' + (m === 1 ? '' : 's') + '.'; }
   return BLOCKED_TEXT[app];
 }
@@ -1013,7 +1023,17 @@ function adminOp(o) {
     grantState.set(o.id, { address: String(o.address).slice(0, 100), untilMin: min ? Math.round(Date.now() / 60000) + min : 0, useMin: use, usedMs: 0, t: Date.now() });
     saveGrants(); return;
   }
-  if (o.op === 'ungrant' && o.address) { for (const st of grantState.values()) if (st.address === String(o.address)) st.revoked = true; saveGrants(); return; }
+  if (o.op === 'ungrant' && (o.address || Array.isArray(o.ids))) {
+    const ids = Array.isArray(o.ids) ? o.ids.map(String) : [];
+    for (const [id, st] of grantState) if ((o.address && st.address === String(o.address)) || ids.includes(id)) st.revoked = true;
+    saveGrants(); return;
+  }
+  if (o.op === 'lockdown' && BLOCK_APPS.includes(o.app)) {
+    const m = Math.round(Number(o.minutes) || 0);
+    if (!m) delete lockdown[o.app];
+    else lockdown[o.app] = { t: Date.now(), until: m > 0 ? Date.now() + Math.min(m, 10080) * 60000 : 0, text: String(o.text || '').slice(0, 200) };
+    return;
+  }
   if (o.op === 'clearmsgs' && BLOCK_APPS.includes(o.app)) {
     const a = String(o.address || '');
     messages = messages.filter((m) => a
@@ -1244,7 +1264,7 @@ function adminData() {
     // The last 8 days, for the reports: minutes and the top sites by minutes.
     usage: Object.fromEntries(BLOCK_APPS.map((a) => [a, Object.fromEntries(Object.entries(usageDays[a]).map(([k, days]) => [k, Object.fromEntries(Object.entries(days).map(([d, t]) => [d, {
       minutes: Math.round(t.ms / 60000), sites: Object.entries(t.sites || {}).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([h, ms]) => [h, Math.round(ms / 60000)]) }]))]))])),
-    warns, warnMax, attempts,
+    warns, warnMax, attempts, lockdown: Object.fromEntries(BLOCK_APPS.map((a) => [a, activeLockdown(a)]).filter((x) => x[1])),
     grants: [...grantState.entries()].map(([id, st]) => ({ id, address: st.address, until: st.untilMin * 60000, use: st.useMin, used: Math.round(st.usedMs / 60000), revoked: !!st.revoked, t: st.t })),
   };
 }
