@@ -2080,9 +2080,8 @@ return api;
                  : fetch(o + '/__proxy/health', { cache: 'no-store' }).then(function (r) { return r.ok ? '' : OFFLINE; }, function () { return OFFLINE; });
   }
   function serverName(s) {
-    if (s === SERVERS[0]) return 'Render (main server)';
-    if (s === SERVERS[1]) return 'Fly.io (backup server)';
-    if (s === SERVERS[2]) return 'Railway (backup server)';
+    if (s === SERVERS[0]) return 'Railway (main server)';
+    if (s === SERVERS[1]) return 'Render (backup server)';
     return s ? s.replace(/^https?:\/\//, '') : 'No server';
   }
   // Switch to another of your servers in place (same password).
@@ -3524,9 +3523,13 @@ return api;
   });
   document.addEventListener('click', function (e) { var p = $('speedPanel'); if (!p.hidden && !p.contains(e.target) && e.target !== $('badge')) p.hidden = true; });
   function openExp(t, url) {
-    ++t.navId;
+    var id = ++t.navId;
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
+    // Check the servers first (like the other modes), so a server that's down isn't used.
+    Promise.resolve(ensureServer()).then(function () { if (t.navId === id) launchExp(t, url); }, function () { if (t.navId === id) launchExp(t, url); });
+  }
+  function launchExp(t, url) {
     var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
     var launch = server + '/x/?n=' + Date.now().toString(36) + '#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
     // It runs right here in the tab. Where the browser won't let it (some school settings block
