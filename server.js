@@ -1549,6 +1549,24 @@ function gameRelay(req, socket, head) {
   wisp.routeRequest(req, socket, head);
 }
 
+// A relay that only reaches taggame.io (and the font and script sites its pages use), with no
+// password. The engine launcher on this server uses it to show taggame.io inside a page.
+const TAG_HOSTS = /(^|\.)(taggame\.io|fonts\.googleapis\.com|fonts\.gstatic\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com|ajax\.googleapis\.com)$/i;
+const tagHostOk = (h) => TAG_HOSTS.test(String(h || ''));
+const tagSockets = new WeakSet();
+function tagRelay(req, socket, head) {
+  if (!wisp) return socket.destroy();
+  // Only the launcher on this server's own address may use it.
+  let same = false; try { same = new URL(String(req.headers.origin || '')).host === String(req.headers.host || ''); } catch { /* not ours */ }
+  if (!same) return refuse(socket, 403, 'Forbidden');
+  if (isBlocked('tag', req)) return refuse(socket, 403, 'Blocked');
+  const u = userOf(req, appUsage.tag);
+  track(u, socket);
+  socketUser.set(socket, u);
+  tagSockets.add(socket);
+  wisp.routeRequest(req, socket, head);
+}
+
 // Streams one of the game's files: the page sends {url}; the answer is a text message with the
 // status and headers, the file in binary messages, then {end:true}. The server does the HTTPS
 // work, so a 40 MB file doesn't have to be decrypted inside the page.
@@ -1689,6 +1707,9 @@ try {
     } catch { /* not counted */ }
     const made = create.apply(this, arguments);
     // The public game relay only goes to the game's own sites.
+    if (tagSockets.has(sock) && !tagHostOk(hostname)) {
+      this.close_stream(id, 0x48 /* host blocked */, true).catch(() => {});
+    }
     if (gameSockets.has(sock) && !gameHostOk(hostname)) {
       console.log('game relay refused', String(hostname).slice(0, 100));
       this.close_stream(id, 0x48 /* host blocked */, true).catch(() => {});
@@ -1822,6 +1843,7 @@ function handleUpgrade(req, socket, head) {
   if (req.url.split('?')[0] === '/wisp/help/') return helpSocket(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/game/') return gameRelay(req, socket, head);
   if (req.url.split('?')[0] === '/wisp/gamefile/') return gameFile(req, socket, head);
+  if (req.url.split('?')[0] === '/wisp/tag/') return tagRelay(req, socket, head);
   if (req.url.startsWith('/bare/')) { const why = bareGate(req); if (why) return refuse(socket, 403, why); return bare.routeUpgrade(req, socket, head); }
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
   // password) also works, for browsers where the file can't ask for a ticket.
