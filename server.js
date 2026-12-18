@@ -587,7 +587,7 @@ async function handleRequest(req, res) {
 
   if (!isLoggedIn(req)) {
     // Show the login page here and come back to this address afterwards.
-    if (req.method === 'GET' && (pathname === '/' || pathname === '/go' || req.url.startsWith(PREFIX))) {
+    if (req.method === 'GET' && (pathname === '/' || pathname === '/app' || pathname === '/go' || req.url.startsWith(PREFIX))) {
       return sendText(res, 200, loginPage(req.url), 'text/html; charset=utf-8');
     }
     res.writeHead(303, { location: '/' });
@@ -595,6 +595,8 @@ async function handleRequest(req, res) {
   }
 
   if (pathname === '/') return sendText(res, 200, INDEX_HTML, 'text/html; charset=utf-8');
+  // The full app, served from here, so the Ultraviolet and Scramjet engines can run inside it.
+  if (pathname === '/app') { const f = appFile('index.html'); return f ? sendText(res, 200, f, 'text/html; charset=utf-8') : sendText(res, 404, 'Not found'); }
   if (pathname === '/go') return handleGo(req, res);
   if (pathname === '/__proxy/logout') {
     res.writeHead(303, {

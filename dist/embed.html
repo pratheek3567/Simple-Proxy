@@ -2149,7 +2149,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;14c7bd20afc6&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T02:37Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;f8b9ad63b7e9&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T03:02Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3988,7 +3988,7 @@ return api;
       '&lt;div style=&quot;font-size:34px&quot;&gt;🚀&lt;/div&gt;&lt;h2 style=&quot;color:#e8eaf0;margin:8px 0&quot;&gt;' + esc(EXP_NAMES[t.exp]) + (w ? ' opened in a new browser tab' : ' runs in its own browser tab') + '&lt;/h2&gt;' +
       '&lt;p&gt;It can\'t run inside this page, so it gets a tab of its own.&lt;/p&gt;' +
       '&lt;p&gt;&lt;a href=&quot;' + esc(launch) + '&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot; style=&quot;display:inline-block;margin-top:8px;padding:9px 18px;border-radius:8px;background:#5b8cff;color:#fff;text-decoration:none&quot;&gt;' + (w ? 'Open it again' : 'Open ' + esc(url.replace(/^https?:\/\//, '').slice(0, 40))) + '&lt;/a&gt;&lt;/p&gt;' +
-      '&lt;p style=&quot;font-size:13px&quot;&gt;To use it inside this page instead, open this from the server\'s own address.&lt;/p&gt;&lt;/body&gt;';
+      '&lt;p style=&quot;font-size:13px;margin-top:22px&quot;&gt;Want it inside the page, with your tabs?&lt;br&gt;&lt;a href=&quot;' + esc(server + '/app') + '&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot; style=&quot;color:#8fb0ff&quot;&gt;Open this app from the server&lt;/a&gt; (log in once there). Ultraviolet and Scramjet then run right in the page.&lt;/p&gt;&lt;/body&gt;';
     render();
   }
 
