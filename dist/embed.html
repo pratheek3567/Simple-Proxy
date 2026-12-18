@@ -2185,7 +2185,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;7259877016f6&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T06:04Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;8d3b7c037e89&quot;,&quot;date&quot;:&quot;2026-12-18&quot;,&quot;time&quot;:&quot;2026-12-18T06:10Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3476,7 +3476,7 @@ return api;
   // 'curl-js' (Private mode with the page's scripts, sealed off from this file).
   function frameFor(t, kind) {
     discardParked(t);
-    var want = kind || (t.mode === 'server' ? 'server' : runScripts ? 'curl-js' : 'curl');
+    var want = kind || (t.mode === 'server' ? (t.exp ? 'exp' : 'server') : runScripts ? 'curl-js' : 'curl');
     if (want === 'curl-js' &amp;&amp; bootKind === 'srcdoc') want = 'curl-js-srcdoc';
     if (t.frame &amp;&amp; t.frame.dataset.kind === want) return t.frame;
     if (t.frame) { closeDoc(t); t.frame.remove(); }
@@ -3491,6 +3491,12 @@ return api;
       f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad; storage-access');
       f.setAttribute('allowfullscreen', '');
       f.addEventListener('load', function () { setLoading(t, ''); });
+    } else if (want === 'exp') {
+      // Ultraviolet / Scramjet: no sandbox. They run on the server's own address, so they can't
+      // reach this file anyway, and Chrome refuses parts of them inside a sandboxed frame
+      // (&quot;This page has been blocked by Chrome&quot;).
+      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad; storage-access');
+      f.setAttribute('allowfullscreen', '');
     } else if (want === 'curl-js') {
       // No allow-same-origin: the page gets a blank origin of its own, so its
       // scripts can't reach this file, its settings or other tabs.
@@ -4148,6 +4154,7 @@ return api;
     Promise.resolve(ensureServer()).then(function () { if (t.navId === id) launchExp(t, url); }, function () { if (t.navId === id) launchExp(t, url); });
   }
   function launchExp(t, url) {
+    frameFor(t);
     var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
     var launch = server + '/x/?n=' + Date.now().toString(36) + '#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
     // It runs right here in the tab. Where the browser won't let it (some school settings block
@@ -4155,6 +4162,14 @@ return api;
     t.expLaunch = launch;
     t.frame.removeAttribute('srcdoc');
     t.frame.src = launch;
+    // The engine page says hello as soon as it loads. Nothing after a while: the browser, an
+    // extension or a network filter blocked it (Chrome then shows &quot;This page has been blocked&quot;).
+    var my = t.navId; t.expHello = false;
+    setTimeout(function () {
+      if (t.navId !== my || t.expHello || !t.exp) return;
+      setLoading(t, '');
+      offerOthers(t, url, t.exp, EXP_NAMES[t.exp] + &quot; didn't load here. Something on this computer (an extension, antivirus or a school filter) may be blocking &quot; + serverName(server).replace(/ \(.*\)$/, '') + &quot;'s engine pages.&quot;);
+    }, 12000);
     render();
   }
   function expOwnTab(t) {
@@ -4173,9 +4188,11 @@ return api;
   // The engine launcher tells this page when it can't start inside a frame.
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (!d || ['own-tab', 'page', 'failed', 'transport'].indexOf(d.spExp) &lt; 0) return;
+    if (!d || ['hello', 'own-tab', 'page', 'failed', 'transport'].indexOf(d.spExp) &lt; 0) return;
     var t = tabs.find(function (x) { return x.frame &amp;&amp; x.frame.contentWindow === e.source; });
     if (!t || !t.exp) return;
+    t.expHello = true;
+    if (d.spExp === 'hello') return;
     if (d.spExp === 'own-tab') return expOwnTab(t);
     if (d.spExp === 'transport') { t.transport = d.kind === 'bare' ? 'bare' : 'wisp'; drawSpeed(); return; }
     if (d.spExp === 'failed') { setLoading(t, ''); offerOthers(t, t.url, t.exp, d.text); return; }
