@@ -28,7 +28,12 @@
 <script>
 (async function () {
   var msg = document.getElementById('msg');
-  function fail(text) {
+  // Inside a page from another site, some browsers block what the engine needs: ask that page
+  // to open it in a tab of its own instead.
+  var framed = false; try { framed = window.top !== window; } catch (e) { framed = true; }
+  function ownTab() { if (!framed) return false; try { parent.postMessage({ spExp: 'own-tab' }, '*'); return true; } catch (e) { return false; } }
+  function fail(text, storage) {
+    if (storage && ownTab()) return;
     document.getElementById('spin').remove();
     msg.innerHTML = '<b>The experimental engine couldn’t start.</b><br><span class="bad"></span>' +
       '<br><br>Turn it off in Settings → Experimental to use the normal modes.';
@@ -39,7 +44,7 @@
   history.replaceState(null, '', location.pathname);   // the relay key leaves the address bar
   if (!relay || !url || (engine !== 'uv' && engine !== 'scramjet')) return fail('This page was opened without a page to show.');
   if (!/^wss?:\/\//.test(relay) || !/^https?:\/\//.test(url)) return fail('That address isn’t valid.');
-  if (!('serviceWorker' in navigator)) return fail('This browser blocks service workers here, and the engine needs one.');
+  if (!('serviceWorker' in navigator)) return fail('This browser blocks service workers here, and the engine needs one.', true);
   // Scramjet's storage, with the tables it needs. An earlier start can leave it empty
   // (then Scramjet can't start), so an empty one is replaced.
   if (engine === 'scramjet') {
@@ -60,7 +65,7 @@
         await new Promise(function (ok) { var d = indexedDB.deleteDatabase('$scramjet'); d.onsuccess = d.onerror = d.onblocked = ok; });
         (await openDb()).close();
       }
-    } catch (e) { return fail('This browser blocked the storage Scramjet needs (' + (e && e.message || e) + ').'); }
+    } catch (e) { return fail('This browser blocked the storage Scramjet needs (' + (e && e.message || e) + ').', true); }
   }
   msg.textContent = 'Starting the service worker…';
   try {
@@ -68,7 +73,7 @@
     await navigator.serviceWorker.ready;
   } catch (e) {
     return fail('The browser didn’t allow its service worker (' + (e && e.message || e) + '). ' +
-      'Browsers often block them in pages opened inside other pages.');
+      'Browsers often block them in pages opened inside other pages.', true);
   }
   msg.textContent = 'Connecting to the relay…';
   // Wisp needs a WebSocket. Where the network blocks those, Bare (ordinary requests) is used instead.
@@ -101,7 +106,7 @@
       else await new Promise(function (ok) { setTimeout(ok, 250); });
     }
   }
-  if (!ready) return fail('The connection didn’t finish loading (' + lastErr + '). Reload to try again.');
+  if (!ready) return fail('The connection didn’t finish loading (' + lastErr + '). Reload to try again.', true);
   var dest;
   msg.textContent = 'Getting ' + (engine === 'uv' ? 'Ultraviolet' : 'Scramjet') + ' ready…';
   if (engine === 'scramjet') {
@@ -115,7 +120,39 @@
     dest = __uv$config.prefix + __uv$config.encodeUrl(url);
   }
   msg.textContent = 'Opening the page…';
-  location.replace(dest);
+  // Inside another site's page the browser keeps this launcher's connection apart from the
+  // pages it opens, so each new page would have nothing to reach the relay through. There the
+  // launcher stays and shows the site in a frame of its own (it answers for every page).
+  var crossParent = false;
+  if (framed) { try { void parent.location.href; } catch (e) { crossParent = true; } }
+  if (!crossParent) { location.replace(dest); return; }
+  var decode = function (href) {
+    var pre = engine === 'scramjet' ? '/x/scram/service/' : __uv$config.prefix, i = href.indexOf(pre);
+    if (i < 0) return href;
+    var rest = href.slice(i + pre.length);
+    if (engine === 'scramjet') { try { return sj.decodeUrl(href); } catch (e) { return decodeURIComponent(rest); } }
+    return __uv$config.decodeUrl(rest);
+  };
+  document.body.innerHTML = '';
+  document.body.style.cssText = 'margin:0;padding:0;display:block;overflow:hidden;background:#fff';
+  var fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
+  fr.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad');
+  fr.setAttribute('allowfullscreen', '');
+  fr.src = dest;
+  document.body.appendChild(fr);
+  // The page's real address and title, for the Simple Proxy address bar and tab.
+  var lastSent = '';
+  setInterval(function () {
+    try {
+      var w = fr.contentWindow, href = w.location.href, title = w.document.title || '';
+      if (href === 'about:blank') return;
+      var real = href; try { real = decode(href); } catch (e) {}
+      document.title = title || real;
+      var key = real + '\n' + title;
+      if (key !== lastSent) { lastSent = key; parent.postMessage({ spExp: 'page', url: String(real).slice(0, 2000), title: title.slice(0, 200) }, '*'); }
+    } catch (e) {}
+  }, 700);
 })();
 </script>
 </body>
