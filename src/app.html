@@ -94,6 +94,20 @@
     background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; }
   #fullBlocked[hidden] { display:none; }
+  #tryBar { position:fixed; left:50%; top:62px; transform:translateX(-50%); z-index:61; max-width:600px; width:calc(100% - 32px);
+    background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
+    box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #tryBar[hidden], #speedPanel[hidden] { display:none; }
+  #tryBar .grow { flex:1; min-width:180px; }
+  #tryBar .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  #tryBar button { white-space:nowrap; }
+  #speedPanel { position:fixed; right:10px; top:58px; z-index:62; width:300px; max-width:calc(100% - 20px); background:var(--card); color:var(--text);
+    border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.5; box-shadow:0 8px 30px rgba(0,0,0,.45); }
+  #speedPanel table { width:100%; border-collapse:collapse; margin:6px 0 10px; }
+  #speedPanel td { padding:3px 0; vertical-align:top; }
+  #speedPanel td:first-child { color:var(--muted); width:42%; padding-right:8px; }
+  #speedPanel .good { color:#3ecf8e; } #speedPanel .ok { color:#f0b44c; } #speedPanel .slow { color:#ff7a7a; }
+  #badge { cursor:pointer; }
   #fullBlocked .grow { flex:1; }
   #fullBlocked button { white-space:nowrap; }
   .bar button.icon:hover { background:var(--hover); color:var(--text); filter:none; }
@@ -373,6 +387,9 @@
 <div id="blackout" tabindex="-1" hidden></div>
 <div class="toast" id="toast" hidden></div>
 <div id="tabMenu" role="menu" hidden></div>
+<div id="tryBar" role="alert" hidden><div class="grow"><b id="tryTitle">This page didn't load.</b><br><span id="tryText">Another way of loading it may work:</span></div>
+  <div class="btns" id="tryBtns"></div><button type="button" class="ghost" id="tryX" aria-label="Close">&#215;</button></div>
+<div id="speedPanel" role="dialog" aria-label="Connection" hidden></div>
 <div id="fullBlocked" role="alert" hidden><div class="grow"><b>Full mode is blocked on this computer.</b><br>"This page has been blocked by Chrome" means a setting or extension on this computer (usually from a school or work) stops your server's pages from opening inside this file. Your server is fine, and this page can't change that setting. Private mode loads pages a different way and usually still works.</div>
   <button type="button" id="fullBlockedGo">Open in Private mode</button><button type="button" class="ghost" id="fullBlockedX" aria-label="Close">&#215;</button></div>
 <div id="stage">
@@ -1923,6 +1940,7 @@
 
   function switchTo(t) {
     closeSettings();
+    if (tryFor && tryFor.t !== t) hideTry();
     activeId = t.id;
     tabs.forEach(function (x) {
       x.el.classList.toggle('active', x === t);
@@ -2375,6 +2393,7 @@
   // Opens an address or search in the active tab.
   function open(input) {
     if (!input || !input.trim()) return;
+    hideTry();
     var isSearch = !/^https?:\/\//i.test(input.trim()) && !looksLikeAddress(input.trim());
     if (isSearch && LIMITS && LIMITS.search === false) { toast('The owner turned off searching for you. Type a web address instead.'); noteTried('searched: ' + input.trim().slice(0, 60)); return; }
     if (isSearch && !engineOk(engine)) { var okE = Object.keys(ENGINES).filter(engineOk)[0]; if (okE) { engine = okE; $('engine').value = engine; } }
@@ -2520,6 +2539,86 @@
   // the server's relay. The relay address (with the password key) goes in the # part,
   // which the browser never sends to a server; the launcher removes it straight away.
   var EXP_NAMES = { scramjet: 'Scramjet', uv: 'Ultraviolet' };
+
+  // When a page fails in one way of loading, offer the others (Private, Full, Ultraviolet, Scramjet).
+  var WAYS = [['curl', 'Private mode'], ['server', 'Full mode'], ['uv', 'Ultraviolet'], ['scramjet', 'Scramjet']];
+  var tryFor = null;
+  function hideTry() { tryFor = null; $('tryBar').hidden = true; }
+  function wayOf(t) { return t.exp ? t.exp : t.mode === 'server' ? 'server' : 'curl'; }
+  function offerOthers(t, url, failed, why) {
+    if (!t || !url || !/^https?:\/\//i.test(url) || t.id !== activeId) return;
+    var ways = WAYS.filter(function (w) {
+      if (w[0] === failed) return false;
+      if (w[0] !== 'curl' && !server) return false;
+      if (w[0] === 'server' && LIMITS && LIMITS.full === false) return false;
+      if ((w[0] === 'uv' || w[0] === 'scramjet') && limitOff('exp')) return false;
+      return true;
+    });
+    if (!ways.length) return;
+    tryFor = { t: t, url: url };
+    var name = (WAYS.filter(function (w) { return w[0] === failed; })[0] || ['', 'This mode'])[1];
+    $('tryTitle').textContent = hostOf(url).replace(/^www\./, '') + " didn't load in " + name + '.';
+    $('tryText').textContent = (why ? String(why).slice(0, 120) + ' ' : '') + 'Try another way:';
+    var box = $('tryBtns'); box.textContent = '';
+    ways.forEach(function (w, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = w[1];
+      if (i) b.className = 'ghost';
+      b.onclick = function () { var f = tryFor; hideTry(); if (f && tabs.indexOf(f.t) >= 0) openIn(f.t, f.url, w[0]); };
+      box.appendChild(b);
+    });
+    $('tryBar').hidden = false;
+  }
+  $('tryX').addEventListener('click', hideTry);
+  // Opens the address in this tab the chosen way. (Settings stay as they are: this is just for this tab.)
+  function openIn(t, url, way) {
+    if (t.id !== activeId) switchTo(t);
+    t.transport = '';
+    if (way === 'curl') { t.mode = 'curl'; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }
+    t.mode = 'server'; t.exp = way === 'server' ? null : way;
+    frameFor(t); render();
+    openServer(t, url);
+  }
+
+  // The connection panel (click the mode badge): server, way of loading, route and speed.
+  var speedTimes = null;
+  function speedClass(ms) { return ms < 150 ? 'good' : ms < 400 ? 'ok' : 'slow'; }
+  function drawSpeed() {
+    var p = $('speedPanel'); if (p.hidden) return;
+    var t = active(), way = t ? wayOf(t) : 'curl';
+    var route = way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type === 'socks' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost() : 'Wisp relay ' + relayHost() + ' (encrypted in this tab)')
+      : way === 'server' ? 'The server loads and rewrites each page'
+      : t.transport === 'bare' ? 'Bare (ordinary requests: this network blocks live connections)'
+      : t.transport === 'wisp' ? 'Wisp (one live connection)' : 'Wisp, or Bare where live connections are blocked';
+    var rows = [
+      ['Server', server ? serverName(server) + '<br><span style="color:var(--muted);font-size:12px">' + esc(server.replace(/^https?:\/\//, '')) + '</span>' : 'None'],
+      ['This tab loads with', esc((WAYS.filter(function (w) { return w[0] === way; })[0] || ['', ''])[1])],
+      ['Route', esc(route)],
+      ['Server answers in', speedTimes ? (speedTimes.ms == null ? '<span class="slow">Not answering</span>' : '<span class="' + speedClass(speedTimes.ms) + '">' + speedTimes.ms + ' ms</span> (best of 3)') : 'Checking…'],
+    ];
+    var others = serverSpeeds();
+    p.innerHTML = '<b>Connection</b><table>' + rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</table>' +
+      (others ? '<div style="color:var(--muted);font-size:12px;margin-bottom:8px">' + esc(others.trim()) + '</div>' : '') +
+      '<button type="button" id="speedAgain">Test again</button> <button type="button" class="ghost" id="speedClose">Close</button>';
+    $('speedAgain').onclick = measureSpeed;
+    $('speedClose').onclick = function () { p.hidden = true; };
+  }
+  function measureSpeed() {
+    speedTimes = null; drawSpeed();
+    if (!server) { speedTimes = { ms: null }; drawSpeed(); return; }
+    var best = null, n = 0;
+    (function one() {
+      var s = performance.now();
+      fetch(server + '/__proxy/health?s=' + Date.now(), { cache: 'no-store', credentials: 'omit' })
+        .then(function (r) { if (r.ok) { var ms = Math.round(performance.now() - s); if (best == null || ms < best) best = ms; } }, function () {})
+        .then(function () { if (++n < 3) one(); else { speedTimes = { ms: best }; drawSpeed(); } });
+    })();
+  }
+  $('badge').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var p = $('speedPanel'); p.hidden = !p.hidden;
+    if (!p.hidden) measureSpeed();
+  });
+  document.addEventListener('click', function (e) { var p = $('speedPanel'); if (!p.hidden && !p.contains(e.target) && e.target !== $('badge')) p.hidden = true; });
   function openExp(t, url) {
     ++t.navId;
     t.url = url; t.title = ''; t.expect = null;
@@ -2549,10 +2648,13 @@
   // The engine launcher tells this page when it can't start inside a frame.
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (!d || (d.spExp !== 'own-tab' && d.spExp !== 'page')) return;
+    if (!d || ['own-tab', 'page', 'failed', 'transport'].indexOf(d.spExp) < 0) return;
     var t = tabs.find(function (x) { return x.frame && x.frame.contentWindow === e.source; });
     if (!t || !t.exp) return;
     if (d.spExp === 'own-tab') return expOwnTab(t);
+    if (d.spExp === 'transport') { t.transport = d.kind === 'bare' ? 'bare' : 'wisp'; drawSpeed(); return; }
+    if (d.spExp === 'failed') { setLoading(t, ''); offerOthers(t, t.url, t.exp, d.text); return; }
+    if (d.failed) offerOthers(t, String(d.url || t.url), t.exp, 'The site sent an error page.');
     // Where the engine's page went (a link clicked in it): show it in the bar and on the tab.
     var u = String(d.url || ''); if (!/^https?:\/\//i.test(u)) return;
     t.loading = '';
@@ -2582,6 +2684,7 @@
     if (!d || typeof d !== 'object') return;
     if (e.origin === server) { var heard = tabForWindow(e.source); if (heard) heard.heardNav = heard.navId; }
     if (d.type === 'simple-proxy:key' && e.origin === server) { handleKey(d); return; }
+    if (d.type === 'simple-proxy:failed' && e.origin === server) { var xt = tabForWindow(e.source); if (xt && !xt.exp) offerOthers(xt, xt.url, 'server', d.text); return; }
     if (d.type === 'simple-proxy:note' && e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
     if (d.type === 'simple-proxy:found' && e.origin === server) { var ft = tabForWindow(e.source); if (ft && ft.id === activeId) drawFound(d.r); return; }
     if (e.origin !== server || d.type !== 'simple-proxy:location') return;
@@ -2735,6 +2838,7 @@
       renderMessage(t, "Couldn't load that page",
         (err && err.message ? err.message : String(err)) +
         '. If this keeps happening, check the server and password with "Change server" in Settings (Alt+S) → Technical.');
+      offerOthers(t, t.url || (req && req.url), 'curl', err && err.message);
     } finally {
       clearTimeout(slow);
       if (my === t.navId) setLoading(t, '');

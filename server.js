@@ -348,7 +348,7 @@ function errorPage(res, status, message) {
   sendText(res, status, `<!DOCTYPE html><meta charset="utf-8"><title>Proxy error</title>
 <body style="font-family:system-ui;max-width:640px;margin:15vh auto;padding:0 20px;color:#222">
 <h1 style="font-size:22px">Couldn't load that page</h1><p>${safe}</p><p><a href="/">Back to the proxy home page</a></p>
-<script>try { if (parent !== window) parent.postMessage({ type: 'simple-proxy:hello' }, '*'); } catch (e) {}</script></body>`,
+<script>try { if (parent !== window) { parent.postMessage({ type: 'simple-proxy:hello' }, '*'); parent.postMessage({ type: 'simple-proxy:failed', text: document.querySelector('p').textContent }, '*'); } } catch (e) {}</script></body>`,
   'text/html; charset=utf-8');
 }
 
