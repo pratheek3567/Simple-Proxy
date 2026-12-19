@@ -5566,7 +5566,8 @@ return api;
     var base = opts.base || '';
     var n = code.length, i = 0, last = 0, out = [];
     var prev = null, prev2 = null;            // the last two tokens: { t: type, v: value, closed: kind }
-    var stack = [];                           // 'o' object, 'b' block, '(' / 'c' (if/while/for), '[', '`'
+    var stack = [];                           // 'o' object, 'b' block, 'k' class body, '(' / 'c' (if/while/for), '[', '`'
+    var classAt = -1;                         // after the word class: the depth its body's { opens at
     var usesMeta = false, jump = 0;
     var REGEX_AFTER = ' return typeof instanceof in of new delete void throw case do else yield await extends ';
     var OBJECT_AFTER = ' return typeof case yield await in of void delete throw var let const ';
@@ -5627,7 +5628,7 @@ return api;
       if (!prev) return true;
       if (prev.t === 'p') {
         if (prev.v === ')') return prev.closed === 'c';
-        if (prev.v === '}') return prev.closed === 'b';
+        if (prev.v === '}') return prev.closed === 'b' || prev.closed === 'k';
         return !(prev.v === ']' || prev.v === '++' || prev.v === '--');
       }
       if (prev.t === 'id') return REGEX_AFTER.indexOf(' ' + prev.v + ' ') > -1;
@@ -5651,6 +5652,7 @@ return api;
     function onIdent(v, s, e) {
       var pv = prev && prev.t === 'p' ? prev.v : null;
       var member = pv === '.' || pv === '?.';
+      if (v === 'class' && !member) classAt = stack.length;
       if (v === 'location' || v === 'top') {
         if (member) {
           if (v === 'location') edit(s, e, '__sp$location');
@@ -5667,7 +5669,9 @@ return api;
         }
         if (pv === '{' || pv === ';' || pv === '}') {
           if (nx === '(') return;                                                     // a class method
-          if (v === 'top' && nx === '=' && code.charAt(j + 1) !== '=') return;        // a class field
+          // A class field (class A { top = 0 }). Only right inside a class body: in a method,
+          // "top = +top" sets the method's own variable (renamed with the rest of them).
+          if (v === 'top' && nx === '=' && code.charAt(j + 1) !== '=' && stack[stack.length - 1] === 'k') return;
         }
         edit(s, e, '__sp$' + v);
         return;
@@ -5753,7 +5757,7 @@ return api;
         else if (c === 124 && c2 === 124) { pv2 = '||'; i += 2; }
         else { pv2 = code.charAt(i); i++; }
         tok = { t: 'p', v: pv2 };
-        if (pv2 === '{') stack.push(braceKind());
+        if (pv2 === '{') { if (classAt === stack.length) { stack.push('k'); classAt = -1; } else stack.push(braceKind()); }
         else if (pv2 === '(') stack.push(prev && prev.t === 'id' && /^(if|while|for|with)$/.test(prev.v) ? 'c' : '(');
         else if (pv2 === '[') stack.push('[');
         else if (pv2 === ')' || pv2 === ']') tok.closed = stack.pop();
