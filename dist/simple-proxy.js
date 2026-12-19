@@ -5,7 +5,7 @@
  *   <script src="https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/dist/simple-proxy.js"></script>
  * The app is MIT licensed; libcurl.js, included below, is LGPL-3.0-or-later.
  */
-/* libcurl.js 0.7.5, unmodified. LGPL-3.0-or-later. Source and license: https://github.com/ading2210/libcurl.js */
+/* libcurl.js 0.7.5, with one small patch (bad response header values no longer hang a request; see create_response). LGPL-3.0-or-later. Source and license: https://github.com/ading2210/libcurl.js */
 /*
 ading2210/libcurl.js - A port of libcurl to WASM for the browser.
 Copyright (C) 2024 ading2210
@@ -861,8 +861,12 @@ Several C libraries are used, and their licenses are listed below:
       let body_ptr = null; 
 
       let headers_callback = (stream) => {
-        let response_json = c_func_str(_http_get_info, [http_handle]);
-        let response = this.constructor.create_response(stream, JSON.parse(response_json));
+        let response;
+        try {
+          let response_json = c_func_str(_http_get_info, [http_handle]);
+          response = this.constructor.create_response(stream, JSON.parse(response_json));
+        }
+        catch (e) { reject(e); return; }
         
         if (params.redirect === "error" && response.status >= 300 && response.status < 400) {
           finish_callback(-2);
@@ -945,6 +949,9 @@ Several C libraries are used, and their licenses are listed below:
   }
 
   static create_response(response_data, response_info) {
+    //Patched: a header value the browser can't hold (bytes past Latin-1, line breaks) would throw
+    //below and leave the request hanging forever, so tidy such values first.
+    response_info.headers = (response_info.headers || []).filter(h => /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(h[0])).map(h => [h[0], String(h[1]).replace(/[\r\n\0]/g, " ").replace(/[^\x00-\xff]/g, "?")]);
     response_info.ok = response_info.status >= 200 && response_info.status < 300;
     response_info.statusText = status_messages[response_info.status] || "";
     if (response_info.status === 204 || response_info.status === 205) {
@@ -5516,7 +5523,16 @@ return api;
         tabs.forEach(function (tt) { each(tt.doc); });
         break;
       }
-      case 'idb': if (doc.origin && d.dbs) { siteIdb[doc.origin] = d.dbs; kvSet('idb:' + doc.origin, d.dbs); } break;
+      case 'idb': if (doc.origin && d.dbs) {
+        // Only the databases that changed come (null: deleted, or too big to keep).
+        // The saved copy is read first if it isn't here yet, so the others aren't lost.
+        var io = doc.origin, part = d.dbs;
+        (siteIdb[io] || !keepData ? Promise.resolve(siteIdb[io]) : kvGet('idb:' + io)).then(function (v) {
+          var keep = siteIdb[io] || (v && typeof v === 'object' ? v : {});
+          Object.keys(part).forEach(function (n) { if (part[n]) keep[n] = part[n]; else delete keep[n]; });
+          siteIdb[io] = keep; kvSet('idb:' + io, keep);
+        });
+      } break;
       case 'hist': if (d.n < 0) back(t); else forward(t); break;
       case 'key': if (t.id === activeId) handleKey(d); break;
       case 'found': if (isTop && t.id === activeId) drawFound(d.r); break;
@@ -6077,14 +6093,39 @@ return api;
         ]);
         return loaded;
       }
-      function saveSoon() {
+      // Only the databases that changed are sent, at most every 1.5 s. Very big ones (a game
+      // engine's copy of its own files, often tens of MB) stay in memory only: copying them on
+      // every write made games stutter while they loaded.
+      var dirty = {}, BIG = 16 * 1048576;
+      function bytesOf(x) {
+        var n = 0, seen = 0;
+        function walk(v, d) {
+          if (n > BIG || v == null || d > 6) return;
+          if (typeof v === 'string') { n += v.length * 2; return; }
+          if (typeof v !== 'object') { n += 8; return; }
+          if (v instanceof ArrayBuffer) { n += v.byteLength; return; }
+          if (ArrayBuffer.isView(v)) { n += v.byteLength; return; }
+          if (typeof Blob !== 'undefined' && v instanceof Blob) { n += v.size; return; }
+          if (++seen > 200000) { n = BIG + 1; return; }
+          for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k)) walk(v[k], d + 1);
+        }
+        Object.keys(x.stores || {}).forEach(function (sn) { (x.stores[sn].records || []).forEach(function (r) { walk(r.value, 0); }); });
+        return n;
+      }
+      function saveSoon(name) {
+        dirty[name] = 1;
         if (saveTimer) return;
         saveTimer = setTimeout(function () {
           saveTimer = 0;
-          var out = {};
-          Object.keys(dbs).forEach(function (n) { var x = dbs[n]; out[n] = { name: x.name, version: x.version, stores: x.stores }; });
-          post({ op: 'idb', dbs: out });
-        }, 400);
+          var out = {}, any = false;
+          Object.keys(dirty).forEach(function (n) {
+            var x = dbs[n];
+            out[n] = !x || bytesOf(x) > BIG ? null : { name: x.name, version: x.version, stores: x.stores };
+            any = true;
+          });
+          dirty = {};
+          if (any) post({ op: 'idb', dbs: out, part: 1 });
+        }, 1500);
       }
       var clone = function (v) { try { return reviveKeys(structuredClone(v), 0); } catch (e) { return v; } };
       function mk(C, props) {
@@ -6192,7 +6233,7 @@ return api;
             if (state.pending || state.done) return;
             state.done = true;
             fire(tx, 'complete');
-            if (mode !== 'readonly') saveSoon();
+            if (mode !== 'readonly') saveSoon(db.name);
             if (tx.__after) tx.__after();
           });
         }
@@ -6338,7 +6379,7 @@ return api;
       }
       function deleteDb(name) {
         var req = mk(W.IDBOpenDBRequest, { result: undefined, error: null, readyState: 'pending', onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null });
-        ready().then(function () { var old = dbs[name] ? dbs[name].version : 0; delete dbs[name]; saveSoon(); req.readyState = 'done'; fire(req, 'success', { oldVersion: old, newVersion: null }); });
+        ready().then(function () { var old = dbs[name] ? dbs[name].version : 0; delete dbs[name]; saveSoon(name); req.readyState = 'done'; fire(req, 'success', { oldVersion: old, newVersion: null }); });
         return req;
       }
       return mk(W.IDBFactory, { open: open, deleteDatabase: deleteDb, cmp: cmp,
@@ -7433,6 +7474,9 @@ return api;
       if (src === W) return cur.origin;
       if (depth && src === P) return CFG.parentOrigin;
       var fr = frameByWin(src);
+      // A frame the page sealed off (sandbox without allow-same-origin) has no origin, as in a
+      // normal browser: its messages say "null". Scratch checks this for the frame that loads its drawings.
+      if (fr) { var sb = getAttr.call(fr.el, 'sandbox'); if (sb != null && !/(^|\s)allow-same-origin(\s|$)/i.test(sb)) return 'null'; }
       return senders.get(src) || (fr ? fr.origin : o);
     } });
 
@@ -8677,16 +8721,16 @@ return api;
   // Games on the games page. repo: their GitHub; site: where the game runs; file: a
   // copy to download and open from the computer.
   var OWNER_GAMES = [
-    { name: 'Madalin Stunt Cars 2', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
+    { name: 'Madalin Stunt Cars 3', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
       site: 'https://madalin-cars.vercel.app/', proxy: false,
       file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
-      fileName: 'Madalin Stunt Cars.html',
-      text: 'Drive supercars on huge stunt maps, alone or online with friends. Fast loading, graphics settings for slower computers.' },
-    { name: 'Madalin Stunt Cars 3', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
-      site: 'https://madalin-cars.vercel.app/msc3', proxy: false,
-      file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%203.html',
       fileName: 'Madalin Stunt Cars 3.html',
-      text: 'The newer Madalin game, with more maps, alone or online.' },
+      text: 'Drive supercars on huge stunt maps, alone or online with friends. Fast loading, graphics settings for slower computers.' },
+    { name: 'Madalin Stunt Cars 2', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
+      site: 'https://madalin-cars.vercel.app/msc2', proxy: false,
+      file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%202.html',
+      fileName: 'Madalin Stunt Cars 2.html',
+      text: 'The older Madalin game, alone or online.' },
     { name: 'Tag', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Tag-Game',
       site: 'https://pratheek3567.github.io/Tag-Game/', proxy: false,
       file: 'https://raw.githubusercontent.com/pratheek3567/Tag-Game/main/index.html',

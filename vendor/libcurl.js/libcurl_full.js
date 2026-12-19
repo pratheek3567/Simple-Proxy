@@ -853,8 +853,12 @@ Several C libraries are used, and their licenses are listed below:
       let body_ptr = null; 
 
       let headers_callback = (stream) => {
-        let response_json = c_func_str(_http_get_info, [http_handle]);
-        let response = this.constructor.create_response(stream, JSON.parse(response_json));
+        let response;
+        try {
+          let response_json = c_func_str(_http_get_info, [http_handle]);
+          response = this.constructor.create_response(stream, JSON.parse(response_json));
+        }
+        catch (e) { reject(e); return; }
         
         if (params.redirect === "error" && response.status >= 300 && response.status < 400) {
           finish_callback(-2);
@@ -937,6 +941,9 @@ Several C libraries are used, and their licenses are listed below:
   }
 
   static create_response(response_data, response_info) {
+    //Patched: a header value the browser can't hold (bytes past Latin-1, line breaks) would throw
+    //below and leave the request hanging forever, so tidy such values first.
+    response_info.headers = (response_info.headers || []).filter(h => /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(h[0])).map(h => [h[0], String(h[1]).replace(/[\r\n\0]/g, " ").replace(/[^\x00-\xff]/g, "?")]);
     response_info.ok = response_info.status >= 200 && response_info.status < 300;
     response_info.statusText = status_messages[response_info.status] || "";
     if (response_info.status === 204 || response_info.status === 205) {
