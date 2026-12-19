@@ -1554,11 +1554,14 @@ function gameRelay(req, socket, head) {
 const TAG_HOSTS = /(^|\.)(taggame\.io|fonts\.googleapis\.com|fonts\.gstatic\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com|ajax\.googleapis\.com)$/i;
 const tagHostOk = (h) => TAG_HOSTS.test(String(h || ''));
 const tagSockets = new WeakSet();
+const TAG_SITES = (process.env.TAG_SITES || 'https://pratheek3567.github.io,null').split(',').map((x) => x.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean);
 function tagRelay(req, socket, head) {
   if (!wisp) return socket.destroy();
-  // Only the launcher on this server's own address may use it.
-  let same = false; try { same = new URL(String(req.headers.origin || '')).host === String(req.headers.host || ''); } catch { /* not ours */ }
-  if (!same) return refuse(socket, 403, 'Forbidden');
+  // The launcher on this server's own address, and the joke proxy page (on the Tag-Game site,
+  // or opened as a downloaded file). It can only reach taggame.io anyway (see TAG_HOSTS).
+  const origin = String(req.headers.origin || '').toLowerCase();
+  let same = false; try { same = new URL(origin).host === String(req.headers.host || ''); } catch { /* not ours */ }
+  if (!same && !TAG_SITES.includes(origin)) return refuse(socket, 403, 'Forbidden');
   if (isBlocked('tag', req)) return refuse(socket, 403, 'Blocked');
   const u = userOf(req, appUsage.tag);
   track(u, socket);
