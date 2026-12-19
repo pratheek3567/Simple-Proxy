@@ -34,17 +34,11 @@ swap('  var configured = !!server && !!token;',
   '  var configured = true;');
 swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
 swap('var proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();', 'var proxy = null;');
-// taggame.io opens with Ultraviolet on the server (its game doesn't start in Private mode), over
-// the taggame relay; that needs no password. Everything else goes to go(), which rickrolls it.
+// Full mode, Ultraviolet and Scramjet would need the owner's password: everything opens in
+// Private mode, where go() rickrolls every site but taggame.io.
 swap('  function openServer(t, url) {\n',
-  '  function openServer(t, url) {\n' +
-  '    if (!legitOk(url)) { t.mode = "curl"; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }\n' +
-  '    t.mode = "server"; t.exp = "uv"; t.rick = false;\n');
-swap('  function openIn(t, url, way) {\n', '  function openIn(t, url, way) {\n    way = legitOk(url) ? "uv" : "curl";\n');
-// A link in the game's page that leads off taggame.io: rickroll.
-swap("    var u = String(d.url || ''); if (!/^https?:\\/\\//i.test(u)) return;\n",
-  "    var u = String(d.url || ''); if (!/^https?:\\/\\//i.test(u)) return;\n" +
-  "    if (!legitOk(u)) { t.mode = 'curl'; t.exp = null; frameFor(t); ++t.navId; t.url = u; setLoading(t, ''); return rickroll(t, u, true); }\n");
+  '  function openServer(t, url) {\n    t.mode = "curl"; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true);\n');
+swap('  function openIn(t, url, way) {\n', '  function openIn(t, url, way) {\n    way = "curl";\n');
 swap("var UPDATE_FROM = '';", 'var UPDATE_FROM = ' + JSON.stringify(FILE) + ';');
 swap("var UPDATE_AUTO = true;", 'var UPDATE_AUTO = false;');
 swap("var SUGGEST_FROM = 'proxy';", "var SUGGEST_FROM = 'tag';");
@@ -74,7 +68,7 @@ swap('  async function go(t, req, push) {\n',
       '<p style="margin:0;background:#fff;border:3px dashed #000;padding:6px 12px;font-size:16px">' + esc(roast) + '</p>' +
       '<img src="${RICK_GIF}" alt="Never Gonna Give You Up" style="max-width:min(480px,90vw);border:6px outset #00ffff;background:#000">' +
       '<p style="margin:0;background:#000080;color:#fff;padding:4px 10px;font-size:13px">victims rickrolled on this computer: <b>' + n + '</b> · the only site that works here is taggame.io</p>' +
-      '<a href="https://taggame.io/" style="font-size:20px;font-weight:900;color:#000;background:linear-gradient(90deg,#ffdd00,#ff9900,#ffdd00);border:4px outset #fff066;padding:8px 18px;text-decoration:none">★ PLAY TAG GAME INSTEAD ★</a>' +
+      '<a href="https://taggame.io/game/tag/" style="font-size:20px;font-weight:900;color:#000;background:linear-gradient(90deg,#ffdd00,#ff9900,#ffdd00);border:4px outset #fff066;padding:8px 18px;text-decoration:none">★ PLAY TAG GAME INSTEAD ★</a>' +
       '</body>', null);
     var a = $('legitRick');
     if (a && !t.muted) { try { a.currentTime = 0; var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
@@ -87,7 +81,6 @@ swap('  async function go(t, req, push) {\n',
   }, 400);
   async function go(t, req, push) {
     if (!legitOk(req.url)) { ++t.navId; t.url = req.url; setLoading(t, ''); return rickroll(t, req.url, push); }
-    if (t.mode !== 'server' || t.exp !== 'uv') { t.mode = 'server'; t.exp = 'uv'; frameFor(t); render(); return openServer(t, req.url); }
     t.rick = false;
 `);
 
@@ -109,7 +102,7 @@ swap('<div class="toast" id="toast" hidden></div>',
   'press Alt+S for settings ✅ v0.0.1 ✅ made by a professional ✅</span></div>\n' +
   '<audio id="legitRick" loop preload="auto" src="' + RICK_MP3 + '"></audio>');
 swap('  function open(input) {\n',
-  '  $("legitTag").addEventListener("click", function () { open("https://taggame.io/"); });\n  function open(input) {\n');
+  '  $("legitTag").addEventListener("click", function () { open("https://taggame.io/game/tag/"); });\n  function open(input) {\n');
 
 /* ---- the look: only the styles change ---- */
 swap('</style>', `
