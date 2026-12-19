@@ -529,6 +529,10 @@
                 <option value="iphone">Safari on an iPhone</option>
                 <option value="android">Chrome on Android</option>
               </select></div>
+            <div class="srow"><div class="what"><b>Keep sites' data</b><span>Logins, settings and game saves of sites in Private mode stay on this computer for next time. Off: they're gone when you close this file.</span></div>
+              <label class="switch"><input type="checkbox" id="keepDataToggle" aria-label="Keep sites' data"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Sites' data</b><span>Signs you out of every site and removes their saved data.</span></div>
+              <button type="button" class="ghost" id="forgetData">Forget all</button></div>
             <div class="srow"><div class="what"><b>Ad blocking paused on</b><span id="adPausedList">No sites. Right-click a tab to pause ad blocking on its site.</span></div></div>
           </div>
           <div class="scard"><h4>Backup</h4>
@@ -1346,7 +1350,60 @@
     return session.cookie_filename;
   }
 
+  /* Sites' data in Private mode: cookies, localStorage and IndexedDB. Kept in this file's own
+     storage on this computer (Settings → Browsing → Keep sites' data), so logins and game saves
+     are still there next time. Off: kept only while this file is open. */
+  var keepData = load('simpleProxyCurl.keepData') !== '0';
+  var siteIdb = {};             // each site's IndexedDB, by origin
+  var siteDbP = null;
+  function siteDb() {
+    if (!siteDbP) siteDbP = new Promise(function (ok, no) {
+      try {
+        var q = indexedDB.open('simpleProxySiteData', 1);
+        q.onupgradeneeded = function () { q.result.createObjectStore('kv'); };
+        q.onsuccess = function () { ok(q.result); };
+        q.onerror = function () { no(q.error); };
+      } catch (e) { no(e); }
+    });
+    return siteDbP;
+  }
+  function kvDo(mode, work) {
+    return siteDb().then(function (db) {
+      return new Promise(function (ok) {
+        var tx = db.transaction('kv', mode), st = tx.objectStore('kv'), q = work(st);
+        tx.oncomplete = function () { ok(q && q.result); };
+        tx.onerror = tx.onabort = function () { ok(undefined); };
+      });
+    }).catch(function () { return undefined; });
+  }
+  function kvGet(k) { return kvDo('readonly', function (st) { return st.get(k); }); }
+  function kvSet(k, v) { if (!keepData) return Promise.resolve(); return kvDo('readwrite', function (st) { return v == null ? st.delete(k) : st.put(v, k); }); }
+  var siteDataReady = !keepData ? Promise.resolve() : Promise.all([
+    kvGet('cookies').then(function (v) { if (typeof v === 'string' && !cookieJar) cookieJar = v; }),
+    kvGet('local').then(function (v) { if (v && typeof v === 'object') Object.keys(v).forEach(function (o) { if (!siteStore[o]) siteStore[o] = v[o]; }); })
+  ]).catch(function () {});
+  var savedJar = null, saveLocalTimer = 0;
+  function saveSiteData() {
+    if (!keepData) return;
+    try { collectCookies(); } catch (e) {}
+    if (cookieJar !== savedJar) { savedJar = cookieJar; kvSet('cookies', cookieJar); }
+  }
+  function saveLocalSoon() {
+    if (!keepData || saveLocalTimer) return;
+    saveLocalTimer = setTimeout(function () { saveLocalTimer = 0; kvSet('local', siteStore); }, 1000);
+  }
+  setInterval(saveSiteData, 5000);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) saveSiteData(); });
+  window.addEventListener('pagehide', saveSiteData);
+  function forgetSiteData() {
+    cookieJar = ''; jarPending = []; savedJar = null;
+    Object.keys(siteStore).forEach(function (k) { delete siteStore[k]; });
+    Object.keys(siteIdb).forEach(function (k) { delete siteIdb[k]; });
+    return kvDo('readwrite', function (st) { return st.clear(); });
+  }
+
   async function curlFetch(url, opts, retried) {
+    await siteDataReady;
     // curl here fails HEAD requests ("partial file"), so ask for one byte instead
     // and answer with the headers the whole file would have.
     if (opts && /^HEAD$/i.test(opts.method || '')) {
@@ -3807,7 +3864,7 @@
   // with spRuntime (below), which passes everything it loads to curl here. Its
   // scripts are rewritten by spRewrite (below) so they see the page's real address.
 
-  var siteStore = {};     // each site's localStorage, by origin, while this file is open
+  var siteStore = {};     // each site's localStorage, by origin (kept on this computer: see keepData)
   var docCount = 0;
   // Pages start as this tiny data: document, which then gets the page written into it.
   // A data: document has a blank origin of its own, so it can't reach this file, yet
@@ -4127,6 +4184,7 @@
       doc.body.appendChild(runLater);
     }
 
+    await siteDataReady;
     var top = rootDoc(docInfo), par = docInfo.parent;
     var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
                 storage: siteStore[docInfo.origin] || {}, modules: modules, imports: imports, refresh: refresh,
@@ -4430,7 +4488,27 @@
       case 'cookie':
         try { if (new URL(d.url).origin === doc.origin) setJsCookie(d.url, String(d.str)); } catch (err) {}
         break;
-      case 'store': if (doc.origin) siteStore[doc.origin] = d.data; break;
+      case 'store': if (doc.origin) { siteStore[doc.origin] = d.data; saveLocalSoon(); } break;
+      case 'idb-load':
+        if (!doc.origin) { reply(doc, d.id, { dbs: null }); break; }
+        (siteIdb[doc.origin] || !keepData ? Promise.resolve(siteIdb[doc.origin]) : kvGet('idb:' + doc.origin)).then(function (v) {
+          if (v && !siteIdb[doc.origin]) siteIdb[doc.origin] = v;
+          reply(doc, d.id, { dbs: siteIdb[doc.origin] || null });
+        });
+        break;
+      case 'bc-join': (doc.bc || (doc.bc = new Set())).add(String(d.name)); break;
+      case 'bc-leave': if (doc.bc) doc.bc.delete(String(d.name)); break;
+      case 'bc': {
+        // To this site's other pages and frames, in every tab, that listen on that name.
+        var bcName = String(d.name), each = function (x) {
+          if (!x || !x.alive) return;
+          if (x !== doc && x.origin === doc.origin && x.bc && x.bc.has(bcName)) { try { x.send({ sp: x.token, op: 'bc', name: bcName, data: d.data }); } catch (err) {} }
+          x.children.forEach(each);
+        };
+        tabs.forEach(function (tt) { each(tt.doc); });
+        break;
+      }
+      case 'idb': if (doc.origin && d.dbs) { siteIdb[doc.origin] = d.dbs; kvSet('idb:' + doc.origin, d.dbs); } break;
       case 'hist': if (d.n < 0) back(t); else forward(t); break;
       case 'key': if (t.id === activeId) handleKey(d); break;
       case 'found': if (isTop && t.id === activeId) drawFound(d.r); break;
@@ -4801,6 +4879,7 @@
         }
         if (d.error) w.rej(new TypeError(d.error)); else w.res(d);
       } else if (d.op === 'ws') wsEvent(d);
+      else if (d.op === 'bc') bcInbound(d);
       else if (d.op === 'pop') popTo(d);
       else if (d.op === 'keys') { if (Array.isArray(d.v)) spKeys = d.v; }
       else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
@@ -4972,10 +5051,33 @@
     var ls = makeStorage(CFG.storage, true), ss = makeStorage({}, false);
     defProp(W, 'localStorage', { configurable: true, get: function () { return ls; } });
     defProp(W, 'sessionStorage', { configurable: true, get: function () { return ss; } });
-    // IndexedDB, kept in memory while the page is open (a page here can't keep a real
-    // one). Its objects pass the usual "instanceof IDBRequest" checks of libraries.
+    // IndexedDB (a page here can't keep a real one). The data goes to this file after each
+    // change, so it's still there on the next page of the site, and next time if the file
+    // keeps sites' data. Its objects pass the usual "instanceof IDBRequest" checks of libraries.
     var idb = (function () {
-      var dbs = {};
+      var dbs = {}, loaded = null, saveTimer = 0;
+      function ready() {
+        if (!loaded) loaded = Promise.race([
+          call('idb-load', {}).then(function (d) {
+            var saved = d && d.dbs;
+            if (saved) Object.keys(saved).forEach(function (n) {
+              var x = saved[n];
+              if (!dbs[n] && x && x.stores) dbs[n] = { name: x.name, version: x.version, stores: x.stores };
+            });
+          }, function () {}),
+          new Promise(function (ok) { setTimeout(ok, 3000); })
+        ]);
+        return loaded;
+      }
+      function saveSoon() {
+        if (saveTimer) return;
+        saveTimer = setTimeout(function () {
+          saveTimer = 0;
+          var out = {};
+          Object.keys(dbs).forEach(function (n) { var x = dbs[n]; out[n] = { name: x.name, version: x.version, stores: x.stores }; });
+          post({ op: 'idb', dbs: out });
+        }, 400);
+      }
       var clone = function (v) { try { return reviveKeys(structuredClone(v), 0); } catch (e) { return v; } };
       function mk(C, props) {
         var o = Object.create(C && C.prototype ? C.prototype : Object.prototype), ls = {};
@@ -5082,6 +5184,7 @@
             if (state.pending || state.done) return;
             state.done = true;
             fire(tx, 'complete');
+            if (mode !== 'readonly') saveSoon();
             if (tx.__after) tx.__after();
           });
         }
@@ -5203,7 +5306,7 @@
         name = String(name);
         var req = mk(W.IDBOpenDBRequest, { result: undefined, error: null, readyState: 'pending', source: null, transaction: null,
           onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null });
-        setTimeout(function () {
+        ready().then(function () {
           var db = dbs[name] || (dbs[name] = { name: name, version: 0, stores: {} });
           if (!db.api) db.api = dbApi(db);
           var want = version === undefined ? Math.max(db.version, 1) : Number(version);
@@ -5227,11 +5330,11 @@
       }
       function deleteDb(name) {
         var req = mk(W.IDBOpenDBRequest, { result: undefined, error: null, readyState: 'pending', onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null });
-        setTimeout(function () { var old = dbs[name] ? dbs[name].version : 0; delete dbs[name]; req.readyState = 'done'; fire(req, 'success', { oldVersion: old, newVersion: null }); });
+        ready().then(function () { var old = dbs[name] ? dbs[name].version : 0; delete dbs[name]; saveSoon(); req.readyState = 'done'; fire(req, 'success', { oldVersion: old, newVersion: null }); });
         return req;
       }
       return mk(W.IDBFactory, { open: open, deleteDatabase: deleteDb, cmp: cmp,
-        databases: function () { return Promise.resolve(Object.keys(dbs).map(function (n) { return { name: n, version: dbs[n].version }; })); } });
+        databases: function () { return ready().then(function () { return Object.keys(dbs).map(function (n) { return { name: n, version: dbs[n].version }; }); }); } });
     })();
     defProp(W, 'indexedDB', { configurable: true, get: function () { return idb; } });
 
@@ -5494,9 +5597,32 @@
       if (this.readyState > 0 && this.readyState < 4) { this._set(4); this._fire('abort'); this._fire('loadend'); }
       this.readyState = 0;
     };
+    // Synchronous requests can't wait for the network here, so they're answered from what the
+    // page already loaded (old sites often ask again for a file they've had before).
+    var syncCache = new Map();
+    function syncRemember(u, status, statusText, headers, url, text) {
+      if (text == null || text.length > 2000000) return;
+      if (syncCache.size > 80) syncCache.delete(syncCache.keys().next().value);
+      syncCache.set(u, { status: status, statusText: statusText, headers: headers, url: url, text: text });
+    }
+    XHR.prototype._sync = function () {
+      var c = this._m === 'GET' ? syncCache.get(this._u) : null;
+      if (!c) {
+        // Load it for next time, then fail this one the way a network error would.
+        if (this._m === 'GET') { var u = this._u; spFetch(u).then(function (r) { return r.text().then(function (t) { if (r.ok) syncRemember(u, r.status, r.statusText, r.headers, r.url, t); }); }).catch(function () {}); }
+        this._set(4);
+        throw new DOMException("Failed to execute 'send' on 'XMLHttpRequest': Failed to load '" + this._u + "'.", 'NetworkError');
+      }
+      this.status = c.status; this.statusText = c.statusText; this.responseURL = c.url; this._rh = c.headers;
+      this.responseText = c.text;
+      this.response = this.responseType === 'json' ? (function () { try { return JSON.parse(c.text); } catch (e) { return null; } })()
+        : this.responseType === 'document' ? (this.responseXML = new DOMParser().parseFromString(c.text, /xml/.test(c.headers.get('content-type') || '') ? 'application/xml' : 'text/html'))
+        : c.text;
+      this._set(4); this._fire('load', c.text.length); this._fire('loadend', c.text.length);
+    };
     XHR.prototype.send = function (body) {
       var x = this, gen = this._gen, done = false;
-      if (!this._async) throw new DOMException('Synchronous requests are not supported here.', 'NetworkError');
+      if (!this._async) return this._sync();
       var init = { method: this._m, headers: this._h, credentials: this.withCredentials ? 'include' : 'same-origin' };
       if (body != null && this._m !== 'GET' && this._m !== 'HEAD') init.body = body instanceof Document ? new XMLSerializer().serializeToString(body) : body;
       this._fire('loadstart');
@@ -5512,6 +5638,7 @@
           done = true; clearTimeout(timer);
           var type = r.headers.get('content-type') || '', t = x.responseType, text = null;
           if (!t || t === 'text' || t === 'json' || t === 'document') text = new TextDecoder().decode(buf);
+          if (x._m === 'GET' && r.ok && buf.byteLength < 2000000 && !/^(image|video|audio|font)\//i.test(type)) syncRemember(x._u, r.status, r.statusText, r.headers, r.url, text != null ? text : new TextDecoder().decode(buf));
           x.responseText = text == null ? '' : text;
           if (!t || t === 'text') x.response = text;
           else if (t === 'json') { try { x.response = JSON.parse(text); } catch (e) { x.response = null; } }
@@ -5527,6 +5654,63 @@
       });
     };
     W.XMLHttpRequest = XHR;
+
+    /* -------- BroadcastChannel: between this site's pages and frames in every tab (through this file) */
+    var bcLocal = [];
+    function SpBroadcastChannel(name) {
+      if (!(this instanceof SpBroadcastChannel)) throw new TypeError("Failed to construct 'BroadcastChannel': Please use the 'new' operator.");
+      if (!arguments.length) throw new TypeError("Failed to construct 'BroadcastChannel': 1 argument required, but only 0 present.");
+      var c = new EventTarget();
+      Object.setPrototypeOf(c, SpBroadcastChannel.prototype);
+      defProp(c, 'name', { value: String(name), enumerable: true });
+      c.onmessage = null; c.onmessageerror = null; c._closed = false;
+      bcLocal.push(c);
+      post({ op: 'bc-join', name: c.name });
+      return c;
+    }
+    SpBroadcastChannel.prototype = Object.create(EventTarget.prototype);
+    SpBroadcastChannel.prototype.constructor = SpBroadcastChannel;
+    function bcDeliver(c, data) {
+      if (c._closed) return;
+      var ev = new MessageEvent('message', { data: data, origin: cur.origin });
+      if (typeof c.onmessage === 'function') try { c.onmessage(ev); } catch (e) { setTimeout(function () { throw e; }); }
+      c.dispatchEvent(ev);
+    }
+    SpBroadcastChannel.prototype.postMessage = function (data) {
+      if (this._closed) throw new DOMException("Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed", 'InvalidStateError');
+      var me = this, copy = structuredClone(data);
+      bcLocal.forEach(function (c) { if (c !== me && c.name === me.name) setTimeout(function () { bcDeliver(c, structuredClone(copy)); }); });
+      post({ op: 'bc', name: this.name, data: copy });
+    };
+    SpBroadcastChannel.prototype.close = function () {
+      if (this._closed) return;
+      this._closed = true;
+      var me = this; bcLocal = bcLocal.filter(function (c) { return c !== me; });
+      if (!bcLocal.some(function (c) { return c.name === me.name; })) post({ op: 'bc-leave', name: me.name });
+    };
+    function bcInbound(d) { bcLocal.forEach(function (c) { if (c.name === d.name) bcDeliver(c, structuredClone(d.data)); }); }
+    W.BroadcastChannel = SpBroadcastChannel;
+
+    /* -------- WebAssembly: files served with the wrong type still load */
+    function fixWasm(WA) {
+      if (!WA || WA.__spFixed) return;
+      defProp(WA, '__spFixed', { value: true });
+      var rIS = WA.instantiateStreaming, rCS = WA.compileStreaming;
+      function retry(real, then) {
+        return function (src, imports) {
+          return Promise.resolve(src).then(function (resp) {
+            var copy = null; try { copy = resp.clone(); } catch (e) {}
+            return real.call(WA, resp, imports).catch(function (err) {
+              if (!copy) throw err;
+              return copy.arrayBuffer().then(function (b) { return then(b, imports); });
+            });
+          });
+        };
+      }
+      if (rIS) WA.instantiateStreaming = retry(rIS, function (b, im) { return WA.instantiate(b, im); });
+      if (rCS) WA.compileStreaming = retry(rCS, function (b) { return WA.compile(b); });
+    }
+    fixWasm(W.WebAssembly);
 
     /* -------- WebSocket */
     var sockets = new Map(), nextWs = 1;
@@ -5862,6 +6046,7 @@
             var d = ev.data;
             if (d.op === 'code') start(d);
             else if (d.op === 'script') scripts[d.url] = d.code;
+            else if (d.op === 'mods') { var mw = waits.get(d.id); if (mw) { waits.delete(d.id); mw.res(d); } }
             else if (d.op === 'reply') {
               var w = waits.get(d.id);
               if (w) { waits.delete(d.id); if (d.error) w.rej(new TypeError(d.error)); else w.res(d); }
@@ -5869,8 +6054,26 @@
           };
           return;
         }
+        if (e.data && e.data.__spConnect && e.ports && e.ports[0]) {
+          // A SharedWorker here is a worker of the page's own: each page that opens it connects.
+          e.stopImmediatePropagation();
+          var cp = e.ports[0];
+          var fireConnect = function () {
+            var ev = new MessageEvent('connect', { ports: [cp] });
+            if (typeof S.onconnect === 'function') try { S.onconnect(ev); } catch (x) { setTimeout(function () { throw x; }); }
+            S.dispatchEvent(ev);
+          };
+          if (ready) fireConnect(); else connects.push(fireConnect);
+          return;
+        }
         if (!ready) { e.stopImmediatePropagation(); queue.push(e); }
       }, true);
+      var connects = [];
+      function flush() {
+        ready = true;
+        queue.splice(0).forEach(function (e) { S.dispatchEvent(new MessageEvent('message', { data: e.data, ports: Array.from(e.ports || []) })); });
+        connects.splice(0).forEach(function (f) { f(); });
+      }
       function call(m, transfer) {
         return new Promise(function (res, rej) { var id = nextId++; waits.set(id, { res: res, rej: rej }); m.op = 'fetch'; m.id = id; port.postMessage(m, transfer || []); });
       }
@@ -5954,12 +6157,76 @@
             else throw new DOMException("Failed to load '" + u + "'.", 'NetworkError');
           }
         };
+        // .wasm files served with the wrong type still load.
+        var WA = S.WebAssembly;
+        if (WA && !WA.__spFixed) {
+          defProp(WA, '__spFixed', { value: true });
+          [['instantiateStreaming', 'instantiate'], ['compileStreaming', 'compile']].forEach(function (p) {
+            var real = WA[p[0]]; if (!real) return;
+            WA[p[0]] = function (src, im) {
+              return Promise.resolve(src).then(function (resp) {
+                var copy = null; try { copy = resp.clone(); } catch (x) {}
+                return real.call(WA, resp, im).catch(function (err) { if (!copy) throw err; return copy.arrayBuffer().then(function (b) { return WA[p[1]](b, im); }); });
+              });
+            };
+          });
+        }
+        if (d.entry) {
+          // A module worker: its modules are blob: copies, linked to each other.
+          var mods = d.mods || {};
+          S.__sp$import = function (base, spec) {
+            var u; try { u = new URL(String(spec), base || cur.href).href; } catch (x) { u = String(spec); }
+            if (mods[u]) return import(mods[u]);
+            if (!/^https?:/i.test(u)) return import(u);
+            return new Promise(function (res, rej) {
+              var id = nextId++; waits.set(id, { res: res, rej: rej }); port.postMessage({ op: 'mods', id: id, url: u });
+            }).then(function (r) {
+              mods = r.mods || mods;
+              if (!mods[u]) throw new TypeError('Failed to fetch dynamically imported module: ' + u);
+              return import(mods[u]);
+            });
+          };
+          import(d.entry).catch(function (err) { setTimeout(function () { throw err; }); }).then(flush);
+          return;
+        }
         try { (0, eval)(d.code); } catch (err) { setTimeout(function () { throw err; }); }
-        ready = true;
-        queue.splice(0).forEach(function (e) { S.dispatchEvent(new MessageEvent('message', { data: e.data, ports: Array.from(e.ports || []) })); });
+        flush();
       }
     }
     var RealWorker = W.Worker, workerUrl = null, workerPorts = [], sideScripts = {};
+    // A module worker's modules, rewritten (from this file), each as a blob: copy whose imports
+    // point at the copies of the modules it imports.
+    function moduleGraph(u, known) {
+      var imp = CFG.imports || {};
+      if (isHttp(u)) return call('modules', { url: u, known: known || [], imports: imp }).then(function (d) { return d.modules || {}; });
+      return realFetch(u).then(function (r) { return r.text(); }).then(function (code) {
+        var deps = [], map = {};
+        map[u] = spRewrite(code, { base: cur.href, module: true, imports: imp, deps: deps });
+        return Promise.all(deps.map(function (x) {
+          return call('modules', { url: x, known: [], imports: imp }).then(function (d) { Object.keys(d.modules || {}).forEach(function (k) { map[k] = d.modules[k]; }); });
+        })).then(function () { return map; });
+      });
+    }
+    function linkModules(map, have) {
+      var blobs = {}, busy = {};
+      Object.keys(have || {}).forEach(function (k) { blobs[k] = have[k]; });
+      var all = Object.keys(map).concat(Object.keys(have || {}));
+      function visit(u) {
+        if (blobs[u] || busy[u] || map[u] == null) return;
+        busy[u] = 1;
+        var code = map[u];
+        all.forEach(function (d) {
+          if (d === u) return;
+          var q = JSON.stringify(d);
+          if (code.indexOf(q) < 0) return;
+          visit(d);
+          if (blobs[d]) code = code.split(q).join(JSON.stringify(blobs[d]));
+        });
+        blobs[u] = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      }
+      Object.keys(map).forEach(visit);
+      return blobs;
+    }
     // Emscripten-built code fetches name.wasm and then importScripts a name.js or
     // name.loader.js beside it. Those are fetched as soon as the .wasm is asked for.
     function wasmSiblings(u) {
@@ -5982,12 +6249,23 @@
       if (!(this instanceof SpWorker)) throw new TypeError("Failed to construct 'Worker': Please use the 'new' operator.");
       var u = absU(String(url));
       if (!u) throw new DOMException("Failed to construct 'Worker': The URL '" + url + "' is invalid.", 'SyntaxError');
+      var isMod = !!(opts && opts.type === 'module');
       if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(' + workerBoot + ')()'], { type: 'text/javascript' }));
-      var w = new RealWorker(workerUrl, { name: (opts && opts.name) || '' });
+      // Module workers start as an ordinary one too (Chrome won't start a module-type worker from
+      // a page like this), which then loads the modules with import().
+      var w = new RealWorker(workerUrl, { name: (opts && opts.name) || '' }), linked = null;
       var ch = new MessageChannel(), base = isHttp(u) ? u : cur.href;
       w.postMessage({ __spWorker: 1 }, [ch.port2]);
       ch.port1.onmessage = function (ev) {
         var d = ev.data;
+        // A module worker's import() of a module not loaded yet.
+        if (d && d.op === 'mods') {
+          moduleGraph(d.url, Object.keys(linked || {})).then(function (map) {
+            linked = linkModules(map, linked);
+            ch.port1.postMessage({ op: 'mods', id: d.id, mods: linked });
+          }).catch(function (e) { ch.port1.postMessage({ op: 'mods', id: d.id, mods: linked || {} }); });
+          return;
+        }
         if (!d || d.op !== 'fetch') return;
         spFetch(d.url, { method: d.method, headers: d.headers, body: d.body, credentials: d.credentials }).then(function (r) {
           return r.arrayBuffer().then(function (buf) {
@@ -6010,6 +6288,15 @@
           }, function () { delete scripts[x]; });
         }));
       }
+      if (isMod) {
+        moduleGraph(u).then(function (map) {
+          var blobs = linked = linkModules(map);
+          if (!blobs[u]) throw new Error("couldn't load " + u);
+          ch.port1.postMessage({ op: 'code', url: base, entry: blobs[u], mods: blobs, scripts: {} });
+        }).catch(function (err) { w.dispatchEvent(new ErrorEvent('error', { message: 'Module worker: ' + ((err && err.message) || err) })); });
+        workerPorts.push(ch.port1);
+        return w;
+      }
       workerCode(u).then(function (code) {
         return prefetch(code, base, 0).then(function () {
           ch.port1.postMessage({ op: 'code', url: base, code: spRewrite(code, { base: base }), scripts: scripts });
@@ -6020,6 +6307,26 @@
     }
     SpWorker.prototype = RealWorker ? RealWorker.prototype : Object.prototype;
     if (RealWorker) W.Worker = SpWorker;
+    // SharedWorker: a worker of this page's own (pages here can't share one), connected the
+    // way a shared one is, so sites that use one still work.
+    var sharedByName = {};
+    function SpSharedWorker(url, opts) {
+      if (!(this instanceof SpSharedWorker)) throw new TypeError("Failed to construct 'SharedWorker': Please use the 'new' operator.");
+      if (typeof opts === 'string') opts = { name: opts };
+      var key = absU(String(url)) + '|' + ((opts && opts.name) || '');
+      var w = sharedByName[key] || (sharedByName[key] = new SpWorker(url, opts));
+      var ch = new MessageChannel();
+      w.postMessage({ __spConnect: 1 }, [ch.port2]);
+      var o = new EventTarget();
+      Object.setPrototypeOf(o, SpSharedWorker.prototype);
+      defProp(o, 'port', { value: ch.port1, enumerable: true });
+      o.onerror = null;
+      w.addEventListener('error', function (e) { var ev = new Event('error'); if (typeof o.onerror === 'function') try { o.onerror(ev); } catch (x) {} o.dispatchEvent(ev); });
+      return o;
+    }
+    SpSharedWorker.prototype = Object.create(EventTarget.prototype);
+    SpSharedWorker.prototype.constructor = SpSharedWorker;
+    if (RealWorker) W.SharedWorker = SpSharedWorker;
 
     // Blank frames the page makes share its origin, and pages take "untouched" fetch,
     // history and the like from them: those must go through curl and the page too.
@@ -6028,7 +6335,8 @@
         if (!win || win === W || win.__sp$patched) return;
         win.__sp$patched = true;
         win.fetch = spFetch; win.XMLHttpRequest = XHR; win.WebSocket = WS; win.open = W.open;
-        if (RealWorker) win.Worker = SpWorker;
+        if (RealWorker) { win.Worker = SpWorker; win.SharedWorker = SpSharedWorker; }
+        win.BroadcastChannel = SpBroadcastChannel;
         var hp = win.History.prototype;
         ['pushState', 'replaceState', 'back', 'forward', 'go'].forEach(function (k) { hp[k] = HP[k]; });
         defProp(hp, 'state', { configurable: true, get: function () { return curState; } });
@@ -7166,6 +7474,17 @@
   $('gameToggle').checked = gameOn;
   $('gameToggle').addEventListener('change', function () { gameOn = this.checked; store(KEY_GAME, gameOn ? '1' : '0'); render(); });
 
+  $('keepDataToggle').checked = keepData;
+  $('keepDataToggle').addEventListener('change', function () {
+    keepData = this.checked;
+    store('simpleProxyCurl.keepData', keepData ? null : '0');
+    if (keepData) { savedJar = null; saveSiteData(); kvSet('local', siteStore); Object.keys(siteIdb).forEach(function (o) { kvSet('idb:' + o, siteIdb[o]); }); }
+    else kvDo('readwrite', function (st) { return st.clear(); });
+    toast(keepData ? "Sites' data is kept on this computer." : "Sites' data is kept only while this file is open.");
+  });
+  $('forgetData').addEventListener('click', function () {
+    forgetSiteData().then(function () { toast("Done: you're signed out of all sites and their data is gone. Reload open pages to see it."); });
+  });
   $('bmBarToggle').checked = bmBarOn;
   $('bmBarToggle').addEventListener('change', function () { bmBarOn = this.checked; store('simpleProxyCurl.bmBar', bmBarOn ? '1' : null); drawBmBar(); });
   $('uaPick').value = uaPick;
