@@ -34,10 +34,17 @@ swap('  var configured = !!server && !!token;',
   '  var configured = true;');
 swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
 swap('var proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();', 'var proxy = null;');
-// Full mode, Ultraviolet and Scramjet would need the owner's password: everything opens in Private mode.
+// taggame.io opens with Ultraviolet on the server (its game doesn't start in Private mode), over
+// the taggame relay; that needs no password. Everything else goes to go(), which rickrolls it.
 swap('  function openServer(t, url) {\n',
-  '  function openServer(t, url) {\n    t.mode = "curl"; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true);\n');
-swap('  function openIn(t, url, way) {\n', '  function openIn(t, url, way) {\n    way = "curl";\n');
+  '  function openServer(t, url) {\n' +
+  '    if (!legitOk(url)) { t.mode = "curl"; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }\n' +
+  '    t.mode = "server"; t.exp = "uv"; t.rick = false;\n');
+swap('  function openIn(t, url, way) {\n', '  function openIn(t, url, way) {\n    way = legitOk(url) ? "uv" : "curl";\n');
+// A link in the game's page that leads off taggame.io: rickroll.
+swap("    var u = String(d.url || ''); if (!/^https?:\\/\\//i.test(u)) return;\n",
+  "    var u = String(d.url || ''); if (!/^https?:\\/\\//i.test(u)) return;\n" +
+  "    if (!legitOk(u)) { t.mode = 'curl'; t.exp = null; frameFor(t); ++t.navId; t.url = u; setLoading(t, ''); return rickroll(t, u, true); }\n");
 swap("var UPDATE_FROM = '';", 'var UPDATE_FROM = ' + JSON.stringify(FILE) + ';');
 swap("var UPDATE_AUTO = true;", 'var UPDATE_AUTO = false;');
 swap("var SUGGEST_FROM = 'proxy';", "var SUGGEST_FROM = 'tag';");
@@ -80,14 +87,17 @@ swap('  async function go(t, req, push) {\n',
   }, 400);
   async function go(t, req, push) {
     if (!legitOk(req.url)) { ++t.navId; t.url = req.url; setLoading(t, ''); return rickroll(t, req.url, push); }
+    if (t.mode !== 'server' || t.exp !== 'uv') { t.mode = 'server'; t.exp = 'uv'; frameFor(t); render(); return openServer(t, req.url); }
     t.rick = false;
 `);
 
 /* ---- names ---- */
 swap('<title>Simple Proxy</title>', '<title>TOTALLY LEGIT PROXY v0.0.1 (NOT A TRAP)</title>');
 s = s.replace(/<!--\n  Simple Proxy: one self-contained file\.[\s\S]*?-->/, '<!-- Totally Legit Proxy (a joke: only taggame.io works, everything else is a rickroll) -->');
-swap('<h1>Simple Proxy</h1>', '<h1>Totally Legit Proxy</h1>' +
-  '<button type="button" id="legitTag" title="The only site that actually works here">★ PLAY TAG GAME (taggame.io) — THE ONLY SITE THAT ACTUALLY WORKS ★</button>');
+swap('<h1>Simple Proxy</h1>', '<h1>Totally Legit Proxy</h1>');
+{ const i = s.indexOf('<div class="titlerow"><h1>Totally Legit Proxy</h1>'); if (i < 0) throw new Error('titlerow not found');
+  const j = s.indexOf('</div>', i) + 6;
+  s = s.slice(0, j) + '\n    <button type="button" id="legitTag" title="The only site that actually works here">★ PLAY TAG GAME (taggame.io) — THE ONLY SITE THAT ACTUALLY WORKS ★</button>' + s.slice(j); }
 swap("var name = 'Simple Proxy.html';", "var name = 'legit-proxy.html';");
 s = s.split('https://github.com/pratheek3567/Simple-Proxy').join('https://github.com/pratheek3567/Tag-Game');
 s = s.split('pratheek3567/Simple-Proxy').join('pratheek3567/Tag-Game');
