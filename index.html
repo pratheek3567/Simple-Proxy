@@ -2195,7 +2195,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"c47d32f93b70","date":"2026-12-19","time":"2026-12-19T04:15Z"};
+  var BUILD = {"id":"e26f042d7f4c","date":"2026-12-19","time":"2026-12-19T16:53Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3447,7 +3447,6 @@ return api;
     var m = $('tabMenu');
     var items = [
       ['Reload', '', !t.frame, function () { switchTo(t); reload(t); }],
-      ['Duplicate', '', !t.url, function () { newTab(t.url); }],
       [t.muted ? 'Unmute tab' : 'Mute tab', 'Alt+M', false, function () { setMuted(t, !t.muted); }],
       ['Duplicate tab', '', !t.url, function () { newTab(t.url, t.mode); }],
       ['Close tab', 'Alt+W', false, function () { closeTab(t); }],
@@ -4310,7 +4309,8 @@ return api;
   }
   function launchExp(t, url) {
     frameFor(t);
-    var relay = server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : '');
+    // The public relay you picked in Settings, if any; otherwise your server's own.
+    var relay = relayCustom || (server.replace(/^http/, 'ws') + '/wisp/' + (token ? token + '/' : ''));
     var launch = server + '/x/?n=' + Date.now().toString(36) + '#' + new URLSearchParams({ e: t.exp, w: relay, u: url }).toString();
     // It runs right here in the tab. Where the browser won't let it (some school settings block
     // storage for other sites inside a page), the launcher says so and it gets a browser tab of its own.
@@ -5956,7 +5956,16 @@ return api;
   if (DEBUG) window.addEventListener('message', function (e) {
     if (e.source !== window || !e.data) return;
     // ({ spDebugEval: code } runs code inside the active tab's page; the answer is logged.)
-    if (typeof e.data.spDebugEval === 'string') { var at = active(); if (at && at.doc && at.doc.alive) at.doc.send({ sp: at.doc.token, op: 'debugEval', code: e.data.spDebugEval }); return; }
+    if (typeof e.data.spDebugEval === 'string') {
+      // spDebugTo: part of a frame's address, to run it in that frame instead of the page.
+      var at = active(), to = e.data.spDebugTo || '';
+      (function each(x) {
+        if (!x || !x.alive) return;
+        if (!to ? x === at.doc : (x.url || '').indexOf(to) >= 0) x.send({ sp: x.token, op: 'debugEval', code: e.data.spDebugEval });
+        if (to) x.children.forEach(each);
+      })(at && at.doc);
+      return;
+    }
     if (typeof e.data.spDebugFetch !== 'string') return;
     var out = document.getElementById('spDebugOut') || document.body.appendChild(Object.assign(document.createElement('textarea'), { id: 'spDebugOut', hidden: true }));
     out.value = '(loading)';
@@ -7515,12 +7524,44 @@ return api;
       loadInto(el, name, u, name);
       return true;
     }
+    // Pictures far off screen wait, like in a normal browser: on a big page (hundreds of
+    // pictures) the ones in view, and the page's own requests, come first. The rest follow
+    // a few at a time once the page has loaded. Pictures not on the page (new Image()) load at once.
+    var lazyWait = new Map(), lazyIO = null, lazyTimer = 0;
+    try {
+      lazyIO = new W.IntersectionObserver(function (list) {
+        list.forEach(function (en) { if (en.isIntersecting) lazyRun(en.target); });
+      }, { rootMargin: '1500px 1500px' });
+    } catch (e) { lazyIO = null; }
+    function lazyRun(el) {
+      var go = lazyWait.get(el);
+      if (!go) return;
+      lazyWait.delete(el);
+      try { lazyIO.unobserve(el); } catch (e) {}
+      go();
+    }
+    function lazyLater() {
+      if (lazyTimer) return;
+      lazyTimer = setInterval(function () {
+        if (!lazyWait.size) { clearInterval(lazyTimer); lazyTimer = 0; return; }
+        if (D.readyState !== 'complete' || waiting.length > 2) return;
+        var n = 0;
+        lazyWait.forEach(function (go, el) { if (n++ < 6) lazyRun(el); });
+      }, 1500);
+    }
     function loadInto(el, attr, u, key) {
-      blobFor(u).then(function (b) {
-        if (original(el, key) === undefined) return;
-        setAttr.call(el, attr, b);
-        if (attr === 'src' && key === 'srcset') removeAttr.call(el, 'srcset');
-      }, function () { fire(el, 'error'); });
+      var go = function () {
+        blobFor(u).then(function (b) {
+          if (original(el, key) === undefined) return;
+          setAttr.call(el, attr, b);
+          if (attr === 'src' && key === 'srcset') removeAttr.call(el, 'srcset');
+        }, function () { fire(el, 'error'); });
+      };
+      if (lazyIO && el.tagName === 'IMG' && el.isConnected && !blobs.has(u)) {
+        lazyWait.set(el, go); lazyIO.observe(el); lazyLater();
+        return;
+      }
+      go();
     }
 
     // Stylesheets: url(...) and @import inside them load through curl too.
@@ -9452,16 +9493,22 @@ return api;
       el.title = 'Click to show or hide your internet address. The owner sees it, and the sites of your open tabs.';
       el.addEventListener('click', function () { store('simpleProxyCurl.showAddr', load('simpleProxyCurl.showAddr') === '1' ? '0' : '1'); drawYou(el.dataset.addr, el.dataset.base); });
       document.body.appendChild(el);
+      // Over a site it shrinks to its icon (it covered sites' logos and menus); pointing at it shows it all.
+      var st = document.createElement('style');
+      st.textContent = '#spYou.mini{max-width:26px;overflow:hidden;opacity:.55;transition:max-width .2s,opacity .2s}#spYou.mini:hover{max-width:640px;opacity:1}';
+      document.head.appendChild(st);
       addEventListener('resize', placeYou);
     }
     el.dataset.addr = addr; el.dataset.base = base || '';
-    el.textContent = (load('simpleProxyCurl.showAddr') === '1' ? addr : '🙈 Address hidden') + ' · ' + serverName(base || server).replace(/ \(.*\)$/, '') + (youLeft != null ? ' · ' + youLeft + ' min left' : '');
+    el.textContent = (load('simpleProxyCurl.showAddr') === '1' ? '🌐 ' + addr : '🙈 Address hidden') + ' · ' + serverName(base || server).replace(/ \(.*\)$/, '') + (youLeft != null ? ' · ' + youLeft + ' min left' : '');
     placeYou();
   }
   function placeYou() {
     var el = document.getElementById('spYou'), c = $('chrome');
     if (!el) return;
     // The game pages have no toolbar: the label goes in the top left corner.
+    var at = active();
+    el.classList.toggle('mini', HERE_APP !== 'sp' || !!(at && at.frame));
     if (HERE_APP !== 'sp') { el.hidden = false; el.style.top = '8px'; return; }
     var r = c && !c.hidden ? c.getBoundingClientRect() : null;
     el.hidden = !r || !r.height || !configured;
