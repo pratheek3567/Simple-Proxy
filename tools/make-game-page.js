@@ -89,7 +89,8 @@ swap("var runScripts = load(KEY.scripts) !== '0';", 'var runScripts = true;');
 swap("var adblockOn = load(KEY.adblock) !== '0';", 'var adblockOn = false;');
 swap('var UPDATE_AUTO = true;', 'var UPDATE_AUTO = false;');
 swap("var expEngine = EXP_NAMES[load(KEY_EXP)] ? load(KEY_EXP) : '';", "var expEngine = '';");
-swap('if (!tabs.length) newTab(); else render();',
+swap("var keepTabs = load('simpleProxyCurl.keepTabs') !== '0'", 'var keepTabs = false');
+swap('if (!tabs.length && !restoreTabs()) newTab(); else render();',
   'document.body.classList.add("only");' +
   // Always just the game: tabs saved from an earlier visit are dropped.
   'while (tabs.length) { var old = tabs.pop(); if (old.el) old.el.remove(); if (old.frame) old.frame.remove(); }' +
