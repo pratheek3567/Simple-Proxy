@@ -234,6 +234,8 @@
 
   /* pages */
   .frames { position:absolute; inset:0; background:#fff; }
+  #histSearch { width:100%; margin:0 0 8px; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; font-size:13px; }
+  #zoomNote { position:absolute; top:8px; right:12px; z-index:4; padding:4px 10px; border-radius:8px; background:rgba(15,17,21,.85); color:#e8eaf0; font-size:12px; pointer-events:none; }
   iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
   .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;
              background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }
@@ -459,11 +461,12 @@
       &lt;/div&gt;
 
       &lt;div class=&quot;list&quot;&gt;
-        &lt;div class=&quot;head&quot;&gt;&lt;h3&gt;Bookmarks&lt;/h3&gt;&lt;/div&gt;
+        &lt;div class=&quot;head&quot;&gt;&lt;h3&gt;Bookmarks&lt;/h3&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;importBm&quot; title=&quot;From Chrome: Bookmarks → Bookmark manager → ⋮ → Export bookmarks&quot;&gt;Import&lt;/button&gt;&lt;input type=&quot;file&quot; id=&quot;importBmFile&quot; accept=&quot;.html,.htm&quot; hidden&gt;&lt;/div&gt;
         &lt;ul id=&quot;bookmarks&quot;&gt;&lt;/ul&gt;&lt;p class=&quot;empty&quot; id=&quot;noBookmarks&quot;&gt;Press &amp;#9734; in the toolbar to bookmark a page.&lt;/p&gt;
       &lt;/div&gt;
       &lt;div class=&quot;list&quot;&gt;
         &lt;div class=&quot;head&quot;&gt;&lt;h3&gt;History&lt;/h3&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;clearHistory&quot;&gt;Clear history&lt;/button&gt;&lt;/div&gt;
+        &lt;input type=&quot;search&quot; id=&quot;histSearch&quot; placeholder=&quot;Search history&quot; aria-label=&quot;Search history&quot; autocomplete=&quot;off&quot; spellcheck=&quot;false&quot;&gt;
         &lt;ul id=&quot;history&quot;&gt;&lt;/ul&gt;&lt;p class=&quot;empty&quot; id=&quot;noHistory&quot;&gt;Pages you visit will show up here. History stays in this browser.&lt;/p&gt;
       &lt;/div&gt;
       &lt;p class=&quot;keys&quot;&gt;Shortcuts: &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd id=&quot;setKbd&quot;&gt;S&lt;/kbd&gt; settings · &lt;kbd&gt;Alt&lt;/kbd&gt;+&lt;kbd id=&quot;hideKbd&quot;&gt;B&lt;/kbd&gt;
@@ -530,6 +533,8 @@
                 &lt;option value=&quot;iphone&quot;&gt;Safari on an iPhone&lt;/option&gt;
                 &lt;option value=&quot;android&quot;&gt;Chrome on Android&lt;/option&gt;
               &lt;/select&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Reopen my tabs&lt;/b&gt;&lt;span&gt;The tabs you had open come back next time you open this file.&lt;/span&gt;&lt;/div&gt;
+              &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;keepTabsToggle&quot; aria-label=&quot;Reopen my tabs&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Keep sites' data&lt;/b&gt;&lt;span&gt;Logins, settings and game saves of sites in Private mode stay on this computer for next time. Off: they're gone when you close this file.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;keepDataToggle&quot; aria-label=&quot;Keep sites' data&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Sites' data&lt;/b&gt;&lt;span&gt;Signs you out of every site and removes their saved data.&lt;/span&gt;&lt;/div&gt;
@@ -629,6 +634,7 @@
   &lt;/div&gt;
 
   &lt;div class=&quot;frames&quot; id=&quot;frames&quot; hidden&gt;
+    &lt;div id=&quot;zoomNote&quot; hidden&gt;&lt;/div&gt;
     &lt;div class=&quot;progress&quot; id=&quot;progress&quot; style=&quot;width:0&quot;&gt;&lt;/div&gt;
     &lt;!-- One frame per tab is added here.
          Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.
@@ -2189,7 +2195,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;968a51e6385e&quot;,&quot;date&quot;:&quot;2026-12-19&quot;,&quot;time&quot;:&quot;2026-12-19T03:41Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;c47d32f93b70&quot;,&quot;date&quot;:&quot;2026-12-19&quot;,&quot;time&quot;:&quot;2026-12-19T04:15Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3358,9 +3364,15 @@ return api;
     fillList($('bookmarks'), $('noBookmarks'), bookmarks, function (i) {
       bookmarks.splice(i, 1); store(KEY.bookmarks, JSON.stringify(bookmarks)); renderLists();
     }, false);
-    fillList($('history'), $('noHistory'), visits.slice(0, 30), function (i) {
-      visits.splice(i, 1); store(KEY.history, JSON.stringify(visits)); renderLists();
+    var q = ($('histSearch').value || '').trim().toLowerCase();
+    var shown = q ? visits.filter(function (v) { return (v.title + ' ' + v.url).toLowerCase().indexOf(q) &gt;= 0; }).slice(0, 100) : visits.slice(0, 30);
+    $('histSearch').hidden = visits.length === 0;
+    fillList($('history'), $('noHistory'), shown, function (i) {
+      var at = visits.indexOf(shown[i]); if (at &gt;= 0) visits.splice(at, 1);
+      store(KEY.history, JSON.stringify(visits)); renderLists();
     }, true);
+    if (q &amp;&amp; !shown.length) { $('noHistory').hidden = false; $('noHistory').textContent = 'Nothing in your history matches &quot;' + q + '&quot;.'; }
+    else $('noHistory').textContent = 'Pages you visit will show up here. History stays in this browser.';
     $('clearHistory').hidden = visits.length === 0;
   }
 
@@ -3396,6 +3408,22 @@ return api;
     };
     inp.click();
   });
+  $('histSearch').addEventListener('input', function () { renderLists(); });
+  // Bookmarks from Chrome's (or any browser's) exported bookmarks file.
+  $('importBm').addEventListener('click', function () { $('importBmFile').value = ''; $('importBmFile').click(); });
+  $('importBmFile').addEventListener('change', function () {
+    var file = this.files &amp;&amp; this.files[0]; if (!file) return;
+    file.text().then(function (text) {
+      var doc = new DOMParser().parseFromString(text, 'text/html'), added = 0;
+      doc.querySelectorAll('a[href]').forEach(function (a) {
+        var u = a.getAttribute('href') || '';
+        if (!/^https?:\/\//i.test(u) || isBookmarked(u) || bookmarks.length &gt;= 2000) return;
+        bookmarks.push({ url: u, title: (a.textContent || '').trim().slice(0, 200) }); added++;
+      });
+      store(KEY.bookmarks, JSON.stringify(bookmarks)); renderLists(); updateBar();
+      toast(added ? 'Added ' + added + ' bookmark' + (added &gt; 1 ? 's' : '') + '.' : 'No new bookmarks in that file.');
+    }, function () { toast(&quot;Couldn't read that file.&quot;); });
+  });
   $('clearHistory').addEventListener('click', function () {
     visits = []; store(KEY.history, null); renderLists();
   });
@@ -3424,6 +3452,10 @@ return api;
       ['Duplicate tab', '', !t.url, function () { newTab(t.url, t.mode); }],
       ['Close tab', 'Alt+W', false, function () { closeTab(t); }],
       ['Reopen closed tab', 'Alt+U', !closedTabs.length, reopenTab],
+      ['Open in Private mode', '', !t.url || wayOf(t) === 'curl', function () { openIn(t, t.url, 'curl'); }],
+      ['Open in Full mode', '', !t.url || !server || wayOf(t) === 'server' || (LIMITS &amp;&amp; LIMITS.full === false), function () { openIn(t, t.url, 'server'); }],
+      ['Open in Ultraviolet', '', !t.url || !server || wayOf(t) === 'uv' || limitOff('exp'), function () { openIn(t, t.url, 'uv'); }],
+      ['Open in Scramjet', '', !t.url || !server || wayOf(t) === 'scramjet' || limitOff('exp'), function () { openIn(t, t.url, 'scramjet'); }],
       [adsPausedOn(t.url) ? 'Turn ad blocking back on for this site' : 'Pause ad blocking on this site', '', !t.url || !adblockOn, function () { toggleAdPause(t); }],
     ];
     m.innerHTML = '';
@@ -3451,6 +3483,32 @@ return api;
     if (t.doc &amp;&amp; t.doc.alive) t.doc.send({ sp: t.doc.token, op: 'mute', v: t.muted });
     render();
     toast(t.muted ? 'Tab muted. Alt+M or right-click the tab to unmute.' : 'Tab unmuted.');
+  }
+
+  // Zoom, remembered for each site (Alt+= / Alt+- / Alt+0).
+  var zooms = loadJson('simpleProxyCurl.zoom');
+  if (!zooms || Array.isArray(zooms)) zooms = {};
+  var ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+  function siteOf(u) { try { return new URL(u).hostname; } catch (e) { return ''; } }
+  function applyZoom(t) {
+    if (!t || !t.frame) return;
+    var z = zooms[siteOf(t.url)] || 1, f = t.frame;
+    if (z === 1) { f.style.transform = f.style.transformOrigin = f.style.width = f.style.height = ''; return; }
+    f.style.transformOrigin = '0 0'; f.style.transform = 'scale(' + z + ')';
+    f.style.width = (100 / z) + '%'; f.style.height = (100 / z) + '%';
+  }
+  var zoomTimer = 0;
+  function zoomBy(dir) {
+    var t = active(), h = t &amp;&amp; siteOf(t.url);
+    if (!h || !t.frame) return;
+    var z = zooms[h] || 1, i = ZOOM_STEPS.indexOf(z);
+    if (i &lt; 0) i = ZOOM_STEPS.indexOf(1);
+    z = dir === 0 ? 1 : ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, i + dir))];
+    if (z === 1) delete zooms[h]; else zooms[h] = z;
+    store('simpleProxyCurl.zoom', Object.keys(zooms).length ? JSON.stringify(zooms) : null);
+    applyZoom(t);
+    var n = $('zoomNote'); n.textContent = Math.round(z * 100) + '% on ' + h; n.hidden = false;
+    clearTimeout(zoomTimer); zoomTimer = setTimeout(function () { n.hidden = true; }, 1500);
   }
 
   function newTab(input, tabMode, background) {
@@ -3516,8 +3574,46 @@ return api;
     if (activeId === t.id) switchTo(tabs[Math.min(i, tabs.length - 1)]);
   }
 
+  // Open tabs come back when the file is opened again (Settings → Browsing). A tab loads its
+  // page only once you go to it.
+  var keepTabs = load('simpleProxyCurl.keepTabs') !== '0', tabsTimer = 0, tabsRestored = false;
+  function saveTabsSoon() {
+    if (!keepTabs || !tabsRestored || tabsTimer) return;
+    tabsTimer = setTimeout(function () {
+      tabsTimer = 0;
+      var list = [], at = 0;
+      tabs.forEach(function (x) {
+        var u = x.pending || x.url;
+        if (!/^https?:\/\//i.test(u || '')) return;
+        if (x.id === activeId) at = list.length;
+        list.push({ u: u, t: (x.title || '').slice(0, 120) });
+      });
+      store('simpleProxyCurl.openTabs', list.length ? JSON.stringify({ at: at, tabs: list.slice(0, 30) }) : null);
+    }, 800);
+  }
+  function restoreTabs() {
+    tabsRestored = true;
+    if (!keepTabs) return false;
+    var saved = null; try { saved = JSON.parse(load('simpleProxyCurl.openTabs')); } catch (e) {}
+    if (!saved || !Array.isArray(saved.tabs) || !saved.tabs.length) return false;
+    var max = LIMITS &amp;&amp; LIMITS.tabs ? LIMITS.tabs : 30, made = [];
+    saved.tabs.slice(0, max).forEach(function (s) {
+      if (!s || !/^https?:\/\//i.test(s.u || '')) return;
+      var t = newTab();
+      t.pending = s.u; t.title = s.t || '';
+      made.push(t);
+    });
+    if (!made.length) return false;
+    switchTo(made[Math.min(saved.at || 0, made.length - 1)]);
+    return true;
+  }
+
   function switchTo(t) {
     closeSettings();
+    if (t.pending) {
+      var waiting = t.pending;
+      setTimeout(function () { if (t.pending === waiting &amp;&amp; active() === t) { t.pending = null; frameFor(t); open(waiting); } });
+    }
     if (tryFor &amp;&amp; tryFor.t !== t) hideTry();
     activeId = t.id;
     tabs.forEach(function (x) {
@@ -3593,8 +3689,10 @@ return api;
     placeYou();
     if (typeof findReset === 'function') findReset();
     var t = active();
+    saveTabsSoon();
     tabs.forEach(function (x) {
-      x.el.querySelector('.t').textContent = x.frame ? (x.title || x.url.replace(/^https?:\/\//, '') || 'Loading…') : 'New tab';
+      if (x.frame &amp;&amp; x.zoomFor !== siteOf(x.url)) { x.zoomFor = siteOf(x.url); applyZoom(x); }
+      x.el.querySelector('.t').textContent = x.frame ? (x.title || x.url.replace(/^https?:\/\//, '') || 'Loading…') : (x.pending ? (x.title || x.pending.replace(/^https?:\/\//, '')) : 'New tab');
       x.el.title = x.title || x.url || 'New tab';
       x.el.querySelector('.busy').hidden = !x.loading;
       x.el.querySelector('.snd').hidden = !x.muted;
@@ -4281,7 +4379,14 @@ return api;
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object') return;
-    if (e.origin === server) { var heard = tabForWindow(e.source); if (heard) heard.heardNav = heard.navId; }
+    if (e.origin === server) {
+      var heard = tabForWindow(e.source);
+      if (heard) {
+        heard.heardNav = heard.navId;
+        // It answered after all (a page that moves on right away can be late): not blocked.
+        if (fullBlockedFor &amp;&amp; fullBlockedFor.t === heard) { fullBlockedFor = null; $('fullBlocked').hidden = true; }
+      }
+    }
     if (d.type === 'simple-proxy:key' &amp;&amp; e.origin === server) { handleKey(d); return; }
     if (d.type === 'simple-proxy:failed' &amp;&amp; e.origin === server) { var xt = tabForWindow(e.source); if (xt &amp;&amp; !xt.exp) offerOthers(xt, xt.url, 'server', d.text); return; }
     if (d.type === 'simple-proxy:note' &amp;&amp; e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
@@ -8345,6 +8450,9 @@ return api;
     ['closeTab', 'w', 'Close tab'],
     ['reopen', 'u', 'Reopen the last closed tab'],
     ['mute', 'm', 'Mute or unmute the tab'],
+    ['zoomIn', '=', 'Zoom in on the page (remembered for the site)'],
+    ['zoomOut', '-', 'Zoom out'],
+    ['zoomReset', '0', 'Page back to normal size'],
     ['home', 'r', 'Home'],
     ['page', 'p', 'Back to the page (from Home, Settings or Owner games)'],
     ['games', 'a', 'Owner games'],
@@ -8713,6 +8821,9 @@ return api;
     closeTab: function () { closeTab(active()); },
     reopen: function () { leaveOverlays(); reopenTab(); },
     mute: function () { setMuted(active(), !(active() || {}).muted); },
+    zoomIn: function () { zoomBy(1); },
+    zoomOut: function () { zoomBy(-1); },
+    zoomReset: function () { zoomBy(0); },
     home: function () { leaveOverlays(); showHome(); },
     page: function () { if (closeGame(true)) return; if (gamesOpen) { closeGames(); backToPage(); return; } backToPage(); },
     games: function () { closeGame(false); if (gamesOpen) closeGames(); else openGames(); },
@@ -8996,6 +9107,11 @@ return api;
   $('gameToggle').checked = gameOn;
   $('gameToggle').addEventListener('change', function () { gameOn = this.checked; store(KEY_GAME, gameOn ? '1' : '0'); render(); });
 
+  $('keepTabsToggle').checked = keepTabs;
+  $('keepTabsToggle').addEventListener('change', function () {
+    keepTabs = this.checked; store('simpleProxyCurl.keepTabs', keepTabs ? null : '0');
+    if (!keepTabs) store('simpleProxyCurl.openTabs', null); else saveTabsSoon();
+  });
   $('keepDataToggle').checked = keepData;
   $('keepDataToggle').addEventListener('change', function () {
     keepData = this.checked;
@@ -9941,7 +10057,8 @@ return api;
     full.parentNode.title = server ? '' : 'Full mode needs your own server. Add it with &quot;Change server&quot;.';
     syncModeRadios();
     drawLimits(true);
-    if (!tabs.length) newTab(); else render();
+    if (!tabs.length &amp;&amp; !restoreTabs()) newTab(); else render();
+    tabsRestored = true;
     updateStatus();
   }
 
