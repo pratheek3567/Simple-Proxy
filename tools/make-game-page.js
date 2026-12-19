@@ -16,16 +16,17 @@ const GAMES = {
     url: 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/MSC2-files/041/MSC2-WEBGL/',
     files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
     cache: 'msc2-files-v3', oldCaches: ['msc2-files-v1', 'msc2-files-v2'], keys: 'game',
-    play: 'https://madalin-cars.vercel.app/',
-    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
+    play: 'https://madalin-cars.vercel.app/msc2',
+    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%202.html',
   },
   msc3: {
     name: 'Madalin Stunt Cars 3',
     url: 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/msc3-files/005/msc3-webgl/',
     files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
     cache: 'msc3-files-v1', oldCaches: [], keys: 'msc3',
-    play: 'https://madalin-cars.vercel.app/msc3',
-    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%203.html',
+    // The main one ("USE THIS VERSION", at the main address).
+    play: 'https://madalin-cars.vercel.app/',
+    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
   },
   mcm: {
     name: 'Madalin Cars Multiplayer',
