@@ -38,7 +38,7 @@ const MARK = '/*LIBCURL_INLINE*/';
 if (app.split(MARK).length !== 2) throw new Error(`src/app.html must contain ${MARK} exactly once`);
 if (/<\/script/i.test(lib) || /<!--/.test(lib)) throw new Error('libcurl_full.js contains text that would break an inline <script>');
 
-const banner = '/* libcurl.js 0.7.5, unmodified. LGPL-3.0-or-later. Source and license: https://github.com/ading2210/libcurl.js */\n';
+const banner = '/* libcurl.js 0.7.5, with one small patch (bad response header values no longer hang a request; see create_response). LGPL-3.0-or-later. Source and license: https://github.com/ading2210/libcurl.js */\n';
 
 /* ---------------------------------------------------------------- index.html */
 
