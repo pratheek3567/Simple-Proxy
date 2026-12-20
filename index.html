@@ -2203,7 +2203,7 @@ return api;
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"4082e9217434","date":"2026-12-20","time":"2026-12-20T05:03Z"};
+  var BUILD = {"id":"5636c27f2558","date":"2026-12-20","time":"2026-12-20T16:52Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   // Only used by the unbuilt source file; the built index.html has libcurl.js inside it.
@@ -3108,7 +3108,13 @@ return api;
     'newrelic.com bluekai.com krxd.net demdex.net omtrdc.net everesttech.net agkn.com ' +
     'rlcdn.com tapad.com crwdcntrl.net exelator.com mathtag.com adroll.com perfectaudience.com ' +
     'zedo.com adblade.com adhigh.net admixer.net adskeeper.com bidvertiser.com clickadu.com ' +
-    'hilltopads.net a-ads.com coinzilla.com yandex-adv.com an.yandex.ru mc.yandex.ru'
+    'hilltopads.net a-ads.com coinzilla.com yandex-adv.com an.yandex.ru mc.yandex.ru ' +
+    // Ad and tracker servers games sites (Coolmath, Poki-style portals) wait on before starting the game.
+    'id5-sync.com eyeota.net ck-ie.com dotomi.com simpli.fi clickagy.com ml314.com thrtle.com brand-display.com ' +
+    'insightexpressai.com acuityplatform.com sharethis.com liadm.com intentiq.com optable.co visualwebsiteoptimizer.com ' +
+    'btloader.com playwire.com intergient.com imasdk.googleapis.com dns-finder.com prebid.org adsafeprotected.com ' +
+    'pubmine.com adlightning.com confiant-integrations.net cootlogix.com adpushup.com lngtd.com nitropay.com ' +
+    'venatusmedia.com fundingchoicesmessages.google.com'
   ).split(' ').reduce(function (m, h) { m[h] = 1; return m; }, {});
   function isAdUrl(url) {
     var h;
@@ -3121,8 +3127,57 @@ return api;
     }
   }
   var adsBlocked = 0;   // since the file was opened
+  // Games often wait for their ad script to say "no ad" before starting. With the ad script
+  // blocked they would wait for a long fallback timer (Coolmath: about 20 seconds), so some
+  // blocked scripts get a small stand-in that answers "no ad" at once (like uBlock Origin does).
+  var AD_STANDINS = [
+    // Playwire RAMP (Coolmath and other game sites): runs its queue, with no ad units.
+    [/\/ramp(\.min)?\.js(\?|$)|playwire\.com\/.*\.js/i,
+      '(function(){var w=window,r=w.ramp=w.ramp||{},q=Array.isArray(r.que)?r.que:[],run=function(f){try{typeof f=="function"&&f()}catch(e){}};' +
+      'r.que={push:function(){for(var i=0;i<arguments.length;i++)run(arguments[i]);return 0},some:function(){return false},length:0};r.cmd=r.que;' +
+      'var ok=function(){return Promise.resolve()};["addUnits","destroyUnits","refreshUnits","addTag"].forEach(function(k){r[k]=ok});' +
+      '["displayUnits","setPath","setCustomGamKvs","onPlayerReady"].forEach(function(k){if(typeof r[k]!=="function")r[k]=function(){}});' +
+      'q.forEach(run);if(typeof r.onReady=="function")setTimeout(r.onReady,0)})();'],
+    // Google's ad API for HTML5 games (adBreak/adConfig): every break ends at once with no ad.
+    [/googlesyndication\.com\/pagead\/js\/adsbygoogle\.js/i,
+      '(function(){var w=window,a=w.adsbygoogle=w.adsbygoogle||[],q=a.slice?a.slice():[];' +
+      'function one(o){if(!o||typeof o!=="object")return;try{if(typeof o.onReady=="function")setTimeout(o.onReady,0);' +
+      'if(o.type){var s={breakType:o.type,breakName:o.name||"",breakFormat:o.type=="reward"?"reward":"interstitial",breakStatus:"noAdPreloaded"};' +
+      'if(typeof o.adBreakDone=="function")setTimeout(function(){o.adBreakDone(s)},0)}}catch(e){}}' +
+      'a.push=function(o){one(o);return 0};a.loaded=true;q.forEach(one)})();'],
+    // Google's video-ad kit (IMA): every ad request fails at once with "no ad" (error 1009), so games start.
+    [/imasdk\.googleapis\.com\/js\/sdkloader\//i,
+      "(function(){var w=window;if(w.google&&w.google.ima&&w.google.ima.AdsLoader)return;w.google=w.google||{};" +
+      "var noop=function(){},anyset=function(o){return typeof Proxy==\"function\"?new Proxy(o,{get:function(t,k){return k in t?t[k]:typeof k==\"string\"&&/^(set|get|is|enable|disable)/.test(k)?noop:undefined}}):o};" +
+      "function Ev(){this.l={}}Ev.prototype.addEventListener=function(t,f){[].concat(t).forEach(function(x){(this.l[x]=this.l[x]||[]).push(f)},this)};" +
+      "Ev.prototype.removeEventListener=function(t,f){[].concat(t).forEach(function(x){this.l[x]=(this.l[x]||[]).filter(function(g){return g!==f})},this)};" +
+      "Ev.prototype.fire=function(t,e){(this.l[t]||[]).slice().forEach(function(f){try{typeof f==\"function\"?f(e):f&&f.handleEvent&&f.handleEvent(e)}catch(x){setTimeout(function(){throw x})}})};" +
+      "var AdError=function(){};AdError.prototype={getErrorCode:function(){return 1009},getVastErrorCode:function(){return 303},getMessage:function(){return\"The VAST response document is empty.\"},getType:function(){return\"adLoadError\"},getInnerError:function(){return null},toString:function(){return\"AdError 1009: The VAST response document is empty.\"}};" +
+      "AdError.ErrorCode={VAST_EMPTY_RESPONSE:1009,UNKNOWN_ERROR:900,FAILED_TO_REQUEST_ADS:1005};AdError.Type={AD_LOAD:\"adLoadError\",AD_PLAY:\"adPlayError\"};" +
+      "function AdErrorEvent(c){this.type=\"adError\";this.c=c}AdErrorEvent.prototype={getError:function(){return new AdError},getUserRequestContext:function(){return this.c||{}}};AdErrorEvent.Type={AD_ERROR:\"adError\"};" +
+      "function AdsLoader(){Ev.call(this);this.s=anyset({})}AdsLoader.prototype=Object.create(Ev.prototype);" +
+      "AdsLoader.prototype.requestAds=function(r,c){var me=this;setTimeout(function(){me.fire(\"adError\",new AdErrorEvent(c))},0)};" +
+      "AdsLoader.prototype.getSettings=function(){return this.s};AdsLoader.prototype.contentComplete=noop;AdsLoader.prototype.destroy=noop;AdsLoader.prototype.getVersion=function(){return\"3.0\"};" +
+      "function AdDisplayContainer(){}AdDisplayContainer.prototype={initialize:noop,destroy:noop};" +
+      "function AdsRequest(){this.adTagUrl=\"\"}AdsRequest.prototype=anyset({});" +
+      "var T=function(o){return o};" +
+      "w.google.ima={VERSION:\"3.0\",AdsLoader:AdsLoader,AdDisplayContainer:AdDisplayContainer,AdsRequest:AdsRequest,AdError:AdError,AdErrorEvent:AdErrorEvent," +
+      "AdsRenderingSettings:function(){},AdsManagerLoadedEvent:{Type:{ADS_MANAGER_LOADED:\"adsManagerLoaded\"}}," +
+      "AdEvent:{Type:T({AD_BREAK_READY:\"adBreakReady\",AD_BUFFERING:\"adBuffering\",AD_METADATA:\"adMetadata\",AD_PROGRESS:\"adProgress\",ALL_ADS_COMPLETED:\"allAdsCompleted\",CLICK:\"click\",COMPLETE:\"complete\",CONTENT_PAUSE_REQUESTED:\"contentPauseRequested\",CONTENT_RESUME_REQUESTED:\"contentResumeRequested\",DURATION_CHANGE:\"durationChange\",FIRST_QUARTILE:\"firstQuartile\",IMPRESSION:\"impression\",INTERACTION:\"interaction\",LINEAR_CHANGED:\"linearChanged\",LOADED:\"loaded\",LOG:\"log\",MIDPOINT:\"midpoint\",PAUSED:\"pause\",RESUMED:\"resume\",SKIPPABLE_STATE_CHANGED:\"skippableStateChanged\",SKIPPED:\"skip\",STARTED:\"start\",THIRD_QUARTILE:\"thirdQuartile\",USER_CLOSE:\"userClose\",VOLUME_CHANGED:\"volumeChange\",VOLUME_MUTED:\"mute\"})}," +
+      "ViewMode:{NORMAL:\"normal\",FULLSCREEN:\"fullscreen\"},UiElements:{AD_ATTRIBUTION:\"adAttribution\",COUNTDOWN:\"countdown\"}," +
+      "ImaSdkSettings:anyset({VpaidMode:{DISABLED:0,ENABLED:1,INSECURE:2},CompanionBackfillMode:{ALWAYS:\"always\",ON_MASTER_AD:\"on_master_ad\"}})," +
+      "CompanionAdSelectionSettings:function(){},settings:anyset({})};" +
+      "w.google.ima.ImaSdkSettings.VpaidMode=w.google.ima.ImaSdkSettings.VpaidMode;})();"]
+  ];
   function blockedAnswer(url) {
     adsBlocked++;
+    for (var i = 0; i < AD_STANDINS.length; i++) {
+      if (!AD_STANDINS[i][0].test(url)) continue;
+      if (AD_STANDINS[i][1] === null) return Promise.reject(new TypeError('Blocked: ad'));
+      var s = new Response(AD_STANDINS[i][1], { status: 200, headers: { 'content-type': 'text/javascript' } });
+      Object.defineProperty(s, 'url', { value: url });
+      return s;
+    }
     var r = new Response(null, { status: 204, statusText: 'No Content' });
     Object.defineProperty(r, 'url', { value: url });
     return r;
@@ -3728,9 +3783,14 @@ return api;
     discardParked(t);
     var want = kind || (t.mode === 'server' ? (t.exp ? 'exp' : 'server') : runScripts ? 'curl-js' : 'curl');
     if (want === 'curl-js' && bootKind === 'srcdoc') want = 'curl-js-srcdoc';
+    // Game mode can't show Full mode, Ultraviolet or Scramjet. Tabs reopened while the file starts
+    // (it was just opened in game mode for a game) load in Private mode; after that, the file
+    // reloads without game mode for them.
+    if (COI_ON && (want === 'server' || want === 'exp')) {
+      if (!COI_SETTLED) { t.mode = 'curl'; t.exp = null; want = runScripts ? (bootKind === 'srcdoc' ? 'curl-js-srcdoc' : 'curl-js') : 'curl'; }
+      else setTimeout(function () { carryTabsTo(false, t); }, 60);
+    }
     if (t.frame && t.frame.dataset.kind === want) return t.frame;
-    // Game mode can't show Full mode, Ultraviolet or Scramjet: reload without it.
-    if (COI_ON && (want === 'server' || want === 'exp')) setTimeout(function () { carryTabsTo(false, t); }, 60);
     if (t.frame) { closeDoc(t); t.frame.remove(); }
     var f = document.createElement('iframe');
     f.dataset.kind = want;
@@ -4366,7 +4426,8 @@ return api;
   // give it to a page sent with two special headers, which your server adds when the file is
   // opened with ?coi=1. The file reloads itself that way when a page needs it, and back when a
   // tab needs Full mode, Ultraviolet or Scramjet (those can't run in game mode). Tabs come back.
-  var COI_ON = !!window.crossOriginIsolated;
+  var COI_ON = !!window.crossOriginIsolated, COI_SETTLED = false;
+  setTimeout(function () { COI_SETTLED = true; }, 5000);
   function coiPossible() {
     if (!/^https?:$/.test(location.protocol)) return false;
     var mine = [server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []);
@@ -4716,6 +4777,7 @@ return api;
     if (blocked) { try { noteTried(new URL(req.url).hostname.replace(/^www\./, '')); } catch (e) {} }
     if (blocked) { ++t.navId; t.url = req.url; setLoading(t, ''); renderMessage(t, /^You've/.test(blocked) ? "Time's up for this site" : 'Blocked by the owner', blocked); return; }
     var my = ++t.navId;
+    t.navAt = Date.now();
     var referrer = req.referrer || (t.url !== req.url ? t.url : '');
     t.url = req.url;
     setLoading(t, curlReady ? 'Loading…' : 'Starting…');
@@ -5928,17 +5990,21 @@ return api;
       var h = (m.getAttribute('http-equiv') || '').toLowerCase();
       if (h === 'refresh') {
         var mm = /^\s*(\d+)\s*(?:[;,]\s*(?:url\s*=\s*)?['"]?([^'"]*))?/i.exec(m.getAttribute('content') || '');
-        if (mm) refresh = { delay: Number(mm[1]), url: mm[2] ? abs(mm[2], base) : null };
+        if (mm) refresh = { delay: Number(mm[1]), url: mm[2] ? abs(mm[2], rbase) : null };
         m.remove();
       } else if (h === 'content-security-policy' || h === 'x-frame-options') m.remove();
     });
+    // The page's own <base href> (often protocol-relative: //host/path/) is where its relative addresses
+    // point; the page itself keeps its real address.
+    var rbase = base, baseTag = doc.querySelector('base[href]');
+    if (baseTag) { var bh = abs(baseTag.getAttribute('href'), base); if (bh && isHttp(bh)) rbase = bh; }
     doc.querySelectorAll('base, noscript, script[nomodule]').forEach(function (el) { el.remove(); });
     // Preload and similar links stay in the page, switched off so the browser doesn't fetch them
     // itself: pages look things up in them (Spotify finds its translations through one).
     doc.querySelectorAll('link[rel~="preload"], link[rel~="modulepreload"], link[rel~="prefetch"], ' +
       'link[rel~="preconnect"], link[rel~="dns-prefetch"], link[rel~="manifest"]').forEach(function (el) {
       var h = el.getAttribute('href');
-      if (h) el.setAttribute('href', abs(h, base) || h);
+      if (h) el.setAttribute('href', abs(h, rbase) || h);
       el.setAttribute('data-sp-rel', el.getAttribute('rel') || '');
       el.setAttribute('rel', 'sp-off');
       el.removeAttribute('integrity');
@@ -5951,13 +6017,13 @@ return api;
         el.removeAttribute('srcdoc');
         el.removeAttribute('src');
       } else if (src && !/^(about|javascript|data|blob):/i.test(src)) {
-        var u = abs(src, base);
+        var u = abs(src, rbase);
         el.removeAttribute('src');
         if (u && isHttp(u)) el.setAttribute('data-sp-frame', u);
       }
     });
     doc.querySelectorAll('frame, object, embed, applet').forEach(function (el) {
-      var src = abs(el.getAttribute('src') || el.getAttribute('data') || '', base);
+      var src = abs(el.getAttribute('src') || el.getAttribute('data') || '', rbase);
       var a = doc.createElement('a');
       a.textContent = src ? '[embedded content: ' + src + ']' : '[embedded content]';
       if (src) { a.setAttribute('href', src); a.setAttribute('target', '_blank'); }
@@ -5967,14 +6033,14 @@ return api;
       for (var i = el.attributes.length - 1; i >= 0; i--) {
         var at = el.attributes[i], n = at.name.toLowerCase();
         if (n === 'integrity' || n === 'nonce' || n === 'ping') el.removeAttribute(at.name);
-        else if (n.slice(0, 2) === 'on') el.setAttribute(at.name, spRewrite(at.value, { base: base }));
+        else if (n.slice(0, 2) === 'on') el.setAttribute(at.name, spRewrite(at.value, { base: rbase }));
       }
     });
     var imports = {};
     doc.querySelectorAll('script[type="importmap"]').forEach(function (s) {
       try {
         var m = JSON.parse(s.textContent).imports || {};
-        Object.keys(m).forEach(function (k) { imports[k] = abs(m[k], base); });
+        Object.keys(m).forEach(function (k) { imports[k] = abs(m[k], rbase); });
       } catch (e) {}
       s.remove();
     });
@@ -5982,6 +6048,7 @@ return api;
     // Scripts: fetched through curl, rewritten, and written into the page where they
     // were, so they run in order. defer and async ones go at the end of the page.
     var add = makeLimiter(8), later = [], roots = [];
+    var tm = { t0: Date.now(), n: 0, bytes: 0, fetch: 0, rw: 0, slow: [] };
     // A script with "<!--" in it can't be written into the page: if "<script" comes later in it,
     // the HTML parser reads on past its end and the script never runs (Scratch's editor does this).
     // Such scripts are kept in the page's settings and run from there instead.
@@ -5995,19 +6062,19 @@ return api;
     }
     var jobs = Array.from(doc.querySelectorAll('script')).map(function (s) {
       var type = (s.getAttribute('type') || '').trim().toLowerCase();
-      var src = s.getAttribute('src'), u = src ? abs(src, base) : null;
+      var src = s.getAttribute('src'), u = src ? abs(src, rbase) : null;
       if (type === 'module') {
         s.removeAttribute('src');
         if (u) { roots.push(u); s.textContent = 'import ' + JSON.stringify(u) + ';'; }
         else {
           var deps = [];
-          s.textContent = safeScript(spRewrite(s.textContent, { base: base, module: true, imports: imports, deps: deps }));
+          s.textContent = safeScript(spRewrite(s.textContent, { base: rbase, module: true, imports: imports, deps: deps }));
           roots.push.apply(roots, deps);
         }
         return null;
       }
       if (!isJsType(type)) return null;
-      if (!u) { s.textContent = pageScript(spRewrite(s.textContent, { base: base })); return null; }
+      if (!u) { s.textContent = pageScript(spRewrite(s.textContent, { base: rbase })); return null; }
       s.removeAttribute('src');
       s.setAttribute('data-sp-src', u);
       // defer and async scripts stay where they are (pages look them up by id) and run
@@ -6030,12 +6097,18 @@ return api;
       s.removeAttribute('defer'); s.removeAttribute('async');
       return add(function () {
         if (stale()) return Promise.resolve();
+        var f0 = Date.now();
         return curlFetch(u, { headers: { Accept: '*/*', Referer: base.split('#')[0] } })
           .then(function (r) {
             if (DEBUG) console.log('[simple-proxy] script', u, r.status);
             return r.ok ? r.text().then(function (code) { return [code, r.url || u]; }) : null;
           })
-          .then(function (res) { s.textContent = res ? pageScript(spRewrite(res[0], { base: res[1] })) : ''; },
+          .then(function (res) {
+            var f1 = Date.now(); tm.fetch += f1 - f0; tm.n++;
+            s.textContent = res ? pageScript(spRewrite(res[0], { base: res[1] })) : '';
+            var f2 = Date.now(); tm.rw += f2 - f1; if (res) tm.bytes += res[0].length;
+            if (f1 - f0 > 1500 || f2 - f1 > 150) tm.slow.push(hostOf(u) + ' fetch ' + (f1 - f0) + ' rw ' + (f2 - f1) + ' ' + Math.round((res ? res[0].length : 0) / 1024) + 'KB');
+          },
                 function (err) { if (DEBUG) console.log('[simple-proxy] script failed', u, err && err.message); s.textContent = ''; });
       });
     }).filter(Boolean);
@@ -6044,7 +6117,7 @@ return api;
     // Any still missing stay as links, and the page's runtime loads them.
     var cssJobs = [];
     doc.querySelectorAll('link[rel~="stylesheet"][href]').forEach(function (link) {
-      var u = abs(link.getAttribute('href'), base);
+      var u = abs(link.getAttribute('href'), rbase);
       if (!u || !isHttp(u)) return;
       link.setAttribute('href', u);
       cssJobs.push(cssAbsolute(t, u, 0).then(function (css) {
@@ -6059,6 +6132,8 @@ return api;
     var modsJob = crawlModules(roots, [], imports);
     await Promise.all([Promise.all(jobs), Promise.race([Promise.all(cssJobs), sleep(2500)]), modsJob]);
     var modules = await modsJob;
+    if (DEBUG) (window.__spTimings = window.__spTimings || []).push((Date.now() - (t.navAt || tm.t0)) + ' ms since click; build ' + (Date.now() - tm.t0) + ' ms; ' + base.slice(0, 50) + '; ' + tm.n + ' scripts ' + Math.round(tm.bytes / 1024) + ' KB, fetch sum ' + tm.fetch + ' ms, rewrite sum ' + tm.rw + ' ms; slow: ' + tm.slow.join(' | '));
+    if (DEBUG) console.log('[simple-proxy] timing ' + base.slice(0, 60) + ': ' + (Date.now() - tm.t0) + ' ms, ' + tm.n + ' scripts ' + Math.round(tm.bytes / 1024) + ' KB, fetch sum ' + tm.fetch + ' ms, rewrite sum ' + tm.rw + ' ms; slow: ' + tm.slow.join(' | '));
     if (stale()) return null;
     if (later.length) {
       var runLater = doc.createElement('script');
@@ -6068,7 +6143,7 @@ return api;
 
     await siteDataReady;
     var top = rootDoc(docInfo), par = docInfo.parent;
-    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, referrer: referrer || '', cookies: pageCookies(base),
+    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: rbase !== base ? rbase : '', referrer: referrer || '', cookies: pageCookies(base),
                 storage: siteStore[docInfo.origin] || {}, modules: modules, imports: imports, refresh: refresh,
                 depth: docInfo.depth, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
                 topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, keys: boundKeys(), boot: bootKind === 'url' ? BOOT_URL : '' };
@@ -6076,7 +6151,7 @@ return api;
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
     var baseEl = doc.createElement('base');
-    baseEl.setAttribute('href', base);
+    baseEl.setAttribute('href', rbase);
     var rt = doc.createElement('script');
     rt.textContent = '(' + spRuntime.toString() + ')(' + safeJson(cfg) + ',' + spRewrite.toString() + ',' + spToolsFor.toString() + ');';
     doc.head.insertBefore(rt, doc.head.firstChild);
@@ -6254,7 +6329,9 @@ return api;
       if (!d.asset && (cross || !/^(GET|HEAD)$/.test(d.method))) headers['Origin'] = page.origin;
       // Like a browser: requests to other sites carry their cookies only when the page asks.
       var credentials = d.asset ? 'include' : d.credentials === 'omit' || (cross && d.credentials !== 'include') ? 'omit' : 'include';
+      var ff0 = Date.now();
       var r = await curlFetch(d.url, { method: d.method, headers: headers, body: d.body || undefined, credentials: credentials });
+      if (DEBUG) (window.__spFF = window.__spFF || []).push([Date.now() - (t.navAt || 0), Date.now() - ff0, r.status, d.asset ? 'a' : 'f', String(d.url).slice(0, 110)]);
       if (!doc.alive) return;
       var hs = [];
       r.headers.forEach(function (v, k) { if (!/^set-cookie2?$/i.test(k)) hs.push([k, v]); });
@@ -6823,19 +6900,20 @@ return api;
     }, true);
     if (depth) { try { P.postMessage({ spHello: token }, '*'); } catch (e) {} }
 
-    function absU(u, base) { try { return new URL(String(u).trim(), base || cur.href).href; } catch (e) { return null; } }
+    function docBase() { return CFG.baseHref || cur.href; }   // the page's <base href>, else its address
+    function absU(u, base) { try { return new URL(String(u).trim(), base || docBase()).href; } catch (e) { return null; } }
     function isHttp(u) { return /^https?:/i.test(u || ''); }
 
     /* -------- location */
     function nav(u, o) {
       o = o || {};
       var a;
-      try { a = new URL(String(u), cur.href); } catch (e) { return; }
+      try { a = new URL(String(u), docBase()); } catch (e) { return; }
       if (a.protocol === 'javascript:') { runJs(decodeURIComponent(a.href.slice(11))); return; }
       if (!isHttp(a.href)) return;
       if (!o.method && !o.reload && !o.target && a.hash && a.href.split('#')[0] === cur.href.split('#')[0]) {
         var old = cur.href;
-        cur = a; if (baseEl) baseEl.href = cur.href;
+        cur = a; if (baseEl && !CFG.baseHref) baseEl.href = cur.href;
         key++; states.set(key, null); curKey = key; curState = null;
         post({ op: 'state', url: cur.href, push: true, key: key });
         var el = D.getElementById(decodeURIComponent(a.hash.slice(1))) || D.getElementsByName(decodeURIComponent(a.hash.slice(1)))[0];
@@ -7653,7 +7731,7 @@ return api;
     function WS(url, protocols) {
       var s = new EventTarget();
       Object.setPrototypeOf(s, WS.prototype);
-      var u = new URL(String(url), cur.href);
+      var u = new URL(String(url), docBase());
       if (u.protocol === 'http:') u.protocol = 'ws:';
       if (u.protocol === 'https:') u.protocol = 'wss:';
       if (!/^wss?:$/.test(u.protocol)) throw new DOMException("The URL's scheme must be either 'ws' or 'wss'.", 'SyntaxError');
@@ -7705,13 +7783,13 @@ return api;
     var HP = History.prototype;
     defProp(HP, 'state', { configurable: true, get: function () { return curState; } });
     function changeState(state, url, push) {
-      var u = url == null || url === '' ? cur : new URL(String(url), cur.href);
+      var u = url == null || url === '' ? cur : new URL(String(url), docBase());
       if (u.origin !== cur.origin) {
         throw new DOMException("A history state object with URL '" + u.href + "' cannot be created in a document with origin '" + cur.origin + "'.", 'SecurityError');
       }
       try { curState = state === undefined ? null : structuredClone(state); } catch (e) { curState = state; }
       cur = new URL(u.href);
-      if (baseEl) baseEl.href = cur.href;
+      if (baseEl && !CFG.baseHref) baseEl.href = cur.href;
       if (push) key++;
       curKey = push ? key : curKey;
       states.set(curKey, curState);
@@ -7741,7 +7819,7 @@ return api;
     function popTo(d) {
       var old = cur.href;
       cur = new URL(d.url);
-      if (baseEl) baseEl.href = cur.href;
+      if (baseEl && !CFG.baseHref) baseEl.href = cur.href;
       curKey = d.key || 0;
       curState = states.has(curKey) ? states.get(curKey) : null;
       W.dispatchEvent(new PopStateEvent('popstate', { state: curState }));
@@ -8146,7 +8224,7 @@ return api;
           // A module worker: its modules are blob: copies, linked to each other.
           var mods = d.mods || {};
           S.__sp$import = function (base, spec) {
-            var u; try { u = new URL(String(spec), base || cur.href).href; } catch (x) { u = String(spec); }
+            var u; try { u = new URL(String(spec), base || docBase()).href; } catch (x) { u = String(spec); }
             if (mods[u]) return import(mods[u]);
             if (!/^https?:/i.test(u)) return import(u);
             return new Promise(function (res, rej) {
