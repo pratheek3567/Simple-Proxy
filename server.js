@@ -600,9 +600,13 @@ async function handleRequest(req, res) {
     return res.end();
   }
 
-  if (pathname === '/') return sendText(res, 200, INDEX_HTML, 'text/html; charset=utf-8');
+  // Game mode (?coi=1): games built with threads (Unity, Godot 4, Emscripten) need SharedArrayBuffer,
+  // which browsers only give a page sent with these two headers. "credentialless" still lets the page
+  // load pictures and scripts from other sites. The app reloads itself this way only for such a game.
+  const coi = /[?&]coi=1(&|$)/.test(req.url) ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'credentialless' } : {};
+  if (pathname === '/') return sendText(res, 200, INDEX_HTML, 'text/html; charset=utf-8', coi);
   // The full app, served from here, so the Ultraviolet and Scramjet engines can run inside it.
-  if (pathname === '/app') { const f = appFile('index.html'); return f ? sendText(res, 200, f, 'text/html; charset=utf-8') : sendText(res, 404, 'Not found'); }
+  if (pathname === '/app') { const f = appFile('index.html'); return f ? sendText(res, 200, f, 'text/html; charset=utf-8', coi) : sendText(res, 404, 'Not found'); }
   if (pathname === '/go') return handleGo(req, res);
   if (pathname === '/__proxy/logout') {
     res.writeHead(303, {

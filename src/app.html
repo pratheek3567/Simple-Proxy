@@ -334,6 +334,7 @@
     <button type="button" class="icon" id="reloadBtn" title="Reload">&#8635;</button>
     <form id="barForm"><input type="text" id="barInput" autocomplete="off" placeholder="example.com or search words"></form>
     <button type="button" class="icon" id="starBtn" title="Bookmark this page">&#9734;</button>
+    <button type="button" class="icon" id="reportBtn" title="This site doesn't work? Tell the owner" aria-label="Tell the owner this site doesn't work" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></button>
     <button type="button" class="vpnbtn" id="vpnBtn" title="VPN (Alt+V turns it on or off)"><span class="d"></span>VPN</button>
     <span class="badge" id="badge"></span>
   </div>
@@ -808,7 +809,7 @@
       rankFresh = Date.now() - savedRank.at < 6 * 3600 * 1000;
     }
   } catch (e) {}
-  var ranking = null;
+  var ranking = null, relayMs = {};
   // A relay counts only if it answers like a Wisp relay (its first message), not just opens.
   function rankRelays() {
     if (ranking) return ranking;
@@ -826,6 +827,7 @@
       ranking = null;
       // Each place down the list counts as 150 ms slower.
       var score = function (x) { return x.ms + RELAY_POOL.indexOf(x.u) * 150; };
+      r.forEach(function (x) { if (x) relayMs[x.u] = x.ms; });
       var ok = r.filter(Boolean).sort(function (a, b) { return score(a) - score(b); }).map(function (x) { return x.u; });
       if (DEBUG) console.log('[simple-proxy] public relays here, fastest first:', JSON.stringify(r.filter(Boolean)));
       if (ok.length) { PUBLIC_RELAYS = portsFirst(ok); backupIdx = 0; backupTries = 0; store(KEY_RANK, JSON.stringify({ at: Date.now(), list: ok })); }
@@ -857,6 +859,7 @@
     if (!server && !relayCustom) why = 'public relay, no server';
     else if (server && host === serverHost) why = serverName(server).replace(/ \(.*\)$/, '') + ', your server';
     else if (relayCustom && host === hostOf(relayCustom)) why = 'public relay you picked';
+    else if (onFast()) why = 'fastest relay here, faster than ' + serverShort(server) + ' right now';
     else why = 'public backup relay, because ' + serverShort(server) + (serverDown ? " isn't answering" : ' is waking up');
     return { host: host, why: why };
   }
@@ -986,7 +989,7 @@
     if (serverDown && (backupOn || !server) && !vpn.rotate && relayOnServer()) { ticketAt = Date.now(); return backupRelay(); }
     var target = vpn.rotate ? rotTarget() : relayCustom;
     if (target) { ticketAt = Date.now(); return target; }          // a public relay needs no ticket
-    if (onBackup()) { ticketAt = Date.now(); return backupRelay(); }
+    if (onBackup() || onFast()) { ticketAt = Date.now(); return backupRelay(); }
     var ws = server.replace(/^http/, 'ws') + '/wisp/';
     var direct = token ? ws + token + '/' : ws;
     var r, text;
@@ -1067,6 +1070,26 @@
   function canBackup() { return backupOn && !relayCustom && !vpn.rotate && Date.now() > backupRest; }
   function onBackup() { return canBackup() && Date.now() < backupUntil; }
   function backupRelay() { return PUBLIC_RELAYS[backupIdx % PUBLIC_RELAYS.length]; }
+  // The fastest relay: every 30 minutes (and at the start) the public relays are timed against
+  // your server. When one is clearly faster here, pages go through it; your server stays the
+  // default otherwise, and takes over again if the public ones stop working.
+  var fastUntil = 0;
+  function canFast() { return backupOn && !!server && !relayCustom && !vpn.rotate && !serverDown && Date.now() > backupRest; }
+  function onFast() { return canFast() && Date.now() < fastUntil; }
+  function pickFastest() {
+    if (!canFast()) { if (!rankFresh) { rankFresh = true; rankRelays(); } return; }
+    rankFresh = true;
+    Promise.all([rankRelays(), pingServer(server, 8000)]).then(function (res) {
+      var best = PUBLIC_RELAYS[0], bms = relayMs[best], sms = res[1];
+      if (!best || bms == null || sms == null) return;
+      // The relay's time includes opening a new secure connection; the server's may reuse one,
+      // so the relay must win clearly.
+      var was = onFast();
+      fastUntil = bms + 150 < sms ? Date.now() + 35 * 60 * 1000 : 0;
+      if (DEBUG) console.log('[simple-proxy] fastest relay check: server ' + sms + ' ms, ' + hostOf(best) + ' ' + bms + ' ms ->', onFast() ? 'public relay' : 'your server');
+      if (onFast() !== was || (onFast() && relay !== best)) { backupIdx = 0; refreshing = null; if (curlReady) refreshTicket().catch(function () {}); }
+    });
+  }
   function usingBackup() { return !!relay && RELAY_POOL.indexOf(relay) >= 0 && !vpn.rotate && (!relayCustom || (serverDown && relayOnServer())); }
   function startBackup() {
     if (Date.now() >= backupUntil) toast("Your server is waking up. Using a public relay until it's ready.");
@@ -1217,7 +1240,7 @@
   function nextBackup() {
     backupIdx++;
     if (serverDown) return;                           // no server to wait for: keep switching
-    if (++backupTries >= PUBLIC_RELAYS.length) { backupTries = 0; backupUntil = 0; backupRest = Date.now() + 5 * 60 * 1000; }
+    if (++backupTries >= PUBLIC_RELAYS.length) { backupTries = 0; backupUntil = 0; fastUntil = 0; backupRest = Date.now() + 5 * 60 * 1000; }
   }
   // curl keeps connections open to reuse them. After a change of route (another relay,
   // the VPN on or off) new requests must not ride on old connections, so they get a new
@@ -1275,7 +1298,7 @@
     freshSession();
   }
   function ensureRelay() {
-    if (usingBackup() && !serverDown && (serverBack || !onBackup())) { serverBack = false; backupUntil = 0; return refreshTicket(); }
+    if (usingBackup() && !serverDown && !onFast() && (serverBack || !onBackup())) { serverBack = false; backupUntil = 0; return refreshTicket(); }
     var c = relayConn();
     watchConn(c);
     // Nothing has come back for a minute: it may be cut. A new one takes a moment.
@@ -1426,7 +1449,10 @@
       return h;
     }
     opts = opts || {};
+    if (CAPTCHA_URL.test(url)) setTimeout(spotCaptcha);
     if (adblockOn && !adsPausedHere() && isAdUrl(url) && !/^document$/i.test((opts.headers || {})['Sec-Fetch-Dest'] || '')) return blockedAnswer(url);
+    var cacheable = httpCacheAsk(url, opts);
+    if (cacheable) { var hit = await httpCacheGet(url); if (hit) return hit; }
     await startCurl();
     await ensureRelay();   // tickets last 15 minutes; this also renews them in time
     var headers = Object.assign({}, BROWSER_HEADERS, opts.headers || {});
@@ -1441,6 +1467,7 @@
       var jar = params.credentials === 'omit' ? null : jarFile();   // right before the request starts
       var r = await session.request_async(new URL(url).href, params, body);
       relayUsed = true;
+      if (cacheable) httpCachePut(url, r);
       return r;
     } catch (err) {
       if (opts.proxy !== undefined) throw err;
@@ -1466,6 +1493,67 @@
       await refreshTicket();
       return curlFetch(url, opts, true);
     }
+  }
+
+  /* ------------------------------------------------- saved copies (faster loading) */
+  // Scripts, styles, fonts, pictures and game files that their site says stay the same for a
+  // while (Cache-Control max-age of 10 minutes or more, or "immutable") are kept on this
+  // computer, so the next visit loads them from here instead of through the relay. On slow
+  // school Wi-Fi and Chromebooks that's most of a page. Pages themselves, anything personal
+  // (cookies, "private", "no-store") and very big files are never kept.
+  var HTTP_CACHE = 'sp-http-1', HTTP_CACHE_MAX = 1500, httpCacheN = -1;
+  function httpCacheAsk(url, opts) {
+    if (typeof caches === 'undefined' || !window.isSecureContext) return false;
+    if ((opts.method || 'GET') !== 'GET' || opts.body || opts.proxy !== undefined || opts.signal) return false;
+    var h = opts.headers || {};
+    if (h.Range || h.range || /^(document|iframe)$/i.test(h['Sec-Fetch-Dest'] || '') || /^navigate$/i.test(h['Sec-Fetch-Mode'] || '')) return false;
+    return /^https:\/\//i.test(url) && !/[?&](token|key|sig|signature|auth|session)=/i.test(url);
+  }
+  async function httpCacheGet(url) {
+    try {
+      var c = await caches.open(HTTP_CACHE), m = await c.match(url);
+      if (!m) return null;
+      if (+m.headers.get('x-sp-until') < Date.now()) { c.delete(url); return null; }
+      Object.defineProperty(m, 'url', { value: m.headers.get('x-sp-url') || url });
+      return m;
+    } catch (e) { return null; }
+  }
+  function httpCachePut(url, r) {
+    try {
+      if (r.status !== 200 || r.headers.get('set-cookie')) return;
+      var cc = (r.headers.get('cache-control') || '').toLowerCase();
+      if (/no-store|no-cache|private/.test(cc)) return;
+      var vary = (r.headers.get('vary') || '').toLowerCase().replace(/accept-encoding|origin|accept|\s|,/g, '');
+      if (vary) return;
+      var len = +(r.headers.get('content-length') || 0);
+      if (len > 25 * 1024 * 1024) return;
+      var type = (r.headers.get('content-type') || '').toLowerCase();
+      if (/text\/html/.test(type)) return;
+      var m = /max-age=(\d+)/.exec(cc), age = m ? +m[1] : 0;
+      if (/immutable/.test(cc)) age = Math.max(age, 7 * 86400);
+      if (age < 600) return;
+      age = Math.min(age, 30 * 86400);
+      var copy = r.clone();
+      copy.blob().then(function (b) {
+        if (b.size > 25 * 1024 * 1024) return;
+        var hs = new Headers(); r.headers.forEach(function (v, k) { if (!/^(set-cookie|content-encoding|content-length|transfer-encoding)$/i.test(k)) hs.set(k, v); });
+        hs.set('x-sp-until', String(Date.now() + age * 1000)); hs.set('x-sp-url', r.url || url);
+        return caches.open(HTTP_CACHE).then(function (c) {
+          return c.put(url, new Response(b, { status: 200, headers: hs })).then(function () { return trimHttpCache(c); });
+        });
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  // Keeps the newest copies; the oldest go when there are too many.
+  function trimHttpCache(c) {
+    if (httpCacheN >= 0 && ++httpCacheN < HTTP_CACHE_MAX) return;
+    return c.keys().then(function (ks) {
+      httpCacheN = ks.length;
+      if (ks.length <= HTTP_CACHE_MAX) return;
+      var drop = ks.slice(0, ks.length - Math.floor(HTTP_CACHE_MAX * 0.8));
+      httpCacheN -= drop.length;
+      return Promise.all(drop.map(function (k) { return c.delete(k); }));
+    });
   }
 
   /* ------------------------------------------------- ads and trackers */
@@ -2063,21 +2151,24 @@
         var u = x.pending || x.url;
         if (!/^https?:\/\//i.test(u || '')) return;
         if (x.id === activeId) at = list.length;
-        list.push({ u: u, t: (x.title || '').slice(0, 120) });
+        list.push({ u: u, t: (x.title || '').slice(0, 120), m: wayOf(x) });
       });
       store('simpleProxyCurl.openTabs', list.length ? JSON.stringify({ at: at, tabs: list.slice(0, 30) }) : null);
     }, 800);
   }
   function restoreTabs() {
     tabsRestored = true;
-    if (!keepTabs) return false;
-    var saved = null; try { saved = JSON.parse(load('simpleProxyCurl.openTabs')); } catch (e) {}
+    // Tabs carried over when the file reloads itself into or out of game mode.
+    var carried = null; try { carried = JSON.parse(sessionStorage.getItem('spCarryTabs')); sessionStorage.removeItem('spCarryTabs'); } catch (e) {}
+    if (!keepTabs && !carried) return false;
+    var saved = carried; if (!saved) try { saved = JSON.parse(load('simpleProxyCurl.openTabs')); } catch (e) {}
     if (!saved || !Array.isArray(saved.tabs) || !saved.tabs.length) return false;
     var max = LIMITS && LIMITS.tabs ? LIMITS.tabs : 30, made = [];
     saved.tabs.slice(0, max).forEach(function (s) {
       if (!s || !/^https?:\/\//i.test(s.u || '')) return;
       var t = newTab();
       t.pending = s.u; t.title = s.t || '';
+      if (s.m && s.m !== 'curl' && server) { t.mode = 'server'; t.exp = s.m === 'server' ? null : s.m; }
       made.push(t);
     });
     if (!made.length) return false;
@@ -2109,6 +2200,8 @@
     var want = kind || (t.mode === 'server' ? (t.exp ? 'exp' : 'server') : runScripts ? 'curl-js' : 'curl');
     if (want === 'curl-js' && bootKind === 'srcdoc') want = 'curl-js-srcdoc';
     if (t.frame && t.frame.dataset.kind === want) return t.frame;
+    // Game mode can't show Full mode, Ultraviolet or Scramjet: reload without it.
+    if (COI_ON && (want === 'server' || want === 'exp')) setTimeout(function () { carryTabsTo(false, t); }, 60);
     if (t.frame) { closeDoc(t); t.frame.remove(); }
     var f = document.createElement('iframe');
     f.dataset.kind = want;
@@ -2132,13 +2225,13 @@
       // scripts can't reach this file, its settings or other tabs.
       // allow-same-origin here keeps the data: page's own (blank) origin, which can't reach this file.
       f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock allow-presentation');
-      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad');
+      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad; cross-origin-isolated');
       f.setAttribute('allowfullscreen', '');
     } else if (want === 'curl-js-srcdoc') {
       // Where data: and blob: pages are blocked: the page is written straight into the frame.
       // No allow-same-origin, so it gets a blank origin of its own and can't reach this file.
       f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock allow-presentation');
-      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad');
+      f.setAttribute('allow', 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad; cross-origin-isolated');
       f.setAttribute('allowfullscreen', '');
     } else if (want === 'pdf') {
       // Only ever shows a PDF from this file (a blob: link), in the browser's own PDF viewer.
@@ -2203,6 +2296,7 @@
     $('starBtn').classList.toggle('on', !!on);
     $('starBtn').innerHTML = on ? '&#9733;' : '&#9734;';
     $('starBtn').title = on ? 'Remove bookmark' : 'Bookmark this page';
+    $('reportBtn').hidden = onHome || !/^https?:\/\//i.test(t.url || '') || !!knownNote(t.url) || !!(reported && reported[siteOf(t.url)] === 1);
     var m = onHome ? mode : t.mode;
     var js = onHome ? runScripts : t.frame && /^curl-js/.test(t.frame.dataset.kind);
     var ex = onHome ? (expEngine && server ? expEngine : null) : t.exp;
@@ -2738,6 +2832,128 @@
     openServer(t, url);
   }
 
+  /* ------------------------------------------------- game mode (SharedArrayBuffer) */
+  // Games built with threads (Unity, Godot 4, Emscripten) need SharedArrayBuffer. Browsers only
+  // give it to a page sent with two special headers, which your server adds when the file is
+  // opened with ?coi=1. The file reloads itself that way when a page needs it, and back when a
+  // tab needs Full mode, Ultraviolet or Scramjet (those can't run in game mode). Tabs come back.
+  var COI_ON = !!window.crossOriginIsolated;
+  function coiPossible() {
+    if (!/^https?:$/.test(location.protocol)) return false;
+    var mine = [server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []);
+    return mine.indexOf(location.origin) >= 0 && /^\/(app)?$/.test(location.pathname);
+  }
+  function carryTabsTo(on, keepT) {
+    var list = [], at = 0;
+    tabs.forEach(function (x) {
+      var u = x.pending || x.url;
+      if (!/^https?:\/\//i.test(u || '')) return;
+      if (x.id === activeId) at = list.length;
+      list.push({ u: u, t: (x.title || '').slice(0, 120), m: wayOf(x) });
+    });
+    try { sessionStorage.setItem('spCarryTabs', JSON.stringify({ at: at, tabs: list.slice(0, 30) })); } catch (e) {}
+    var q = location.search.replace(/[?&]coi=1(?=&|$)/, '').replace(/^&/, '?');
+    if (on) q = (q && q !== '?' ? q + '&' : '?') + 'coi=1';
+    toast(on ? 'Turning on game mode…' : 'Leaving game mode for this tab…');
+    setTimeout(function () { location.replace(location.pathname + (q === '?' ? '' : q) + location.hash); }, 300);
+  }
+  var coiOffered = {};
+  function needCoi(t, sure) {
+    if (COI_ON || !t || HERE_APP !== 'sp') return;   // the game and joke pages' own games don't need it
+    var h = siteOf(t.url);
+    if (!coiPossible()) {
+      if (coiOffered[h] || t.id !== activeId) return;
+      coiOffered[h] = 1;
+      // A downloaded copy can't turn it on itself, but your server's copy (/app) can.
+      if (server && /^https?:\/\//i.test(t.url)) showNote(t, 'This game needs game mode.', "Games made with Unity, Godot or Emscripten threads need it, and only the copy on your server's website has it. This opens the game there in a new tab.",
+        [['Open in game mode', function () { openDirect(server + '/app?coi=1&open=' + encodeURIComponent(t.url)); }]]);
+      return;
+    }
+    if (sure && !coiOffered[h]) { coiOffered[h] = 1; carryTabsTo(true); return; }
+    if (coiOffered[h] || t.id !== activeId) return;
+    coiOffered[h] = 1;
+    showNote(t, 'This game may need game mode.', 'Games made with Unity, Godot or Emscripten threads need it to start. This page reloads once and your tabs come back.',
+      [['Turn on game mode', function () { carryTabsTo(true); }]]);
+  }
+
+  /* ------------------------------------------------- notes and "this site doesn't work" */
+  // A bar under the address bar (the same one as "try another way"), with buttons of its own.
+  function showNote(t, title, text, btns) {
+    if (!t || t.id !== activeId) return;
+    tryFor = { t: t, url: t.url };
+    $('tryTitle').textContent = title;
+    $('tryText').textContent = text;
+    var box = $('tryBtns'); box.textContent = '';
+    (btns || []).forEach(function (b, i) {
+      var e = document.createElement('button'); e.type = 'button'; e.textContent = b[0];
+      if (i) e.className = 'ghost';
+      e.onclick = function () { hideTry(); b[1](); };
+      box.appendChild(e);
+    });
+    $('tryBar').hidden = false;
+  }
+  // Opens the real site in a normal browser tab (not through the proxy).
+  function openDirect(url) { try { window.open(url, '_blank', 'noopener'); } catch (e) {} }
+  // Sites known not to work through any proxy, and why. They get a note instead of the report button.
+  var KNOWN_BROKEN = [
+    [/^(accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com|appleid\.apple\.com|idmsa\.apple\.com)$/,
+      "Signing in here won't work.", 'This sign-in page refuses browsers that go through a proxy. Sign in on the real site instead.'],
+    [/(^|\.)(netflix\.com|disneyplus\.com|hulu\.com|max\.com|hbomax\.com|primevideo\.com|peacocktv\.com|paramountplus\.com|crunchyroll\.com|tv\.apple\.com)$/,
+      "Videos on this site won't play here.", "They're copy-protected (DRM), which only plays in the real browser. The rest of the site may work."],
+    [/^open\.spotify\.com$/, "Music won't play here.", "Spotify's music is copy-protected (DRM), which only plays in the real browser."],
+    [/(^|\.)(meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|whereby\.com)$/,
+      "Calls won't work here.", "Video and voice calls use WebRTC, which can't go through a proxy."],
+    [/(^|\.)discord\.com$/, 'Discord only partly works here.', "Logging in asks for a robot check that can't pass through a proxy, and voice calls can't work. Use the real site for those."]
+  ];
+  function knownNote(url) {
+    var h = ''; try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return null; }
+    if (!KNOWN_BROKEN) return null;
+    for (var i = 0; i < KNOWN_BROKEN.length; i++) if (KNOWN_BROKEN[i][0].test(h)) return KNOWN_BROKEN[i];
+    return null;
+  }
+  var noted = {};
+  function noteKnown(t) {
+    var k = knownNote(t.url), h = siteOf(t.url);
+    if (!k || noted[h]) return;
+    noted[h] = 1;
+    showNote(t, k[1], k[2], [['Open this site directly', function () { openDirect(t.url); }]]);
+  }
+  // Robot checks (reCAPTCHA, hCaptcha, Cloudflare) check which site they run on, which through
+  // a proxy is never the real one, so they can't pass. Say so when a page loads one.
+  var CAPTCHA_URL = /^https:\/\/((www\.)?google\.com\/recaptcha\/|(www\.)?recaptcha\.net\/recaptcha\/|([\w-]+\.)?hcaptcha\.com\/|challenges\.cloudflare\.com\/)/i;
+  function spotCaptcha() {
+    var t = active();
+    if (!t || !t.frame || t.mode === 'server' || !/^https?:/i.test(t.url || '') || knownNote(t.url)) return;
+    var h = siteOf(t.url);
+    if (noted['cap:' + h]) return;
+    noted['cap:' + h] = 1;
+    showNote(t, 'This page has a robot check that can\u2019t pass here.', "\u201cI'm not a robot\u201d checks look at which site they're on, and through a proxy that's never the real one. Do this step on the real site; most sites only ask once.",
+      [['Open this site directly', function () { openDirect(t.url); }]]);
+  }
+  var reported = {};
+  function sendReport(t) {
+    if (limitOff('suggest')) { toast(limitOff('suggest')); return; }
+    var list = [];
+    [server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { if (u && list.indexOf(u) < 0) list.push(u); });
+    if (!list.length) { toast('This copy has no server to send it to.'); return; }
+    var h = siteOf(t.url);
+    reported[h] = 1; updateBar();
+    var way = (WAYS.filter(function (w) { return w[0] === wayOf(t); })[0] || ['', ''])[1];
+    var text = "Site didn't work: " + String(t.url).slice(0, 400) + '\nMode: ' + way + (t.mode !== 'server' ? ', scripts ' + (runScripts ? 'on' : 'off') + ', relay ' + relayHost() : '') +
+      (COI_ON ? ', game mode' : '') + '\nBrowser: ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 160) +
+      (t.errs && t.errs.length ? '\nPage errors:\n' + t.errs.slice(0, 5).join('\n') : '');
+    var body = JSON.stringify({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), text: text.slice(0, 2000), from: 'site report', page: String(t.url).slice(0, 300), app: 'sp' });
+    Promise.all(list.map(function (u) { return suggestTo(u, body); })).then(function (rs) {
+      if (rs.some(function (r) { return r.status === 200; })) toast('Sent to the owner. Thanks! Sites people report get fixed first.');
+      else { reported[h] = 0; updateBar(); toast("Couldn't send it: the server isn't answering. Try again in a minute."); }
+    });
+  }
+  $('reportBtn').addEventListener('click', function () {
+    var t = active(); if (!t || !t.url) return;
+    showNote(t, 'Tell the owner ' + hostOf(t.url).replace(/^www\./, '') + " doesn't work?", "It sends the page's address, how it was loaded and the page's errors, so it can be fixed. Nothing else.",
+      [['Send', function () { sendReport(t); }], ['Cancel', function () {}]]);
+  });
+
   // The connection panel (click the mode badge): server, way of loading, route and speed.
   var speedTimes = null;
   function speedClass(ms) { return ms < 150 ? 'good' : ms < 400 ? 'ok' : 'slow'; }
@@ -2912,6 +3128,26 @@
     return true;
   }
 
+  // A page that says the site refuses this address (not a robot check, which another relay can't fix).
+  function relayBlockedUs(r, html) {
+    if (!/^(403|429|451)$/.test(String(r.status)) || r.headers.get('cf-mitigated')) return false;
+    var head = html.slice(0, 80000);
+    if (/challenge-platform|cf-chl|cf_chl|g-recaptcha|h-captcha|hcaptcha\.com|recaptcha\/api|turnstile/i.test(head)) return false;
+    return html.length < 150000 && /access denied|blocked|forbidden|your ip|ip address|not allowed|unusual traffic|too many requests|rate limit|vpn|proxy|datacenter|data center|hosting/i.test(head);
+  }
+  // Moves to another relay: the next public one, or a public one instead of your server's.
+  async function otherRelay() {
+    if (vpn.on) return false;
+    if (vpn.rotate) relayIdx++;
+    else if (relayCustom) return false;                 // a relay you picked stays
+    else if (usingBackup()) { if (PUBLIC_RELAYS.length < 2) return false; backupIdx++; }
+    else if (canBackup()) backupUntil = Date.now() + 10 * 60 * 1000;
+    else return false;
+    refreshing = null;
+    try { await refreshTicket(); } catch (e) { return false; }
+    return true;
+  }
+
   // Loads a page, and doesn't wait on a connection that died: with no answer after a few
   // seconds and nothing coming back from the relay, it reconnects and asks again. A search
   // engine that stays silent is skipped for the next one.
@@ -2997,12 +3233,24 @@
         if (/(^|\.)reddit\.com$/i.test(hostOf(finalUrl)) && r.status === 403 && /blocked by network security/i.test(html.slice(0, 200000))) {
           setTimeout(function () { toast("Reddit lets you in here once you're signed in. Click \"log in\", tick \"I'm not a robot\", then sign in to your Reddit account."); }, 800);
         }
+        // A site that blocks the relay's address (many block hosting companies' addresses):
+        // try another relay, up to twice. Robot checks aren't this: another relay won't help them.
+        if (relayBlockedUs(r, html)) {
+          if ((req.relayTry || 0) < 2 && await otherRelay()) {
+            if (DEBUG) console.log('[simple-proxy] ' + hostOf(finalUrl) + ' blocks this relay; trying another');
+            if (my === t.navId) go(t, Object.assign({}, req, { relayTry: (req.relayTry || 0) + 1 }), false);
+            return;
+          }
+          setTimeout(function () { showNote(t, hostOf(finalUrl).replace(/^www\./, '') + ' blocks the relay\u2019s address.', 'Some sites block the addresses of hosting companies, which every relay uses. Try again later, or open it directly.',
+            [['Open this site directly', function () { openDirect(finalUrl); }]]); }, 600);
+        }
         if (srch && looksBlocked(html, finalUrl, !!req.search)) {
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
           if (nextSearch(t, srch)) return;
         }
         if (runScripts) await renderScripted(t, html, finalUrl, my, referrer);
         else await renderHtml(t, html, finalUrl, my);
+        if (my === t.navId) noteKnown(t);
       } else {
         var blob = await r.blob();
         if (my !== t.navId) return;
@@ -4575,6 +4823,8 @@
           function (e) { reply(doc, d.id, { error: (e && e.name ? e.name + ': ' : '') + (e && e.message || String(e)) }); });
         break;
       case 'frame': loadChild(t, doc, d); break;
+      case 'coi': needCoi(t, !!d.sure); break;
+      case 'err': if ((t.errs = t.errs || []).length < 8) t.errs.push(String(d.text || '').slice(0, 300)); break;
       case 'nav':
         if (d.target === '_blank') { newTab(d.url, 'curl', false); break; }
         if (!isTop && d.target !== '_top' && d.target !== '_parent') {
@@ -4912,7 +5162,7 @@
 
     /* -------- talking to this file */
     var nextId = 1, waits = new Map();
-    var depth = CFG.depth || 0, port = null, queue = [];
+    var depth = CFG.depth || 0, port = null, queue = [], realCoi = !!W.crossOriginIsolated;
     var msgSource = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'source').get;
     var msgOrigin = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'origin').get;
     var senders = new WeakMap();   // window -> the site its last message came from (see wrapWin)
@@ -4924,6 +5174,11 @@
       if (port) { try { port.postMessage(m, transfer || []); } catch (e) {} }
       else queue.push([m, transfer]);
     }
+    // The page's first few errors go with a "this site doesn't work" report.
+    var errN = 0;
+    W.addEventListener('error', function (e) {
+      if (errN++ < 5) try { post({ op: 'err', text: String(e.message || 'error') + (e.filename ? ' @ ' + String(e.filename).slice(0, 120) + ':' + e.lineno : '') }); } catch (x) {}
+    });
     // Debugging (simpleProxyCurl.debug = 1): the page's errors also show in this file's console.
     if (CFG.debug) {
       var dbg = function (kind, x) { try { post({ op: 'log', text: kind + ': ' + String(x && (x.stack || x.message) || x).slice(0, 2000) }); } catch (e) {} };
@@ -6163,6 +6418,9 @@
       fr.pending = d.html; fr.loads = 0;
       if (!CFG.boot) { fr.pending = null; fr.loads = 1; setAttr.call(fr.el, 'srcdoc', d.html); return; }   // start pages blocked here: one load, the page's
       removeAttr.call(fr.el, 'srcdoc');
+      // In game mode, frames inside the page get SharedArrayBuffer too.
+      var al = getAttr.call(fr.el, 'allow') || '';
+      if (realCoi && al.indexOf('cross-origin-isolated') < 0) setAttr.call(fr.el, 'allow', (al ? al + '; ' : '') + 'cross-origin-isolated');
       // Each level's start page differs a little: Chrome won't load a frame with the same address as one around it.
       setAttr.call(fr.el, 'src', CFG.boot + encodeURIComponent('<!--' + (depth + 1) + '-->'));
     }
@@ -6824,10 +7082,66 @@
     // click from bubbling (Roblox) would otherwise let the frame open the real address,
     // which a filter blocks. The real navigation is cancelled at once; the page still
     // sees an uncancelled click, and if its code cancels it, the link isn't followed.
-    // Pages here can't use service workers, and in a sandboxed frame just reading
-    // navigator.serviceWorker throws, which breaks the inspect tools and some sites.
-    // Without it, pages see a browser without service workers and carry on.
-    try { W.navigator.serviceWorker; } catch (e) { try { delete W.Navigator.prototype.serviceWorker; } catch (x) {} }
+    // Pages here can't run service workers (and in a sandboxed frame just reading
+    // navigator.serviceWorker throws). Some sites won't start without one ("your browser
+    // isn't supported"), or wait for theirs to be ready. They get a stand-in: registering
+    // works and says it's active, but nothing is installed, so every request still goes
+    // through the relay as usual and the page works like on its first visit.
+    (function () {
+      var regs = {}, ready = null, readyRes;
+      function evTarget(o) {
+        var l = {};
+        o.addEventListener = function (n, f) { (l[n] = l[n] || []).push(f); };
+        o.removeEventListener = function (n, f) { l[n] = (l[n] || []).filter(function (x) { return x !== f; }); };
+        o.dispatchEvent = function () { return true; };
+        return o;
+      }
+      function worker(url) { return evTarget({ scriptURL: url, state: 'activated', onstatechange: null, onerror: null, postMessage: function () {} }); }
+      function reg(url, scope) {
+        var r = evTarget({ scope: scope, installing: null, waiting: null, active: worker(url), navigationPreload: { enable: function () { return Promise.resolve(); }, disable: function () { return Promise.resolve(); }, setHeaderValue: function () { return Promise.resolve(); }, getState: function () { return Promise.resolve({ enabled: false, headerValue: 'true' }); } },
+          updateViaCache: 'imports', onupdatefound: null,
+          update: function () { return Promise.resolve(r); },
+          unregister: function () { delete regs[scope]; return Promise.resolve(true); },
+          showNotification: function () { return Promise.reject(new DOMException('Notifications are off here', 'TypeError')); },
+          getNotifications: function () { return Promise.resolve([]); },
+          pushManager: { getSubscription: function () { return Promise.resolve(null); }, permissionState: function () { return Promise.resolve('denied'); }, subscribe: function () { return Promise.reject(new DOMException('Push is off here', 'NotAllowedError')); } } });
+        return r;
+      }
+      var here = function () { try { return cur.href; } catch (e) { return ''; } };
+      var sw = evTarget({ controller: null, oncontrollerchange: null, onmessage: null, onmessageerror: null,
+        register: function (url, o) {
+          var abs, scope;
+          try { abs = new URL(String(url), here()).href; scope = new URL((o && o.scope) || './', abs).href; }
+          catch (e) { return Promise.reject(new TypeError('Failed to register a ServiceWorker: bad address')); }
+          var r = regs[scope] || (regs[scope] = reg(abs, scope));
+          if (readyRes) { readyRes(r); readyRes = null; }
+          return Promise.resolve(r);
+        },
+        getRegistration: function (u) { var h = new URL(u || './', here()).href, best = null;
+          Object.keys(regs).forEach(function (k) { if (h.indexOf(k) === 0 && (!best || k.length > best.length)) best = k; });
+          return Promise.resolve(best ? regs[best] : undefined); },
+        getRegistrations: function () { return Promise.resolve(Object.keys(regs).map(function (k) { return regs[k]; })); },
+        startMessages: function () {} });
+      ready = new Promise(function (res) { readyRes = res; });
+      Object.defineProperty(sw, 'ready', { get: function () { return ready; } });
+      try { defProp(W.Navigator.prototype, 'serviceWorker', { get: function () { return sw; }, configurable: true, enumerable: true }); } catch (e) {}
+      if (!('ServiceWorkerRegistration' in W)) try { W.ServiceWorkerRegistration = function ServiceWorkerRegistration() {}; } catch (e) {}
+    })();
+    // Games built with threads need SharedArrayBuffer, which only "game mode" has (the file
+    // reloads itself with the headers that turn it on). The surest signs a page needs it:
+    // it asks whether the page is cross-origin isolated, or makes shared WebAssembly memory.
+    if (!W.crossOriginIsolated) {
+      var coiAsked = 0, askCoi = function (sure) { if (coiAsked < (sure ? 2 : 1)) { coiAsked = sure ? 2 : 1; post({ op: 'coi', sure: !!sure }); } };
+      try { defProp(W, 'crossOriginIsolated', { get: function () { askCoi(false); return false; }, configurable: true }); } catch (e) {}
+      try {
+        var RealMem = W.WebAssembly && W.WebAssembly.Memory;
+        if (RealMem) {
+          var Mem = function Memory(d) { if (d && d.shared) askCoi(true); return new RealMem(d); };
+          Mem.prototype = RealMem.prototype;
+          defProp(W.WebAssembly, 'Memory', { value: Mem, writable: true, configurable: true });
+        }
+      } catch (e) {}
+    }
     // WebRTC connects straight from this computer, not through the relay, so a site could
     // learn this computer's real address from it. Private mode pages don't get it.
     ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate'].forEach(function (n) {
@@ -8625,11 +8939,21 @@
     drawLimits(true);
     if (!tabs.length && !restoreTabs()) newTab(); else render();
     tabsRestored = true;
+    // Opened with ?open=address (a game sent here for game mode): open it in a new tab, once.
+    try {
+      var sq = new URLSearchParams(location.search), want = sq.get('open');
+      if (want && /^https?:\/\//i.test(want)) {
+        sq.delete('open');
+        history.replaceState(null, '', location.pathname + (sq.toString() ? '?' + sq.toString() : '') + location.hash);
+        setTimeout(function () { newTab(want, 'curl'); }, 300);
+      }
+    } catch (e) {}
     updateStatus();
   }
 
   // Which public relays work here (checked again every few hours), a few seconds after start.
-  setTimeout(function () { if (!rankFresh) { rankFresh = true; rankRelays(); } }, 4000);
+  setTimeout(pickFastest, 4000);
+  setInterval(function () { ranking = null; pickFastest(); }, 30 * 60 * 1000);
   if (!configured) showSetup();
   else {
     showApp();
