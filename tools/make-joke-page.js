@@ -25,6 +25,8 @@ function swap(from, to, all) {
 s = s.split('simpleProxyCurl.').join('legitProxy.');
 
 /* ---- only taggame.io works, through the server's taggame relay ---- */
+// This page has the toolbar too, so the address badge goes below it like in Simple Proxy.
+swap("    if (HERE_APP !== 'sp') { el.hidden = false; el.style.top = '8px'; return; }\n", '');
 swap("var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';", "var mode = 'curl';");
 swap("var expEngine = EXP_NAMES[load(KEY_EXP)] ? load(KEY_EXP) : '';", "var expEngine = '';");
 swap('  var configured = !!server && !!token;',
