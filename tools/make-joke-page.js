@@ -1,4 +1,4 @@
-// Makes the "Totally Legit Proxy" joke page (legit-proxy.html in the Tag-Game repo) from the built
+// Makes the "Totally Legit Proxy" joke page (legit-proxy.html, not in any repo) from the built
 // Simple Proxy file. It is the same app (tabs, home screen, settings, bookmarks, history, shortcuts)
 // with its own look, except that every website opens a rickroll. The one site that really loads is
 // taggame.io, through the server's taggame-only relay (no password; it can't reach anything else).
