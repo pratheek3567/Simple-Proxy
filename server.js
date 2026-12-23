@@ -1011,6 +1011,15 @@ const messagesFor = (app, address) => messages.filter((m) => !m.reply && (m.app 
 function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify(blocked), () => {}); }
 // Admin View's changes: {op: 'block' | 'unblock' | 'forget', app, address}.
 function adminOp(o) {
+  // The "Does it work?" list: the owner's own answer for a site counts over everyone's.
+  if (o.op === 'site') {
+    const h = cleanHost(o.host);
+    if (!isSiteName(h)) return;
+    if (o.state === 'delete') delete siteVotes[h];
+    else if (['y', 'p', 'n', 'hide', ''].includes(o.state)) { const x = siteVotes[h] || (siteVotes[h] = { v: {}, t: 0 }); if (o.state) x.own = o.state; else delete x.own; x.t = Date.now(); }
+    saveSites();
+    return;
+  }
   // Help: the owner offers to help one Simple Proxy browser. It's asked on its next check-in.
   if (o.op === 'help' && /^[0-9a-f]{24}$/.test(o.room || '')) {
     const mode = o.mode === 'view' ? 'view' : 'control';
@@ -1208,6 +1217,7 @@ function appOfSuggestion(from, text) {
 function addSuggestion(req, raw) {
   let o = {};
   try { o = JSON.parse(String(raw)); } catch { o = { text: String(raw) }; }
+  if (o && o.sites === 1) return sitesAnswer(req, o);
   const text = String(o.text || '').replace(/\r\n?/g, '\n').trim().slice(0, SUGGEST_MAX_CHARS);
   if (!text) return { status: 400, text: 'Write something first.' };
   const address = clientAddress(req);
@@ -1257,6 +1267,58 @@ function suggestSocket(req, socket, head) {
   });
 }
 
+/* ------------------------------------------------- "Does it work?" */
+// How well sites work here, as people using this server say: one answer per browser for each
+// site (the last one counts). Only the site's name and the answers' numbers are ever shown;
+// who answered is kept as a hash, to count each browser once.
+const SITES_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'sites.json') : '';
+const MAX_LISTED = 1500, MAX_VOTES = 400;
+let siteVotes = {};
+try { if (SITES_FILE) siteVotes = JSON.parse(fs.readFileSync(SITES_FILE, 'utf8')) || {}; } catch { siteVotes = {}; }
+let sitesSaving = null;
+function saveSites() {
+  if (!SITES_FILE || sitesSaving) return;
+  sitesSaving = setTimeout(() => { sitesSaving = null; fs.writeFile(SITES_FILE, JSON.stringify(siteVotes), () => {}); }, 2000);
+  sitesSaving.unref?.();
+}
+const isSiteName = (h) => h.length <= 100 && /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(h) && !/\.(local|internal|lan|home|test|localhost|arpa)$/.test(h) && !isBlockedHost(h);
+function siteList(all) {
+  const out = [];
+  for (const [h, x] of Object.entries(siteVotes)) {
+    if (x.own === 'hide' && !all) continue;
+    const c = { y: 0, p: 0, n: 0 };
+    for (const v of Object.values(x.v || {})) if (c[v] !== undefined) c[v]++;
+    if (x.own || c.y + c.p + c.n) out.push({ h, ...c, t: x.t || 0, ...(x.own ? { own: x.own } : {}) });
+  }
+  return out;
+}
+const voteTimes = new Map();
+function sitesAnswer(req, o) {
+  const address = clientAddress(req);
+  if (activeBlock('sp', address)) return { status: 403, text: BLOCKED_TEXT.sp };
+  if (PASSWORD && !keyOk(o.key)) return { status: 401, text: 'Log in first.' };
+  if (o.op === 'vote') {
+    const h = cleanHost(o.host), s = String(o.state || '');
+    if (!isSiteName(h) || !['y', 'p', 'n'].includes(s)) return { status: 400, text: "That isn't a site." };
+    const now = Date.now(), times = (voteTimes.get(address) || []).filter((t) => now - t < 10 * 60 * 1000);
+    if (times.length >= 40) return { status: 429, text: 'That was a lot of answers. Try again in a few minutes.' };
+    times.push(now); voteTimes.set(address, times);
+    if (voteTimes.size > 5000) voteTimes.delete(voteTimes.keys().next().value);
+    // At most 6 browsers of one address count, so one person can't fill the list.
+    const net = crypto.createHash('sha256').update('site-vote:' + address).digest('hex').slice(0, 10);
+    const who = net + crypto.createHash('sha256').update(String(o.dev || '').slice(0, 40)).digest('hex').slice(0, 6);
+    const x = siteVotes[h] || (siteVotes[h] = { v: {}, t: 0 });
+    const mine = Object.keys(x.v).filter((k) => k.startsWith(net));
+    if (!(who in x.v) && mine.length >= 6) delete x.v[mine[0]];
+    delete x.v[who]; x.v[who] = s; x.t = now;
+    const ks = Object.keys(x.v); if (ks.length > MAX_VOTES) delete x.v[ks[0]];
+    const hosts = Object.keys(siteVotes);
+    if (hosts.length > MAX_LISTED) delete siteVotes[hosts.filter((k) => !siteVotes[k].own).sort((a, b) => siteVotes[a].t - siteVotes[b].t)[0]];
+    saveSites();
+  }
+  return { status: 200, text: JSON.stringify({ list: siteList(false) }) };
+}
+
 // The same data for the admin tracker file, which keeps its own history across restarts.
 const STARTED = Date.now();
 const userData = (u) => ({
@@ -1270,6 +1332,7 @@ function adminData() {
   return {
     started: STARTED, now: Date.now(),
     suggestions: suggestions.map((x) => (x.app ? x : { ...x, app: appOfSuggestion(x.from, x.text) })),
+    sites: siteList(true),
     users: [...usage.values()].map(userData),
     players: { msc: [...appUsage.msc.values()].map(userData), tag: [...appUsage.tag.values()].map(userData) },
     blocked,
@@ -1521,7 +1584,7 @@ const gameHostOk = (h) => GAME_HOSTS.test(String(h || ''));
 // The game's files, which the server downloads itself for speed.
 const GAME_FILES_RE = process.env.GAME_FILES_TEST   // for testing against another address
   ? new RegExp('^' + process.env.GAME_FILES_TEST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  : /^https:\/\/(www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\/|madalin-cars-multiplayer\.netlify\.app\/Build\/)/i;
+  : /^https:\/\/(www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\/|madalin-cars-multiplayer\.netlify\.app\/)/i;
 
 /** Is this page allowed to use the game doors? Only from the owner's address (or a file). */
 function gameOriginOk(req) {

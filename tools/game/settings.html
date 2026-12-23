@@ -1,0 +1,36 @@
+        <section class="spane" data-pane="graphics">
+          <h3>Game</h3><p class="note">Graphics, pictures and clips.</p>
+          <div class="scard"><h4>Graphics</h4>
+            <div class="srow"><div class="what"><b>Sharpness</b><span>Sharper looks better and is slower. <span class="kname" data-act="graphics">Alt+G</span> switches while you play.</span></div>
+              <div class="qrow" id="setQuality"><button type="button" class="ghost" data-q="fastest">Fastest</button><button type="button" class="ghost" data-q="fast">Fast</button><button type="button" class="ghost" data-q="normal">Normal</button><button type="button" class="ghost" data-q="sharp">Sharp</button></div></div>
+            <div class="srow"><div class="what"><b>Automatic</b><span>When the game lags, graphics go lower by themselves, and back up to the one you chose when it runs smoothly again.</span></div>
+              <label class="switch"><input type="checkbox" id="setAuto" aria-label="Automatic graphics"><span></span></label></div>
+            <div class="srow"><div class="what"><b>FPS counter</b><span>Shows how many pictures a second the game draws. 60 is smooth, under 30 is laggy. <span class="kname" data-act="fps">Alt+X</span></span></div>
+              <label class="switch"><input type="checkbox" id="setFps" aria-label="FPS counter"><span></span></label></div>
+          </div>
+          <div class="scard"><h4>Pictures and clips</h4>
+            <div class="srow"><div class="what"><b>Picture of the game</b><span><span class="kname" data-act="snap">Alt+P</span> while you play. It goes to your downloads.</span></div>
+              <button type="button" class="ghost" id="setSnap">Take a picture</button></div>
+            <div class="srow"><div class="what"><b>Clip with sound</b><span><span class="kname" data-act="record">Alt+R</span> starts, and again stops and saves it. Up to 5 minutes. On a slow computer, recording can make the game slower.</span></div>
+              <button type="button" class="ghost" id="setRec">Record a clip</button></div>
+          </div>
+          <div class="scard"><h4>Screen and sound</h4>
+            <div class="srow"><div class="what"><b>Full screen</b><span><span class="kname" data-act="full">Alt+F</span>. Esc leaves it.</span></div>
+              <button type="button" class="ghost" id="setFull">Full screen</button></div>
+            <div class="srow"><div class="what"><b>Sound</b><span><span class="kname" data-act="mute">Alt+M</span> mutes or unmutes the game.</span></div>
+              <button type="button" class="ghost" id="setMute">Mute</button></div>
+          </div>
+        </section>
+        <section class="spane" data-pane="pad" hidden>
+          <h3>Controller</h3><p class="note">Xbox, PlayStation, Switch and most USB controllers. The left stick or the D-pad steers.</p>
+          <div class="scard">
+            <div class="srow"><div class="what"><b>Use a controller</b><span id="padState"></span></div>
+              <label class="switch"><input type="checkbox" id="padToggle" aria-label="Use a controller"><span></span></label></div>
+          </div>
+          <div class="scard"><h4>Buttons</h4><p class="note">Click one, then press the button you want on the controller. Backspace clears it.</p>
+            <div class="kgrid" id="padList"></div>
+            <div class="srow"><div class="what"><b>Reset to default</b><span>Puts every button back the way it came.</span></div>
+              <button type="button" class="ghost" id="padReset">Reset to default</button></div>
+          </div>
+          <div class="scard"><h4>Menus</h4><p class="note" style="margin:0">Move the right stick and a pointer appears. Press the bottom button (A or Cross) or the right stick to click. It goes away by itself after a few seconds.</p></div>
+        </section>
