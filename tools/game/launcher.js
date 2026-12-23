@@ -167,7 +167,7 @@
     ps: ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'PS', 'Touchpad'],
     nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'Minus', 'Plus', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Home', 'Capture']
   };
-  var padOn = load(KEY_PAD) !== '0', padId = -1, padKind = 'xbox', padLoop = 0, padWas = {}, padSaid = '', padWait = null, padTold = false, padFree = false;
+  var padOn = load(KEY_PAD) !== '0', padId = -1, padKind = 'xbox', padLoop = 0, padWas = {}, padSaid = '', padWait = null, padTold = false, padHeld = [], padFree = false;
   var padMap = (function () {
     var o = {}, saved = loadJson(KEY_PADMAP);
     PAD_DO.forEach(function (a) { o[a[0]] = a[3]; });
@@ -235,12 +235,15 @@
     var dt = Math.min(0.05, (now - padT) / 1000); padT = now;
     if (g.index !== padId) { padStop(); padId = g.index; padKind = kindOf(g.id); drawPad(g); hello(); padFree = false; }
     var down = []; g.buttons.forEach(function (b, i) { if (b.pressed || b.value > 0.5) down.push(i); });
+    // A button that's already down (the press that woke the controller up or chose a button, or one
+    // that's stuck) doesn't count until it's let go. The others work right away.
+    if (!padFree) { padHeld = down; padFree = true; }
+    padHeld = padHeld.filter(function (i) { return down.indexOf(i) >= 0; });
+    down = down.filter(function (i) { return padHeld.indexOf(i) < 0; });
     if (padWait) {                                          // Settings waits for a button
-      if (!down.length) padFree = true;
-      else if (padFree) { givePad(padWait, down[0]); padFree = false; }
+      if (down.length) { givePad(padWait, down[0]); padFree = false; }
       return;
     }
-    if (!padFree) { if (down.length) return; padFree = true; }   // the press that chose a button isn't played
     if (settingsOpen && currentPane === 'pad') lightPad(down);
     var pointing = movePtr(g, dt, now), quiet = settingsOpen || !$('blackout').hidden;
     if (quiet && padSaid) padStop();
