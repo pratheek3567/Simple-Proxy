@@ -26,7 +26,7 @@ const GAMES = {
     cache: 'msc3-files-v1', oldCaches: [], keys: 'msc3',
     // The main one ("USE THIS VERSION", at the main address).
     play: 'https://madalin-cars.vercel.app/',
-    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
+    file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%203%20(USE%20THIS%20VERSION).html',
   },
   mcm: {
     name: 'Madalin Cars Multiplayer',
