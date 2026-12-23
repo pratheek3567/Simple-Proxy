@@ -31,6 +31,16 @@ try {
   pwCheck = JSON.stringify({ salt: p.salt, rounds: p.rounds, hash: p.hash });
 } catch (e) { if (e.code !== 'ENOENT') throw e; console.warn('No password-check.json: the app will only be locked by your server. Run node tools/set-password.js'); }
 const app = withGame.split(PW_MARK).join(pwCheck);
+// Full mode's page script uses the same "dark websites" code as Private mode.
+{
+  const from = appSrc.indexOf('  function spDarkFor(W, tell) {'), to = appSrc.indexOf("  var KEY_DARK = ", from);
+  if (from < 0 || to < 0) throw new Error('src/app.html: spDarkFor not found');
+  const file = path.join(root, 'public', 'client.js'), A = '/* spDark:start (copied from src/app.html by tools/build.js) */\n', B = '  /* spDark:end */';
+  const js = fs.readFileSync(file, 'utf8'), a = js.indexOf(A), b = js.indexOf(B);
+  if (a < 0 || b < a) throw new Error('public/client.js: the spDark marks are missing');
+  const next = js.slice(0, a + A.length) + appSrc.slice(from, to) + js.slice(b);
+  if (next !== js) { fs.writeFileSync(file, next); console.log('public/client.js updated'); }
+}
 const lib = fs.readFileSync(path.join(root, 'vendor', 'libcurl.js', 'libcurl_full.js'), 'utf8');
 const mb = (s) => (Buffer.byteLength(s) / 1024 / 1024).toFixed(2) + ' MB';
 

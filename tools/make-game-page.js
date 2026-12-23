@@ -31,13 +31,33 @@ const GAMES = {
   mcm: {
     name: 'Madalin Cars Multiplayer',
     url: 'https://madalin-cars-multiplayer.netlify.app/',
-    files: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\/Build\//i`,
+    files: String.raw`/^https:\/\/madalin-cars-multiplayer\.netlify\.app\//i`,
     cache: 'mcm-files-v1', oldCaches: [], keys: 'mcm',
     // A friend's copy of the game. The page around it has the same settings as the other one.
     by: 'a friend',
     file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Cars%20multiplayer.html',
   },
 };
+// What the controller's buttons press, from each game's own key list (its keyboard button on a map):
+// [name, what it does, the key, the button it's on to begin with]. Buttons: 0 A, 1 B, 2 X, 3 Y,
+// 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 10 and 11 the sticks, 12 to 15 the D-pad.
+const MSC_KEYS = [
+  ['nitro', 'Nitro', 'ShiftLeft', 0], ['hand', 'Handbrake', 'Space', 1], ['reset', 'Reset the car', 'KeyR', 2], ['camera', 'Camera', 'KeyC', 3],
+  ['gearDown', 'Gear down (manual gears)', 'PageDown', 4], ['gearUp', 'Gear up (manual gears)', 'PageUp', 5], ['gears', 'Automatic or manual gears', 'KeyG', null],
+  ['start', 'Back to the start', 'KeyY', 13], ['police', 'Police lights', 'KeyH', 12], ['mirror', 'Rear view mirror', 'KeyM', 10],
+  ['top', 'Top view', 'KeyT', null], ['engine', 'Engine sound', 'KeyJ', null],
+];
+const PAD_KEYS = {
+  msc2: MSC_KEYS, msc3: MSC_KEYS,
+  mcm: [
+    ['nitro', 'Nitro', 'KeyF', 0], ['hand', 'Handbrake', 'Space', 1], ['reset', 'Reset the car', 'KeyR', 2], ['camera', 'Camera', 'KeyC', 3],
+    ['gearDown', 'Gear down', 'ControlLeft', 4], ['gearUp', 'Gear up', 'ShiftLeft', 5],
+    ['start', 'Back to the start', 'KeyB', 13], ['police', 'Police lights', 'KeyH', 12], ['mirror', 'Rear view mirror', 'KeyM', 10],
+    ['top', 'Map from above', 'KeyT', null], ['engine', 'Engine on or off', 'KeyI', null], ['sound', 'Engine sound', 'KeyJ', null], ['units', 'KM/H or MPH', 'KeyU', null],
+  ],
+};
+// The new parts, each in its own file in tools/game/.
+const part = (n) => fs.readFileSync(path.join(__dirname, 'game', n), 'utf8').replace(/\r\n/g, '\n');
 const G = GAMES[gameArg || 'msc2'];
 if (!G) throw new Error('unknown game: ' + gameArg);
 const GAME = process.env.TEST_GAME || G.url;
@@ -59,11 +79,7 @@ swap('</style>',
   '#credit{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:6px 10px;text-align:center;font:12px system-ui,sans-serif;color:#ccc;' +
   'background:rgba(0,0,0,.55);transition:opacity .6s;pointer-events:none}\n' +
   '#credit a{color:#8ab4ff;pointer-events:auto}\n' +
-  '#gq{position:fixed;top:8px;right:8px;z-index:45;display:flex;gap:4px;align-items:center;padding:4px 6px;border-radius:8px;' +
-  'background:rgba(20,20,24,.85);color:#ddd;font:12px system-ui,sans-serif;transition:opacity .6s}\n' +
-  '#gq button{font:inherit;color:#ddd;background:#2a2a30;border:1px solid #444;border-radius:6px;padding:3px 8px;cursor:pointer}\n' +
-  '#gq button.on{background:#3b6ff5;border-color:#3b6ff5;color:#fff}\n' +
-  '#gq small{opacity:.6;margin-left:4px}\n' +
+  part('style.css').replace('__FPSLEFT__', gameArg === 'mcm' ? '96' : '42') +
   '.fade{opacity:0;pointer-events:none!important}\n</style>');
 swap('<div class="toast" id="toast" hidden></div>',
   '<div class="toast" id="toast" hidden></div>\n' +
@@ -72,10 +88,7 @@ swap('<div class="toast" id="toast" hidden></div>',
   (PLAY_URL ? '<p>Play it online instead: <a style="color:#8ab4ff" href="' + PLAY_URL + '">' + PLAY_URL.replace(/^https?:\/\//, '') + '</a></p>' : '') +
   '<p>On a Chromebook, a file opened from the Files app\'s preview never runs JavaScript. Open the file in Chrome instead: ' +
   'right-click it in Files, then <b>Open with</b> → <b>Chrome</b>.</p></div></noscript>\n' +
-  '<div id="gq" class="fade" title="How sharp the game looks. Sharper is slower.">Graphics' +
-  '<button type="button" data-q="fast">Fast</button><button type="button" data-q="normal">Normal</button>' +
-  '<button type="button" data-q="sharp">Sharp</button><button type="button" id="gqSug" title="Suggest new features or maps">💡 Suggest</button>' +
-  '<small><span class="kname" data-act="graphics">Alt+G</span> · <span class="kname" data-act="settings">Alt+S</span> settings</small></div>\n' +
+  part('page.html') +
   '<div id="credit">Unofficial launcher. ' + (G.by ? NAME + ' is from ' + G.by + ', based on Madalin Games. ' : NAME + ' is made by Madalin Games. ') +
   '<a href="https://www.madalingames.com/" target="_blank" rel="noopener">madalingames.com</a>' +
   ' · Got an idea? <a href="#" id="credSug">Suggest a new feature or map</a></div>');
@@ -106,22 +119,8 @@ swap('</style>', '#snav [data-pane=general], #snav [data-pane=tech], #snav [data
   'body.only #settingsPage { z-index:50 }\n#appleCard { display:none!important }\n' +
   '.qrow { display:flex; gap:6px; flex-wrap:wrap }\n.qrow button.on { background:var(--accent); border-color:var(--accent); color:#fff }\n</style>');
 swap('<button type="button" data-pane="general" class="on">General</button>',
-  '<button type="button" data-pane="graphics" class="on">Graphics</button>\n        <button type="button" data-pane="general">General</button>');
-swap('        <section class="spane" data-pane="general">',
-`        <section class="spane" data-pane="graphics">
-          <h3>Graphics</h3><p class="note">How sharp the game looks. Sharper is slower: on a slow computer, pick Fast.</p>
-          <div class="scard"><h4>Sharpness</h4>
-            <div class="srow"><div class="what"><b>Graphics</b><span><span class="kname" data-act="graphics">Alt+G</span> switches between them while you play.</span></div>
-              <div class="qrow" id="setQuality"><button type="button" class="ghost" data-q="fast">Fast</button><button type="button" class="ghost" data-q="normal">Normal</button><button type="button" class="ghost" data-q="sharp">Sharp</button></div></div>
-          </div>
-          <div class="scard"><h4>Screen and sound</h4>
-            <div class="srow"><div class="what"><b>Full screen</b><span><span class="kname" data-act="full">Alt+F</span>. Esc leaves it.</span></div>
-              <button type="button" class="ghost" id="setFull">Full screen</button></div>
-            <div class="srow"><div class="what"><b>Sound</b><span><span class="kname" data-act="mute">Alt+M</span> mutes or unmutes the game.</span></div>
-              <button type="button" class="ghost" id="setMute">Mute</button></div>
-          </div>
-        </section>
-        <section class="spane" data-pane="general" hidden>`);
+  '<button type="button" data-pane="graphics" class="on">Game</button>\n        <button type="button" data-pane="pad">Controller</button>\n        <button type="button" data-pane="general">General</button>');
+swap('        <section class="spane" data-pane="general">', part('settings.html') + '        <section class="spane" data-pane="general" hidden>');
 swap("  var currentPane = 'general';", "  var currentPane = 'graphics';");
 // Done (or Alt+S again) goes back to the game, with the keyboard.
 swap('  function closeSettings() {\n', '  function closeSettings() {\n' +
@@ -130,6 +129,10 @@ swap('  function closeSettings() {\n', '  function closeSettings() {\n' +
 swap("var UPDATE_FROM = '';", 'var UPDATE_FROM = ' + JSON.stringify(G.file || '') + ';');
 // Suggestions say which page they came from.
 swap("var SUGGEST_FROM = 'proxy';", 'var SUGGEST_FROM = ' + JSON.stringify(G.keys) + ';');
+// The address label sat on the game's "Back To CarSelect" button: here it goes to the bottom left,
+// next to the FPS counter (Madalin Cars Multiplayer has a button of its own in that corner).
+swap("if (HERE_APP !== 'sp') { el.hidden = false; el.style.top = '8px'; return; }",
+  "el.hidden = false; el.style.top = 'auto'; el.style.bottom = '8px'; el.style.left = '" + (gameArg === 'mcm' ? 62 : 8) + "px'; return;");
 // Says it's open, so the owner's Admin View shows who's playing.
 swap("var HERE_APP = 'sp';", "var HERE_APP = 'msc';");
 // The suggestions pane is about the game: new features, maps, problems.
@@ -151,6 +154,12 @@ swap(`renderMessage(t, "Couldn't load that page",
         'Refresh the page to try again. If the game server is down, the page uses a public relay instead, which can take a few tries. (' +
         (err && err.message ? err.message : String(err)) + ')');`);
 swap('<h1>Simple Proxy</h1>', '<h1>' + NAME + '</h1>');
+// The app's notes over a page (robot checks, "try Full mode", empty pages) are about websites.
+// Here only one thing can go wrong: the game didn't load. Then there's a button to try again.
+swap("  function offerOthers(t, url, failed, why) {\n", "  function offerOthers(t, url, failed, why) {\n    return;\n");
+swap("  function showNote(t, title, text, btns) {\n", "  function showNote(t, title, text, btns) {\n    return;\n");
+swap("      '<h1 style=\"font-size:22px\">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>', null);",
+  "      '<h1 style=\"font-size:22px\">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>', null);\n    $('again').hidden = false;");
 s = s.replace(/<a class="gh"[^>]*href="https:\/\/github\.com\/pratheek3567\/Simple-Proxy"[\s\S]*?<\/a>/g, '');
 swap("(t.title ? t.title + ' · ' : '') + 'Simple Proxy'", JSON.stringify(NAME));
 swap('Simple Proxy opens websites inside this page.', NAME + '.');
@@ -170,8 +179,9 @@ if (/Simple Proxy|Simple-Proxy/.test(s)) {
 // Shortcuts here: hide screen, full screen, mute, settings and graphics, each one changeable
 // in Settings → Keyboard shortcuts. No tabs, home screen or address bar.
 swap("    ['hide', 'b', 'Hide screen (choose what it does below)'],\n  ];",
-     "    ['hide', 'b', 'Hide screen (choose what it does below)'],\n    ['graphics', 'g', 'Graphics: Fast, Normal or Sharp'],\n  ];");
-swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = ['hide', 'full', 'mute', 'settings', 'graphics'];");
+     "    ['hide', 'b', 'Hide screen (choose what it does below)'],\n    ['graphics', 'g', 'Graphics: Fastest, Fast, Normal or Sharp'],\n" +
+     "    ['fps', 'x', 'FPS counter on or off'],\n    ['snap', 'p', 'Take a picture of the game'],\n    ['record', 'r', 'Record a clip, or stop and save it'],\n  ];");
+swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = ['hide', 'full', 'mute', 'settings', 'graphics', 'fps', 'snap', 'record'];");
 swap('  var KEYS_TABS = true;', '  var KEYS_TABS = false;');
 swap("    ['mute', 'm', 'Mute or unmute the tab'],", "    ['mute', 'm', 'Mute or unmute the game'],");
 swap("w2.textContent = 'Close Settings, Owner games or Apple Catcher';", "w2.textContent = 'Close Settings';");
@@ -179,50 +189,22 @@ swap("w2.textContent = 'Close Settings, Owner games or Apple Catcher';", "w2.tex
 swap("if (hide.action === 'url' && hide.url.trim() && configured) { open(hide.url.trim()); return; }",
   "if (hide.action === 'url' && hide.url.trim()) { var hu = hide.url.trim(); location.href = /^https?:\\/\\//i.test(hu) ? hu : 'https://' + hu; return; }");
 swap("var hit = (ctrl && !alt && (low === 'l' || low === 'f')) ||", 'var hit =');
-const QKEY = 'simpleProxyCurl.' + G.keys + 'Quality';
 swap('  // What each shortcut does. A copy of this file made for one game adds its own.\n',
-`  var QUALITY = { fast: 0.75, normal: 1, sharp: Math.max(1.5, window.devicePixelRatio || 1) };
-  // Chromebooks and other low-power computers start on Fast (it can be changed any time).
-  var LOW_DEVICE = /CrOS/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-  var quality = QUALITY[load(${JSON.stringify(QKEY)})] ? load(${JSON.stringify(QKEY)}) : LOW_DEVICE ? 'fast' : 'normal';
-  window.__spGameDpr = QUALITY[quality];
-  var qTimer = 0;
-  function showQuality(ms) {
-    var box = $('gq');
-    document.querySelectorAll('#gq button, #setQuality button').forEach(function (b) { b.classList.toggle('on', b.dataset.q === quality); });
-    box.classList.remove('fade');
-    clearTimeout(qTimer);
-    qTimer = setTimeout(function () { box.classList.add('fade'); }, ms || 4000);
-  }
-  function setQuality(q) {
-    if (!QUALITY[q]) return;
-    quality = q; store(${JSON.stringify(QKEY)}, q);
-    window.__spGameDpr = QUALITY[q];
-    tabs.forEach(function (t) { if (t.doc && t.doc.alive) t.doc.send({ sp: t.doc.token, op: 'dpr', v: QUALITY[q] }); });
-    showQuality();
-    toast('Graphics: ' + q.charAt(0).toUpperCase() + q.slice(1) + (q === 'sharp' ? '. If it lags, pick Normal or Fast.' : ''));
-  }
-  function gameKeyboard() { tabs.forEach(function (t) { try { if (t.frame) t.frame.contentWindow.focus(); } catch (x) {} }); }
-  $('gq').addEventListener('click', function (e) {
-    var q = e.target && e.target.dataset && e.target.dataset.q;
-    if (!q) return;
-    setQuality(q);
-    gameKeyboard();
-  });
-  function openSuggest(e) { if (e) e.preventDefault(); openSettings('suggest'); setTimeout(function () { var t = $('suggText'); if (t) t.focus(); }, 50); }
-  $('gqSug').addEventListener('click', openSuggest);
-  $('credSug').addEventListener('click', openSuggest);
-  $('setQuality').addEventListener('click', function (e) { var q = e.target && e.target.dataset && e.target.dataset.q; if (q) setQuality(q); });
-  $('setFull').addEventListener('click', function () { closeSettings(); toggleFull(); });
-  $('setMute').addEventListener('click', function () { var t = active(); setMuted(t, !(t || {}).muted); this.textContent = (t || {}).muted ? 'Unmute' : 'Mute'; });
-  // What each shortcut does. A copy of this file made for one game adds its own.
-`);
+  part('launcher.js').split('__PREFIX__').join('simpleProxyCurl.' + G.keys).split('__NAME__').join(NAME).split('__PADKEYS__').join(JSON.stringify(PAD_KEYS[gameArg || 'msc2'])) +
+  '  // What each shortcut does. A copy of this file made for one game adds its own.\n');
 swap('    hide: function () { hideScreen(); },\n  };',
-     "    hide: function () { hideScreen(); },\n    graphics: function () { var order = ['fast', 'normal', 'sharp']; setQuality(order[(order.indexOf(quality) + 1) % order.length]); },\n  };");
-swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0, lite: LOW_DEVICE ? 1 : 0,');
+     "    hide: function () { hideScreen(); },\n    graphics: function () { setQuality(QORDER[(QORDER.indexOf(quality) + 1) % QORDER.length]); },\n" +
+     "    fps: function () { setFps(!fpsOn); },\n    snap: function () { snap(); },\n    record: function () { record(); },\n  };");
+swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0, lite: LOW_DEVICE ? 1 : 0, pad: padOn ? 1 : 0,');
 swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
   "else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');\n" +
-  "      else if (d.op === 'dpr') { spDpr = +d.v || 0; try { W.dispatchEvent(new Event('resize')); } catch (e) {} }");
+  "      else if (d.op === 'dpr') { spDpr = +d.v || 0; try { W.dispatchEvent(new Event('resize')); } catch (e) {} }\n" +
+  "      else if (d.op === 'game') spGame(d);");
+// What the game's page says back.
+swap("      case 'dark': if (isTop) darkTold(t, doc, d.v); break;",
+  "      case 'dark': if (isTop) darkTold(t, doc, d.v); break;\n      case 'gfps': case 'gshot': case 'grec': case 'gclip': if (isTop) gameSays(d); break;");
+swap("      doc.up = true;                             // its scripts are running, so messages reach it\n",
+  "      doc.up = true;                             // its scripts are running, so messages reach it\n      if (isTop) gameUp();\n");
 
 /* ---- inside the game's page ---- */
 swap('    var EP = Event.prototype, realPD = EP.preventDefault;',
@@ -262,7 +244,7 @@ swap('    var EP = Event.prototype, realPD = EP.preventDefault;',
       W.addEventListener('blur', letGo);
       D.addEventListener('visibilitychange', function () { if (D.hidden) letGo(); });
     })();
-    var EP = Event.prototype, realPD = EP.preventDefault;`);
+${part('ingame.js')}    var EP = Event.prototype, realPD = EP.preventDefault;`);
 
 /* ---- public: no password, the server's game-only relay ---- */
 // Online play uses ports other than 80 and 443: public relays that allow them come first.
@@ -286,14 +268,26 @@ swap('  async function curlFetch(url, opts, retried) {\n',
     try { return window.caches && window.isSecureContext ? await caches.open(GAME_CACHE) : null; } catch (e) { return null; }
   }
   function withUrl(r, url) { try { Object.defineProperty(r, 'url', { value: url }); } catch (e) {} return r; }
+  // Something of the game itself wasn't kept yet: it may be a new version. The old files and maps
+  // (30 to 130 MB each) are thrown away once everything new is here.
+  var filesUsed = {}, dropping = 0;
+  function dropOld(cache) {
+    clearTimeout(dropping);
+    dropping = setTimeout(function () {
+      cache.keys().then(function (all) { all.forEach(function (r) { if (!filesUsed[r.url]) cache.delete(r); }); }).catch(function () {});
+    }, 180000);
+  }
   // The server downloads the file itself and streams it here: much faster than decrypting
   // tens of megabytes inside the page.
   async function fastFetch(url) {
-    var big = /\\/Build\\//.test(url);
+    // The game itself and its maps (.bundle) are kept: their names change when they do.
+    var big = /\\/Build\\/|\\.bundle$/.test(url);
     var cache = big ? await gameCache() : null;
+    filesUsed[url] = 1;
     if (cache) {
       var hit = await cache.match(url).catch(function () { return null; });
       if (hit) { if (DEBUG) console.log('[simple-proxy] from the browser\\'s copy', url); return withUrl(hit, url); }
+      if (/\\/Build\\//.test(url)) dropOld(cache);
     }
     return new Promise(function (resolve, reject) {
       var ws = new WebSocket(server.replace(/^http/, 'ws') + '/wisp/gamefile/');
@@ -321,6 +315,8 @@ swap('  async function curlFetch(url, opts, retried) {\n',
     });
   }
   async function curlFetch(url, opts, retried) {
+    // Unity's usage tracking isn't part of the game, and it kept asking for a connection again and again.
+    if (/^https:\\/\\/(config\\.uca|cdp)\\.cloud\\.unity3d\\.com\\//i.test(url)) return withUrl(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }), url);
     if (GAME_FILES.test(url)) await ensureServer();
     if (!serverDown && GAME_FILES.test(url) && !(opts && opts.method && !/^GET$/i.test(opts.method)) && !(opts && opts.headers && (opts.headers.Range || opts.headers.range))) {
       try { return await fastFetch(url); } catch (e) {
@@ -337,5 +333,9 @@ if (process.env.TEST_FILES) {
   if (i < 0) throw new Error('GAME_FILES not found');
   s = s.slice(0, i) + 'var GAME_FILES = { test: function (u) { return String(u).indexOf(' + JSON.stringify(process.env.TEST_FILES) + ') === 0; } };' + s.slice(j);
 }
+// Never write a page with a blank left in it, or with code that doesn't even start.
+const blank = s.match(/__(PREFIX|NAME|PADKEYS|FPSLEFT)__/);
+if (blank) throw new Error('not filled in: ' + blank[0]);
+for (const m of s.matchAll(/<script>([\s\S]*?)<\/script>/g)) new (require('vm').Script)(m[1], { filename: 'game page' });
 fs.writeFileSync(outFile, s);
 console.log('written', outFile, (Buffer.byteLength(s) / 1048576).toFixed(2) + ' MB');

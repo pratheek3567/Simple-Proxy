@@ -235,6 +235,122 @@
     if (d.type === 'simple-proxy:find') window.parent.postMessage({ type: 'simple-proxy:found', r: spTools.find(String(d.q || ''), !!d.back) }, '*');
   });
 
+  // Dark websites, asked for by index.html (or by the page around this one).
+  /* spDark:start (copied from src/app.html by tools/build.js) */
+  function spDarkFor(W, tell) {
+    var D = W.document, gcs = W.getComputedStyle.bind(W), on = false, nested = false, state = '', st = null, timers = [], ob = null, todo = [], scanT = 0;
+    var BACK = 'filter:invert(1) hue-rotate(180deg) contrast(1.25)!important', INV = 'filter:invert(.9) hue-rotate(180deg)!important', NONE = 'filter:none!important';
+    var MEDIA = 'img,video,canvas,embed,object,svg image,[data-sp-dk]';
+    function rgba(c) { var m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[,/ ]+([\d.]+))?/.exec(c || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; }
+    function lum(c) { return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255; }
+    // What the page looks like now, from the colors behind 24 points of it: 'light', 'dark' or 'media'.
+    function look() {
+      var light = 0, dark = 0, media = 0, w = W.innerWidth, h = W.innerHeight, x, y;
+      var canvasDark = /dark/.test(gcs(D.documentElement).colorScheme || '') && W.matchMedia('(prefers-color-scheme: dark)').matches;
+      for (y = 0; y < 4; y++) for (x = 0; x < 6; x++) {
+        var el = D.elementFromPoint(w * (x + 0.5) / 6, h * (y + 0.5) / 4), c = null;
+        if (el && /^(IMG|VIDEO|CANVAS|IFRAME|EMBED|OBJECT)$/.test(el.tagName)) { media++; continue; }
+        // Below its own box, the body's color still covers the window when <html> has none.
+        if (!el || el === D.documentElement) { c = el && rgba(gcs(el).backgroundColor); el = c && c[3] > 0.5 ? el : D.body; c = null; }
+        for (; el; el = el.parentElement) {
+          var s = gcs(el); c = rgba(s.backgroundColor); if (c && c[3] > 0.5) break; c = null;
+          if (s.backgroundImage !== 'none' && el.clientWidth > w / 3) { var tc = rgba(s.color); c = tc && lum(tc) > 0.6 ? [0, 0, 0] : tc && lum(tc) < 0.35 ? [255, 255, 255] : null; if (c) break; }
+        }
+        if (c ? lum(c) > 0.45 : !canvasDark) light++; else dark++;
+      }
+      if (media > 14) return 'media';
+      // A dark top on a white page that goes on below it (python.org) is still a light page.
+      var bg = [D.body, D.documentElement].map(function (e) { return rgba(gcs(e).backgroundColor); }).find(function (q) { return q && q[3] > 0.5; });
+      if (light > 4 && bg && lum(bg) > 0.85 && D.documentElement.scrollHeight > h * 1.3) return 'light';
+      return light >= dark ? 'light' : 'dark';
+    }
+    function css() {
+      // The white base below is our own: look at the page's colors without it.
+      var mine = !!st && !!st.sheet && /background-color:#fff/.test(st.textContent);
+      if (mine) st.sheet.disabled = true;
+      var root = D.documentElement, clear = [root, D.body].every(function (e) { var c = e && rgba(gcs(e).backgroundColor); return !c || c[3] < 0.05; });
+      if (mine) st.sheet.disabled = false;
+      var back = MEDIA + '{' + BACK + '}[data-sp-dk] :is(' + MEDIA + '){' + NONE + '}[data-sp-lt]{' + NONE + '}' +
+        ':fullscreen,:fullscreen :is(' + MEDIA + '){' + NONE + '}';
+      if (nested) return state === 'inv' ? back : 'html{' + BACK + '}';
+      return 'html{' + INV + (clear ? ';background-color:#fff!important' : '') + ';scrollbar-color:#6d717a #1c1e22}html>body{scrollbar-color:auto}' + back + 'dialog:modal,[popover]:popover-open{' + INV + '}';
+    }
+    function put(s) {
+      if (s !== state) { state = s; if (tell) tell(s); }
+      if (!nested && s !== 'inv') { if (st) { st.remove(); st = null; } return; }
+      if (!st) { st = D.createElement('style'); st.setAttribute('data-sp-dark', ''); }
+      var t = css(); if (st.textContent !== t) st.textContent = t;
+      if (!st.isConnected) (D.head || D.documentElement).appendChild(st);
+      watch();
+    }
+    function check() {
+      if (!on || !D.body || !D.body.childElementCount || !W.innerWidth) return false;
+      put(look() === 'light' ? 'inv' : 'nat');
+      return true;
+    }
+    // Small icons stay turned around with the text; boxes with a background picture are turned back.
+    function scan(root) {
+      if (!root.querySelectorAll) return;
+      var list = Array.prototype.slice.call(root.querySelectorAll('*'), 0, 3000); if (root.nodeType === 1) list.unshift(root);
+      var area = W.innerWidth * W.innerHeight;
+      list.forEach(function (el) {
+        if (el === D.documentElement || el === D.body) return;
+        if (el.tagName === 'IMG') {
+          var small = (el.clientWidth && el.clientWidth <= 40 && el.clientHeight <= 40) || (/\.svg([?#]|$)/i.test(el.src || '') && el.clientHeight < 90);
+          if (small !== el.hasAttribute('data-sp-lt')) { if (small) el.setAttribute('data-sp-lt', ''); else el.removeAttribute('data-sp-lt'); }
+          return;
+        }
+        if (el.hasAttribute('data-sp-dk') || !/url\(/.test(gcs(el).backgroundImage)) return;
+        var w = el.offsetWidth, h = el.offsetHeight;
+        if (w > 40 && h > 40 && !(w * h > area * 0.6 && (el.textContent || '').length > 400)) el.setAttribute('data-sp-dk', '');
+      });
+    }
+    function scanSoon(n) {
+      if (todo.length < 40) todo.push(n); else todo = [D];
+      if (!scanT) scanT = setTimeout(function () { scanT = 0; var l = todo; todo = []; if (on && st) l.forEach(scan); }, 700);
+    }
+    function watch() {
+      if (ob || !D.body) return;
+      scanSoon(D);
+      ob = new MutationObserver(function (l) { l.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) scanSoon(n); }); }); });
+      ob.observe(D.body, { childList: true, subtree: true });
+    }
+    function later(ms) { timers.push(setTimeout(check, ms)); }
+    return function (v, known, inside) {
+      nested = !!inside;
+      if (!!v === on) { if (on) check(); return; }
+      on = !!v;
+      timers.forEach(clearTimeout); timers = [];
+      if (!on) { if (st) st.remove(); st = null; state = ''; if (ob) ob.disconnect(); ob = null; return; }
+      if (known === 'inv' && !nested) put('inv');        // the site was light last time: no white flash
+      if (!check()) {
+        var n = 0, first = setInterval(function () { if (!on || check() || ++n > 80) clearInterval(first); }, 50);
+        D.addEventListener('DOMContentLoaded', check);
+      }
+      W.addEventListener('load', function () { check(); later(600); });
+      later(900); later(2500); later(6000);
+    };
+  }
+  /* spDark:end */
+  var darkState = '';
+  var spDark = spDarkFor(window, function (v) {
+    darkState = v;
+    if (window.parent !== window) window.parent.postMessage({ type: 'simple-proxy:dark', v: v }, '*');
+    darkInside();
+  });
+  var darkIs = false;
+  function darkInside() {
+    for (var i = 0; i < window.frames.length && i < 30; i++) try { window.frames[i].postMessage({ type: 'simple-proxy:dark', on: darkIs, inside: darkState === 'inv' }, location.origin); } catch (e) {}
+  }
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (e.source !== window.parent || window.parent === window || !d || d.type !== 'simple-proxy:dark' || typeof d.on !== 'boolean') return;
+    darkIs = d.on;
+    spDark(d.on, String(d.known || ''), !!d.inside);
+    darkInside();
+  });
+  window.addEventListener('load', function () { if (darkIs) { darkInside(); setTimeout(darkInside, 1500); } });
+
   // Alt+I in index.html: developer tools (Eruda) in this page, loaded through the proxy.
   var eruda = 0, erudaShown = false;
   window.addEventListener('message', function (e) {

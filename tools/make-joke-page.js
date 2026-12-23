@@ -125,7 +125,7 @@ h2, h3, h4 { color: #000080 !important; }
 a { color: #0000ee !important; }
 .scard, .card, #settingsPage .spane, .toast, #tabMenu, #speedPanel { background: #e4e0d8 !important; color: #000 !important; border: 2px outset #fff !important; border-radius: 0 !important; }
 .toast { background: #fff3cd !important; font-family: "Courier New", monospace !important; }
-#legitTag { display: block; margin: 10px auto; max-width: 640px; width: 100%; padding: 10px 16px !important; font-size: 17px !important; font-weight: 900;
+#legitTag { display: block; box-sizing: border-box; white-space: normal; line-height: 1.3; height: auto !important; margin: 10px auto; max-width: 640px; width: 100%; padding: 10px 16px !important; font-size: 17px !important; font-weight: 900;
   background: linear-gradient(90deg, #ffdd00, #ff9900, #ffdd00) !important; border: 3px outset #fff066 !important; cursor: pointer; }
 #legitTag:hover { filter: brightness(1.06); }
 #legitTicker { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #000080; color: #ffff00; font-size: 12px; padding: 2px 0;
