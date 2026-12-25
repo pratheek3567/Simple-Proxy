@@ -49,7 +49,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"61496d246cf8","date":"2026-12-25","time":"2026-12-25T05:44Z"});
+})('', {"id":"55ce546ca565","date":"2026-12-25","time":"2026-12-25T06:18Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -4920,7 +4920,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"61496d246cf8","date":"2026-12-25","time":"2026-12-25T05:44Z"};
+  var BUILD = {"id":"55ce546ca565","date":"2026-12-25","time":"2026-12-25T06:18Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -4988,6 +4988,21 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   function loadJson(k) { try { return JSON.parse(load(k)) || []; } catch (e) { return []; } }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  // "Too busy, come back in a moment": what big hosts' front doors say (502, 503, 504) while the site behind
+  // them is fine. Worth asking again shortly, unless it's a robot check or says to come back much later.
+  function isBusy(status, header) {
+    var after = header('retry-after');
+    return status >= 502 && status <= 504 && !header('cf-mitigated') && !(after && !(+after <= 5));
+  }
+  // Asks one of your own servers, again if it's busy.
+  async function askOwn(url, opts) {
+    for (var n = 0; ; n++) {
+      var r = await fetch(url, opts);
+      if (n > 1 || !isBusy(r.status, function (k) { return r.headers.get(k); }) || r.headers.get('x-render-routing')) return r;
+      if (r.body) r.body.cancel().catch(function () {});
+      await sleep([500, 1200][n]);
+    }
+  }
 
   // An empty saved server means "no server, only a relay"; nothing saved means the default.
   // The Fly.io server stops every 5 minutes now (trial), so anyone saved on it moves to Railway.
@@ -5303,7 +5318,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (kept && kept.sha === want.sha256) return gunzip(kept.d);
     var why = name + " isn't inside this short copy, and your server didn't send it. Use the full file, or the other transport";
     if (!server) throw new Error(why);
-    var r = await fetch(server + '/__proxy/engine?name=' + n, { method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, credentials: 'omit' }).catch(function () { return null; });
+    var r = await askOwn(server + '/__proxy/engine?name=' + n, { method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, credentials: 'omit' }).catch(function () { return null; });
     if (!r || !r.ok) throw new Error(why);
     var d = new Uint8Array(await r.arrayBuffer()), bytes = await gunzip(d);
     if (await sha256bytes(bytes) !== want.sha256) throw new Error(name + " from your server doesn't match this version. Update this copy");
@@ -6211,7 +6226,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   async function askTicket(o) {
     var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 20000), r, text;
     try {
-      r = await fetch(o + '/__proxy/wisp-ticket', { method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', credentials: 'omit', signal: ctrl.signal });
+      r = await askOwn(o + '/__proxy/wisp-ticket', { method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', credentials: 'omit', signal: ctrl.signal });
       text = (await r.text()).trim();
     } catch (e) { throw new Error('Bare server: not reached (' + (e && e.message || e) + ')'); }
     finally { clearTimeout(limit); }
@@ -6252,7 +6267,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     try {
       var ctrl = new AbortController();
       var limit = setTimeout(function () { ctrl.abort(); }, 75000);
-      var asked = fetch(server + '/__proxy/wisp-ticket', {
+      var asked = askOwn(server + '/__proxy/wisp-ticket', {
         method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal: ctrl.signal,
       }).then(function (res) { return res.text().then(function (x) { return { r: res, text: x.trim() }; }); });
       asked.then(function () { clearTimeout(limit); }, function () { clearTimeout(limit); });
@@ -7201,6 +7216,17 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       at = next.href;
     }
 
+    // Asks the site, and again for a moment if it's busy: a page up to three times more, its scripts and styles
+    // twice. What a page's own code asks for isn't repeated: that code has its own way with errors.
+    async function sendAgain(here, h) {
+      var waits = !ask || method !== 'GET' ? [] : /^(document|iframe)$/.test(ask.kind) ? [600, 1500, 3000] : /^(script|style|module)$/.test(ask.kind) ? [500, 1500] : [];
+      for (var n = 0; ; n++) {
+        var r = await orAborted(send(here, { method: method, headers: h, body: body, signal: signal }), signal);
+        if (n >= waits.length || !isBusy(r.status, function (k) { var v = r.headers.find(function (x) { return x[0].toLowerCase() === k; }); return v ? v[1] : ''; })) return r;
+        if (r.body && r.body.cancel) try { r.body.cancel(); } catch (e) {}
+        await orAborted(sleep(waits[n]), signal);
+      }
+    }
     // One address: from the saved copies, or from the site.
     async function step(here, h) {
       var sent = site ? copies.names(h) : {}, r = null, hit = null, mode = opts.cache || 'default', head = method === 'HEAD';
@@ -7217,7 +7243,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (site && !('cache-control' in sent)) { if (opts.cache === 'no-cache') h['Cache-Control'] = 'max-age=0'; else if (/^(no-store|reload)$/.test(opts.cache || '')) h = withHeaders({ Pragma: 'no-cache', 'Cache-Control': 'no-cache' }, h); }
       if (hit) { var o = hit.e.o; if (o.etag) h['If-None-Match'] = o.etag; if (o['last-modified']) h['If-Modified-Since'] = o['last-modified']; }
       var t0 = Date.now();
-      try { r = await orAborted(send(here, { method: method, headers: h, body: body, signal: signal }), signal); }
+      try { r = await sendAgain(here, h); }
       catch (e) {
         if (hit && !(signal && signal.aborted) && copies.standIn(hit.e) && (r = await copies.answer(hit.e))) return r;
         throw e;
@@ -7230,7 +7256,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (r) return r;
         // The copy is gone after all: ask for all of it.
         delete h['If-None-Match']; delete h['If-Modified-Since'];
-        r = await orAborted(send(here, { method: method, headers: h, body: body, signal: signal }), signal);
+        r = await sendAgain(here, h);
       }
       if (hit && r.status >= 500 && copies.standIn(hit.e)) { var old = await copies.answer(hit.e); if (old) { if (r.body && r.body.cancel) try { r.body.cancel(); } catch (e) {} return old; } }
       if (mode !== 'no-store' && !head) return copies.keep(site, here, sent, r, t0, Date.now(), ask.kind);
@@ -9541,7 +9567,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     try {
       var ctrl = new AbortController();
       var limit = setTimeout(function () { ctrl.abort(); }, 75000);
-      var r = await fetch(s + '/__proxy/wisp-ticket', {
+      var r = await askOwn(s + '/__proxy/wisp-ticket', {
         method: 'POST', body: key, headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal: ctrl.signal,
       });
       var text = (await r.text()).trim();
@@ -9785,11 +9811,14 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     } else t.frame.src = server + next;
     // Pages from the server always say hello. A frame that loads but never does is showing
     // Chrome's "This page has been blocked" instead (a school or work setting).
-    var f = t.frame;
+    // (It can also be the host's "too busy" page, which is gone a moment later: so it's asked once more first.)
+    var f = t.frame, again = false;
     var check = function () {
-      f.removeEventListener('load', check);
+      if (!again) f.removeEventListener('load', check);
       setTimeout(function () {
         if (my !== t.navId || t.frame !== f || t.heardNav === my) return;
+        if (!again) { again = true; f.addEventListener('load', check); f.src = server + next; return; }
+        f.removeEventListener('load', check);
         fullBlockedFor = { t: t, url: url };
         $('fullBlocked').hidden = false;
       }, 3500);
@@ -23071,7 +23100,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   function updateNow() { return update ? installUpdate() : checkUpdate(false, true).then(function () { if (update) return installUpdate(); }); }
   $('updBtn').addEventListener('click', function () {
-    if (window.__simpleProxyApp) { drawVersion('This copy gets new versions by itself, within about a day'); return; }     // (cdn.html)
+    if (window.__simpleProxyApp) { drawVersion('This copy gets new versions by itself, within about a day'); return; }
     (update || newer ? updateNow() : checkUpdate(false)).catch(function () {});
   });
   $('verOld').addEventListener('click', function () { spNewer.drop(); reloadWithTabs(); });
