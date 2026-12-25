@@ -2448,12 +2448,13 @@ var spReset = (function (GAME) {
     var MIN = 60000, LONGEST = 15 * MIN;
 
     // list: [{ u: address, kind: 'wisp' or 'bare', own: yours, spare: only when no other is left,
-    //          web: only reaches ports 80 and 443, ms: how long it took in the last test, single: nothing to choose from }]
+    //          web: only reaches ports 80 and 443, ms: how long it took in the last test, single: nothing to choose from,
+    //          held: only for requests that name it (a site that is opened through it for now) }]
     function set(list) {
       var was = new Map(all.map(function (s) { return [s.u, s]; }));
       all = list.map(function (x) {
         var s = was.get(x.u) || { u: x.u, lat: 0, bps: 0, lim: 8, top: 0, bad: 0, busy: 0, n: 0, fails: 0, cut: 0, at: 0, rest: 0, why: '', waiting: new Set(), sites: new Map() };
-        ['kind', 'own', 'spare', 'web', 'ms', 'single'].forEach(function (k) { s[k] = x[k]; });
+        ['kind', 'own', 'spare', 'web', 'ms', 'single', 'held'].forEach(function (k) { s[k] = x[k]; });
         return s;
       });
       homes.forEach(function (s, k) { if (all.indexOf(s) < 0) homes.delete(k); });
@@ -2468,7 +2469,7 @@ var spReset = (function (GAME) {
       return x;
     }
     function fits(s, q) {
-      return (!q.kind || s.kind === q.kind) && (!q.on || s.u === q.on) && (s.kind === 'wisp' || s.own || !(q.tied || q.code) || env.trust()) && !(q.odd && s.web) && !(q.not && q.not.indexOf(s.u) >= 0);
+      return (!q.kind || s.kind === q.kind) && (q.on ? s.u === q.on : !s.held) && (s.kind === 'wisp' || s.own || !(q.tied || q.code) || env.trust()) && !(q.odd && s.web) && !(q.not && q.not.indexOf(s.u) >= 0);
     }
     // Is it only for when no other is left? Bare servers that aren't yours are, for pages, forms and scripts.
     function standIn(s, q) { return s.spare || (s.kind === 'bare' && !s.own && (q.tied || q.code)); }
@@ -2700,6 +2701,10 @@ var spReset = (function (GAME) {
       if (several) relaysHere().filter(fine).slice(0, POOL_RELAYS).forEach(function (s) { list.push({ u: s.u, kind: 'wisp', ms: s.ms, web: WEB_PORTS_ONLY.indexOf(s.u) >= 0 }); });
       // (your server's own relay only stands in for the others: its host counts every gigabyte)
       list.push({ u: 'main', kind: 'wisp', own: true, spare: list.length > 0 && !relayCustom, web: several && WEB_PORTS_ONLY.indexOf(relayCustom) >= 0, single: oneRelay() });
+      (tabs || []).forEach(function (t) {
+        var u = t.auto && t.auto.fix.relay;
+        if (u && !list.some(function (x) { return x.u === u; })) list.push({ u: u, kind: 'wisp', held: true, web: WEB_PORTS_ONLY.indexOf(u) >= 0 });
+      });
     }
     if (netWay !== 'wisp') {
       bareOwn().forEach(function (u, i) { list.push({ u: u, kind: 'bare', own: true, spare: i > 0, ms: 0 }); });
@@ -3831,7 +3836,7 @@ var spReset = (function (GAME) {
     var plain = /^(GET|HEAD)$/.test(p.method) && !h.Cookie && !h.Authorization && !h.authorization, tied = !plain || !(MEDIA.test(kind) || CODE.test(kind));
     if (ask.page) try { from = siteName(new URL(ask.page).hostname); } catch (e) {}
     var tab = opts.tab || (ask.page && kind !== 'document' ? tabs.find(function (t) { return t.url && t.url.split('#')[0] === ask.page.split('#')[0]; }) : null);
-    return { key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, tied: tied, code: CODE.test(kind),
+    return { on: autoOnly(kind === 'document' ? here : ask.page || here), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, tied: tied, code: CODE.test(kind),
              odd: oddPort(u), size: MEDIA.test(kind) ? (RANKS[kind] === 3 ? 3e6 : 40000) : 80000, rank: kind in RANKS ? RANKS[kind] : 1, signal: p.signal,
              back: tab ? function () { return tabs.indexOf(tab) >= 0 && !shown(tab); } : null };
   }
@@ -3857,7 +3862,7 @@ var spReset = (function (GAME) {
         if (proxy || force) q.kind = 'wisp';
         q.not = not;
         l = await pool.take(q);
-        eng = l.s.kind === 'bare' ? 'bare' : force || (proxy ? 'openssl' : engineFor(here, opts.ask && opts.ask.page));
+        eng = l.s.kind === 'bare' ? 'bare' : force || (proxy ? 'openssl' : engineFor(here, opts.ask && opts.ask.kind !== 'document' && opts.ask.page));
         if (eng === 'epoxy' && !ascii && engineHere('openssl')) eng = 'openssl';       // Epoxy only takes plain ASCII in headers
         if (eng === 'bare') await netStart(); else await startEngine(eng);
       } catch (e) { if (l) l.drop(); if (!first) st.eng = ''; throw first || e; }
@@ -6670,7 +6675,7 @@ var spReset = (function (GAME) {
     var a = t.auto; if (!a) return;
     t.auto = null; a.run++;
     if (a.on && tryFor && tryFor.t === t) hideTry();
-    if (a.relay && backupUntil && !tabs.some(function (x) { return x.auto && x.auto.relay; })) { backupUntil = 0; refreshing = null; refreshTicket().catch(function () {}); }
+    if (a.fix.relay) fillPool();
   }
   // Sign-in pages of another address belong to the site that sent you there.
   var SIGN_IN = /^https:\/\/([\w-]+\.)*(accounts?|login|signin|auth|sso|idp?)\./i;
@@ -6690,19 +6695,38 @@ var spReset = (function (GAME) {
   function siteBroke(r, html) {
     return r.status >= 500 && !r.headers.get('cf-mitigated') && html.length < 150000 && !/challenge-platform|cf-chl|cf_chl|g-recaptcha|h-captcha|hcaptcha\.com|recaptcha\/api|turnstile/i.test(html.slice(0, 80000));
   }
-  function autoSteps(t, kind) {
-    var l = [], now = wayOf(t), both = hasEngine('epoxy') && hasEngine('openssl') && !vpn.on && netWay !== 'bare';
-    if (now === 'curl') {
-      if (kind === 'empty' && adblockOn && !(LIMITS && LIMITS.adblock) && !adsPausedOn(t.url)) l.push(['ads', 'without the ad blocker']);
-      if (both && kind !== 'page') l.push(['eng', 'with the other transport']);
-      if (kind === 'net' && !relayCustom && !vpn.on && !oneRelay()) l.push(['relay', 'through another relay']);
-    } else if (!(LIMITS && LIMITS.private === false)) l.push(['curl', 'in Private mode']);
-    // Not with a VPN (these don't go through it), and not in game mode (every tab would load again).
-    if (server && !serverDown && !vpn.on && !COI_ON) {
-      if (now !== 'server' && !(LIMITS && LIMITS.full === false)) l.push(['server', 'in Full mode']);
-      if (now !== 'uv' && !limitOff('exp')) l.push(['uv', 'with Ultraviolet']);
-    }
+  // The likeliest cause first. All of them are Private mode: Full mode and the other engines are only yours to pick.
+  function autoSteps(t, kind, why, url) {
+    var l = [], ads = ['ads', 'without the ad blocker'], eng = ['eng', 'with the other transport'], relay = ['relay', 'through another relay'];
+    if (LIMITS && LIMITS.private === false) return l;
+    if (wayOf(t) !== 'curl') l.push(['curl', 'in Private mode']);
+    var canRelay = netWay !== 'bare' && !vpn.on && backupOn;
+    // (a request that failed was already asked again with the other transport, unless that couldn't be known to be safe)
+    var canEng = kind === 'net' && hasEngine('epoxy') && hasEngine('openssl') && !vpn.on && netWay !== 'bare' && !(Date.now() - (hostBad[hostOf(url)] || 0) < 60000);
+    var tls = /secure connection|ended the connection/.test(why), once = kind === 'error' || kind === 'empty' || /no site at|security certificate/.test(why);
+    // Did the ad blocker stop anything on this page?
+    if (kind === 'empty' && adblockOn && !(LIMITS && LIMITS.adblock) && !adsPausedOn(url) && adsBlocked > (t.adsAt || 0)) l.push(ads);
+    if (canEng && tls) l.push(eng);
+    if (canRelay) { l.push(relay); if (!once) l.push(relay); }
+    if (canEng && !tls && !once) l.push(eng);
     return l;
+  }
+  // The relay a page's requests have to take for now ('': the usual one).
+  function autoOnly(u) {
+    for (var i = 0; i < tabs.length; i++) { var a = tabs[i].auto; if (a && a.fix.relay && autoSite(u) === a.site) return a.fix.relay; }
+    return '';
+  }
+  // Another relay that answers right now: the one that worked for this site before, or the first of the four fastest.
+  async function autoRelay(a) {
+    var at = pool.home('s:' + a.site.replace(/:\d+$/, '')), won = autoWon[a.site];
+    var not = a.used.concat(routeOf(relay), relay, relayCustom || [], at ? at.u : []);
+    var l = relaysHere().map(function (x) { return x.u; }).filter(function (u) { return not.indexOf(u) < 0 && !(benched[u] > Date.now()); });
+    if (won && won.relay && l.indexOf(won.relay) >= 0) { l = [won.relay]; a.used.push(won.relay); }
+    l = l.slice(0, 4);
+    return new Promise(function (ok) {
+      var left = l.length; if (!left) ok('');
+      l.forEach(function (u) { tryRelay(u, 2500).then(function (ms) { left--; if (ms !== null) { if (a.used.indexOf(u) < 0) a.used.push(u); ok(u); } else if (!left) ok(''); }); });
+    });
   }
   // A page didn't load. True: it's being tried another way, so there's nothing to show yet.
   function autoTry(t, url, why, kind) {
@@ -6712,11 +6736,11 @@ var spReset = (function (GAME) {
     if (t.mode === 'server' && t.okNav === t.navId) return false;
     autoLeave(t, url);
     var a = autoHold(t, url);
-    a.url = url; a.kind = kind; a.why = String(why || 'It didn\u2019t load').replace(/[\s.]+$/, ''); a.at = -1; a.on = true; a.fix = {}; a.tried = 0;
+    a.url = url; a.kind = kind; a.why = String(why || 'It didn\u2019t load').replace(/[\s.]+$/, ''); a.at = -1; a.on = true; a.fix = {}; a.tried = 0; a.used = [];
     a.eng = hostEngine[hostOf(url)] || fixedEngine(url) || transport;
-    a.steps = navigator.onLine === false ? [] : autoSteps(t, kind);
+    a.steps = navigator.onLine === false ? [] : autoSteps(t, kind, a.why, url);
     // What worked here before goes first.
-    a.steps.sort(function (x, y) { return (y[0] === autoWon[a.site]) - (x[0] === autoWon[a.site]); });
+    a.steps.sort(function (x, y) { var w = (autoWon[a.site] || {}).step; return (y[0] === w) - (x[0] === w); });
     autoNext(t, a);
     return true;
   }
@@ -6729,44 +6753,37 @@ var spReset = (function (GAME) {
     else openServer(t, url);
   }
   async function autoNext(t, a) {
-    var my = ++a.run, s, way, i, quiet = 0;
+    var my = ++a.run, s, i, quiet = 0, u = '';
     var gone = function () { return t.auto !== a || a.run !== my || tabs.indexOf(t) < 0; };
     a.at++; a.failed = ''; a.fix = {};
     s = a.steps[a.at];
     if (!s) return autoGiveUp(t, a);
     if (t.id === activeId) showNote(t, autoName(t) + ' didn\u2019t open. Trying it ' + s[1] + '\u2026', 'Only for this site. Your settings stay as they are.', [['Stop', function () { if (!gone()) autoGiveUp(t, a); }]]);
-    if (s[0] === 'relay' && !(await otherRelay(a.url))) { if (!gone()) autoNext(t, a); return; }
-    if (gone()) return;
+    if (s[0] === 'relay') { u = await autoRelay(a); if (gone()) return; if (!u) { autoNext(t, a); return; } a.fix.relay = u; fillPool(); }
     a.tried++;
     if (s[0] === 'ads') a.fix.ads = 1;
     if (s[0] === 'eng') a.fix.eng = a.eng === 'epoxy' ? 'openssl' : 'epoxy';
-    way = s[0] === 'server' || s[0] === 'uv' || s[0] === 'curl' ? s[0] : wayOf(a.home);
-    autoOpen(t, a.url, way);
+    autoOpen(t, a.url, 'curl');
     for (i = 0; i < 120; i++) {
       await sleep(250);
       if (gone()) return;
       if (!t.frame) { a.on = false; hideTry(); return; }      // gone to Home
       if (a.failed) break;
-      if (way === 'curl') {
-        if (t.loading) continue;
-        if (t.sorry === t.navId) break;
-        if (!t.doc) return autoWorks(t, a, s);
-        var empty = await runInPage(t, spLooksEmpty, null, 3000).catch(function () { return null; });
-        if (gone()) return;
-        if (a.failed) break;
-        if (empty === false) return autoWorks(t, a, s);
-        if (++quiet > 20) break;
-      } else if (t.okNav === t.navId) {
-        if (/^(403|429|451|5\d\d)$/.test(t.saw.st)) break;
-        if (t.saw.has) return autoWorks(t, a, s);
-        if (++quiet > 40) break;
-      }
+      if (t.came !== t.navId && i > 40) break;                // ten seconds and no answer
+      if (t.loading) continue;
+      if (t.sorry === t.navId) break;
+      if (!t.doc) return autoWorks(t, a, s);
+      var empty = await runInPage(t, spLooksEmpty, null, 3000).catch(function () { return null; });
+      if (gone()) return;
+      if (a.failed) break;
+      if (empty === false) return autoWorks(t, a, s);
+      if (++quiet > 20) break;
     }
     autoNext(t, a);
   }
-  var autoWon = {};      // site: the step that opened it, until this file is closed
+  var autoWon = {};      // site: what opened it, until this file is closed
   function autoWorks(t, a, s) {
-    a.on = false; autoWon[a.site] = s[0];
+    a.on = false; autoWon[a.site] = { step: s[0], relay: a.fix.relay || '' };
     if (tryFor && tryFor.t === t) hideTry();
     if (t.id === activeId) toast(autoName(t) + ' opened ' + s[1] + '. Other sites keep your settings.');
   }
@@ -6785,7 +6802,7 @@ var spReset = (function (GAME) {
   }
   function autoSay(t, x) {
     showNote(t, x.name + ' isn\u2019t working', x.why + '. ' + (x.tried ? 'SP tried ' + x.tried + ' other way' + (x.tried > 1 ? 's' : '') + ' too. ' : '') + 'Your settings are back to how you had them.',
-      [['Try again', function () { t.gaveUp = null; autoOpen(t, x.url, wayOf(t)); }], ['Open this site directly', function () { openDirect(x.url); }]]);
+      [['Try again', function () { t.gaveUp = null; if (/^No answer/.test(x.why)) t.patient = x.url; autoOpen(t, x.url, wayOf(t)); }], ['Open this site directly', function () { openDirect(x.url); }]]);
   }
   $('autoFixToggle').checked = autoOn;
   $('autoFixToggle').addEventListener('change', function () { autoOn = this.checked; store(KEY_AUTO, autoOn ? null : '0'); });
@@ -6978,7 +6995,7 @@ var spReset = (function (GAME) {
     var p = $('speedPanel'); if (p.hidden) return;
     var t = active(), way = t ? wayOf(t) : 'curl', at = way === 'curl' && !oneRelay() && t && t.url ? pool.home('s:' + siteName(hostOf(t.url).replace(/:\d+$/, ''))) : null;
     var route = way === 'curl' && !oneRelay() && !vpn.on ? (at ? (at.kind === 'bare' ? 'Bare server ' + hostOf(at.u) + ' (it opens the site itself)' : 'Wisp relay ' + serverOf(at) + ' (encrypted in this tab)') + ', one of ' + pool.list().length : poolText())
-      : way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type === 'socks' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost() : 'Wisp relay ' + relayHost() + ' (encrypted in this tab)')
+      : way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type === 'socks' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost() : 'Wisp relay ' + (t && t.auto && t.auto.fix.relay ? hostOf(t.auto.fix.relay) + ', for this site only' : relayHost()) + ' (encrypted in this tab)')
       : way === 'server' ? 'The server loads and rewrites each page'
       : t.transport === 'bare' ? 'Bare (ordinary requests)' + (netWay === 'bare' ? '' : ", because the relay's live connection didn't open")
       : t.transport === 'wisp' ? 'Wisp (one live connection)' : "Wisp, or Bare when Wisp's live connection doesn't open";
@@ -7181,7 +7198,7 @@ var spReset = (function (GAME) {
     // Where the engine's page went (a link clicked in it): show it in the bar and on the tab.
     var u = String(d.url || ''); if (!/^https?:\/\//i.test(u)) return;
     if (autoLeave(t, u)) { frameFor(t); render(); if (t.mode === 'server') openServer(t, u); else go(t, { url: u }, true); return; }
-    if (!d.failed) { t.okNav = t.navId; t.saw = { st: +d.st || 0, has: d.has !== false }; }
+    if (!d.failed) t.okNav = t.navId;
     // Teams runs workers inside its workers, which these two can't do.
     if (!d.failed && TEAMS.test(hostOf(u)) && t.teamsSaid !== t.navId) { t.teamsSaid = t.navId; offerOthers(t, u, t.exp, 'Teams only starts in Private mode.', true); }
     t.loading = '';
@@ -7245,7 +7262,7 @@ var spReset = (function (GAME) {
     var url = String(d.url || '');
     var title = String(d.title || '');
     if (autoLeave(t, url)) { frameFor(t); render(); if (t.mode === 'server') openServer(t, url); else go(t, { url: url }, true); return; }
-    t.okNav = t.navId; t.saw = { st: +d.st || 0, has: d.has !== false };
+    t.okNav = t.navId;
     var cur = t.hist[t.pos];
     if (t.expect && t.expect === url) {
       t.expect = null;                         // arrived where back/forward sent us
@@ -7320,18 +7337,18 @@ var spReset = (function (GAME) {
     var r = await Promise.race([p, gaveUp(req.search ? 7000 : 9000)]);
     if (r || my !== t.navId) return r;
     var eng = engineFor(req.url), c = relayConn(eng);
-    if (oneRelay() && (!c || !c.connected || (c.lastRx || 0) < started + 500)) {
+    var quick = autoOn && !t.byForm && !req.search && !autoGave(t, req.url) && t.patient !== req.url;
+    if (oneRelay() && !(t.auto && t.auto.fix.relay) && (!c || !c.connected || (c.lastRx || 0) < started + 500)) {
       // Nothing at all came back: the connection is dead. Ask again on a new one.
       if (usingBackup()) nextBackup();
       kickRelay(eng);
       p = curlFetch(req.url, nav); p.catch(function () {});
-      r = await Promise.race([p, gaveUp(req.search ? 8000 : 15000)]);
+      r = await Promise.race([p, gaveUp(req.search || quick ? 8000 : 15000)]);
       if (r || my !== t.navId) return r;
     }
     if (req.search && nextSearch(t, req.search)) return null;
-    var quick = autoOn && !t.byForm && !req.search && !autoGave(t, req.url);
-    r = await Promise.race([p, gaveUp(quick ? 20000 : 75000)]);
-    if (!r && my === t.navId) throw new Error('No answer after ' + (quick ? 30 : 90) + ' seconds. The site or the relay server may be down');
+    r = await Promise.race([p, gaveUp(quick ? Math.max(1000, 15000 - (Date.now() - started)) : 75000)]);
+    if (!r && my === t.navId) throw new Error('No answer after ' + Math.round((Date.now() - started) / 1000) + ' seconds. The site or the relay server may be down');
     return r;
   }
 
@@ -7351,6 +7368,7 @@ var spReset = (function (GAME) {
     if (blocked) { try { noteTried(new URL(req.url).hostname.replace(/^www\./, '')); } catch (e) {} }
     if (blocked) { ++t.navId; t.url = req.url; setLoading(t, ''); renderMessage(t, /^You've/.test(blocked) ? "Time's up for this site" : 'Blocked by the owner', blocked); return; }
     // Leaving a site that was opened with other settings: yours again. (What a form sends stays with it.)
+    t.adsAt = adsBlocked;
     t.byForm = !!req.method && !/^(GET|HEAD)$/i.test(req.method);
     if (!t.byForm && autoLeave(t, req.url) && t.mode === 'server') { frameFor(t); render(); return openServer(t, req.url); }
     var my = ++t.navId;
@@ -7376,6 +7394,7 @@ var spReset = (function (GAME) {
       if (referrer && req.method && !/^(GET|HEAD)$/i.test(req.method)) nav.headers = withHeaders({ Origin: originFor(referrer, req.url, req.policy) }, req.headers);
       var r = await pageFetch(t, my, req, nav);
       if (!r) return;                    // moved on to another search engine
+      t.came = my;
       if (my !== t.navId) return;
       var finalUrl = r.url || req.url;
       var type = (r.headers.get('content-type') || '').toLowerCase();
@@ -7415,19 +7434,18 @@ var spReset = (function (GAME) {
         // A site that blocks the relay's address (many block hosting companies' addresses):
         // try another relay, up to twice. Robot checks aren't this: another relay won't help them.
         if (relayBlockedUs(r, html)) {
-          var spare = backupUntil;
-          if (!(t.auto && t.auto.on) && (req.relayTry || 0) < 2 && await otherRelay(finalUrl)) {
-            if (oneRelay() && backupUntil && !spare) autoHold(t, finalUrl).relay = true;
+          if (!autoOn && (req.relayTry || 0) < 2 && await otherRelay(finalUrl)) {
+
             if (DEBUG) console.log('[simple-proxy] ' + hostOf(finalUrl) + ' blocks this relay; trying another');
             if (my === t.navId) go(t, Object.assign({}, req, { relayTry: (req.relayTry || 0) + 1 }), false, t.how);
             return;
           }
           if (my !== t.navId) return;
-          if (!srch && autoTry(t, finalUrl, 'It blocks the relay\u2019s address. Many sites block the addresses of hosting companies, which relays use', 'page')) return;
+          if (!srch && autoTry(t, finalUrl, 'It blocks the relay\u2019s address. Many sites block the addresses of hosting companies, which relays use', 'blocked')) return;
           if (!autoGave(t, finalUrl)) setTimeout(function () { showNote(t, hostOf(finalUrl).replace(/^www\./, '') + ' blocks the relay\u2019s address.', 'Some sites block the addresses of hosting companies, which every relay uses. Try again later, or open it directly.',
             [['Open this site directly', function () { openDirect(finalUrl); }]]); }, 600);
         }
-        else if (!srch && siteBroke(r, html) && autoTry(t, finalUrl, 'The site sent an error (' + r.status + '), so it may be down or busy', 'page')) return;
+        else if (!srch && siteBroke(r, html) && autoTry(t, finalUrl, 'The site sent an error (' + r.status + '), so it may be down or busy', 'error')) return;
         if (srch && looksBlocked(html, finalUrl, !!req.search)) {
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
           if (nextSearch(t, srch)) return;
@@ -10124,9 +10142,9 @@ var spReset = (function (GAME) {
       if (netWay === 'bare') { noLive(t, d.url); failed(); return; }
       await startCurl();
       var proxy = await vpnProxy(), u = new URL(d.url), site = siteName(u.hostname), srv = null;
-      var q = { key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
+      var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
       var ck = cookieHeader(d.url); if (ck) headers.Cookie = ck;
-      var eng = proxy ? 'openssl' : engineFor(d.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
+      var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
       // true: it opened (and has closed by now). false: it never opened.
       var attempt = async function (e, s) {
         await startEngine(e);

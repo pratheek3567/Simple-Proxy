@@ -207,12 +207,6 @@
 
   /* ---- talking to the downloaded index.html ---- */
 
-  // Did an error page come, and is there anything to see?
-  function pageStatus() { try { return performance.getEntriesByType('navigation')[0].responseStatus || 0; } catch (e) { return 0; } }
-  function pageHas() {
-    var b = document.body; if (!b) return false;
-    return (b.innerText || '').replace(/\s+/g, '').length > 3 || Array.prototype.some.call(document.querySelectorAll('img,svg,canvas,video,iframe,object,embed,input,button'), function (e) { var r = e.getBoundingClientRect(); return r.width > 12 && r.height > 12; });
-  }
   // When this page is shown inside index.html, tell it which site and title to
   // show in its address bar.
   // "replace" means the address changed without a new page (replaceState), so
@@ -221,11 +215,11 @@
     if (window.parent === window) return;
     try {
       var u = location.pathname.slice(P.length).replace(/^(https?):\/*/i, '$1://') + location.search + location.hash;
-      window.parent.postMessage({ type: 'simple-proxy:location', url: u, title: document.title, replace: replace === true, st: pageStatus(), has: pageHas() }, '*');
+      window.parent.postMessage({ type: 'simple-proxy:location', url: u, title: document.title, replace: replace === true }, '*');
     } catch (e) { /* ignore */ }
   }
   document.addEventListener('DOMContentLoaded', function () { report(); });
-  window.addEventListener('load', function () { report(); setTimeout(function () { report(true); }, 1500); if (!pageHas()) setTimeout(function () { report(true); }, 6000); });
+  window.addEventListener('load', function () { report(); setTimeout(function () { report(true); }, 1500); });
   window.addEventListener('popstate', function () { report(); });
   window.addEventListener('hashchange', function () { report(); });
 
