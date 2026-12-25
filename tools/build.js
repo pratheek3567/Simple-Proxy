@@ -140,6 +140,7 @@ const body = between(app, '<body>', '<!-- reset -->', 'page markup').trim();
 const scripts = app.slice(app.indexOf('<!-- engines:'));
 const appCode = between(scripts.slice(scripts.indexOf(MARK)), '<script>', '</script>', 'app script').trim();
 const title = between(app, '<title>', '</title>', 'title');
+const icon = '<link rel="icon"' + between(app, '<link rel="icon"', '>', 'icon') + '>';   // the picture on the browser's tab
 
 const js = `/*!
  * Simple Proxy, as one script. Built from src/app.html by tools/build.js.
@@ -189,7 +190,7 @@ console.log(`dist/simple-proxy.js written (${mb(js)})`);
 const packed = zlib.gzipSync(Buffer.from(shortOut), { level: 9 }).toString('base64');
 const UNPACK = 'function __spUnpack(z){var b=atob(z),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);' +
   "return new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text();}";
-const loaderHead = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' +
+const loaderHead = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' + icon +
   '<body style="margin:0;background:#0f1115;color:#c9d1d9;font:15px system-ui,sans-serif">' +
   '<p id="__spMsg" style="margin:40px">Starting Simple Proxy...</p><script>var __spZ="';
 const loaderTail = '";</script><script>' + UNPACK +
@@ -207,7 +208,7 @@ console.log(`dist/data-url.txt written (${mb(dataUrl)})`);
 // second copy if the first site is down or slow. dist/start.html is the same as a page to put on a
 // website: it keeps its address, so what's after # or ? in it reaches the app.
 const servers = eval(between(app, 'var SERVERS = [', ';', 'servers').replace(/^/, '[').replace('DEFAULT_SERVER', JSON.stringify(between(app, "var DEFAULT_SERVER = '", "'", 'server'))));
-const short = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' +
+const short = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' + icon +
   '<body style="margin:0;background:#0f1115;color:#c9d1d9;font:15px system-ui,sans-serif">' +
   '<p id="m" style="margin:40px">Loading Simple Proxy...</p><script>' +
   'var u=["https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/index.html",' +
@@ -235,6 +236,7 @@ const launcher = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open Simple Proxy</title>
+${icon}
 <style>
   @font-face {${between(css, '@font-face {', '}', 'letters')}}
   body { margin: 0; background: #0f1115; color: #c9d1d9; font: 15px/1.5 system-ui, sans-serif; }

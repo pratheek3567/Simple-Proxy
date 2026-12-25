@@ -78,6 +78,7 @@ function keyOk(key) {
 const PUBLIC = path.join(__dirname, 'public');
 const read = (f) => fs.readFileSync(path.join(PUBLIC, f), 'utf8');
 const INDEX_HTML = read('index.html');
+const ICON_SVG = decodeURIComponent((/rel="icon" href="data:image\/svg\+xml,([^"]*)"/.exec(INDEX_HTML) || [])[1] || '');
 const LOGIN_HTML = read('login.html');
 const CLIENT_JS = read('client.js');
 
@@ -699,6 +700,11 @@ async function handleRequest(req, res) {
   }
   // Everything after this is Simple Proxy itself (its pages and the web proxy).
   if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req));
+
+  // The picture on the browser's tab: always Simple Proxy's own, never the last site's.
+  if (pathname === '/favicon.ico' && !(req.headers.referer && refererTarget(req.headers.referer))) {
+    return sendText(res, 200, ICON_SVG, 'image/svg+xml', { 'cache-control': 'public, max-age=86400' });
+  }
 
   if (!isLoggedIn(req)) {
     // Show the login page here and come back to this address afterwards.
