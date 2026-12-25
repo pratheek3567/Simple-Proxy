@@ -48,7 +48,7 @@ A web browser in a single file. Open it, enter the password, and browse sites in
 - **Hide screen.** **Alt+B** turns the window black; press it again to come back. In Settings → Keyboard shortcuts you can give it any key, or make it jump to a website of your choice instead.
 - **Inspect tools.** **Alt+I** opens developer tools inside the page: elements, console, network and storage.
 - **Find in page.** **Ctrl+F** or **Alt+K** opens a find bar: it counts the matches, and Enter / Shift+Enter jump between them.
-- **Look.** Settings → General: the skins Dark, Midnight, Forest, Grape, Sunset, Ocean, Light and High contrast, the letters, and the text size.
+- **Look.** Settings → General: the skins Dark, Midnight, Forest, Grape, Sunset, Ocean, Light and High contrast, and the letters.
 - **Settings.** The **⚙** button next to Home (or **Alt+S**) has everything in one place: mode, search engine, keyboard shortcuts and more.
 - **A game while pages load.** A slow page shows **Play Apple Catcher while you wait** (or press **Alt+C**), and tells you when your page is ready. Esc closes the game and shows your page. Turn it on or off in Settings → Keyboard shortcuts.
 - **Suggestions.** Settings → Suggestions sends an idea or a problem straight to the owner.

@@ -88,6 +88,7 @@ swap("var gameOn = load(KEY_GAME) !== '0';", 'var gameOn = false;');
 
 /* ---- just the game: no tabs or menus, opens straight into it ---- */
 swap('<title>Simple Proxy</title>', '<title>' + NAME + '</title>');
+drop(/<link rel="icon"[^>]*>/, "<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%235b8cff'/%3E%3Cpath d='M9 23V9l7 8 7-8v14' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\">");
 swap('\n</style>',
   '\nbody.only #chrome{display:none!important}\n' +
   'body.only #playBtn{display:none!important}\n' +
