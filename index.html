@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"0855e3e43267","date":"2026-12-25","time":"2026-12-25T21:57Z"});
+})('', {"id":"dcff7584df88","date":"2026-12-25","time":"2026-12-25T23:29Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -494,6 +494,14 @@ var spNewer = (function (APP, MINE) {
   #settingsPage .wrap { width:100%; max-width:820px; }
   #settingsPage .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
   #settingsPage h2 { font-size:26px; margin:0; }
+  #settingsPage .top { gap:14px; }
+  #setFind { flex:0 1 300px; min-width:0; margin-left:auto; padding:8px 12px; border-radius:9px; border:1px solid var(--line); background:var(--card); color:var(--text); font:inherit; font-size:14px; outline:none; }
+  #setFind:focus { border-color:var(--accent); }
+  #setFound { margin:0 0 16px; }
+  #settingsPage .nohit { display:none !important; }
+  #settingsPage .srow.hit1 { margin-top:0; padding-top:0; border-top:0; }
+  .finding .spane > p.note, .finding .scard > p.note { display:none; }
+  .finding .spane { margin-bottom:22px; }
   .sgrid { display:flex; gap:22px; align-items:flex-start; }
   .snav { flex:none; width:max-content; min-width:170px; display:flex; flex-direction:column; gap:4px; position:sticky; top:0; }
   .snav button { text-align:left; background:transparent; color:var(--muted); border:0; border-radius:9px; padding:9px 12px;
@@ -976,7 +984,7 @@ var spNewer = (function (APP, MINE) {
 
   <div id="settingsPage" hidden role="region" aria-label="Settings">
   <div class="wrap">
-    <div class="top"><h2>Settings</h2><button type="button" id="setDone">Done</button></div>
+    <div class="top"><h2>Settings</h2><input type="search" id="setFind" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" maxlength="60"><button type="button" id="setDone">Done</button></div>
     <div class="sgrid">
       <nav class="snav" id="snav">
         <button type="button" data-pane="general" class="on">General</button>
@@ -989,6 +997,7 @@ var spNewer = (function (APP, MINE) {
         <button type="button" data-pane="about">About</button>
       </nav>
       <div class="spanes">
+        <p class="note" id="setFound" aria-live="polite" hidden></p>
         <section class="spane" data-pane="general">
           <h3>General</h3><p class="note">How pages open. Changes apply to the next page you open.</p>
           <div class="scard"><h4>Mode</h4>
@@ -4939,7 +4948,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"0855e3e43267","date":"2026-12-25","time":"2026-12-25T21:57Z"};
+  var BUILD = {"id":"dcff7584df88","date":"2026-12-25","time":"2026-12-25T23:29Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -20029,6 +20038,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var w2 = document.createElement('span'); w2.textContent = 'Close Settings, Owner games or Apple Catcher';
     list.appendChild(k2); list.appendChild(w2);
     $('keysToggle').checked = keysOn;
+    if (settingsOpen && $('setFind').value.trim()) findSettings();
   }
   $('keyList').addEventListener('click', function (e) {
     var b = e.target.closest('.kbtn');
@@ -23420,7 +23430,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var srvRows = new Map(), srvTimer = 0, srvTests = null, SRV_SHOWN = 25;
   function srvTick() {
     clearTimeout(srvTimer);
-    if (!settingsOpen || currentPane !== 'tech') return;
+    if (!settingsOpen || document.querySelector('.spane[data-pane=tech]').hidden) return;
     if (!document.hidden) drawServers();
     srvTimer = setTimeout(srvTick, 1000);
   }
@@ -24779,6 +24789,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function openSettings(pane) {
     if (!configured) return;
     if (limitOff('settings')) { toast(limitOff('settings')); return; }
+    if (!settingsOpen || pane) $('setFind').value = '';
     settingsOpen = true;
     if (typeof closeGames === 'function') closeGames();
     hideSuggest();
@@ -24796,6 +24807,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     drawRelayPick();
     drawRelayText();
     drawExp(); drawAds(); drawTransport(); drawCopies(); drawWays();
+    if ($('setFind').value.trim()) { findSettings(); return; }
     showPane(pane || currentPane);
     $('settingsPage').scrollTop = 0;
   }
@@ -24810,10 +24822,74 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var currentPane = 'general';
   function showPane(name) {
     currentPane = name;
-    if (name === 'tech') srvTick();
+    $('setFind').value = ''; $('setFound').hidden = true;
+    $('settingsPage').classList.remove('finding');
+    document.querySelectorAll('#settingsPage .nohit, #settingsPage .hit1').forEach(function (e) { e.classList.remove('nohit', 'hit1'); });
     document.querySelectorAll('#snav button').forEach(function (b) { b.classList.toggle('on', b.dataset.pane === name); });
     document.querySelectorAll('.spane').forEach(function (p) { p.hidden = p.dataset.pane !== name; });
+    if (name === 'tech') srvTick();
   }
+  // Search in Settings: only what matches is left, from every part. Other words people may type for a setting:
+  var ALSO = { skins: 'theme color colour background dark light mode appearance', darkToggle: 'dark mode night theme black', lettersPick: 'font text typeface',
+    engine: 'google bing duckduckgo default', adToggle: 'adblock adblocker ublock popups', menuToggle: 'context', spellToggle: 'spelling spellcheck autocorrect', trSet: 'language',
+    keepTabsToggle: 'restore session startup', lightToggle: 'fast faster lag laggy performance battery memory ram', tabCacheToggle: 'performance memory ram sleep',
+    autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
+    logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', forgetData: 'clear delete cookies cache history log out logout',
+    ocrToggle: 'ocr scan', backupSave: 'export import', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
+    hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',
+    verText: 'update updates new', expEngine: 'engine proxy' };
+  function findWords(s) { return s.toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9\u00c0-\uffff]+/).filter(Boolean); }
+  function findSettings() {
+    var q = findWords($('setFind').value), page = $('settingsPage'), n = 0;
+    if (!q.length) { showPane(currentPane); return; }
+    // Every word typed has to be the start of a word there.
+    function has(text) { var w = findWords(text); return q.every(function (x) { return w.some(function (y) { return y.indexOf(x) === 0; }); }); }
+    function words(e) {
+      if (!e || e.hidden) return '';
+      var t = (ALSO[e.id] || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.placeholder || '');
+      if (e.tagName === 'SELECT' && e.options.length > 12) return t;   // a list of languages would match nearly anything
+      e.childNodes.forEach(function (c) { t += ' ' + (c.nodeType === 3 ? c.data : c.nodeType === 1 ? words(c) : ''); });
+      return t;
+    }
+    function show(e, on) { e.classList.toggle('nohit', !on); return on; }
+    page.classList.add('finding');
+    document.querySelectorAll('#snav button').forEach(function (b) { b.classList.remove('on'); });
+    document.querySelectorAll('.spane').forEach(function (pane) {
+      var all = has(pane.querySelector('h3').textContent), any = false;
+      pane.querySelectorAll('.scard').forEach(function (card) {
+        var h = card.querySelector('h4'), title = h ? h.textContent : '', whole = all || has(title), hit = 0, first = true, rest = title, keys = card.querySelector('.kgrid');
+        [].forEach.call(card.children, function (e) {
+          e.classList.remove('nohit', 'hit1');
+          if (e === h || e === keys || e.hidden) return;
+          if (!e.classList.contains('srow')) { rest += ' ' + words(e); return; }
+          var next = e.nextElementSibling;   // the skins belong to the row above them
+          if (!show(e, whole || has(title + ' ' + words(e) + (next && !next.classList.contains('srow') ? ' ' + words(next) : '')))) return;
+          hit++;
+          if (first && !(whole && e.previousElementSibling)) e.classList.add('hit1');
+          first = false;
+        });
+        if (keys) for (var i = 0; i + 1 < keys.children.length; i += 2) {
+          var on = whole || has(keys.children[i].textContent + ' ' + keys.children[i + 1].textContent);
+          show(keys.children[i], on); show(keys.children[i + 1], on);
+          if (on) hit++;
+        }
+        // The parts that aren't rows, like the modes and skins, go together.
+        var others = [].filter.call(card.children, function (e) { return e !== h && e !== keys && !e.hidden && !e.classList.contains('srow'); });
+        var restOn = whole || (others.length > 0 && has(rest));
+        others.forEach(function (e) { show(e, restOn); });
+        if (restOn && others.some(function (e) { var b = e.previousElementSibling; return !b || !b.classList.contains('srow') || b.classList.contains('nohit'); })) hit++;
+        if (show(card, hit > 0)) { any = true; n += hit; }
+      });
+      pane.hidden = !any;
+    });
+    $('setFound').textContent = n ? n + (n === 1 ? ' setting found.' : ' settings found.') : 'No settings found. Try another word.';
+    $('setFound').hidden = false;
+    srvTick();
+  }
+  $('setFind').addEventListener('input', function () { findSettings(); $('settingsPage').scrollTop = 0; });
+  $('setFind').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && this.value) { e.preventDefault(); e.stopPropagation(); showPane(currentPane); }
+  });
   $('snav').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-pane]');
     if (b) showPane(b.dataset.pane);
