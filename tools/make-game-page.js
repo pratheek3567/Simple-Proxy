@@ -7,6 +7,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { icons } = require('./icons');
+const { withoutEpoxy, withoutPdf } = require('./engines');
 const [repo, outFile, serverArg, gameArg] = process.argv.slice(2);
 const SERVER = (serverArg || 'https://simple-proxy-production-d7b6cc76.up.railway.app').replace(/\/+$/, '');
 
@@ -16,6 +18,7 @@ const GAMES = {
     url: 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/MSC2-files/041/MSC2-WEBGL/',
     files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
     cache: 'msc2-files-v3', oldCaches: ['msc2-files-v1', 'msc2-files-v2'], keys: 'game',
+    auto: 'AutoGraphics',   // "simpleProxyCurl.gameAuto" is Simple Proxy's own: its Apple Catcher setting
     play: 'https://madalin-cars.vercel.app/msc2',
     file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%202.html',
   },
@@ -57,13 +60,14 @@ const PAD_KEYS = {
   ],
 };
 // The new parts, each in its own file in tools/game/.
-const part = (n) => fs.readFileSync(path.join(__dirname, 'game', n), 'utf8').replace(/\r\n/g, '\n');
+const part = (n) => icons(fs.readFileSync(path.join(__dirname, 'game', n), 'utf8').replace(/\r\n/g, '\n'));
 const G = GAMES[gameArg || 'msc2'];
 if (!G) throw new Error('unknown game: ' + gameArg);
 const GAME = process.env.TEST_GAME || G.url;
 const PLAY_URL = process.env.PLAY_URL === undefined ? (G.play || '') : process.env.PLAY_URL;
 const NAME = G.name;
-let s = fs.readFileSync(path.join(repo, 'index.html'), 'utf8');
+// These pages only carry curl with OpenSSL: the game's files come through the server's own door anyway.
+let s = withoutPdf(withoutEpoxy(fs.readFileSync(path.join(repo, 'index.html'), 'utf8')));
 
 function swap(from, to, all) {
   const n = s.split(from).length - 1;
@@ -71,10 +75,21 @@ function swap(from, to, all) {
   s = s.split(from).join(to);
 }
 
+// Left out: the PDF viewer, reading text in pictures, Apple Catcher, and the app's own letters and password.
+const drop = (what, put) => { const n = s.length; s = s.replace(what, () => put); if (s.length === n) throw new Error('nothing to leave out: ' + what); };
+drop(/var PDF_VIEWER = "(?:[^"\\]|\\.)*";/, "var PDF_VIEWER = '';");
+drop(/var OCR_LANGS = \[.*\];/, 'var OCR_LANGS = [];');
+drop(/var GAME_APPLE = '[A-Za-z0-9+/=]+';/, "var GAME_APPLE = '';");
+drop(/  @font-face \{ font-family:"Space Grotesk";[^}]*\}\n/, '');
+drop(/var PW_CHECK = \{[^}]*\};/, 'var PW_CHECK = null;');
+swap("pdfOwn = load(KEY_PDF) !== '0'", 'pdfOwn = false');
+swap("ocrOn = load(KEY_OCR) !== '0'", 'ocrOn = false');
+swap("var gameOn = load(KEY_GAME) !== '0';", 'var gameOn = false;');
+
 /* ---- just the game: no tabs or menus, opens straight into it ---- */
 swap('<title>Simple Proxy</title>', '<title>' + NAME + '</title>');
-swap('</style>',
-  'body.only #chrome{display:none!important}\n' +
+swap('\n</style>',
+  '\nbody.only #chrome{display:none!important}\n' +
   'body.only #playBtn{display:none!important}\n' +
   '#credit{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:6px 10px;text-align:center;font:12px system-ui,sans-serif;color:#ccc;' +
   'background:rgba(0,0,0,.55);transition:opacity .6s;pointer-events:none}\n' +
@@ -115,7 +130,7 @@ swap('if (!tabs.length && !restoreTabs()) newTab(); else render();',
 /* ---- only the game: home screen, settings, new tabs and the address bar do nothing ---- */
 swap('  function showHome(t) {\n', '  function showHome(t) {\n    if (gameOnly) return;\n');
 // Settings (Alt+S): graphics, shortcuts and the hide screen, suggestions, and updates.
-swap('</style>', '#snav [data-pane=general], #snav [data-pane=tech], #snav [data-pane=exp] { display:none!important }\n' +
+swap('\n</style>', '\n#snav [data-pane=general], #snav [data-pane=tech], #snav [data-pane=exp], #snav [data-pane=privacy], #snav [data-pane=files] { display:none!important }\n' +
   'body.only #settingsPage { z-index:50 }\n#appleCard { display:none!important }\n' +
   '.qrow { display:flex; gap:6px; flex-wrap:wrap }\n.qrow button.on { background:var(--accent); border-color:var(--accent); color:#fff }\n</style>');
 swap('<button type="button" data-pane="general" class="on">General</button>',
@@ -127,6 +142,10 @@ swap('  function closeSettings() {\n', '  function closeSettings() {\n' +
   '    if (gameOnly && settingsOpen) setTimeout(function () { tabs.forEach(function (t) { try { if (t.frame) t.frame.contentWindow.focus(); } catch (x) {} }); }, 0);\n');
 // Updates come from where this page is published.
 swap("var UPDATE_FROM = '';", 'var UPDATE_FROM = ' + JSON.stringify(G.file || '') + ';');
+swap("var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';", "var UPDATE_GIT = '';");
+// An update is kept in the browser under this game's own name (files opened from one computer share their storage).
+swap("})('', {\"id\":", "})('" + G.keys + "', {\"id\":");
+swap("dropDb('simpleProxyNewer'));\n", "dropDb('simpleProxyNewer'));\n    if (GAME.keys) jobs.push(dropDb('simpleProxyNewer' + GAME.keys));\n");
 // Suggestions say which page they came from.
 swap("var SUGGEST_FROM = 'proxy';", 'var SUGGEST_FROM = ' + JSON.stringify(G.keys) + ';');
 // The address label sat on the game's "Back To CarSelect" button: here it goes to the bottom left,
@@ -142,24 +161,25 @@ swap('placeholder="Your suggestion or the problem you found. For a site that doe
   'placeholder="Example: a map with a giant loop, or a button to restart the race"');
 swap('  function open(input) {\n', '  function open(input) {\n    if (gameOnly) return;\n');
 swap('  function closeTab(t) {\n', '  function closeTab(t) {\n    if (gameOnly) return;\n');
-swap('  function newTab(input, tabMode, background) {\n',
-  '  var gameOnly = false;\n  function newTab(input, tabMode, background) {\n    if (gameOnly && tabs.length) return active();\n');
+swap('  function newTab(input, tabMode, background, exp) {\n',
+  '  var gameOnly = false;\n  function newTab(input, tabMode, background, exp) {\n    if (gameOnly && tabs.length) return active();\n');
 // Its own name instead of the app's.
 s = s.replace(/<!--\n  Simple Proxy: one self-contained file\.[\s\S]*?-->/, '<!-- ' + NAME + ' launcher -->');
 if (/Simple Proxy: one self-contained file/.test(s)) throw new Error('header comment not replaced');
 swap(`renderMessage(t, "Couldn't load that page",
         (err && err.message ? err.message : String(err)) +
-        '. If this keeps happening, check the server and password with "Change server" in Settings (Alt+S) → Technical.');`,
+        (relayCustom && !relayOnServer() ? '. Try again in a moment. If this keeps happening, pick another relay in Settings (Alt+S) → Technical.'
+          : '. If this keeps happening, check the server and password with "Change server" in Settings (Alt+S) → Technical.'));`,
   `renderMessage(t, "The game couldn't start",
-        'Refresh the page to try again. If the game server is down, the page uses a public relay instead, which can take a few tries. (' +
+        'Try again in a moment. If the game server is down, the page uses a public relay instead, and that can take a few tries. (' +
         (err && err.message ? err.message : String(err)) + ')');`);
 swap('<h1>Simple Proxy</h1>', '<h1>' + NAME + '</h1>');
 // The app's notes over a page (robot checks, "try Full mode", empty pages) are about websites.
 // Here only one thing can go wrong: the game didn't load. Then there's a button to try again.
 swap("  function offerOthers(t, url, failed, why) {\n", "  function offerOthers(t, url, failed, why) {\n    return;\n");
 swap("  function showNote(t, title, text, btns) {\n", "  function showNote(t, title, text, btns) {\n    return;\n");
-swap("      '<h1 style=\"font-size:22px\">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>', null);",
-  "      '<h1 style=\"font-size:22px\">' + esc(title) + '</h1><p>' + esc(text) + '</p></body>', null);\n    $('again').hidden = false;");
+swap("    setFrame(t, slipPage(title, '<p>' + esc(text) + '</p>'), null);",
+  "    setFrame(t, slipPage(title, '<p>' + esc(text) + '</p>'), null);\n    $('again').hidden = false;");
 s = s.replace(/<a class="gh"[^>]*href="https:\/\/github\.com\/pratheek3567\/Simple-Proxy"[\s\S]*?<\/a>/g, '');
 swap("(t.title ? t.title + ' · ' : '') + 'Simple Proxy'", JSON.stringify(NAME));
 swap('Simple Proxy opens websites inside this page.', NAME + '.');
@@ -167,9 +187,25 @@ swap("Enter your Simple Proxy server's address", "Enter the server's address");
 swap('your Simple Proxy server.', 'the server.');
 swap("'A new version of Simple Proxy is out. Settings (Alt+S) → About to update.'", "''");
 swap("var name = 'Simple Proxy.html';", 'var name = ' + JSON.stringify(NAME + '.html') + ';');
-// The game page never loads the experimental engines, so their credit line isn't needed here.
-s = s.replace(/<div class="srow"><div class="what"><b>Experimental engines<\/b>.*?Simple Proxy repository\.<\/span><\/div><\/div>/, '');
+// Settings → About: what isn't in these pages needs no credit here.
+const row = (name, put) => {
+  const at = s.indexOf('<div class="srow"><div class="what"><b>' + name), end = s.indexOf('\n            <div class="srow">', at), last = s.indexOf('\n          </div>\n', at);
+  if (at < 0 || last < 0) throw new Error('not in About: ' + name);
+  const to = end > 0 && end < last ? end : last;
+  s = s.slice(0, at) + (put || '') + s.slice(to);
+};
+['Apple Catcher', 'Epoxy', 'pdf.js', 'Tesseract', 'Experimental engines'].forEach((n) => row(n));
+row('Letters and icons', '<div class="srow"><div class="what"><b>Letters and icons</b><span>JetBrains Mono (SIL Open Font License 1.1), icons from Font Awesome Free (CC BY 4.0).</span></div></div>');
+row('Source code', '<div class="srow"><div class="what"><b>Source code</b><span>This page and the other games.</span></div>\n' +
+  '              <a class="gh" href="https://github.com/pratheek3567/Madalin-Cars" target="_blank" rel="noopener noreferrer">pratheek3567/Madalin-Cars</a></div>');
+// Full reset: only what these pages saved.
+swap('/*RESET_GAME*/{}', JSON.stringify({ keys: G.keys, name: NAME, cache: G.cache }));
+swap("NAME = GAME.name || 'Simple Proxy';", 'NAME = GAME.name;');
+swap('// A game page opened as a file shares the rest with Simple Proxy: not its to delete.', '// Opened as a file, the rest is shared with the app this page is made from: not its to delete.');
+swap("toast('Simple Proxy was reset in another window. Reload this one to go on.');", 'toast(' + JSON.stringify(NAME + ' was reset in another window. Reload this one to go on.') + ');');
 s = s.replace('placeholder="https://simple-proxy-xxxx.onrender.com (or empty)"', 'placeholder="https://"');
+swap('whatever is picked in Simple Proxy', 'whatever is picked elsewhere');
+swap("'[Simple Proxy] '", JSON.stringify('[' + NAME + '] '));
 if (/Simple Proxy|Simple-Proxy/.test(s)) {
   const m = s.match(/.{0,60}Simple.Proxy.{0,60}/);
   throw new Error('still mentions the app: ' + (m && m[0]));
@@ -183,6 +219,8 @@ swap("    ['hide', 'b', 'Hide screen (choose what it does below)'],\n  ];",
      "    ['fps', 'x', 'FPS counter on or off'],\n    ['snap', 'p', 'Take a picture of the game'],\n    ['record', 'r', 'Record a clip, or stop and save it'],\n  ];");
 swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = ['hide', 'full', 'mute', 'settings', 'graphics', 'fps', 'snap', 'record'];");
 swap('  var KEYS_TABS = true;', '  var KEYS_TABS = false;');
+swap('They work everywhere in the app, including on open pages and games.', 'They work while you play.');
+swap('Off: the Alt keys go to the page instead (Esc still closes things).', 'Off: every key goes to the game (Esc still closes Settings).');
 swap("    ['mute', 'm', 'Mute or unmute the tab'],", "    ['mute', 'm', 'Mute or unmute the game'],");
 swap("w2.textContent = 'Close Settings, Owner games or Apple Catcher';", "w2.textContent = 'Close Settings';");
 // The hide screen's website opens in place of this page (there are no other tabs here).
@@ -190,7 +228,7 @@ swap("if (hide.action === 'url' && hide.url.trim() && configured) { open(hide.ur
   "if (hide.action === 'url' && hide.url.trim()) { var hu = hide.url.trim(); location.href = /^https?:\\/\\//i.test(hu) ? hu : 'https://' + hu; return; }");
 swap("var hit = (ctrl && !alt && (low === 'l' || low === 'f')) ||", 'var hit =');
 swap('  // What each shortcut does. A copy of this file made for one game adds its own.\n',
-  part('launcher.js').split('__PREFIX__').join('simpleProxyCurl.' + G.keys).split('__NAME__').join(NAME).split('__PADKEYS__').join(JSON.stringify(PAD_KEYS[gameArg || 'msc2'])) +
+  part('launcher.js').split('__PREFIX__').join('simpleProxyCurl.' + G.keys).split('__AUTO__').join(G.auto || 'Auto').split('__NAME__').join(NAME).split('__PADKEYS__').join(JSON.stringify(PAD_KEYS[gameArg || 'msc2'])) +
   '  // What each shortcut does. A copy of this file made for one game adds its own.\n');
 swap('    hide: function () { hideScreen(); },\n  };',
      "    hide: function () { hideScreen(); },\n    graphics: function () { setQuality(QORDER[(QORDER.indexOf(quality) + 1) % QORDER.length]); },\n" +
@@ -256,7 +294,7 @@ swap('  var configured = !!server && !!token;',
   '  var configured = true;');
 swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
 // A VPN set up in the main proxy file (same storage when both open from the computer) isn't used here.
-swap('var proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();', 'var proxy = null;');
+swap('  async function vpnProxy() {\n', '  async function vpnProxy() {\n    return null;\n');
 
 /* ---- fast downloads of the game's own files, kept in the browser after the first time ---- */
 swap('  async function curlFetch(url, opts, retried) {\n',
@@ -334,7 +372,7 @@ if (process.env.TEST_FILES) {
   s = s.slice(0, i) + 'var GAME_FILES = { test: function (u) { return String(u).indexOf(' + JSON.stringify(process.env.TEST_FILES) + ') === 0; } };' + s.slice(j);
 }
 // Never write a page with a blank left in it, or with code that doesn't even start.
-const blank = s.match(/__(PREFIX|NAME|PADKEYS|FPSLEFT)__/);
+const blank = s.match(/__(PREFIX|AUTO|NAME|PADKEYS|FPSLEFT)__|\{\{fa:/);
 if (blank) throw new Error('not filled in: ' + blank[0]);
 for (const m of s.matchAll(/<script>([\s\S]*?)<\/script>/g)) new (require('vm').Script)(m[1], { filename: 'game page' });
 fs.writeFileSync(outFile, s);

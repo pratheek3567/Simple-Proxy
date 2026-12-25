@@ -16,6 +16,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { Readable } = require('stream');
 
 // Hosts that can't set environment variables (game-server panels): a .env file next to this
@@ -39,6 +40,7 @@ const GAME_SITES = (process.env.GAME_SITES || '').split(',').map((s) => s.trim()
 const GAME_FILES = !/^(0|false|no)$/i.test(process.env.GAME_ALLOW_FILES || '');
 const PREFIX = '/p/';
 const AUTH_COOKIE = '__proxy_auth';
+const RTC_COOKIE = '__proxy_rtc';      // there when the app allows WebRTC (public/client.js reads it)
 const LAST_COOKIE = '__proxy_last';
 const MAX_BODY = 25 * 1024 * 1024; // 25 MB upload limit through the web proxy
 
@@ -265,38 +267,97 @@ function rewriteCss(css, base) {
 }
 
 function rewriteSrcset(value, base) {
-  return value.split(',').map((part) => {
-    const [u, ...desc] = part.trim().split(/\s+/);
-    return [toProxy(u, base), ...desc].join(' ');
-  }).join(', ');
+  // (An address can hold commas itself: a new one starts after a comma and a space, or after its size.)
+  return value.replace(/([^\s,][^\s]*[^\s,]|[^\s,])(\s+[\d.]+[wxh])?(\s*,|\s*$)/g, (m, u, size, end) => toProxy(u, base) + (size || '') + end);
 }
 
-const URL_ATTRS = /(\s(?:href|src|action|formaction|poster|background|data-src|data-href)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
-const SRCSET_ATTR = /(\s(?:srcset|data-srcset)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi;
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'poster', 'background', 'data-src', 'data-href', 'xlink:href']);
+const INJECT = '<script src="/__proxy/client.js"></script>';
+const TAG_NAME = /<([a-zA-Z][^\s\/>]*)/y;
+const ATTR = /([^\s"'>\/=][^\s=>\/]*)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?/g;
+const unescape = (v) => v.replace(/&quot;|&#34;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
 
-function rewriteHtml(html, base) {
-  // Rewrite URL attributes inside each tag.
-  html = html.replace(/<[a-zA-Z][^>]*>/g, (tag) => {
-    if (/^<meta\b/i.test(tag) && /http-equiv\s*=\s*["']?content-security-policy/i.test(tag)) return '';
-    return tag
-      .replace(/\s(integrity|nonce)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(URL_ATTRS, (m, pre, d, s, bare) => {
-        const v = d ?? s ?? bare;
-        const q = d != null ? '"' : s != null ? "'" : '"';
-        return `${pre}${q}${toProxy(v, base)}${q}`;
-      })
-      .replace(SRCSET_ATTR, (m, pre, d, s) => {
-        const q = d != null ? '"' : "'";
-        return `${pre}${q}${rewriteSrcset(d ?? s, base)}${q}`;
-      })
-      .replace(/(<meta\b[^>]*content\s*=\s*["']\s*\d+\s*;\s*url=)([^"']+)/i, (m, pre, u) => pre + toProxy(u, base));
+/** Where a tag ends: its first ">" that isn't inside a quoted value. from: just after its name. */
+function tagEnd(html, from) {
+  let quote = 0, value = false;
+  for (let i = from; i < html.length; i++) {
+    const c = html.charCodeAt(i);
+    if (quote) { if (c === quote) { quote = 0; value = false; } }
+    else if (c === 62) return i;
+    else if (c === 61) value = true;
+    else if ((c === 34 || c === 39) && value) quote = c;
+    else if (c > 32) value = false;
+  }
+  return -1;
+}
+
+function rewriteTag(name, tag, base) {
+  if (name === 'meta' && /\shttp-equiv\s*=\s*["']?\s*content-security-policy/i.test(tag)) return '';
+  const start = name.length + 1;
+  return tag.slice(0, start) + tag.slice(start).replace(ATTR, (m, attr, eq, d, one, bare) => {
+    const key = attr.toLowerCase();
+    if (key === 'integrity' || key === 'nonce') return '';
+    if (!eq) return m;
+    const v = d ?? one ?? bare, q = one != null ? "'" : '"';
+    let to = v;
+    if (URL_ATTRS.has(key) || (key === 'data' && name === 'object')) to = toProxy(v, base);
+    else if (key === 'srcset' || key === 'data-srcset') to = rewriteSrcset(v, base);
+    else if (key === 'style' && /url\(/i.test(v)) to = rewriteCss(unescape(v), base).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    else if (key === 'content' && name === 'meta') to = v.replace(/^(\s*\d+\s*[;,]\s*url\s*=\s*)(["']?)([^"']+)/i, (x, pre, quote, u) => pre + quote + toProxy(u, base));
+    return to === v ? m : attr + eq + q + to + q;
   });
-  // Rewrite url(...) inside <style> blocks and style="" attributes.
-  html = rewriteCss(html, base);
-  // Inject the helper that catches links made by JavaScript.
-  const inject = '<script src="/__proxy/client.js"></script>';
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (h) => h + inject);
-  return inject + html;
+}
+
+/** A page's own text is read tag by tag, so what its scripts say stays as it is. */
+function rewriteHtml(html, base) {
+  const out = [];
+  let at = 0, i = 0, injected = false, based = false;
+  while ((i = html.indexOf('<', i)) >= 0) {
+    if (html.startsWith('<!--', i)) {
+      const end = html.indexOf('-->', i + 4);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    TAG_NAME.lastIndex = i;
+    const m = TAG_NAME.exec(html);
+    if (!m) { i++; continue; }
+    const name = m[1].toLowerCase(), end = tagEnd(html, i + m[0].length);
+    if (end < 0) break;
+    out.push(html.slice(at, i));
+    // The helper that catches links made by JavaScript goes first in the page.
+    if (!injected && name !== 'html' && name !== 'head') { out.push(INJECT); injected = true; }
+    const tag = html.slice(i, end + 1);
+    out.push(rewriteTag(name, tag, base));
+    if (!injected && name === 'head') { out.push(INJECT); injected = true; }
+    if (name === 'base' && !based) {
+      const href = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+      if (href) { based = true; try { base = new URL(unescape(href[1] ?? href[2] ?? href[3]).trim(), base); } catch { /* not an address */ } }
+    }
+    at = i = end + 1;
+    // What's inside these is text, not tags.
+    if (name === 'script' || name === 'style' || name === 'textarea' || name === 'title') {
+      const close = new RegExp('</' + name + '(?=[\\s/>])', 'gi');
+      close.lastIndex = i;
+      const c = close.exec(html), to = c ? c.index : html.length;
+      const text = html.slice(at, to);
+      out.push(name === 'style' ? rewriteCss(text, base) : text);
+      at = i = to;
+      if (c) i++;
+    }
+  }
+  out.push(html.slice(at));
+  return (injected ? '' : INJECT) + out.join('');
+}
+
+/** A page's or stylesheet's text, in the encoding it says it's in. */
+function decodeText(bytes, type) {
+  const b = Buffer.from(bytes);
+  const head = b.subarray(0, 4096).toString('latin1');
+  const said = b[0] === 0xef && b[1] === 0xbb ? 'utf-8' : (/charset\s*=\s*["']?\s*([^"'\s;,]+)/i.exec(type)
+    || (type.includes('html') ? /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([^"'\s;>\/]+)/i.exec(head) : /^@charset "([^"]+)"/i.exec(head)) || [])[1];
+  if (said) { try { return new TextDecoder(said).decode(b); } catch { /* one that doesn't exist */ } }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
 function rewriteSetCookie(cookie, target, attrs) {
@@ -452,15 +513,49 @@ async function handleUpdate(req, res) {
     }
     recordSuccess(req);
   }
-  const what = new URL(req.url, 'http://x').searchParams.get('what');
+  const q = new URL(req.url, 'http://x');
+  // The app's second engine and its PDF viewer, for copies too short to carry them (the data: link, /app).
+  if (q.pathname === '/__proxy/engine') {
+    const name = q.searchParams.get('name'), p = /^(openssl|pdf)$/.test(name) && appPieces(), data = p && p.taken[name];
+    if (!data) return sendText(res, 404, 'This server has no such engine.', undefined, cors);
+    res.writeHead(200, { ...cors, 'content-type': 'application/octet-stream', 'content-length': data.length });
+    return res.end(data);
+  }
+  const what = q.searchParams.get('what');
   const body = appFile(what === 'file' ? 'index.html' : 'dist/version.json');
   if (!body) return sendText(res, 404, 'This server has no copy of the file.', undefined, cors);
-  res.writeHead(200, { ...cors, 'content-type': what === 'file' ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8' });
+  sendPacked(req, res, body, { ...cors, 'content-type': what === 'file' ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8' });
+}
+
+/** Sends something big gzipped if the browser takes that. packed: the gzipped copy, if there is one. */
+function sendPacked(req, res, body, headers, packed) {
+  if (body.length > 2000 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    body = packed || zlib.gzipSync(body);
+    headers = { ...headers, 'content-encoding': 'gzip', vary: 'accept-encoding' };
+  }
+  res.writeHead(200, { ...headers, 'content-length': body.length });
   res.end(body);
 }
 
+/**
+ * index.html carries both of the app's engines and its PDF viewer. For the app opened from this server
+ * (/app) the second engine and the viewer are taken out, so it loads faster; the app asks for them here
+ * if they're needed.
+ */
+let pieces = null;
+function appPieces() {
+  let at; try { at = fs.statSync(path.join(__dirname, 'index.html')).mtimeMs; } catch { return null; }
+  if (pieces && pieces.at === at) return pieces;
+  const taken = {}, short = Buffer.from(appFile('index.html').toString('utf8').replace(/^(openssl|pdf): '([A-Za-z0-9+/=]{1000,})'/gm, (all, name, data) => {
+    taken[name] = Buffer.from(data, 'base64');
+    return name + ': ' + JSON.stringify({ size: taken[name].length, sha256: crypto.createHash('sha256').update(zlib.gunzipSync(taken[name])).digest('hex') });
+  }));
+  return pieces = { at, taken, short, packed: zlib.gzipSync(short, { level: 9 }) };
+}
+
 function handleGo(req, res) {
-  const q = (new URL(req.url, 'http://x').searchParams.get('url') || '').trim();
+  const params = new URL(req.url, 'http://x').searchParams;
+  const q = (params.get('url') || '').trim();
   if (!q) { res.writeHead(303, { location: '/' }); return res.end(); }
   const why = siteLimited(limitOf('sp', clientAddress(req)), /^https?:\/\//i.test(q) || /^[^\s]+\.[^\s]{2,}$/.test(q) ? (/^https?:/i.test(q) ? q : 'https://' + q) : 'https://duckduckgo.com/html/?q=x');
   if (why) return errorPage(res, 403, why);
@@ -468,7 +563,10 @@ function handleGo(req, res) {
   if (/^https?:\/\//i.test(q)) target = q;
   else if (/^[^\s]+\.[^\s]{2,}$/.test(q) || /^localhost(:\d+)?(\/|$)/i.test(q)) target = 'https://' + q;
   else target = 'https://duckduckgo.com/html/?q=' + encodeURIComponent(q);
-  res.writeHead(303, { location: PREFIX + target });
+  // The app says whether pages may use WebRTC (Settings, Privacy and data). Blocked unless it does.
+  const rtc = params.get('rtc') === '1', had = RTC_COOKIE in parseCookies(req.headers.cookie);
+  res.writeHead(303, { location: PREFIX + target,
+    ...(rtc || had ? { 'set-cookie': `${RTC_COOKIE}=${rtc ? 1 : ''}; Path=/; Max-Age=${rtc ? 31536000 : 0}${cookieAttrs(req)}` } : {}) });
   res.end();
 }
 
@@ -518,7 +616,8 @@ async function handleWebProxy(req, res, target) {
   });
 
   const setCookies = typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [];
-  const cookies = setCookies.map((c) => rewriteSetCookie(c, target, attrs));
+  // A site can't set the proxy's own cookies.
+  const cookies = setCookies.filter((c) => !/^\s*__proxy_/i.test(c)).map((c) => rewriteSetCookie(c, target, attrs));
   cookies.push(`${LAST_COOKIE}=${encodeURIComponent(target.origin)}; Path=/${attrs}`);
   outHeaders['set-cookie'] = cookies;
 
@@ -533,7 +632,7 @@ async function handleWebProxy(req, res, target) {
   }
 
   if (type.includes('text/html') || type.includes('text/css')) {
-    const text = await upstream.text();
+    const text = decodeText(await upstream.arrayBuffer(), upstream.headers.get('content-type') || '');
     const out = type.includes('text/html') ? rewriteHtml(text, target) : rewriteCss(text, target);
     outHeaders['content-type'] = type.includes('text/html') ? 'text/html; charset=utf-8' : 'text/css; charset=utf-8';
     res.writeHead(upstream.status, outHeaders);
@@ -580,7 +679,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
   if (pathname === '/__proxy/suggest') return handleSuggest(req, res);
   if (pathname === '/__proxy/here') return handleHere(req, res);
-  if (pathname === '/__proxy/update') return handleUpdate(req, res);
+  if (pathname === '/__proxy/update' || pathname === '/__proxy/engine') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
   if (pathname.startsWith('/bare/')) {
     if (req.method === 'OPTIONS') return bare ? bare.routeRequest(req, res) : sendText(res, 404, 'Not found');
@@ -606,12 +705,17 @@ async function handleRequest(req, res) {
   const coi = /[?&]coi=1(&|$)/.test(req.url) ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'credentialless' } : {};
   if (pathname === '/') return sendText(res, 200, INDEX_HTML, 'text/html; charset=utf-8', coi);
   // The full app, served from here, so the Ultraviolet and Scramjet engines can run inside it.
-  if (pathname === '/app') { const f = appFile('index.html'); return f ? sendText(res, 200, f, 'text/html; charset=utf-8', coi) : sendText(res, 404, 'Not found'); }
+  if (pathname === '/app') {
+    const p = appPieces();
+    return p ? sendPacked(req, res, p.short, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...coi }, p.packed) : sendText(res, 404, 'Not found');
+  }
   if (pathname === '/go') return handleGo(req, res);
   if (pathname === '/__proxy/logout') {
     res.writeHead(303, {
       location: '/',
       'set-cookie': [`${AUTH_COOKIE}=; Path=/; Max-Age=0`, `${AUTH_COOKIE}=; Path=/; Max-Age=0${cookieAttrs(req)}`],
+      // A full reset of the app: everything Full mode's pages kept in this browser goes too.
+      ...(/[?&]all=1(&|$)/.test(req.url) ? { 'clear-site-data': '"cookies", "storage"' } : {}),
     });
     return res.end();
   }
@@ -630,14 +734,16 @@ async function handleRequest(req, res) {
 // Scramjet and Ultraviolet run in the browser, through a service worker under /x/.
 // These are only their program files (no password needed to download them); pages
 // they open still go through the password-protected relay (/wisp/).
-// Scramjet and libcurl-transport are AGPL-3.0 and served unmodified; their source:
-// https://github.com/MercuryWorkshop/scramjet, https://github.com/MercuryWorkshop/libcurl-transport
+// They reach websites with the app's own two engines, Epoxy and libcurl.js with OpenSSL
+// (public/x/transport.mjs, vendor/). Scramjet is AGPL-3.0 and served unmodified; its source:
+// https://github.com/MercuryWorkshop/scramjet. Epoxy is AGPL-3.0 too, with our changes in
+// vendor/epoxy/build/epoxy.patch, which the app also carries.
 const ENGINE_DIRS = {
   uv: path.join(__dirname, 'node_modules', '@titaniumnetwork-dev', 'ultraviolet', 'dist'),
   scram: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'scramjet', 'dist'),
   baremux: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'bare-mux', 'dist'),
-  libcurl: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'libcurl-transport', 'dist'),
-  bare: path.join(__dirname, 'node_modules', '@mercuryworkshop', 'bare-as-module3', 'dist'),
+  epoxy: path.join(__dirname, 'vendor', 'epoxy'),
+  openssl: path.join(__dirname, 'vendor', 'libcurl.js'),
 };
 const ENGINE_TYPES = { '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8',
   '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.map': 'application/json' };
@@ -647,7 +753,7 @@ function serveEngine(req, res, pathname) {
   let file;
   const parts = pathname.split('/').filter(Boolean);              // ['x', ...]
   if (parts.length === 1) file = path.join(PUBLIC, 'x', 'index.html');
-  else if (parts.length === 2 && /^(sw\.js|uv\.config\.js|index\.html)$/.test(parts[1])) file = path.join(PUBLIC, 'x', parts[1]);
+  else if (parts.length === 2 && /^(sw\.js|uv\.config\.js|transport\.mjs|index\.html)$/.test(parts[1])) file = path.join(PUBLIC, 'x', parts[1]);
   else if (parts.length === 3 && ENGINE_DIRS[parts[1]] && /^[\w.-]+$/.test(parts[2])) file = path.join(ENGINE_DIRS[parts[1]], parts[2]);
   // A proxied page asked for before the service worker took over: start again from the launcher.
   if (!file && /^\/x\/(uv|scram)\/service\//.test(pathname)) {
@@ -656,16 +762,29 @@ function serveEngine(req, res, pathname) {
       'text/html; charset=utf-8');
   }
   if (!file) return sendText(res, 404, 'Not found');
-  fs.readFile(file, (err, data) => {
-    if (err) return sendText(res, 404, 'Not found');
-    res.writeHead(200, {
-      'content-type': ENGINE_TYPES[path.extname(file)] || 'application/octet-stream',
-      'cache-control': /index\.html$|sw\.js$/.test(file) ? 'no-cache' : 'public, max-age=86400',
-      'service-worker-allowed': '/x/',
-      'x-content-type-options': 'nosniff',
-    });
-    res.end(req.method === 'HEAD' ? undefined : data);
-  });
+  const f = engineFile(file);
+  if (!f) return sendText(res, 404, 'Not found');
+  const headers = { 'cache-control': /[\\/]node_modules[\\/]/.test(file) ? 'public, max-age=86400' : 'no-cache', etag: f.tag, 'service-worker-allowed': '/x/', 'x-content-type-options': 'nosniff' };
+  if (String(req.headers['if-none-match'] || '').includes(f.tag)) { res.writeHead(304, headers); return res.end(); }
+  headers['content-type'] = ENGINE_TYPES[path.extname(file)] || 'application/octet-stream';
+  if (req.method === 'HEAD') { res.writeHead(200, headers); return res.end(); }
+  const packed = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  if (packed) { headers['content-encoding'] = 'gzip'; headers.vary = 'accept-encoding'; }
+  const body = packed ? f.packed : fs.readFileSync(file);
+  res.writeHead(200, { ...headers, 'content-length': body.length });
+  res.end(body);
+}
+// Their files, gzipped once and kept (the transports are 1 to 3 MB unpacked).
+const engineFiles = new Map();
+function engineFile(file) {
+  let at; try { at = fs.statSync(file).mtimeMs; } catch { return null; }
+  let f = engineFiles.get(file);
+  if (!f || f.at !== at) {
+    const data = fs.readFileSync(file);
+    f = { at, packed: zlib.gzipSync(data), tag: '"' + crypto.createHash('sha256').update(data).digest('hex').slice(0, 20) + '"' };
+    engineFiles.set(file, f);
+  }
+  return f;
 }
 
 /* ------------------------------------------------------------ admin page */
@@ -1665,7 +1784,7 @@ function gameFile(req, socket, head) {
 }
 
 function getGameFile(url, hops, ws, say) {
-  const zlib = require('zlib');
+
   const r = (url.startsWith('http:') ? http : require('https')).get(url, {
     headers: {
       'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
@@ -1788,11 +1907,12 @@ try {
   };
 } catch { /* package not installed */ }
 
-/* ------------------------------------------------ Bare (fallback relay) */
+/* --------------------------------------------------------- Bare (version 3) */
 
-// Ultraviolet and Scramjet normally reach sites over the Wisp relay (one WebSocket).
-// Some networks block WebSockets, so the engines can fall back to Bare, which uses
-// ordinary requests. Its address carries the password key: /bare/<key>/...
+// The other way to fetch pages (Settings, Technical): this server opens the sites itself and is asked
+// with ordinary HTTPS requests instead of over one live connection. Unlike the relay it sees what it
+// passes on. The address has a ticket in it, like the relay's: /bare/t/<ticket>/..., or, for the
+// Ultraviolet and Scramjet pages, the key made from the password: /bare/<key>/...
 let bare = null;
 try {
   bare = require('@tomphttp/bare-server-node').createBareServer('/bare/', {
@@ -1802,15 +1922,16 @@ try {
     connectionLimiter: { maxConnectionsPerIP: 100000, windowDuration: 60, blockDuration: 1 },
   });
 } catch { /* package not installed */ }
-const BARE_RE = /^\/bare\/([0-9a-f]{64})\//;
-// Checks the key and blocks; returns an error text, or '' and rewrites the address for Bare.
+const BARE_RE = PASSWORD ? /^\/bare\/(?:t\/([0-9a-f]{48})|([0-9a-f]{64}))\// : /^\/bare\/(?:t\/([0-9a-f]{48})\/|([0-9a-f]{64})\/)?/;
+// Checks the ticket or key, and blocks; returns an error text, or '' and rewrites the address for Bare.
 function bareGate(req) {
   const m = BARE_RE.exec(req.url || '');
   if (!bare || !m) return 'Not found';
   if (isBlocked('sp', req)) return 'Blocked';
-  if (PASSWORD) {
+  if (PASSWORD && m[1]) { if (!validTicket(m[1])) return 'Old ticket'; }
+  else if (PASSWORD) {
     if (lockedMinutes(req)) return 'Too many tries';
-    if (!keyOk(m[1])) { recordFailure(req); return 'Wrong key'; }
+    if (!keyOk(m[2])) { recordFailure(req); return 'Wrong key'; }
   }
   const u = userOf(req);
   u.last = Date.now();
@@ -1875,9 +1996,8 @@ function proxyWebSocket(req, socket, head) {
  * Upgrades: Full-mode WebSockets at /p/..., and the Wisp relay at
  * /wisp/t/<ticket>/ (or /wisp/ when there's no password).
  */
-// The admin tracker file over a websocket, for school filters that block ordinary requests
-// to the server but let the relay's connection through. The first message is the password;
-// after that, any message asks for the data again.
+// The admin tracker file over a WebSocket, for browsers where its ordinary requests don't come through.
+// The first message is the password; after that, any message asks for the data again.
 const adminWs = WS && new WS.WebSocketServer({ noServer: true, maxPayload: 4096 });
 function adminSocket(req, socket, head) {
   if (!adminWs) return socket.destroy();
@@ -1921,7 +2041,7 @@ function handleUpgrade(req, socket, head) {
   // /wisp/t/<ticket>/ is preferred. /wisp/<key>/ (the key made from the
   // password) also works, for browsers where the file can't ask for a ticket.
   const m = /^\/wisp\/(?:t\/([0-9a-f]{48})\/|([0-9a-f]{64})\/)?$/.exec(req.url.split('?')[0]);
-  if (!wisp || !m) return socket.destroy();
+  if (!wisp || !m) return refuse(socket, 404, 'Not found');
   if (isBlocked('sp', req)) return refuse(socket, 403, 'Blocked');
   if (PASSWORD) {
     let ok = false;
@@ -1941,7 +2061,8 @@ function handleUpgrade(req, socket, head) {
 
 /* ------------------------------------------------------------------ start */
 
-const server = http.createServer((req, res) => {
+// Requests to Bare carry the site's cookies in a header, which can be long.
+const server = http.createServer({ maxHeaderSize: 65536 }, (req, res) => {
   handleRequest(req, res).catch((err) => {
     console.error(err);
     if (!res.headersSent) errorPage(res, 500, err.message);

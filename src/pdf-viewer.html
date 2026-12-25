@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF</title>
+<!--
+  The PDF viewer: a sealed page of its own around Mozilla's pdf.js 4.2.67 (Apache-2.0, vendor/pdfjs).
+  The app hands pdf.js and the PDF over; this page never loads anything itself.
+  tools/build.js bakes this file into the app.
+-->
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#5b8cff; --onaccent:#fff; --hover:#232733; --cs:dark; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { display:flex; flex-direction:column; background:var(--bg); color:var(--text); font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color-scheme:var(--cs); }
+  #bar { display:flex; align-items:center; gap:2px; flex:none; min-height:38px; padding:3px 8px; background:var(--card); border-bottom:1px solid var(--line); }
+  #bar b { flex:1 1 0; min-width:0; padding:0 8px 0 4px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:32px; height:30px; padding:0 8px; border:0; border-radius:8px; background:transparent; color:var(--text); font:inherit; cursor:pointer; }
+  button:hover { background:var(--hover); }
+  button.on { background:var(--accent); color:var(--onaccent); }
+  button:disabled { opacity:.4; cursor:default; background:transparent; }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  svg { height:14px; width:auto; fill:currentColor; display:block; }
+  .grp { display:flex; align-items:center; gap:2px; padding:0 6px; border-left:1px solid var(--line); }
+  #page { width:46px; height:26px; padding:0 6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:inherit; font:13px "JetBrains Mono",ui-monospace,monospace; text-align:right; }
+  #of, #pct { color:var(--muted); font:13px "JetBrains Mono",ui-monospace,monospace; white-space:nowrap; }
+  #of { padding:0 4px; } #pct { min-width:46px; text-align:center; padding:0 2px; }
+  #body { flex:1; min-height:0; display:flex; position:relative; }
+  #toc { flex:none; width:270px; max-width:60vw; overflow:auto; padding:8px 0 20px; background:var(--card); border-right:1px solid var(--line); font-size:13.5px; }
+  #toc ul { list-style:none; margin:0; padding:0 0 0 14px; } #toc > ul { padding-left:4px; }
+  #toc button { display:block; width:100%; height:auto; padding:4px 10px; text-align:left; line-height:1.35; }
+  #pages { flex:1; min-width:0; overflow:auto; outline:0; padding:12px 0 40px; }
+  .page { position:relative; margin:0 auto 12px; background:#fff; }
+  .page canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .hiddenCanvasElement { display:none; }      /* pdf.js measures letters with it */
+  .dark .page { background:#191919; } .dark .page > canvas { filter:invert(.9) hue-rotate(180deg); }
+  .page .bad { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#555; }
+  body.bare #bar { display:none; }
+  .marks i { position:absolute; background:#ffd23f; opacity:.45; mix-blend-mode:multiply; } .marks i.now { background:#ff7a1a; opacity:.6; }
+  .dark .marks i { mix-blend-mode:screen; opacity:.35; }
+  #ask { position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; background:var(--bg); }
+  #ask[hidden], #toc[hidden], [hidden] { display:none !important; }
+  #ask div { width:min(340px,90%); } #ask p { margin:0 0 10px; }
+  #ask input { width:100%; height:34px; padding:0 10px; margin-bottom:10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:inherit; font:inherit; }
+  #ask button { background:var(--accent); color:var(--onaccent); font-weight:600; padding:0 14px; }
+  #wait { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); background:var(--bg); }
+  @media (max-width:720px) { #turn, #print { display:none; } }
+  @media (max-width:560px) { #bar b, #pct { display:none; } .grp { padding:0 2px; } #bar { justify-content:center; } }
+  @media (max-width:400px) { #dark, #find, #fit { display:none; } }
+
+  /* The text you can select and the links and boxes to fill in, laid over the drawn page. */
+  .textLayer, .annotationLayer { position:absolute; inset:0 auto auto 0; transform-origin:0 0; text-align:initial; line-height:1; color-scheme:only light; }
+  [data-main-rotation="90"] { transform:rotate(90deg) translateY(-100%); }
+  [data-main-rotation="180"] { transform:rotate(180deg) translate(-100%,-100%); }
+  [data-main-rotation="270"] { transform:rotate(270deg) translateX(-100%); }
+  .textLayer { overflow:clip; z-index:1; text-size-adjust:none; }
+  .textLayer :is(span,br) { color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0 0; user-select:text; z-index:1; }
+  .textLayer span.markedContent { top:0; height:0; }
+  .textLayer ::selection { background:rgba(60,120,255,.35); color:transparent; }
+  .textLayer .end { position:absolute; inset:100% 0 0; z-index:0; user-select:none; } .textLayer.picking .end { top:0; }
+  .annotationLayer { z-index:2; pointer-events:none; }
+  .annotationLayer section { position:absolute; pointer-events:auto; box-sizing:border-box; transform-origin:0 0; user-select:none; }
+  .textLayer.picking ~ .annotationLayer section { pointer-events:none; }
+  .annotationLayer .linkAnnotation > a, .annotationLayer .pushButton > a { position:absolute; inset:0; }
+  .annotationLayer .linkAnnotation > a:hover { background:rgba(255,220,0,.25); }
+  .annotationLayer .overlaidText { position:absolute; width:0; height:0; overflow:hidden; }
+  .annotationLayer .textAnnotation img { width:100%; height:100%; content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2 2h16v12H9l-5 4v-4H2z' fill='%23ffd23f' stroke='%23554400'/%3E%3C/svg%3E"); }
+  .annotationLayer :is(.textWidgetAnnotation :is(input,textarea), .choiceWidgetAnnotation select, .buttonWidgetAnnotation input) { width:100%; height:100%; margin:0; padding:0 2px; border:1px solid rgba(0,54,160,.35); border-radius:0; background:rgba(0,90,255,.09); color:#000; font:calc(9px * var(--scale-factor)) sans-serif; vertical-align:top; }
+  .annotationLayer textarea { resize:none; } .annotationLayer :is(input,select,textarea):focus { background:#fff; outline:2px solid #2f6fed; }
+  .annotationLayer .popup { position:absolute; width:max-content; max-width:260px; padding:8px 10px; background:#fff3b8; color:#222; border:1px solid #b79a2d; font:12.5px/1.4 system-ui,sans-serif; user-select:text; z-index:3; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<header id="bar">
+  <button type="button" id="tocBtn" title="Contents" aria-label="Contents" hidden>{{fa:list}}</button>
+  <b id="name"></b>
+  <span class="grp">
+    <button type="button" id="prev" title="Page before" aria-label="Page before">{{fa:chevron-up}}</button>
+    <input id="page" inputmode="numeric" autocomplete="off" aria-label="Page"><span id="of"></span>
+    <button type="button" id="next" title="Next page" aria-label="Next page">{{fa:chevron-down}}</button>
+  </span>
+  <span class="grp">
+    <button type="button" id="less" title="Smaller" aria-label="Smaller">{{fa:minus}}</button><span id="pct"></span>
+    <button type="button" id="more" title="Bigger" aria-label="Bigger">{{fa:plus}}</button>
+    <button type="button" id="fit" title="Fit the width, or the whole page">Fit</button>
+  </span>
+  <span class="grp">
+    <button type="button" id="turn" title="Turn the pages" aria-label="Turn the pages">{{fa:rotate-right}}</button>
+    <button type="button" id="find" title="Find words" aria-label="Find words">{{fa:magnifying-glass}}</button>
+    <button type="button" id="dark" title="Dark pages" aria-label="Dark pages" aria-pressed="false">{{fa:circle-half-stroke}}</button>
+    <button type="button" id="print" title="Print, in your browser's own PDF viewer" aria-label="Print">{{fa:print}}</button>
+    <button type="button" id="save" title="Save the PDF, with what you filled in" aria-label="Save">{{fa:download}}</button>
+  </span>
+</header>
+<div id="body">
+  <nav id="toc" aria-label="Contents" hidden></nav>
+  <main id="pages" tabindex="0" aria-label="Pages"></main>
+  <div id="wait" role="status">Opening the PDF…</div>
+  <div id="ask" hidden><div><p id="askText"></p><input type="password" id="askPw" autocomplete="off" aria-label="Password of the PDF"><button type="button" id="askGo">Open</button></div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  var TOKEN = '/*TOKEN*/', port = null, PDF = null, doc = null, main = $('pages');
+  var V = [], first = null, cur = 1, scale = 1, fit = 'auto', turn = 0, keys = [], menu = null;
+  var LOW = (navigator.deviceMemory || 8) <= 4, AREA = LOW ? 6e6 : 16e6, KEEP = LOW ? 3 : 6;
+  var STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5], PT = 4 / 3;     // a PDF's point is 4/3 of a screen pixel
+
+  /* -------- talking with the app */
+  var asks = {}, askN = 0;
+  function tell(m, move) { m.sp = TOKEN; if (port) port.postMessage(m, move || []); }
+  function ask(m) { return new Promise(function (ok) { m.id = ++askN; asks[m.id] = ok; tell(m); }); }
+  window.addEventListener('message', function on(e) {
+    var d = e.data;
+    if (e.source !== parent || !d || d.sp !== TOKEN || d.op !== 'port' || !e.ports[0]) return;
+    window.removeEventListener('message', on);
+    port = e.ports[0];
+    port.onmessage = function (m) { hear(m.data || {}); };
+    tell({ op: 'ready' });
+  });
+  parent.postMessage({ spHello: TOKEN }, '*');
+
+  function hear(d) {
+    if (d.op === 'pdf') begin(d).catch(function (e) { tell({ op: 'failed', name: String(e && e.name || ''), text: String(e && e.message || e).slice(0, 200) }); });
+    else if (d.op === 'got') { var w = asks[d.id]; delete asks[d.id]; if (w) w(d.data); }
+    else if (d.op === 'look') look(d.css);
+    else if (d.op === 'keys') keys = d.v || [];
+    else if (d.op === 'dark') setDark(d.on);
+    else if (d.op === 'zoom') { if (d.dir) step(d.dir); else setFit('auto'); }
+    else if (d.op === 'find') find(String(d.q || ''), !!d.back);
+    else if (d.op === 'print') $('print').click();
+    else if (d.op === 'menu' && menu) menu(d);
+    else if (d.op === 'text' || d.op === 'shot') (d.op === 'text' ? article() : picture(d.whole)).then(function (v) { tell({ op: 'answer', tid: d.tid, v: v }); }, function (e) { tell({ op: 'answer', tid: d.tid, err: String(e && e.message || e) }); });
+    else if (d.op === 'debugEval') { var r; try { r = String((0, eval)(String(d.code))); } catch (x) { r = 'ERR ' + x; } tell({ op: 'log', text: 'eval: ' + r.slice(0, 6000) }); }
+  }
+  function look(css) { var s = $('look') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'look' })); s.textContent = css || ''; }
+
+  /* -------- pdf.js: run as part of this page, with its worker where the browser allows one */
+  function run(code) {
+    return new Promise(function (ok, no) {
+      var s = document.createElement('script'), t = setTimeout(function () { no(new Error('pdf.js did not start')); }, 20000);
+      window.__ran = function () { clearTimeout(t); ok(); };
+      s.type = 'module'; s.textContent = code + '\n;window.__ran();';
+      document.head.appendChild(s);
+    });
+  }
+  function startWorker(code) {
+    return new Promise(function (ok) {
+      var w, over = false;
+      function end(good) { if (over) return; over = true; clearTimeout(t); if (good) PDF.GlobalWorkerOptions.workerPort = w; else if (w) w.terminate(); ok(good); }
+      var t = setTimeout(function () { end(false); }, 9000);
+      try {
+        // A sealed page can't start a module as a worker, so its last line (what it exports) goes.
+        w = new Worker(URL.createObjectURL(new Blob([code.replace(/export\s*\{[^}]*\};?\s*$/, '').replace(/import\.meta\.url/g, '""')], { type: 'text/javascript' })));
+        w.onerror = function () { end(false); };
+        w.addEventListener('message', function () { end(true); }, { once: true });      // it says "ready" when it's up
+      } catch (e) { end(false); }
+    }).then(function (good) { return good ? null : run(code); });                       // no worker here: it runs in the page
+  }
+  // Fonts of symbols and tables for other alphabets: the app has those a PDF asks for.
+  function file(name) { return ask({ op: 'file', file: name }).then(function (b) { if (!b) throw new Error('not here'); return new Uint8Array(b); }); }
+  function Fonts() {}
+  Fonts.prototype.fetch = function (w) { return file('standard_fonts/' + w.filename); };
+  function Tables() {}
+  Tables.prototype.fetch = function (w) { return file('cmaps/' + w.name + '.bcmap').then(function (b) { return { cMapData: b, compressionType: PDF.CMapCompressionType.BINARY }; }); };
+
+  async function begin(d) {
+    look(d.css); keys = d.keys || []; setDark(d.dark);
+    $('name').textContent = d.name || 'PDF'; $('name').title = d.name || '';
+    if (/(^|&)toolbar=0/.test(d.hash || '')) document.body.className = 'bare';
+    if (!d.print) $('print').hidden = true;
+    // The app's right-click menu (its own code, see spMenuFor there).
+    if (d.menu) { menu = (0, eval)('(' + d.menu + ')')(window, function (m) { m.op = 'menu'; tell(m); }); menu({ what: 'set', on: d.menuOn, spell: true }); }
+    await run(d.lib);
+    PDF = globalThis.pdfjsLib;
+    await startWorker(d.worker);
+    var task = PDF.getDocument({ data: new Uint8Array(d.data), verbosity: 0, isEvalSupported: false, useSystemFonts: true, useWorkerFetch: false,
+      CMapReaderFactory: Tables, StandardFontDataFactory: Fonts });
+    task.onPassword = function (give, why) {
+      $('askText').textContent = why === 2 ? 'That password is not right. Try again.' : 'This PDF has a password.';
+      $('ask').hidden = false; $('askPw').value = ''; $('askPw').focus();
+      $('askGo').onclick = function () { $('ask').hidden = true; give($('askPw').value); };
+      $('askPw').onkeydown = function (e) { if (e.key === 'Enter') $('askGo').click(); };
+    };
+    doc = await task.promise;
+    var p1 = await doc.getPage(1), v1 = p1.getViewport({ scale: 1 });
+    first = [v1.width, v1.height];
+    for (var i = 1; i <= doc.numPages; i++) {
+      var el = document.createElement('div'); el.className = 'page'; el.dataset.n = i; main.appendChild(el);
+      V.push({ n: i, el: el, page: i === 1 ? p1 : null, size: i === 1 ? first : null });
+    }
+    $('of').textContent = '/ ' + doc.numPages; $('wait').hidden = true;
+    layout();
+    var at = /(?:^|&)page=(\d+)/.exec(d.hash || ''); if (at) toPage(+at[1]);
+    main.focus({ preventScroll: true });
+    new ResizeObserver(function () { clearTimeout(layout.t); layout.t = setTimeout(function () { if (fit) layout(); else see(); }, 80); }).observe(main);
+    doc.getOutline().then(contents, function () {});
+    doc.getMetadata().then(function (m) { var s = m && m.info && String(m.info.Title || '').trim(); tell({ op: 'title', text: s ? s.slice(0, 200) : '' }); }, function () {});
+    tell({ op: 'open', pages: doc.numPages });
+  }
+
+  /* -------- the pages: sized at once, drawn when they come near */
+  function pts(v) { var s = v.size || first; return turn % 180 ? [s[1], s[0]] : s; }
+  function size(v) {
+    var s = pts(v), e = v.el.style;
+    e.width = Math.floor(s[0] * scale) + 'px'; e.height = Math.floor(s[1] * scale) + 'px'; e.setProperty('--scale-factor', scale);
+  }
+  function where() {                       // the page at the top edge, and how far into it
+    var top = main.scrollTop, a = 0, b = V.length - 1;
+    while (a < b) { var m = (a + b) >> 1; if (V[m].el.offsetTop + V[m].el.offsetHeight <= top) a = m + 1; else b = m; }
+    var el = V[a].el; return { i: a, f: (top - el.offsetTop) / Math.max(1, el.offsetHeight) };
+  }
+  function layout() {
+    if (!V.length) return;
+    var at = where();
+    if (fit) {
+      var s = pts(V[cur - 1]), w = main.clientWidth - 20, h = main.clientHeight - 24;
+      scale = Math.max(0.1, fit === 'page' ? Math.min(w / s[0], h / s[1]) : fit === 'width' ? w / s[0] : Math.min(w / s[0], 1.25 * PT));
+    }
+    V.forEach(size);
+    var el = V[at.i].el; main.scrollTop = Math.max(0, el.offsetTop + at.f * el.offsetHeight);
+    $('pct').textContent = Math.round(scale / PT * 100) + '%'; $('fit').classList.toggle('on', fit === 'width' || fit === 'page');
+    see();
+  }
+  function stamp() { return scale.toFixed(4) + '/' + turn; }
+  var range = [0, 0], busy = null, asked = 0;
+  function see() {
+    if (!V.length) return;
+    var a = where().i, bottom = main.scrollTop + main.clientHeight, mid = main.scrollTop + main.clientHeight / 2, b = a;
+    while (b < V.length - 1 && V[b + 1].el.offsetTop < bottom) b++;
+    range = [a, b];
+    for (var i = a, now = a; i <= b; i++) if (V[i].el.offsetTop <= mid) now = i;
+    if (cur !== now + 1 && doc) tell({ op: 'at', page: now + 1 });
+    cur = now + 1;
+    if (document.activeElement !== $('page')) $('page').value = cur;
+    $('prev').disabled = cur <= 1; $('next').disabled = cur >= V.length;
+    V.forEach(function (v, j) { if ((j < a - KEEP || j > b + KEEP) && v.done) { v.el.replaceChildren(); v.done = v.over = v.text = v.marks = null; if (v.page) v.page.cleanup(); } });
+    pump();
+  }
+  main.addEventListener('scroll', function () { if (!asked) asked = requestAnimationFrame(function () { asked = 0; see(); }); });
+  function pump() {
+    if (busy) { if (busy.n < range[0] || busy.n > range[1] + 2) if (busy.task) busy.task.cancel(); return; }
+    var list = [], st = stamp(), i;
+    for (i = range[0]; i <= range[1]; i++) list.push(V[i]);
+    if (V[range[1] + 1]) list.push(V[range[1] + 1]);
+    if (V[range[0] - 1]) list.push(V[range[0] - 1]);
+    var v = list.find(function (x) { return x.done !== st; });
+    if (!v) return;
+    busy = v;
+    draw(v, st).catch(function (e) {
+      if (e && e.name === 'RenderingCancelledException') return;
+      v.done = st; v.el.replaceChildren(Object.assign(document.createElement('div'), { className: 'bad', textContent: "This page can't be shown." }));
+    }).then(function () { busy = null; pump(); });
+  }
+  async function draw(v, st) {
+    var page = v.page || (v.page = await doc.getPage(v.n)), own = page.getViewport({ scale: 1 });
+    if (!v.size || v.size[0] !== own.width || v.size[1] !== own.height) { v.size = [own.width, own.height]; size(v); }
+    var vp = page.getViewport({ scale: scale, rotation: (page.rotate + turn) % 360 }), c = document.createElement('canvas');
+    var k = Math.min(Math.max(1, window.devicePixelRatio || 1), Math.sqrt(AREA / (vp.width * vp.height)));
+    c.width = Math.max(1, Math.floor(vp.width * k)); c.height = Math.max(1, Math.floor(vp.height * k));
+    v.task = page.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport: vp, transform: k === 1 ? null : [k, 0, 0, k, 0, 0], annotationMode: PDF.AnnotationMode.ENABLE_FORMS });
+    try { await v.task.promise; } finally { v.task = null; }
+    if (st !== stamp()) return;
+    var old = v.el.querySelector('canvas'); if (old) old.replaceWith(c); else v.el.prepend(c);
+    v.done = st;
+    if (v.over === turn) { mark(v); return; }
+    v.over = turn;
+    Array.from(v.el.children).forEach(function (x) { if (x !== c) x.remove(); });
+    var text = document.createElement('div'); text.className = 'textLayer'; v.el.appendChild(text);
+    var said = await words(v), divs = [];
+    await PDF.renderTextLayer({ textContentSource: said.raw, container: text, viewport: vp, textDivs: divs }).promise; v.text = divs;
+    text.appendChild(Object.assign(document.createElement('div'), { className: 'end' }));
+    var notes = await page.getAnnotations({ intent: 'display' });
+    if (notes.length && v.over === turn) {
+      var box = document.createElement('div'); box.className = 'annotationLayer'; v.el.appendChild(box);
+      await new PDF.AnnotationLayer({ div: box, page: page, viewport: vp.clone({ dontFlip: true }) })
+        .render({ annotations: notes, linkService: links, annotationStorage: doc.annotationStorage, renderForms: true, imageResourcesPath: 'data:,', downloadManager: { openOrDownloadData: function (b, n) { tell({ op: 'save', data: new Uint8Array(b).buffer, name: String(n || 'file') }); } } });
+    }
+    mark(v);
+  }
+  // Selecting text: the empty part of the page takes part while the mouse is down, so the selection doesn't jump.
+  main.addEventListener('mousedown', function (e) { var l = e.target.closest && e.target.closest('.textLayer'); if (l) l.classList.add('picking'); });
+  window.addEventListener('mouseup', function () { document.querySelectorAll('.picking').forEach(function (l) { l.classList.remove('picking'); }); });
+
+  /* -------- links and contents */
+  var links = {
+    externalLinkEnabled: true, isInPresentationMode: false, eventBus: null, page: 1, pagesCount: 0, rotation: 0,
+    getDestinationHash: function () { return '#'; }, getAnchorUrl: function () { return '#'; }, cachePageRef: function () {}, executeSetOCGState: function () {},
+    addLinkAttributes: function (a, url) {
+      a.href = url; a.title = url; a.rel = 'noopener noreferrer';
+      a.onclick = a.onauxclick = function (e) { e.preventDefault(); if (e.button < 2) tell({ op: 'go', url: url, tab: e.ctrlKey || e.metaKey || e.button === 1 }); return false; };
+    },
+    executeNamedAction: function (n) { if (n === 'NextPage') toPage(cur + 1); else if (n === 'PrevPage') toPage(cur - 1); else if (n === 'FirstPage') toPage(1); else if (n === 'LastPage') toPage(V.length); },
+    goToDestination: function (d) { return toDest(d); }
+  };
+  async function toDest(d) {
+    if (typeof d === 'string') d = await doc.getDestination(d);
+    if (!Array.isArray(d)) return;
+    var i = typeof d[0] === 'number' ? d[0] : await doc.getPageIndex(d[0]), v = V[i], how = d[1] && d[1].name;
+    if (!v) return;
+    var page = v.page || (v.page = await doc.getPage(i + 1)), y = how === 'XYZ' ? d[3] : how === 'FitH' || how === 'FitBH' ? d[2] : how === 'FitR' ? d[5] : null;
+    var own = page.getViewport({ scale: 1 }); v.size = [own.width, own.height]; size(v);
+    var down = y == null ? 0 : page.getViewport({ scale: scale, rotation: (page.rotate + turn) % 360 }).convertToViewportPoint(0, y)[1];
+    main.scrollTop = v.el.offsetTop + Math.max(0, down) - 10; see();
+  }
+  function toPage(n) { n = Math.max(1, Math.min(V.length, n || 1)); if (V[n - 1]) { main.scrollTop = V[n - 1].el.offsetTop - 8; see(); } }
+  function contents(list) {
+    if (!list || !list.length) return;
+    (function add(items, into, depth) {
+      var ul = document.createElement('ul'); into.appendChild(ul);
+      items.slice(0, 800).forEach(function (x) {
+        var li = document.createElement('li'), b = document.createElement('button');
+        b.type = 'button'; b.textContent = x.title || '…'; if (x.bold) b.style.fontWeight = '600';
+        b.onclick = function () { if (x.url) tell({ op: 'go', url: x.url, tab: true }); else if (x.dest) toDest(x.dest); if (innerWidth < 700) $('toc').hidden = true; };
+        li.appendChild(b); ul.appendChild(li);
+        if (x.items && x.items.length && depth < 4) add(x.items, li, depth + 1);
+      });
+    })(list, $('toc'), 0);
+    $('tocBtn').hidden = false;
+  }
+
+  /* -------- finding words */
+  // A page's text as one string, with the place in it where each piece starts.
+  async function words(v) {
+    if (v.words) return v.words;
+    var page = v.page || (v.page = await doc.getPage(v.n)), raw = await page.getTextContent(), all = '', at = [], items = [];
+    raw.items.forEach(function (x) { if (x.str === undefined) return; at.push(all.length); items.push(x); all += x.str + (x.hasEOL ? ' ' : ''); });
+    return (v.words = { raw: raw, all: all, at: at, items: items });
+  }
+  var F = { q: '', hits: [], at: -1, run: 0 };
+  async function find(q, back) {
+    q = q.trim();
+    if (q !== F.q) {
+      var my = ++F.run, re = q && new RegExp(q.split(/\s+/).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }).join('\\s+'), 'gi'), text = 0;
+      F.q = q; F.hits = []; F.at = -1;
+      for (var i = 0; q && i < V.length; i++) {
+        var w = await words(V[i]), m;
+        if (my !== F.run) return;
+        text += w.all.trim().length; re.lastIndex = 0;
+        while (F.hits.length < 5000 && (m = re.exec(w.all))) F.hits.push({ v: V[i], a: m.index, b: m.index + m[0].length });
+      }
+      if (F.hits.length) F.at = Math.max(0, F.hits.findIndex(function (h) { return h.v.n >= cur; }));
+      V.forEach(function (v) { if (v.done) mark(v); });
+      if (!q) return;
+      tell({ op: 'found', r: { n: F.hits.length, i: F.at + 1 }, none: !text });
+    } else {
+      if (F.hits.length) F.at = (F.at + (back ? -1 : 1) + F.hits.length) % F.hits.length;
+      if (q) tell({ op: 'found', r: { n: F.hits.length, i: F.at + 1 } });
+    }
+    var h = F.hits[F.at]; if (!h) return;
+    if (h.v.n - 1 < range[0] || h.v.n - 1 > range[1]) toPage(h.v.n);
+    for (var n = 0; n < 60 && !(h.v.text && h.v.done === stamp()); n++) await new Promise(function (ok) { setTimeout(ok, 50); });
+    V.forEach(function (v) { if (v.done) mark(v); });
+    var now = h.v.el.querySelector('.marks .now');
+    if (now) { var r = now.getBoundingClientRect(), z = main.getBoundingClientRect(); if (r.top < z.top + 20 || r.bottom > z.bottom - 20) main.scrollTop += r.top - z.top - z.height / 3; if (r.left < z.left || r.right > z.right) main.scrollLeft += r.left - z.left - 40; }
+  }
+  function mark(v) {
+    if (v.marks) { v.marks.remove(); v.marks = null; }
+    if (!v.text || !F.hits.length || !v.words) return;
+    var box = null, P = v.el.getBoundingClientRect(), w = v.words;
+    F.hits.forEach(function (h, i) {
+      if (h.v !== v) return;
+      var r = document.createRange(), a = spot(w, v.text, h.a, false), b = spot(w, v.text, h.b, true);
+      if (!a || !b) return;
+      try { r.setStart(a[0], a[1]); r.setEnd(b[0], b[1]); } catch (e) { return; }
+      if (!box) { box = document.createElement('div'); box.className = 'marks'; }
+      Array.from(r.getClientRects()).forEach(function (q) {
+        if (q.width < 1 || q.height < 1) return;
+        var m = document.createElement('i'); if (i === F.at) m.className = 'now';
+        m.style.cssText = 'left:' + (q.left - P.left) / P.width * 100 + '%;top:' + (q.top - P.top) / P.height * 100 + '%;width:' + q.width / P.width * 100 + '%;height:' + q.height / P.height * 100 + '%';
+        box.appendChild(m);
+      });
+    });
+    if (box) { v.marks = box; v.el.querySelector('canvas').after(box); }
+  }
+  function spot(w, divs, at, end) {
+    var a = 0, b = w.at.length - 1;
+    while (a < b) { var m = (a + b + 1) >> 1; if (end ? w.at[m] < at : w.at[m] <= at) a = m; else b = m - 1; }
+    var n = divs[a] && divs[a].firstChild; return n ? [n, Math.min(n.length, Math.max(0, at - w.at[a]))] : null;
+  }
+
+  /* -------- for the reader and for screenshots */
+  async function article() {
+    var lines = [], sizes = {}, total = 0;
+    for (var i = 0; i < V.length && i < 400 && total < 480000; i++) {
+      var w = await words(V[i]), l = null, box = V[i].page.view;
+      w.items.forEach(function (x) {
+        var h = Math.hypot(x.transform[2], x.transform[3]) || x.height || 10, up = (x.transform[5] - box[1]) / (box[3] - box[1]);
+        if (!l) l = { s: '', y: x.transform[5], x: x.transform[4], h: h, p: i, edge: up < 0.09 || up > 0.91 };
+        l.s += x.str; if (x.str.trim()) l.h = Math.max(l.h, h);
+        if (x.hasEOL) { if (l.s.trim()) lines.push(l); l = null; }
+      });
+      if (l && l.s.trim()) lines.push(l);
+      total += w.all.length;
+    }
+    lines.forEach(function (l) { l.s = l.s.replace(/\s+/g, ' ').trim(); var k = Math.round(l.h * 2) / 2; sizes[k] = (sizes[k] || 0) + l.s.length; });
+    var body = +Object.keys(sizes).sort(function (a, b) { return sizes[b] - sizes[a]; })[0] || 10, blocks = [], b = null, last = null, count = 0;
+    // Lines at the top or bottom of many pages (names, page numbers) aren't part of the text.
+    var seen = {}; lines.forEach(function (l) { var k = l.s.replace(/\d+/g, '#'); seen[k] = seen[k] || {}; seen[k][l.p] = 1; });
+    lines.forEach(function (l) {
+      var k = l.s.replace(/\d+/g, '#'); if (l.edge && k.length < 90 && Object.keys(seen[k]).length > Math.min(8, Math.max(1, V.length / 3))) return;
+      var head = l.h > body * 1.14 && l.s.length < 160, gap = last ? last.y - l.y : 0;
+      var more = b && last && head === (b.k === 'h') && Math.abs(last.h - l.h) < 1 && (l.p !== last.p || gap < 0 ? !/[.!?:"\u201d]$/.test(last.s) : gap < last.h * 1.75);
+      if (more && !head && l.x > last.x + last.h * 0.9 && /[.!?:"\u201d]$/.test(last.s)) more = false;      // an indented first line
+      if (more) { var t = b.x[0]; t.s = /[a-z]-$/.test(t.s) && /^[a-z]/.test(l.s) ? t.s.slice(0, -1) + l.s : t.s + ' ' + l.s; }
+      else { b = head ? { k: 'h', n: l.h > body * 1.5 ? 2 : 3, x: [{ s: l.s, f: 0, h: '' }] } : { k: 'p', x: [{ s: l.s, f: 0, h: '' }] }; blocks.push(b); }
+      count += (l.s.match(/\S+/g) || []).length; last = l;
+    });
+    var info = {}; try { info = (await doc.getMetadata()).info || {}; } catch (e) {}
+    return { title: String(info.Title || '').slice(0, 300), by: String(info.Author || '').slice(0, 120), site: '', date: '', lang: String(info.Language || '').slice(0, 20), rtl: false, blocks: blocks, words: count, sel: String(getSelection()).replace(/\s+/g, ' ').trim().slice(0, 200) };
+  }
+  // A page with what was filled in. (On screen, the boxes of a form lie on top of the page's own picture.)
+  async function paint(page, vp) {
+    var c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+    await page.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport: vp, annotationMode: PDF.AnnotationMode.ENABLE_STORAGE }).promise;
+    return c;
+  }
+  // whole: the page you're on; otherwise what's on screen now.
+  async function picture(whole) {
+    var c = document.createElement('canvas'), g = c.getContext('2d'), k = Math.min(2, window.devicePixelRatio || 1), Z = main.getBoundingClientRect();
+    for (var n = 0; n < 60 && busy; n++) await new Promise(function (ok) { setTimeout(ok, 50); });
+    if (whole) {
+      var page = V[cur - 1].page || await doc.getPage(cur), vp = page.getViewport({ scale: 2 * PT, rotation: (page.rotate + turn) % 360 });
+      var s = Math.min(1, Math.sqrt(AREA / (vp.width * vp.height))); vp = vp.clone({ scale: 2 * PT * s });
+      c = await paint(page, vp);
+    } else {
+      c.width = Math.round(Z.width * k); c.height = Math.round(Z.height * k);
+      g.fillStyle = getComputedStyle(document.body).backgroundColor; g.fillRect(0, 0, c.width, c.height);
+      for (var i = range[0]; i <= range[1]; i++) {
+        var r = V[i].el.getBoundingClientRect(), p = V[i].el.querySelector('canvas'), dark = document.body.classList.contains('dark');
+        if (p && V[i].el.querySelector('.annotationLayer input, .annotationLayer textarea, .annotationLayer select')) p = await paint(V[i].page, V[i].page.getViewport({ scale: p.width / V[i].page.getViewport({ scale: 1, rotation: (V[i].page.rotate + turn) % 360 }).width, rotation: (V[i].page.rotate + turn) % 360 }));
+        g.filter = 'none'; g.fillStyle = dark ? '#191919' : '#fff'; g.fillRect((r.left - Z.left) * k, (r.top - Z.top) * k, r.width * k, r.height * k);
+        if (p) { g.filter = dark ? 'invert(.9) hue-rotate(180deg)' : 'none'; g.drawImage(p, (r.left - Z.left) * k, (r.top - Z.top) * k, r.width * k, r.height * k); }
+      }
+    }
+    return { blob: await new Promise(function (ok) { c.toBlob(ok, 'image/png'); }), w: c.width, h: c.height };
+  }
+
+  /* -------- the buttons */
+  function setFit(f) { fit = f; layout(); }
+  function step(dir) {
+    var now = scale / PT, s = dir > 0 ? STEPS.find(function (x) { return x > now + 0.01; }) : STEPS.slice().reverse().find(function (x) { return x < now - 0.01; });
+    if (s) { fit = ''; scale = s * PT; layout(); }
+  }
+  function setDark(on) { document.body.classList.toggle('dark', !!on); $('dark').classList.toggle('on', !!on); $('dark').setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  async function filled() { return doc && doc.annotationStorage.size > 0 ? (await doc.saveDocument()).buffer : null; }
+  $('prev').onclick = function () { toPage(cur - 1); };
+  $('next').onclick = function () { toPage(cur + 1); };
+  $('page').onfocus = function () { this.select(); };
+  $('page').onkeydown = function (e) { if (e.key === 'Enter') { toPage(parseInt(this.value, 10)); main.focus({ preventScroll: true }); } else if (e.key === 'Escape') { this.value = cur; main.focus({ preventScroll: true }); } };
+  $('page').onblur = function () { this.value = cur; };
+  $('less').onclick = function () { step(-1); };
+  $('more').onclick = function () { step(1); };
+  $('fit').onclick = function () { setFit(fit === 'width' ? 'page' : 'width'); };
+  $('turn').onclick = function () { turn = (turn + 90) % 360; layout(); };
+  $('find').onclick = function () { tell({ op: 'findbar' }); };
+  $('dark').onclick = function () { setDark(!document.body.classList.contains('dark')); };
+  $('save').onclick = async function () { tell({ op: 'save', data: await filled() }); };
+  $('print').onclick = async function () { tell({ op: 'print', data: await filled() }); };
+  $('tocBtn').onclick = function () { $('toc').hidden = !$('toc').hidden; this.classList.toggle('on', !$('toc').hidden); };
+  main.addEventListener('wheel', function (e) { if (e.ctrlKey) { e.preventDefault(); clearTimeout(step.t); step.t = setTimeout(function () { step(e.deltaY < 0 ? 1 : -1); }, 30); } }, { passive: false });
+  window.addEventListener('keydown', function (e) {
+    var ctrl = e.ctrlKey || e.metaKey, k = e.key;
+    if (ctrl && !e.altKey && (k === '=' || k === '+' || k === '-' || k === '0')) { e.preventDefault(); if (k === '0') setFit('auto'); else step(k === '-' ? -1 : 1); return; }
+    if (ctrl && !e.altKey && /^[ps]$/i.test(k)) { e.preventDefault(); $(/p/i.test(k) && !$('print').hidden ? 'print' : 'save').click(); return; }
+    if (ctrl && !e.altKey && /^[fl]$/i.test(k)) { e.preventDefault(); tell({ op: 'key', key: k, code: e.code, ctrl: true, alt: false }); return; }
+    if (!e.altKey && k !== 'Escape') return;
+    var low = k.length === 1 ? k.toLowerCase() : k, by = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : low;
+    if (e.altKey && !ctrl && (keys.indexOf(low) >= 0 || keys.indexOf(by) >= 0)) { e.preventDefault(); tell({ op: 'key', key: k, code: e.code, ctrl: false, alt: true }); }
+    else if (k === 'Escape') tell({ op: 'key', key: k, code: e.code, ctrl: false, alt: false });
+  });
+})();
+</script>
+</body>
+</html>

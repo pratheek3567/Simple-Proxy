@@ -1,0 +1,34 @@
+# Rebuilds vendor/libcurl.js/libcurl.js and libcurl.wasm (curl with OpenSSL linked in statically)
+# and puts them on the branch build-curl-out. Started by hand: Actions, "Build curl with OpenSSL".
+name: Build curl with OpenSSL
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q make cmake emscripten autoconf automake libtool pkg-config wget xxd jq > /dev/null
+          emcc --version | head -1
+      - name: Build
+        run: |
+          set -o pipefail
+          bash vendor/libcurl.js/build/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Keep the result
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/keep"
+          tail -c 400000 "$RUNNER_TEMP/build.log" > "$RUNNER_TEMP/keep/build.log" || true
+          cp vendor/libcurl.js/build/out/* "$RUNNER_TEMP/keep/" || true
+          cd "$RUNNER_TEMP/keep"
+          git init -q -b build-curl-out
+          git config user.name pratheek3567
+          git config user.email 365730103+pratheek3567@users.noreply.github.com
+          git add -A && git commit -q -m "curl with OpenSSL: build result"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" build-curl-out

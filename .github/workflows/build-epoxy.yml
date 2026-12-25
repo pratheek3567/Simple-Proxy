@@ -1,0 +1,29 @@
+# Rebuilds vendor/epoxy/epoxy.js and epoxy.wasm from source with vendor/epoxy/build/epoxy.patch, and
+# puts them on the branch build-epoxy-out. Started by hand: Actions, "Build Epoxy", Run workflow.
+name: Build Epoxy
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set -o pipefail
+          bash vendor/epoxy/build/build.sh "$RUNNER_TEMP/work" 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Keep the result
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/keep"
+          tail -c 400000 "$RUNNER_TEMP/build.log" > "$RUNNER_TEMP/keep/build.log" || true
+          cp vendor/epoxy/build/out/* "$RUNNER_TEMP/keep/" || true
+          cd "$RUNNER_TEMP/keep"
+          git init -q -b build-epoxy-out
+          git config user.name pratheek3567
+          git config user.email 365730103+pratheek3567@users.noreply.github.com
+          git add -A && git commit -q -m "Epoxy: build result"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" build-epoxy-out
