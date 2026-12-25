@@ -824,11 +824,8 @@
       var key = real + '\n' + title;
       // The engines' own error pages ("Error processing your request", "Uh oh!").
       var bad = false; try { var bt = (w.document.body && w.document.body.innerText || '').slice(0, 300); bad = /^(Error processing your request|Uh oh!)/m.test(bt) || /^Error/.test(title); } catch (e) {}
-      var st = 0, has = true;
-      try { st = w.performance.getEntriesByType('navigation')[0].responseStatus || 0; } catch (e) {}
-      try { has = !!w.document.body && ((w.document.body.innerText || '').replace(/\s+/g, '').length > 3 || Array.prototype.some.call(w.document.querySelectorAll('img,svg,canvas,video,iframe,object,embed,input,button'), function (e) { var r = e.getBoundingClientRect(); return r.width > 12 && r.height > 12; })); } catch (e) {}
-      key += (bad ? '!' : '') + st + has;
-      if (key !== lastSent) { lastSent = key; parent.postMessage({ spExp: 'page', url: String(real).slice(0, 2000), title: title.slice(0, 200), failed: bad, st: st, has: has }, '*'); }
+      key += bad ? '!' : '';
+      if (key !== lastSent) { lastSent = key; parent.postMessage({ spExp: 'page', url: String(real).slice(0, 2000), title: title.slice(0, 200), failed: bad }, '*'); }
     } catch (e) {}
   }, 700);
 })();
