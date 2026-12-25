@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"ca6f365c389f","date":"2026-12-25","time":"2026-12-25T07:01Z"});
+})('', {"id":"bca8329184d8","date":"2026-12-25","time":"2026-12-25T07:43Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -4937,7 +4937,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"ca6f365c389f","date":"2026-12-25","time":"2026-12-25T07:01Z"};
+  var BUILD = {"id":"bca8329184d8","date":"2026-12-25","time":"2026-12-25T07:43Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -12787,7 +12787,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // The page's own <base href> (often protocol-relative: //host/path/) is where its relative addresses
     // point; the page itself keeps its real address.
     var rbase = base, baseTag = doc.querySelector('base[href]'), aimTag = doc.querySelector('base[target]'), aim = aimTag ? aimTag.getAttribute('target') : '';
-    if (baseTag) { var bh = abs(baseTag.getAttribute('href'), base); if (bh && isHttp(bh)) rbase = bh; }
+    if (baseTag) { var bh = abs(baseTag.getAttribute('href'), base); if (bh && isHttp(bh)) rbase = bh; else baseTag = null; }
     // "5; url=/next": the page moves on by itself, as its answer or its <meta> says.
     function refreshIn(v) {
       var mm = /^\s*(\d*)(?:\.\d*)?\s*(?:[;,\s]\s*(?:url\s*=\s*)?(?:"([^"]*)|'([^']*)|([^"'][\s\S]*)))?$/i.exec(v || ''), to = mm && (mm[2] || mm[3] || mm[4] || '').trim();
@@ -13075,7 +13075,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       modTags.push(s);
     });
     Object.keys(written).forEach(function (u) { if (written[u] === null) delete written[u]; });
-    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: rbase !== base ? rbase : '', baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base),
+    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: baseTag ? rbase : '', baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base),
                 storage: (!docInfo.lone && siteStore[docInfo.origin]) || {}, session: (!docInfo.lone && t.session && t.session[docInfo.origin]) || {}, sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
                 charset: docInfo.charset && docInfo.charset !== 'utf-8' ? docInfo.charset : '', hist: [Math.max(0, t.pos), Math.max(1, t.hist.length)], st: docInfo.st || '', scroll: docInfo.at || null, navs: par ? null : nearIn(t, base),
                 frags: frags, pics: frags.from, written: written, shadow: trees.length > 1 ? 1 : 0, site: siteName(hostOf(base)), at: filesAtOnce(), ahead: atOnce.ahead,
@@ -13090,6 +13090,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     csp.setAttribute('content', PAGE_CSP);
     var baseEl = doc.createElement('base');
     baseEl.setAttribute('href', rbase);
+    if (baseTag) baseEl.setAttribute('data-sp-raw', baseTag.getAttribute('href'));   // as the page wrote it: Angular reads its folder from it
     var rt = doc.createElement('script');
     var own = pagePieces();
     rt.textContent = aside(own[0]) + safeJson(cfg) + aside(own[1]);
@@ -14243,11 +14244,16 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (CFG.dark) spDark(true, CFG.dark.known, CFG.dark.inside);
 
     function docBase() { return (pageBase && pageBase.isConnected && getAttr.call(pageBase, 'href')) || CFG.baseHref || cur.href; }   // the page's <base href>, else its address
+    var basesDone = new WeakMap(); if (baseEl) basesDone.set(baseEl, getAttr.call(baseEl, 'href'));      // each <base> and the address it got
     function fixBase(el) {
       var v = getAttr.call(el, 'href'), a;
-      if (el === baseEl || v == null) return;
-      try { a = new URL(v.trim(), cur.href).href; } catch (e) { return; }
-      if (a !== v) setAttr.call(el, 'href', a);
+      if ((el === baseEl && !CFG.baseHref) || v == null) return;
+      if (basesDone.get(el) !== v) {
+        try { a = new URL(v.trim(), cur.href).href; } catch (e) { return; }
+        basesDone.set(el, a); setAttr.call(el, 'data-sp-raw', v);
+        if (a !== v) setAttr.call(el, 'href', a);
+      }
+      if (el === baseEl) { CFG.baseHref = basesDone.get(el); return; }
       pageBase = Array.prototype.find.call(seek.call(D, 'base[href]'), function (x) { return x !== baseEl; }) || null;
     }
     function absU(u, base) { try { return new URL(String(u).trim(), base || docBase()).href; } catch (e) { return null; } }
@@ -18409,6 +18415,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           if (tag === 'IFRAME' && (n === 'srcdoc' ? r == null && hasAttr.call(el, 'data-sp-fr') : ourFrame(v || ''))) removeAttr.call(el, n);
           if (r != null) setAttr.call(el, n, r); else if (v && n === 'srcset' && /^blob:null\//.test(v)) removeAttr.call(el, n);
         });
+        if (tag === 'BASE' && (i = getAttr.call(el, 'data-sp-raw')) != null) setAttr.call(el, 'href', i);
         if (hasAttr.call(el, 'data-sp-on')) { var on = handlersOf(el); Object.keys(on).forEach(function (n) { if (hasAttr.call(el, n)) setAttr.call(el, n, on[n]); }); }
         var st = getAttr.call(el, 'style'); if (st && /--sp-|blob:null/.test(st)) setAttr.call(el, 'style', cssBack(st));
         if (hasAttr.call(el, 'data-sp-type')) { var ty = getAttr.call(el, 'data-sp-type'); if (ty) setAttr.call(el, 'type', ty); else removeAttr.call(el, 'type'); }
@@ -18465,10 +18472,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (typeof value === 'string' && this.namespaceURI === SVG_NS && value.indexOf('url(') >= 0) value = ownRefs(value);
         setAttr.call(this, name, value);
         if (n === 'rel' && this.tagName === 'LINK' && this.isConnected) linkConnected(this);
+        else if (n === 'href' && this.tagName === 'BASE') { removeAttr.call(this, 'data-sp-raw'); if (this.isConnected) fixBase(this); }
       };
       EP.getAttribute = function (name) {
         var n = typeof name === 'string' ? name : String(name), m = MIRROR[n] || MIRROR[n = n.toLowerCase()];
-        if (m && isUrlAttr(this, n)) { var r = getAttr.call(this, m); if (r !== null) return r; }
+        if (m && (isUrlAttr(this, n) || (n === 'href' && this.tagName === 'BASE'))) { var r = getAttr.call(this, m); if (r !== null) return r; }
         else if (n[0] === 'o' && n[1] === 'n' && hasAttr.call(this, 'data-sp-on')) { var own = handlersOf(this)[n]; if (own !== undefined && hasAttr.call(this, n)) return own; }
         if (n === 'sandbox' && hasAttr.call(this, 'data-sp-box')) return getAttr.call(this, 'data-sp-box');
         if ((n === 'src' || n === 'srcdoc' || n === 'srcset') && ourAttr(this, n)) return null;
@@ -24310,7 +24318,25 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     ['figma.com', 'y', 'The front page opens; the editor needs a login, which wasn\u2019t tested.'], ['notion.so', 'y', 'The front page opens; logging in wasn\u2019t tested.'],
     ['teams.microsoft.com', 'p'], ['threads.net', 'y'], ['x.com', 'p', 'Opens; most of it needs a login, which wasn\u2019t tested.'], ['linkedin.com', 'p', 'The login page opens; logging in wasn\u2019t tested. Some relays get it without its colors.'],
     ['web.whatsapp.com', 'p', 'Shows its code to scan; logging in wasn\u2019t tested.'], ['flickr.com', 'y'], ['huggingface.co', 'y'], ['apnews.com', 'y'], ['nfl.com', 'y'], ['metacritic.com', 'y'], ['9gag.com', 'y'],
-    ['tunein.com', 'y'], ['doordash.com', 'y'], ['newgrounds.com', 'y', 'Its own check takes about half a minute first.'], ['etsy.com', 'n', 'Its robot check doesn\u2019t pass here.'], ['reuters.com', 'n', 'Its robot check doesn\u2019t pass here.']
+    ['tunein.com', 'y'], ['doordash.com', 'y'], ['newgrounds.com', 'y', 'Its own check takes about half a minute first.'], ['etsy.com', 'n', 'Its robot check doesn\u2019t pass here.'], ['reuters.com', 'n', 'Its robot check doesn\u2019t pass here.'],
+    ['sparknotes.com', 'y'], ['merriam-webster.com', 'y'], ['dictionary.com', 'y'], ['symbolab.com', 'y'], ['commonlit.org', 'y'], ['newsela.com', 'y'], ['vocabulary.com', 'y'],
+    ['typingclub.com', 'y'], ['noredink.com', 'y'], ['gutenberg.org', 'y'], ['history.com', 'y'], ['npr.org', 'y'], ['readworks.org', 'y'], ['coolmath.com', 'y'], ['neal.fun', 'y'],
+    ['littlealchemy2.com', 'y'], ['sudoku.com', 'y'], ['photopea.com', 'y'], ['vimeo.com', 'y'], ['dailymotion.com', 'y'], ['imgur.com', 'y'], ['giphy.com', 'y'], ['ed.ted.com', 'y'],
+    ['pbs.org', 'y'], ['si.edu', 'y'], ['usatoday.com', 'y'], ['foxnews.com', 'y'], ['mlb.com', 'y'], ['weather.gov', 'y'], ['ikea.com', 'y'], ['nike.com', 'y'], ['lego.com', 'y'],
+    ['airbnb.com', 'y'], ['deviantart.com', 'y'], ['bandcamp.com', 'y'], ['letterboxd.com', 'y'], ['goodreads.com', 'y'], ['wattpad.com', 'y'], ['speedtest.net', 'y'], ['fast.com', 'y'],
+    ['papergames.io', 'y', 'The menu opens; a whole game wasn\u2019t tested.'], ['bonk.io', 'y', 'The menu opens; a whole game wasn\u2019t tested.'],
+    ['taming.io', 'y', 'The menu opens; a whole game wasn\u2019t tested.'], ['survev.io', 'y', 'The menu opens; a whole game wasn\u2019t tested.'],
+    ['sketchful.io', 'y', 'The menu opens; a whole game wasn\u2019t tested.'], ['krew.io', 'y', 'The menu opens; a whole game wasn\u2019t tested.'],
+    ['starve.io', 'y', 'The menu opens; a whole game wasn\u2019t tested.'], ['warbrokers.io', 'y', 'The menu opens; a whole game wasn\u2019t tested.'],
+    ['jklm.fun', 'y', 'The menu opens; a whole game wasn\u2019t tested.'], ['trello.com', 'y', 'The front page opens; logging in wasn\u2019t tested.'],
+    ['miro.com', 'y', 'The front page opens; logging in wasn\u2019t tested.'], ['mentimeter.com', 'y', 'The front page opens; logging in wasn\u2019t tested.'],
+    ['studio.code.org', 'y', 'The front page opens; logging in wasn\u2019t tested.'], ['bestbuy.com', 'y', 'Slow to open.'],
+    ['mathway.com', 'p', 'Blocks many relays. Tools \u2192 Fix this site tries others.'], ['prodigygame.com', 'p', 'Blocks many relays. Tools \u2192 Fix this site tries others.'],
+    ['nationalgeographic.com', 'p', 'Blocks many relays. Tools \u2192 Fix this site tries others.'], ['howstuffworks.com', 'p', 'Blocks many relays. Tools \u2192 Fix this site tries others.'],
+    ['nba.com', 'p', 'Blocks many relays. Tools \u2192 Fix this site tries others.'], ['accuweather.com', 'p', 'Blocks many relays. Tools \u2192 Fix this site tries others.'],
+    ['seterra.com', 'p', 'Blocks many relays. Tools \u2192 Fix this site tries others.'], ['history.state.gov', 'p', 'Blocks many relays. Tools \u2192 Fix this site tries others.'],
+    ['sploop.io', 'n', 'Its own protection stops the page here.'], ['yelp.com', 'n', 'It blocks relays as robots.'], ['replit.com', 'n', 'It blocks relays as robots.'],
+    ['genius.com', 'p', 'It asks whether you\u2019re a robot first; that check wasn\u2019t tried.']
   ] };
   /* siteChecks:end */
   var WORK_NAMES = { y: 'Works', p: 'Partly', n: "Doesn't work" }, worksSaid = {}, worksOpen = false, worksAsked = 0, worksShow = '', myVotes = asObject(loadJson('simpleProxyCurl.votes'));
