@@ -204,17 +204,27 @@ console.log(`dist/data-url.txt written (${mb(dataUrl)})`);
 
 // A short data: link that downloads the app instead of carrying it, small enough
 // for a Google Doc, a note or a chat message. It needs the internet, and tries a
-// second copy if the first site is blocked.
+// second copy if the first site is down or slow. dist/start.html is the same as a page to put on a
+// website: it keeps its address, so what's after # or ? in it reaches the app.
+const servers = eval(between(app, 'var SERVERS = [', ';', 'servers').replace(/^/, '[').replace('DEFAULT_SERVER', JSON.stringify(between(app, "var DEFAULT_SERVER = '", "'", 'server'))));
 const short = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' +
   '<body style="margin:0;background:#0f1115;color:#c9d1d9;font:15px system-ui,sans-serif">' +
   '<p id="m" style="margin:40px">Loading Simple Proxy...</p><script>' +
   'var u=["https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/index.html",' +
-  '"https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/index.html"];' +
-  '(function t(i){if(i>=u.length){document.getElementById("m").textContent="Couldn\'t download Simple Proxy. Check the internet connection, or use dist/data-url.txt, which needs no download.";return;}' +
-  'fetch(u[i]).then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(h){if(h.indexOf("simpleProxy")<0)throw 0;document.open();document.write(h);document.close();},function(){t(i+1);});})(0);' +
+  '"https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/index.html"],s=' + JSON.stringify(servers) + ',w=window;' +
+  // Each copy gets 6 seconds to answer and 40 to arrive; one that doesn't start in 8 gives way to the next.
+  'function say(t){var m=document.getElementById("m");if(m)m.textContent=t;}' +
+  'function get(a,f){var c=new AbortController(),k=setTimeout(function(){c.abort();},6000);' +
+  'return fetch(a,{signal:c.signal,credentials:"omit"}).then(function(r){clearTimeout(k);if(!r.ok)throw 0;k=setTimeout(function(){c.abort();},40000);return f(r);}).then(function(x){clearTimeout(k);return x;},function(e){clearTimeout(k);throw e;});}' +
+  'function next(i){try{document.open();document.write("<!DOCTYPE html><meta charset=utf-8><body style=\\"margin:40px;background:#0f1115;color:#c9d1d9;font:15px system-ui\\"><p id=m>Trying another copy...</p>");document.close();}catch(e){}t(i+1);}' +
+  'function t(i){if(i<u.length)return get(u[i],function(r){return r.text();}).then(function(h){if(h.indexOf("simpleProxy")<0||h.lastIndexOf("</html>")<h.length-20)throw 0;' +
+  'w.__spStarted=0;document.open();document.write(h);document.close();setTimeout(function(){if(!w.__spStarted)next(i);},8000);}).catch(function(){t(i+1);});' +
+  'var n=i-u.length;if(n<s.length){say("Trying the server...");return get(s[n]+"/__proxy/health",function(r){return r.text();}).then(function(x){if(x!=="ok")throw 0;var o=location;o.replace(s[n]+"/app"+(/^http/.test(o.protocol)?o.search:"")+(/^data/.test(o.protocol)?"":o.hash));}).catch(function(){t(i+1);});}' +
+  'say("Simple Proxy could not be downloaded. Check the internet connection and reload, or use the full file, which needs no download.");}t(0);' +
   '</script>';
 const shortUrl = dataPrefix + encodeURIComponent(short);
 fs.writeFileSync(path.join(root, 'dist', 'data-url-short.txt'), shortUrl);
+fs.writeFileSync(path.join(root, 'dist', 'start.html'), short + '\n');
 console.log(`dist/data-url-short.txt written (${shortUrl.length} characters)`);
 
 const launcher = `<!DOCTYPE html>

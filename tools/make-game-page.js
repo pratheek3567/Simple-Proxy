@@ -143,6 +143,7 @@ swap('  function closeSettings() {\n', '  function closeSettings() {\n' +
 // Updates come from where this page is published.
 swap("var UPDATE_FROM = '';", 'var UPDATE_FROM = ' + JSON.stringify(G.file || '') + ';');
 swap("var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';", "var UPDATE_GIT = '';");
+swap("var GIT_COPY = 'https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/';", "var GIT_COPY = '';");
 // An update is kept in the browser under this game's own name (files opened from one computer share their storage).
 swap("})('', {\"id\":", "})('" + G.keys + "', {\"id\":");
 swap("dropDb('simpleProxyNewer'));\n", "dropDb('simpleProxyNewer'));\n    if (GAME.keys) jobs.push(dropDb('simpleProxyNewer' + GAME.keys));\n");
