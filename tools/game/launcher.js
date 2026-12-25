@@ -12,7 +12,7 @@
   var QORDER = ['fastest', 'fast', 'normal', 'sharp'], QNAME = { fastest: 'Fastest', fast: 'Fast', normal: 'Normal', sharp: 'Sharp' };
   // Chromebooks and other low-power computers start on Fast (it can be changed any time).
   var LOW_DEVICE = /CrOS/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-  var KEY_Q = '__PREFIX__Quality', KEY_AUTO = '__PREFIX__Auto', KEY_FPS = '__PREFIX__Fps', KEY_PAD = '__PREFIX__Pad', KEY_PADMAP = '__PREFIX__PadMap';
+  var KEY_Q = '__PREFIX__Quality', KEY_AUTO = '__PREFIX____AUTO__', KEY_FPS = '__PREFIX__Fps', KEY_PAD = '__PREFIX__Pad', KEY_PADMAP = '__PREFIX__PadMap';
   var quality = QUALITY[load(KEY_Q)] ? load(KEY_Q) : LOW_DEVICE ? 'fast' : 'normal';   // the one you chose
   var level = quality;                                                                  // the one in use (lower while it lags)
   window.__spGameDpr = QUALITY[level];
@@ -102,7 +102,7 @@
   /* frames per second */
   function drawFps() {
     var el = $('fps'); el.hidden = !fpsOn;
-    el.className = fpsNow >= 50 ? 'good' : fpsNow >= 30 ? 'ok' : 'low';
+    el.className = !fpsNow ? '' : fpsNow >= 50 ? 'good' : fpsNow >= 30 ? 'ok' : 'low';
     el.innerHTML = '<b>' + (fpsNow || '–') + '</b> FPS · ' + QNAME[level];
   }
   function setFps(on) { fpsOn = on; store(KEY_FPS, on ? '1' : '0'); meterOn(); drawQuality(); }
@@ -174,6 +174,7 @@
     if (saved && typeof saved === 'object') Object.keys(saved).forEach(function (k) { if (k in o && (saved[k] === null || (saved[k] >= 0 && saved[k] < 40))) o[k] = saved[k]; });
     return o;
   })();
+  var PAD_MARKS = { xbox: ['A', 'B', 'X', 'Y'], ps: ['×', '○', '□', '△'], nintendo: ['B', 'A', 'Y', 'X'] };   // on the drawing in Settings
   function padBtn(i) { return i === null ? 'not set' : PAD_NAMES[padKind][i] || 'Button ' + (i + 1); }
   function kindOf(id) { return /054c|dualsense|dualshock|playstation|ps[345]/i.test(id) ? 'ps' : /057e|nintendo|switch|joy-con/i.test(id) ? 'nintendo' : 'xbox'; }
   function thePad() {
@@ -302,6 +303,8 @@
     $('padState').textContent = !padOn ? 'Controllers are off.' : g ? 'Connected: ' + String(g.id).replace(/\s*\((standard gamepad|vendor|xinput).*$/i, '').slice(0, 60)
       : 'None yet. Plug one in (or connect it by Bluetooth), then press any button on it.';
     $('padToggle').checked = padOn;
+    $('padPic').querySelectorAll('[data-t]').forEach(function (x) { x.textContent = PAD_MARKS[padKind][x.dataset.t]; });
+    showBtn(padWait);
     var list = $('padList'); list.textContent = '';
     PAD_DO.forEach(function (a) {
       var b = document.createElement('button'), k = document.createElement('span'), w = document.createElement('span');
@@ -311,7 +314,10 @@
       list.appendChild(k); list.appendChild(w);
     });
   }
+  // Shows on the drawing which button does what (a: the thing it does, or nothing).
+  function showBtn(a) { $('padPic').querySelectorAll('[data-b]').forEach(function (x) { x.classList.toggle('want', !!a && +x.dataset.b === padMap[a]); }); }
   function lightPad(down) {
+    $('padPic').querySelectorAll('[data-b]').forEach(function (x) { x.classList.toggle('lit', down.indexOf(+x.dataset.b) >= 0); });
     $('padList').querySelectorAll('.kbtn').forEach(function (b) { b.classList.toggle('lit', down.indexOf(padMap[b.dataset.pad]) >= 0); });
   }
   $('padList').addEventListener('click', function (e) {
@@ -319,6 +325,8 @@
     if (padId < 0) { toast('Press any button on your controller first, so this page can see it.'); return; }
     padWait = padWait === b.dataset.pad ? null : b.dataset.pad; padFree = false; drawPad();
   });
+  ['mouseover', 'focusin'].forEach(function (n) { $('padList').addEventListener(n, function (e) { var b = e.target.closest('[data-pad]'); if (b) showBtn(b.dataset.pad); }); });
+  $('padList').addEventListener('mouseleave', function () { showBtn(padWait); });
   document.addEventListener('keydown', function (e) {
     if (!padWait) return;
     e.preventDefault(); e.stopImmediatePropagation();

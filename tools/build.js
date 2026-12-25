@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// Builds the app from src/app.html, with libcurl.js baked in, in these forms:
+// Builds the app from src/app.html, with its two connection engines (tools/engines.js) baked in,
+// in these forms:
 //   index.html             one self-contained file (USB drive, Desktop, GitHub Pages)
 //   dist/embed.html        one <iframe> block to paste into a web page's HTML editor
 //   dist/simple-proxy.js   the same app as one script, for CDNs such as jsDelivr,
 //                          which serve .html files as plain text but .js files properly.
 //                          Any page that loads it becomes the app.
-//   dist/data-url.txt      the whole app as one data: link, to paste into the address bar
+//   dist/data-url.txt      the app as one data: link, to paste into the address bar. A link holds
+//                          2 MB at most, so it only has Epoxy inside; OpenSSL and the PDF viewer
+//                          come from your server when they're needed
 //   dist/data-url-short.txt a 1 KB data: link that downloads the app (needs internet)
 //   dist/open.html         a launcher: opens the app in an about:blank tab or as a
 //                          blob: link, or copies the data: link
@@ -18,7 +21,20 @@ const zlib = require('zlib');
 const root = path.join(__dirname, '..');
 // Games are baked in as base64, so their own <script> tags can't end the app's.
 const GAME_MARK = '/*GAME_APPLE_B64*/';
-const appSrc = fs.readFileSync(path.join(root, 'src', 'app.html'), 'utf8');
+const read = (...p) => fs.readFileSync(path.join(root, ...p));
+// Icons ({{fa:house}}) and letters ({{font:jetbrains-mono}}) go into the file itself.
+const { icons } = require('./icons');
+const fill = (text) => icons(text)
+  .replace(/\{\{font:([\w-]+)\}\}/g, (m, n) => read('vendor', 'fonts', n + '-latin.woff2').toString('base64'));
+const once = (text, mark, value) => {
+  if (text.split(mark).length !== 2) throw new Error('src/app.html must contain ' + mark + ' exactly once');
+  return text.replace(mark, value);
+};
+// The PDF viewer is a page of its own (src/pdf-viewer.html), carried as text.
+const viewer = JSON.stringify(fill(read('src', 'pdf-viewer.html').toString()).replace(/<!--[\s\S]*?-->\n?/g, '')).replace(/<(\/?script|!--)/gi, '<\\$1');
+let appSrc = fill(read('src', 'app.html').toString());
+appSrc = once(appSrc, "/*PDF_VIEWER*/''", () => viewer);
+appSrc = once(appSrc, '/*OCR_LANGS*/[]', () => read('vendor', 'tessdata', 'languages.json').toString().replace(/\n/g, ''));
 if (appSrc.split(GAME_MARK).length !== 2) throw new Error(`src/app.html must contain ${GAME_MARK} exactly once`);
 const withGame = appSrc.split(GAME_MARK).join(fs.readFileSync(path.join(root, 'src', 'games', 'apple_catcher.html')).toString('base64'));
 // The password the app checks itself (tools/set-password.js), so it's needed even without a server.
@@ -31,7 +47,7 @@ try {
   pwCheck = JSON.stringify({ salt: p.salt, rounds: p.rounds, hash: p.hash });
 } catch (e) { if (e.code !== 'ENOENT') throw e; console.warn('No password-check.json: the app will only be locked by your server. Run node tools/set-password.js'); }
 const app = withGame.split(PW_MARK).join(pwCheck);
-// Full mode's page script uses the same "dark websites" code as Private mode.
+// Full mode's page script uses the same "dark websites" code as Private mode, and the same code for tabs in the background.
 {
   const from = appSrc.indexOf('  function spDarkFor(W, tell) {'), to = appSrc.indexOf("  var KEY_DARK = ", from);
   if (from < 0 || to < 0) throw new Error('src/app.html: spDarkFor not found');
@@ -41,34 +57,58 @@ const app = withGame.split(PW_MARK).join(pwCheck);
   const next = js.slice(0, a + A.length) + appSrc.slice(from, to) + js.slice(b);
   if (next !== js) { fs.writeFileSync(file, next); console.log('public/client.js updated'); }
 }
-const lib = fs.readFileSync(path.join(root, 'vendor', 'libcurl.js', 'libcurl_full.js'), 'utf8');
+// Scramjet and Ultraviolet (public/x) use the app's own code for its two engines and for Sec-Fetch.
+{
+  const lines = appSrc.split('\n');
+  const pick = (what) => {
+    const at = lines.findIndex((l) => l.startsWith('  ' + what) && /[ (=]/.test(l[what.length + 2] || ''));
+    if (at < 0) throw new Error('src/app.html: "' + what + '" not found');
+    if (what.startsWith('var ')) return lines[at];
+    const end = /\}\s*$/.test(lines[at]) ? at : lines.indexOf('  }', at);
+    if (end < 0 || end - at > 400) throw new Error('src/app.html: the end of "' + what + '" not found');
+    return lines.slice(at, end + 1).join('\n');
+  };
+  const share = (name, what, mark = 'app') => {
+    const file = path.join(root, 'public', name), A = '/* ' + mark + ':start (copied from src/app.html by tools/build.js) */\n', B = '/* ' + mark + ':end */';
+    const js = fs.readFileSync(file, 'utf8'), a = js.indexOf(A), b = js.indexOf(B);
+    if (a < 0 || b < a) throw new Error('public/' + name + ': the ' + mark + ' marks are missing');
+    const next = js.slice(0, a + A.length) + what.map(pick).join('\n') + '\n' + js.slice(js.lastIndexOf('\n', b) + 1);
+    if (next !== js) { fs.writeFileSync(file, next); console.log('public/' + name + ' updated'); }
+  };
+  share('client.js', ['function spTabFor', 'function spMenuFor', 'function spWordsFor'], 'spTab');
+  share('x/index.html', ['function spTabFor', 'function spMenuFor', 'function spWordsFor']);
+  share('x/transport.mjs', ['function withHeaders', 'function joinBytes', 'function neverSent', 'function netCore']);
+  share('x/sw.js', ['var SHARED_HOSTS', 'function suffixLabels', 'function siteName', 'function secureUrl', 'function fetchSite']);
+}
+const engines = require('./engines.js');
+const lib = engines.script(['epoxy', 'openssl', 'pdf']), shortLib = engines.script(['epoxy']);
 const mb = (s) => (Buffer.byteLength(s) / 1024 / 1024).toFixed(2) + ' MB';
 
-const MARK = '/*LIBCURL_INLINE*/';
+const MARK = '/*ENGINES*/';
 if (app.split(MARK).length !== 2) throw new Error(`src/app.html must contain ${MARK} exactly once`);
-if (/<\/script/i.test(lib) || /<!--/.test(lib)) throw new Error('libcurl_full.js contains text that would break an inline <script>');
-
-const banner = '/* libcurl.js 0.7.5, with one small patch (bad response header values no longer hang a request; see create_response). LGPL-3.0-or-later. Source and license: https://github.com/ading2210/libcurl.js */\n';
 
 /* ---------------------------------------------------------------- index.html */
 
 // Each version gets an ID from its contents, and the date it first appeared. The app
 // compares its own with dist/version.json on your servers to tell you when there's a newer one.
 const BUILD_MARK = "/*BUILD*/{ id: 'dev', date: '' }";
-if (app.split(BUILD_MARK).length !== 2) throw new Error('src/app.html must contain ' + BUILD_MARK + ' exactly once');
-const unstamped = app.split(MARK).join(banner + lib);
+if (app.split(BUILD_MARK).length !== 3) throw new Error('src/app.html must contain ' + BUILD_MARK + ' twice (at the top, and in the app)');
+const unstamped = app.split(MARK).join(lib);
 const buildId = require('crypto').createHash('sha256').update(unstamped).digest('hex').slice(0, 12);
 const verFile = path.join(root, 'dist', 'version.json');
 let buildTime = new Date().toISOString().slice(0, 16) + 'Z';
 try { const old = JSON.parse(fs.readFileSync(verFile, 'utf8')); if (old.build === buildId && old.time) buildTime = old.time; } catch (e) {}
 const buildDate = buildTime.slice(0, 10);
-const out = unstamped.split(BUILD_MARK).join(JSON.stringify({ id: buildId, date: buildDate, time: buildTime }));
+const stamp = (text) => text.split(BUILD_MARK).join(JSON.stringify({ id: buildId, date: buildDate, time: buildTime }));
+const out = stamp(unstamped), shortOut = stamp(app.split(MARK).join(shortLib));
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
-fs.writeFileSync(verFile, JSON.stringify({ build: buildId, date: buildDate, time: buildTime }) + '\n');
-console.log('dist/version.json written (' + buildId + ', ' + buildDate + ')');
 const header = '<!DOCTYPE html>\n<!-- Built from src/app.html by tools/build.js. Edit src/app.html, then run `npm run build`. -->';
-fs.writeFileSync(path.join(root, 'index.html'), out.replace(/^<!DOCTYPE html>/i, header));
-console.log(`index.html written (${mb(out)}, libcurl.js built in)`);
+const index = Buffer.from(out.replace(/^<!DOCTYPE html>/i, header));
+fs.writeFileSync(path.join(root, 'index.html'), index);
+// What copies of the file read to see whether there's a newer one, and to check what they downloaded.
+fs.writeFileSync(verFile, JSON.stringify({ build: buildId, date: buildDate, time: buildTime, size: index.length, sha256: require('crypto').createHash('sha256').update(index).digest('hex') }) + '\n');
+console.log('dist/version.json written (' + buildId + ', ' + buildDate + ')');
+console.log(`index.html written (${mb(out)}, both engines and the PDF viewer built in)`);
 
 /* ------------------------------------------------------------- dist/embed.html */
 
@@ -95,8 +135,9 @@ function between(text, start, end, what) {
   return text.slice(a + start.length, b);
 }
 const css = between(app, '<style>', '</style>', 'styles');
-const body = between(app, '<body>', '<!-- libcurl.js', 'page markup').trim();
-const scripts = app.slice(app.indexOf('<!-- libcurl.js'));
+const resetCode = between(between(app, '<!-- reset -->', '<!-- /reset -->', 'reset script'), '<script>', '</script>', 'reset script').trim();
+const body = between(app, '<body>', '<!-- reset -->', 'page markup').trim();
+const scripts = app.slice(app.indexOf('<!-- engines:'));
 const appCode = between(scripts.slice(scripts.indexOf(MARK)), '<script>', '</script>', 'app script').trim();
 const title = between(app, '<title>', '</title>', 'title');
 
@@ -105,9 +146,10 @@ const js = `/*!
  * https://github.com/pratheek3567/Simple-Proxy
  * Load it in any page and that page becomes the app:
  *   <script src="https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/dist/simple-proxy.js"></script>
- * The app is MIT licensed; libcurl.js, included below, is LGPL-3.0-or-later.
+ * The app is MIT licensed. Included below: Epoxy (AGPL-3.0-only), libcurl.js (LGPL-3.0-or-later) and
+ * pdf.js (Apache-2.0).
  */
-${banner}${lib}
+${lib}
 ;(function () {
   'use strict';
   var CSS = ${JSON.stringify(css)};
@@ -128,6 +170,7 @@ ${banner}${lib}
     style.textContent = CSS;
     head.appendChild(style);
     document.body.innerHTML = BODY;
+${resetCode}
 ${appCode}
   }
   if (document.body) start();
@@ -143,7 +186,7 @@ console.log(`dist/simple-proxy.js written (${mb(js)})`);
 // A data: link has to stay under 2 MB for Chrome, and the app is bigger than that,
 // so the link holds the app gzipped, plus a few lines that unpack it and write it
 // into the page. The launcher carries the same packed copy.
-const packed = zlib.gzipSync(Buffer.from(out), { level: 9 }).toString('base64');
+const packed = zlib.gzipSync(Buffer.from(shortOut), { level: 9 }).toString('base64');
 const UNPACK = 'function __spUnpack(z){var b=atob(z),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);' +
   "return new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text();}";
 const loaderHead = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' +
@@ -183,6 +226,7 @@ const launcher = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open Simple Proxy</title>
 <style>
+  @font-face {${between(css, '@font-face {', '}', 'letters')}}
   body { margin: 0; background: #0f1115; color: #c9d1d9; font: 15px/1.5 system-ui, sans-serif; }
   main { max-width: 560px; margin: 10vh auto; padding: 0 20px; }
   h1 { font-size: 22px; margin: 0 0 6px; color: #fff; }

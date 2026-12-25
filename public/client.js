@@ -2,7 +2,23 @@
    JavaScript creates through the proxy too. */
 (function () {
   if (window.__simpleProxy) return;
-  window.__simpleProxy = true;
+  window.__simpleProxy = {};
+
+  // The page around this one, when it's one of ours too: only the outermost page's messages reach index.html.
+  var outer = null;
+  try { if (window.parent !== window) outer = window.parent.__simpleProxy || null; } catch (e) { /* another site's page */ }
+  // act: what index.html's answer to a right-click goes to. from: the frame it comes from.
+  var acting = null;
+  function tell(m, act, from) {
+    if (from && m.type === 'simple-proxy:menu' && m.x !== undefined) {
+      var r = from.getBoundingClientRect(), k = r.width / from.offsetWidth || 1;
+      m.x = r.left + from.clientLeft + m.x * k; m.y = r.top + from.clientTop + m.y * k;
+    }
+    if (outer) { outer.tell(m, act, window.frameElement); return; }
+    if (act) acting = act;
+    if (window.parent !== window) window.parent.postMessage(m, '*');
+  }
+  window.__simpleProxy.tell = tell;
 
   var P = '/p/';
   var base = location.pathname.slice(P.length).replace(/^(https?):\/*/i, '$1://') + location.search;
@@ -10,17 +26,30 @@
   try { siteOrigin = new URL(base).origin; } catch (e) { siteOrigin = ''; }
   var SKIP = /^(data:|blob:|javascript:|mailto:|tel:|about:|#)/i;
 
+  // What relative links start from: the page's <base href> when it has one, else its address.
+  function from() {
+    var b = document.baseURI || '', o = location.origin + P;
+    return b.indexOf(o) === 0 ? b.slice(o.length).replace(/^(https?):\/*/i, '$1://') : base;
+  }
+
   function wrap(u) {
     if (u == null) return u;
     var s = String(u);
     if (SKIP.test(s)) return u;
     if (s.indexOf(P) === 0 || s.indexOf(location.origin + P) === 0) return u;
     var abs;
-    try { abs = new URL(s, base); } catch (e) { return u; }
+    try { abs = new URL(s, from()); } catch (e) { return u; }
     // A script built the URL from location.origin (the proxy's own address).
     if (abs.origin === location.origin) abs = new URL(abs.pathname + abs.search + abs.hash, base);
     if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return u;
     return P + abs.href;
+  }
+
+  // The site's address of something the page has through the proxy.
+  function unwrap(u) {
+    var s = String(u || ''), i = s.indexOf(location.origin + P);
+    if (i === 0) s = s.slice((location.origin + P).length); else if (s.indexOf(P) === 0) s = s.slice(P.length); else return s;
+    return s.replace(/^(https?):\/*/i, '$1://');
   }
 
   function wrapSrcset(v) {
@@ -126,9 +155,30 @@
 
   /* ---- cookies set by scripts ---- */
 
+  // WebRTC connects straight from this computer, not through the server, so a site could learn
+  // its real address from it. Off unless the app's Settings allow it (the server's cookie says so).
+  var cookieDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie'), ownCookies = '';
+  try { ownCookies = cookieDesc.get.call(document); } catch (e) { /* no cookies here */ }
+  function noRtc(win) {
+    if (/(^|;\s*)__proxy_rtc=1(;|$)/.test(ownCookies)) return;
+    ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate'].forEach(function (n) {
+      try { if (n in win) Object.defineProperty(win, n, { value: undefined, writable: true, configurable: true }); } catch (e) { /* leave it */ }
+    });
+  }
+  noRtc(window);
+  // Blank frames a page makes have a WebRTC of their own.
+  ['contentWindow', 'contentDocument'].forEach(function (k) {
+    var d = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, k);
+    if (!d || !d.get) return;
+    Object.defineProperty(HTMLIFrameElement.prototype, k, { configurable: true, enumerable: d.enumerable, get: function () {
+      var v = d.get.call(this);
+      try { var w = k === 'contentWindow' ? v : v && v.defaultView; if (w && w.RTCPeerConnection) noRtc(w); } catch (e) { /* another site's frame */ }
+      return v;
+    } });
+  });
+
   // Cookies the server sets are stored under /p/<site>/; do the same here, and
   // hide the proxy's own cookies from the page.
-  var cookieDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
   if (cookieDesc && cookieDesc.set && siteOrigin) {
     var secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     Object.defineProperty(Document.prototype, 'cookie', {
@@ -140,6 +190,7 @@
       },
       set: function (v) {
         var parts = String(v).split(';').map(function (s) { return s.trim(); }).filter(Boolean);
+        if (/^__proxy_/i.test(parts[0] || '')) return;       // the proxy's own
         var out = [parts[0]];
         var path = '/';
         parts.slice(1).forEach(function (p) {
@@ -184,10 +235,11 @@
 
   // Keyboard shortcuts belong to index.html, even while this page has focus.
   // The keys chosen in the app's Settings (sent when the page loads); these until then.
-  var appKeys = ['l', 'ArrowLeft', 'ArrowRight', 't', 'w', 'u', 'm', 'r', 'p', 'a', 'c', 's', 'v', 'f', 'i', 'k', 'b', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  var appKeys = ['l', 'ArrowLeft', 'ArrowRight', 't', 'w', 'u', 'm', 'r', 'p', 'a', 'c', 's', 'v', 'f', 'i', 'k', 'b', 'e', 'o', 'd', 'g', 'n', 'z', 'x', 'j', 'y', 'h', '=', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (e.source === window.parent && d && d.type === 'simple-proxy:keys' && Array.isArray(d.keys)) appKeys = d.keys.map(String);
+    // (Frames get them with what else the app says about its tab.)
   });
   document.addEventListener('keydown', function (e) {
     if (window.parent === window) return;
@@ -200,7 +252,7 @@
     if (!mine) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    window.parent.postMessage({ type: 'simple-proxy:key', key: k, code: e.code || '', alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey }, '*');
+    tell({ type: 'simple-proxy:key', key: k, code: e.code || '', alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey });
   }, true);
 
   // Find in page, asked for by index.html.
@@ -234,6 +286,556 @@
     if (e.source !== window.parent || !d) return;
     if (d.type === 'simple-proxy:find') window.parent.postMessage({ type: 'simple-proxy:found', r: spTools.find(String(d.q || ''), !!d.back) }, '*');
   });
+
+  // What this page does while its tab is in the background, muting, and index.html's question before
+  // it unloads the tab. (Frames of the page are told and asked through __simpleProxy.)
+  /* spTab:start (copied from src/app.html by tools/build.js) */
+  function spTabFor(W, away, muted) {
+    var D = W.document, DP = W.Document.prototype, def = Object.defineProperty, later = W.setTimeout, every = W.setInterval, stop = W.clearInterval, awayAt = 0, quietAt = 0, quiet = false, real = {};
+    ['hidden', 'webkitHidden', 'visibilityState', 'webkitVisibilityState'].forEach(function (n) {
+      var d = real[n] = Object.getOwnPropertyDescriptor(DP, n), v = /State/.test(n) ? 'hidden' : true;
+      if (d) def(DP, n, { configurable: true, enumerable: true, get: function () { return away && this === D ? v : d.get.call(this); } });
+    });
+    function setAway(v) {
+      if (away === v) return;
+      away = v; awayAt = W.performance.now(); quietAt = 0;
+      // (When the whole window is out of sight, nothing changes for the page.)
+      if (!real.hidden.get.call(D)) ['visibilitychange', 'webkitvisibilitychange'].forEach(function (n) { D.dispatchEvent(new W.Event(n, { bubbles: true })); });
+      if (!v) keysBack();
+    }
+
+    /* sound */
+    var players = new Set(), heard = new WeakSet(), audio = [], silenced = new WeakSet(), muteTimer = 0, MP = W.HTMLMediaElement && W.HTMLMediaElement.prototype, play = MP && MP.play;
+    W.addEventListener('playing', function (e) { players.add(e.target); }, true);
+    // (A sound that isn't on the page tells only itself that it's playing.)
+    if (play) MP.play = function () {
+      var m = this; if (!heard.has(m)) { heard.add(m); m.addEventListener('playing', function () { players.add(m); }); }
+      return play.apply(m, arguments);
+    };
+    ['AudioContext', 'webkitAudioContext'].forEach(function (n) {
+      if (typeof W[n] !== 'function') return;
+      def(W, n, { writable: true, configurable: true, value: new Proxy(W[n], { construct: function (C, a, N) {
+        var c = Reflect.construct(C, a, N); audio.push(c);
+        if (muted) try { c.suspend(); silenced.add(c); } catch (e) {}
+        return c;
+      } }) });
+    });
+    function sounding() {
+      players.forEach(function (m) { if (m.paused || m.ended) players.delete(m); });
+      return Array.from(players).some(function (m) { return !m.muted && m.volume > 0; }) || audio.some(function (c) { return c.state === 'running'; });
+    }
+    function silence() {
+      new Set(Array.from(D.querySelectorAll('video,audio')).concat(Array.from(players))).forEach(function (m) {
+        if (muted && !m.muted) { m.muted = true; silenced.add(m); } else if (!muted && silenced.has(m)) { m.muted = false; silenced.delete(m); }
+      });
+      audio.forEach(function (c) { try { if (muted && c.state === 'running') { c.suspend(); silenced.add(c); } else if (!muted && silenced.has(c)) { c.resume(); silenced.delete(c); } } catch (e) {} });
+    }
+    function mute(v) { muted = v; silence(); stop.call(W, muteTimer); if (v) muteTimer = every.call(W, silence, 700); }
+    if (muted) mute(true);
+
+    /* words someone typed that are still there */
+    var typedIn = new Set();
+    D.addEventListener('input', function (e) { var el = e.composedPath()[0]; if (e.isTrusted && el && el.nodeType === 1) typedIn.add(el); }, true);
+    function typed() {
+      typedIn.forEach(function (el) { if (!el.isConnected) typedIn.delete(el); });
+      return Array.from(typedIn).some(function (el) { return /^(INPUT|TEXTAREA)$/.test(el.tagName) ? !/^(range|color|search|checkbox|radio)$/.test(el.type) && !!el.value && el.value !== el.defaultValue : el.isContentEditable && !!el.textContent.trim(); });
+    }
+
+    /* the clock */
+    function slow() {
+      var now = W.performance.now();
+      if (now < awayAt + 5000 || D.readyState !== 'complete') return false;
+      if (now > quietAt + 1000) { quietAt = now; quiet = !sounding(); }
+      return quiet;
+    }
+    W.setTimeout = function setTimeout(f, ms) {
+      if (!away || !slow()) return later.apply(W, arguments);
+      var a = Array.prototype.slice.call(arguments);
+      a[1] = Math.max(+ms || 0, 1000 - W.performance.now() % 1000);
+      return later.apply(W, a);
+    };
+    W.setInterval = function setInterval(f, ms) {
+      if (typeof f !== 'function' || ms >= 1000) return every.apply(W, arguments);
+      var a = Array.prototype.slice.call(arguments), last = 0;
+      a[0] = function () {
+        if (away && slow()) { var now = W.performance.now(); if (now - last < 990) return; last = now; }
+        return f.apply(this, arguments);
+      };
+      return every.apply(W, a);
+    };
+
+    /* the keyboard: what a page in the background asked for happens when you come back, and so does the box you were typing in */
+    var wish = null, left = null, keysLeft = false, winFocus = W.focus, onTouch = !!W.matchMedia && W.matchMedia('(pointer: coarse)').matches, DG = W.HTMLDialogElement && W.HTMLDialogElement.prototype, modal = DG && DG.showModal;
+    ['HTMLElement', 'SVGElement', 'MathMLElement'].forEach(function (n) {
+      var P = W[n] && W[n].prototype, f = P && P.focus;
+      if (f) P.focus = function focus(o) { if (away) wish = [this, f, o]; else f.apply(this, arguments); };
+    });
+    ['HTMLInputElement', 'HTMLTextAreaElement'].forEach(function (n) {
+      var P = W[n].prototype, f = P.select;
+      P.select = function select() { if (away) wish = [this, f]; else f.apply(this, arguments); };
+    });
+    if (modal) DG.showModal = function showModal() {
+      if (!away || this.inert) return modal.apply(this, arguments);
+      this.inert = true; try { return modal.apply(this, arguments); } finally { this.inert = false; }
+    };
+    W.focus = function focus() { if (away) keysLeft = true; else winFocus.call(W); };
+    D.addEventListener('focusin', function () { left = null; }, true);
+    D.addEventListener('focusout', function (e) { var el = e.composedPath()[0]; if (e.isTrusted) later.call(W, function () { if (!D.hasFocus()) left = el; }); }, true);
+    W.addEventListener('blur', function (e) { if (e.isTrusted && e.target === W) later.call(W, function () { if (!D.hasFocus()) keysLeft = true; }); }, true);
+    function keysBack() {
+      var x = wish, el = left, had = keysLeft; wish = left = null; keysLeft = false;
+      try {
+        if (had) winFocus.call(W);
+        if (x) x[1].call(x[0], x[2]); else if (had && el && el.isConnected && !onTouch) el.focus({ preventScroll: true });
+      } catch (e) {}
+    }
+    return { away: setAway, mute: mute, busy: function () { return sounding() ? 'sound' : typed() ? 'text' : ''; } };
+  }
+  function spMenuFor(W, send, real) {
+    var D = W.document, add = W.EventTarget.prototype.addEventListener, drop = W.EventTarget.prototype.removeEventListener, on = false, spell = true, open = false, armed = null, at = {}, quiet = [];
+    function site(u, el) { try { return String(real ? real(u, el) || '' : u || ''); } catch (e) { return String(u || ''); } }
+    function href(n) {
+      var h = n.href; if (h && typeof h === 'object') h = h.baseVal;                 // (a link in a drawing)
+      if (!h) return '';
+      try { return site(new URL(h, D.baseURI).href, n); } catch (e) { return String(h); }
+    }
+    // The text box an element is, or is in.
+    function field(el) {
+      if (!el || el.nodeType !== 1) return null;
+      if (el.localName === 'textarea') return el;
+      if (el.localName === 'input') return /^(button|submit|reset|checkbox|radio|file|image|range|color|hidden|date|time|month|week|datetime-local)$/i.test(el.type) ? null : el;
+      if (!el.isContentEditable) return null;
+      while (el.parentElement && el.parentElement.isContentEditable) el = el.parentElement;
+      return el;
+    }
+    function marked(box, e, byKey) {
+      if (box && box.value !== undefined) {
+        if (box.type === 'password') return '';
+        try { if (box.selectionStart !== null) return box.value.slice(box.selectionStart, box.selectionEnd); } catch (x) {}
+        return String(W.getSelection() || '');
+      }
+      var s = W.getSelection(), words = s ? String(s) : '';
+      if (!words || box || byKey) return words;
+      // Marked words count when they are what was clicked.
+      for (var i = 0; i < s.rangeCount; i++) if (Array.prototype.some.call(s.getRangeAt(i).getClientRects(), function (r) { return e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2; })) return words;
+      return '';
+    }
+    function show(e) {
+      var path = e.composedPath(), el = path[0], link = '', name = '', pic = '', m = null, i, n;
+      if (el && el.nodeType !== 1) el = el.parentElement;
+      if (!el) return;
+      for (i = 0; i < path.length && !link; i++) {
+        n = path[i];
+        if (n.nodeType === 1 && /^(a|area)$/i.test(n.localName) && (link = href(n))) name = String(n.innerText || n.textContent || n.title || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+      }
+      n = el.localName;
+      if (n === 'img' || (n === 'input' && el.type === 'image')) pic = site(el.currentSrc || el.src, el) || (el.src ? 'made' : '');
+      else if (n === 'image') pic = href(el);
+      else if (n === 'canvas') pic = 'made';
+      else if (n === 'video' || n === 'audio') m = el;
+      if (pic && !/^https?:/i.test(pic)) pic = 'made';
+      if (e.pointerType === 'touch' && !link && !pic && !m) return;                  // a long press marks words
+      var byKey = !e.pointerType && e.button !== 2, box = field(el), sel = marked(box, e, byKey).slice(0, 20000);
+      e.preventDefault();
+      at = { el: el, box: box, media: m }; open = true;
+      send({ x: e.clientX, y: e.clientY, link: link, name: name, pic: pic, alt: String(el.alt || '').slice(0, 200), sel: sel, edit: !!box,
+        lock: !!box && !!(box.readOnly || box.disabled), pass: !!box && box.type === 'password', full: !!box && !!(box.value !== undefined ? box.value : box.textContent),
+        media: m && { kind: n, u: /^https?:/i.test(site(m.currentSrc || m.src, m)) ? site(m.currentSrc || m.src, m) : '', paused: m.paused, muted: m.muted, loop: m.loop, controls: m.controls },
+        keys: byKey, lang: String(D.documentElement.lang || '').slice(0, 20) });
+    }
+    add.call(W, 'contextmenu', function (e) {
+      if (armed) drop.call(W, 'contextmenu', armed);
+      armed = null; open = false;
+      if (!on || !e.isTrusted || e.shiftKey || D.fullscreenElement) return;
+      armed = function (x) { armed = null; if (x === e && !e.defaultPrevented) show(e); };
+      add.call(W, 'contextmenu', armed, { once: true });
+    }, true);
+    // While the app's menu is open the keys are for it.
+    add.call(W, 'keydown', function (e) {
+      if (!open || !e.isTrusted) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!/^(Control|Shift|Alt|Meta)$/.test(e.key)) send({ key: e.key });
+    }, true);
+    add.call(W, 'pointerdown', function () { open = false; }, true);
+    // Ctrl+P prints the page, not the app around it. (A page with a print of its own goes first.)
+    add.call(W, 'keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !e.isTrusted || !/^p$/i.test(e.key)) return;
+      add.call(W, 'keydown', function (x) { if (x === e && !x.defaultPrevented) { x.preventDefault(); send({ print: true }); } }, { once: true });
+    }, true);
+    add.call(W, 'focusin', function (e) {
+      var b = spell ? null : field(e.composedPath()[0]);
+      if (b && b.spellcheck) { quiet.push([b, b.getAttribute('spellcheck')]); b.spellcheck = false; }
+    }, true);
+    function setSpell(v) {
+      if (spell === v) return;
+      spell = v;
+      if (D.documentElement) D.documentElement.spellcheck = v;
+      if (v) quiet.splice(0).forEach(function (q) { if (q[1] === null) q[0].removeAttribute('spellcheck'); else q[0].setAttribute('spellcheck', q[1]); });
+    }
+    return function (d) {
+      var b = at.box, m = at.media, el = at.el, what = d.what;
+      if (what === 'closed') { open = false; return; }
+      if (what === 'set') { on = !!d.on; setSpell(!!d.spell); return; }
+      if (what === 'picture') {
+        if (!el) throw new Error('nothing there');
+        if (el.localName === 'canvas') return new Promise(function (ok, no) { el.toBlob(function (x) { if (x) ok(x); else no(new Error('empty')); }); });
+        return W.fetch(el.currentSrc || el.src || (el.href && el.href.baseVal)).then(function (r) { return r.blob(); });
+      }
+      if (m && /^(play|muted|loop|controls)$/.test(what)) { if (what === 'play') { if (m.paused) m.play(); else m.pause(); } else m[what] = !m[what]; return; }
+      if (!b || !b.isConnected) return;
+      b.focus({ preventScroll: true });
+      if (what === 'cut') D.execCommand('delete');
+      else if (what === 'all') { if (b.select) b.select(); else D.execCommand('selectAll'); }
+      else if (what === 'paste') {
+        // Editors that handle pasting themselves get to see it first.
+        try {
+          var t = new W.DataTransfer(); t.setData('text/plain', d.text);
+          if (!b.dispatchEvent(new W.ClipboardEvent('paste', { clipboardData: t, bubbles: true, cancelable: true, composed: true }))) return;
+        } catch (e) {}
+        D.execCommand('insertText', false, d.text);
+      }
+    };
+  }
+  function spWordsFor(W, send) {
+    var D = W.document, on = false, to = '', top = false, id = 1 + Math.floor(Math.random() * 1e6) * 1e6, asked = new Map(), mine = new WeakMap(), boxes = new WeakMap(), name = null;
+    var wait = [], out = 0, hid = 0, timer = 0, ob = null, dirty = new Set(), dirtyT = 0, cur = null, roots = [], order = new Map(), turned = new Map(), lang = null, rtl = false;
+    var INLINE = /^(A|SPAN|B|I|EM|STRONG|U|S|SMALL|SUB|SUP|MARK|FONT|ABBR|CITE|Q|LABEL|TIME|BDI|BDO|DFN|INS|DEL|BIG|ACRONYM|DATA|NOBR|WBR)$/i;
+    var SKIP = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|CODE|PRE|KBD|SAMP|VAR|SVG|MATH|CANVAS|IFRAME|FRAME|OBJECT|EMBED|VIDEO|AUDIO|HEAD|LINK|META|SP-X)$/i;
+    var LETTER = /\p{L}/u;
+    var WIDE = /[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff60]/;       // writing without spaces between words
+    function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function plain(s) {
+      return s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos|nbsp));/gi, function (m, n, x, w) {
+        return n || x ? String.fromCodePoint(Math.min(0x10ffff, n ? +n : parseInt(x, 16))) : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }[w.toLowerCase()];
+      });
+    }
+    function skip(el) {
+      if (SKIP.test(el.tagName)) return true;
+      if (el === D.body || el === D.documentElement) return false;                    // (you asked for it, whatever the site prefers)
+      return el.getAttribute('translate') === 'no' || el.classList.contains('notranslate') || (el.hasAttribute('contenteditable') && el.isContentEditable);
+    }
+    function inline(el) { try { return /^(inline|contents)$/.test(W.getComputedStyle(el).display); } catch (e) { return true; } }
+
+    /* collecting */
+    // A sentence: { nodes: [{ n: a text, s: its words, par: where it is, gap: a space in front, set: it's a whole element that stays as it is, like [12], box and ask: a note in brackets, like [citation needed], and all of its words }], blank: the spaces between them }.
+    // Also a button, a hint, the title.
+    function shut() { var u = cur; cur = null; if (u && u.nodes.some(function (x) { return LETTER.test(x.s) && !x.set; })) wait.push(u); }
+    function take(n, set, box) {
+      var k = !set && mine.get(n), s = set ? n.textContent : n.data, last;
+      if (k && k.t === s) { shut(); return; }
+      if (cur && !set) {                      // long paragraphs are cut at the end of a sentence
+        var end = cur.nodes.filter(function (x) { return !x.set; }).pop(), big = Math.max(cur.size / 1500, cur.nodes.length / 40);
+        if (big > 2.5 || (big > 1 && end && /[.!?\u3002\uff01\uff1f\u0964\u061f]["'\u201d\u2019\u300d\u300f)\]]?\s*$/.test(end.s))) shut();
+      }
+      if (!cur) cur = { nodes: [], size: 0, gap: false, blank: [], next: [] };
+      last = cur.nodes[cur.nodes.length - 1];
+      cur.nodes.push({ n: n, s: s, set: !!set, box: box, ask: box && box.textContent.trim(), par: n.parentNode, gap: cur.gap || /^\s/.test(s) || (!!last && /\s$/.test(last.s)) });
+      cur.blank = cur.blank.concat(cur.next); cur.next = []; cur.size += s.length; cur.gap = false;
+    }
+    // Words that aren't text of the page: buttons and hints in empty boxes.
+    function extras(el) {
+      if (el.localName !== 'input' && el.localName !== 'textarea') return;
+      var a = el.localName === 'input' && /^(submit|button|reset)$/i.test(el.type) ? (el.name ? '' : 'value') : 'placeholder', s = a && el[a], b = boxes.get(el);
+      if (s && LETTER.test(s) && !(b && b.t === s)) wait.push({ el: el, attr: a, s: s });
+    }
+    function words(el) { for (var w = D.createTreeWalker(el, 4), l = [], n; (n = w.nextNode());) if (/[^\s[\]]/.test(n.data)) l.push(n); return l; }
+    function walk(el) {
+      if (el.shadowRoot) { shut(); see(el.shadowRoot); walk(el.shadowRoot); shut(); }
+      for (var n = el.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 3) { if (/\S/.test(n.data)) take(n); else if (cur && n.data) { cur.gap = true; cur.next.push(n); } }
+        else if (n.nodeType === 1) {
+          extras(n);
+          if (n.localName === 'br' || skip(n)) shut();
+          else if (INLINE.test(n.tagName) && inline(n)) {
+            var s = n.childNodes.length < 9 ? n.textContent : '.', m;
+            if (!/\S/.test(s) && !n.firstElementChild) { if (cur) { cur.gap = cur.gap || !!s; cur.next.push(n); } }          // <span>&nbsp;</span>
+            else if (s.length < 20 && !LETTER.test(s) && s !== '.' && !n.querySelector('script,style,input,select,textarea,button,iframe')) take(n, true);
+            else if (n.localName === 'sup' && s.length < 60 && /^\s*\[[^[\]]+\]\s*$/.test(s) && (m = words(n)).length === 1) take(m[0], false, n);
+            else walk(n);
+          } else { shut(); walk(n); shut(); }
+        }
+      }
+    }
+    function see(root) { if (roots.indexOf(root) < 0) roots.push(root); if (ob) ob.observe(root, { childList: true, subtree: true, characterData: true }); }
+    function allowed(n) { for (var e = n.nodeType === 1 ? n : n.parentNode; e; e = e.parentNode || e.host) if (e.nodeType === 1 && skip(e)) return false; return true; }
+    function changed(l) {
+      l.forEach(function (m) {
+        if (m.type !== 'characterData') { m.addedNodes.forEach(function (n) { if (n.nodeType === 1 || n.nodeType === 3) dirty.add(n); }); return; }
+        var k = mine.get(m.target);
+        if (!k || k.t !== m.target.data) dirty.add(m.target);
+      });
+      if (dirty.size && !dirtyT) dirtyT = setTimeout(again, 250);
+    }
+    function again() {
+      dirtyT = 0; var l = Array.from(dirty); dirty.clear();
+      if (!on) return;
+      l.forEach(function (n) {
+        if (!n.isConnected || !allowed(n)) return;
+        cur = null;
+        if (n.nodeType === 1) { extras(n); walk(n); }
+        else { var k = mine.get(n); if (k && ++k.n > 8) return; if (/\S/.test(n.data)) take(n); }      // (a page that keeps putting its own back wins)
+        shut();
+      });
+      soon(0);
+    }
+
+    /* asking for them */
+    function soon(ms) { if (!timer) timer = setTimeout(pump, ms); }              // (not W's: a page without scripts has no timers)
+    function html(u) {
+      if (u.title || u.attr) return esc(u.s);
+      function tidy(x) { return esc((x.ask || x.s).trim().replace(/\s+/g, ' ')); }
+      return u.nodes.length === 1 ? tidy(u.nodes[0]) : u.nodes.map(function (x, i) { return (x.gap && i ? ' ' : '') + '<a i=' + i + '>' + tidy(x) + '</a>'; }).join('');
+    }
+    function pump() {
+      timer = 0;
+      if (!on || out >= 3) return;
+      var h = W.innerHeight || 600, now = [], size = 0, most = hid || asked.size ? 5000 : 2500;
+      wait = wait.filter(function (u) {
+        if (u.title) { u.d = -1; return true; }
+        var el = u.el || u.nodes[0].par; if (el.nodeType !== 1) el = el.host || D.body;
+        if (!el || !el.isConnected) return false;
+        var r = el.getBoundingClientRect();
+        u.hid = !r.width && !r.height;
+        u.d = u.hid ? h * 3.5 : r.top > h ? r.top - h : r.bottom < 0 ? h - r.bottom : 0;
+        return true;
+      });
+      wait.sort(function (a, b) { return a.d - b.d; });
+      // What is up to four windows away; the rest when you scroll there. Hidden parts (menus) up to a limit.
+      wait = wait.filter(function (u) {
+        if (now.length >= 90 || size >= most || u.d > h * 4 || (u.hid && hid > 60000)) return true;
+        var s = html(u); size += s.length; if (u.hid) hid += s.length;
+        asked.set(id, u); now.push([id++, s]);
+        return false;
+      });
+      if (!now.length) return;
+      out++; send({ q: now, lang: String(lang || '').slice(0, 20) });
+      if (wait.length) soon(30);
+    }
+
+    /* putting them in */
+    function write(n, t) { var k = mine.get(n); mine.set(n, { o: k ? k.o : n.data, t: t, n: k ? k.n : 0, made: k && k.made }); n.data = t; }
+    // The translation taken apart, in its own order: [{ x: the part it belongs to (none: words between the marks), w: words, sp: the space in front }]
+    function pieces(l, s) {
+      var list = [], at = [-1], re = /<a i=(\d+)>|(<\/a>)|<[^>]*>|([^<]+|<)/gi, m, cut = '', fr = /^fr/.test(to), from = l.map(function (x) { return x.s; }).join('');
+      // French puts spaces around « » : ; and Japanese none after a full stop, and the service keeps that.
+      function tidy(w) {
+        if (!fr && /[\u00ab\u00bb]|[\u00a0\u202f][:;!?]/.test(from)) w = w.replace(/(["\u201c])\s+([^"\u201c\u201d]+?)\s+(["\u201d])/g, '$1$2$3').replace(/([\p{L}\d)"\u201d])\s+(?=[:;!?,.](?:\s|$))/gu, '$1');
+        return WIDE.test(from) ? w.replace(/([a-z\d)\]][.!?])(?=[A-Z][a-z])/g, '$1 ') : w;
+      }
+      while ((m = re.exec(s))) {
+        if (m[1]) at.push(+m[1]); else if (m[2]) { if (at.length > 1) at.pop(); }
+        else if (m[3]) {
+          var x = l[at[at.length - 1]] || null, w = tidy(plain(m[3]).replace(/[ \t\n]+/g, ' ').trim());
+          if (x && x.ask) w = w.replace(/^\[\s*|\s*\]$/g, '');
+          if (cut && w.indexOf(cut) === 0) w = w.slice(cut.length).trim();
+          cut = '';
+          if (!w) continue;
+          // An element that stays as it is keeps its own words; others that were put into it come before or after it.
+          var own = x && x.set && x.s.trim().replace(/\s+/g, ' '), i = own ? w.indexOf(own) : -1, rest = i < 0 ? '' : w.slice(i + own.length);
+          if (own && i < 0 && own.indexOf(w) === 0) cut = own.slice(w.length);
+          if (i > 0) list.push({ x: null, w: w.slice(0, i).trim(), sp: '' });
+          list.push({ x: x, w: own || w, sp: '', near: i > 0 && /\S/.test(w[i - 1]) });
+          if (rest.trim()) list.push({ x: null, w: rest.trim(), sp: '', near: /^\S/.test(rest) });
+        }
+      }
+      // The answer has a space at nearly every mark, so where they belong is worked out here.
+      var quotes = 0;
+      list.forEach(function (g, k) {
+        var p = list[k - 1]; if (!p) return;
+        var a = p.w.slice(-1), b = g.w.charAt(0), q = g.x, next = q && p.x && l.indexOf(q) === l.indexOf(p.x) + 1, was = next && !q.gap ? '' : ' ';
+        quotes += p.w.split('"').length - 1;
+        g.sp = g.near ? '' : q && (q.set || q.box || /^su[bp]$/i.test(q.par.nodeName)) ? (q.gap ? ' ' : '')
+          : p.x && p.x.set && /\d/.test(a) && /[\p{L}\d]/u.test(b) ? was
+          : WIDE.test(a) || WIDE.test(b) ? ''
+          : /[,.;:!?%)\]}\u2026\u2019\u201d\u00bb\u203a\u060c\u061b\u061f\u0964]/.test(b) ? (fr && /[;:!?\u00bb]/.test(b) ? '\u00a0' : '')
+          : /[(\[{\u2018\u201e\u201a\u201c\u00ab\u2039\u00bf\u00a1]/.test(a) && !(a === '\u201c' && /^(de|cs|sk|sl|hr|sr|bg|lt|lv|et|is|ka)/.test(to)) ? (fr && a === '\u00ab' ? '\u00a0' : '')
+          : a === '"' || b === '"' ? (quotes % 2 ? '' : ' ')
+          : /['\u2019]/.test(a) && /^(fr|it|ca)/.test(to) ? ''
+          : /[-\u2010-\u2014\/\u00b7*\u00b0#@_+=~|<>\u2190-\u21ff]/.test(a + b) ? was
+          : to === 'ko' && /^(?:\uc740|\ub294|\uc774|\uac00|\uc744|\ub97c|\uc758|\uc5d0|\uc5d0\uc11c|\uc5d0\uac8c|\uc640|\uacfc|\ub85c|\uc73c\ub85c|\ub3c4|\ub9cc|\uae4c\uc9c0|\ubd80\ud130|\uc785\ub2c8\ub2e4|\uc774\ub2e4|\uc774\uba70|\uc774\uace0|\uc774\ub77c\uace0|\ub77c\uace0|\uc778|\ubcf4\ub2e4|\ucc98\ub7fc)(?=[\s,.)]|$)/.test(g.w) ? ''
+          : ' ';
+      });
+      return list;
+    }
+    function kid(base, n) { while (n && n.parentNode !== base) n = n.parentNode; return n; }
+    // Lays the pieces out below `base`: each into its own text, link or bold word, and those in the order of the new sentence.
+    // Gives what to do, or null when the page's own code may count on the order here.
+    function lay(base, l, blank, list) {
+      var kids = [], own = new Map(), items = [], best = new Map(), todo = [], used = new Set(), row = [], prev = null;
+      l.forEach(function (x) { var c = kid(base, x.n); if (!own.has(c)) { own.set(c, []); kids.push(c); } own.get(c).push(x); });
+      function join() { items = items.filter(function (it, i) { var p = items[i - 1]; if (!i || it.c || p.c) return true; it.list = p.list.concat(it.list); p.list = null; return true; }).filter(function (it) { return it.list; }); }
+      list.forEach(function (g) {
+        var c = g.x && kid(base, g.x.n), it = items[items.length - 1]; if (!c || c.nodeType !== 1) c = null;
+        if (!it || it.c !== c) items.push(it = { c: c, list: [], size: 0 });
+        it.list.push(g); it.size += g.w.length;
+        if (c && (!best.has(c) || best.get(c).size < it.size)) best.set(c, it);
+      });
+      items.forEach(function (it) { if (it.c && best.get(it.c) !== it) it.c = null; });        // (a link can't be in two places)
+      join();
+      // Links without words in the translation stay behind what they came after.
+      kids.forEach(function (c, i) {
+        if (c.nodeType !== 1 || best.has(c)) return;
+        var at = -1; for (var j = i - 1; j >= 0 && at < 0; j--) at = items.findIndex(function (it) { return kids[j].nodeType === 1 ? it.c === kids[j] : it.list.some(function (g) { return g.x && g.x.n === kids[j]; }); });
+        items.splice(at + 1, 0, { c: c, list: [] });
+      });
+      items.forEach(function (it) {
+        var sp = it.list[0] && prev ? it.list[0].sp : '';
+        if (!it.c) row.push({ s: it.list.map(function (g, i) { return (i ? g.sp : sp) + g.w; }).join(''), from: it.list.map(function (g) { return g.x && g.x.n; }) });
+        else {
+          if (sp) { if (row.length && !row[row.length - 1].c) row[row.length - 1].s += sp; else row.push({ s: sp, from: [] }); }
+          row.push({ c: it.c, list: it.list });
+        }
+        prev = it;
+      });
+      // A text node for each run of words: its own if there is one.
+      var ours = new Set(kids.concat(blank.filter(function (n) { return n.parentNode === base; }))), made = false;
+      row.forEach(function (r) { if (r.c) r.n = r.c; else { r.n = r.from.find(function (n) { return n && n.parentNode === base && !used.has(n); }); if (r.n) used.add(r.n); } });
+      row.forEach(function (r, i) {
+        if (r.n) return;
+        var n = i && row[i - 1].n.nextSibling;
+        if (n && n.nodeType === 3 && ours.has(n) && !used.has(n)) { r.n = n; used.add(n); } else { made = true; r.n = D.createTextNode(''); mine.set(r.n, { o: '', t: '', n: 0, made: true }); }
+      });
+      var now = Array.from(base.childNodes).filter(function (n) { return ours.has(n); }), stay = row.filter(function (r) { return ours.has(r.n); }).map(function (r) { return r.n; }), last = -1;
+      var same = !made && stay.every(function (n) { var i = now.indexOf(n), ok = i > last; last = i; return ok; });
+      if (!same) {
+        for (var n = now[0]; n !== now[now.length - 1]; n = n.nextSibling) if (!ours.has(n)) return null;
+        if (!kids.every(function (c) {
+          if (c.nodeType !== 1 || own.get(c)[0].n === c) return true;
+          for (var w = D.createTreeWalker(c, 4), n; (n = w.nextNode());) if (/\S/.test(n.data) && !own.get(c).some(function (x) { return x.n === n || (x.set && x.n.contains(n)) || (x.box && x.box.contains(n)); })) return false;
+          return true;
+        })) return null;
+      }
+      for (var i = 0; i < row.length; i++) {
+        if (!row[i].c || own.get(row[i].c)[0].n === row[i].c) continue;
+        var deep = lay(row[i].c, own.get(row[i].c), blank, row[i].list);
+        if (!deep) return null;
+        todo = todo.concat(deep);
+      }
+      todo.push(function () {
+        row.forEach(function (r) { if (!r.c) write(r.n, r.s); });
+        ours.forEach(function (n) { if (n.nodeType === 3 && !used.has(n)) write(n, ''); else if (blank.indexOf(n) >= 0) n.childNodes.forEach(function (c) { if (c.nodeType === 3) write(c, ''); }); });
+        if (same) return;
+        if (!order.has(base)) order.set(base, Array.from(base.childNodes));
+        for (var end = now[now.length - 1].nextSibling, i = row.length - 1; i >= 0; i--) { if (row[i].n.parentNode !== base || row[i].n.nextSibling !== end) base.insertBefore(row[i].n, end); end = row[i].n; }
+      });
+      return todo;
+    }
+    // The same without moving anything: words around the links go into the nearest plain text of the sentence.
+    function fit(l, list) {
+      var put = l.map(function () { return ''; }), p = 0, n = l.length - 1;
+      var base = l.map(function (x) { return x.par; }).find(function (q) { return l.every(function (x) { return q === x.par || q.contains(x.par); }); }) || null;
+      list.forEach(function (g, k) {
+        var lim = n, i = l.indexOf(g.x), par = i < 0 ? base : l[i].par, at = -1, j;
+        if (i >= 0 && l[i].set) { if (g.sp && i && !l[i - 1].set) put[i - 1] += g.sp; if (i >= p) p = i + 1; return; }
+        for (j = k + 1; j < list.length; j++) { var h = l.indexOf(list[j].x); if (h >= p && h !== i && l[h].par !== base) lim = Math.min(lim, h); }
+        if (i >= p && i <= lim) at = i;
+        else if (par) for (j = p; j <= lim && at < 0; j++) if (l[j].par === par && !l[j].set) at = j;
+        if (at < 0) at = i < 0 ? Math.min(p, n) : i;
+        put[at] += g.sp + g.w; if (at > p) p = at;
+      });
+      return put;
+    }
+    // Arabic, Hebrew… read from right to left: the paragraph turns with its words.
+    function turn(n) {
+      var el = n.nodeType === 1 ? n : n.parentNode, st;
+      while (el && el.nodeType === 1 && inline(el)) el = el.parentNode;
+      if (!el || el.nodeType !== 1 || el === D.body) return;
+      st = W.getComputedStyle(el); if (st.direction === (rtl ? 'rtl' : 'ltr')) return;
+      if (st.display === 'list-item' && el.parentNode.nodeType === 1) el = el.parentNode;
+      if (!turned.has(el)) turned.set(el, el.getAttribute('dir'));
+      el.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+    }
+    function put(u, s) {
+      if (u.title) { if (D.title === u.s) { name = { o: u.s, t: plain(s) }; D.title = name.t; } return; }
+      if (u.attr) { if (u.el[u.attr] === u.s) { var b = boxes.get(u.el); boxes.set(u.el, { a: u.attr, o: b ? b.o : u.s, t: plain(s) }); u.el[u.attr] = plain(s); } return; }
+      var l = u.nodes, n = l.length - 1, list = pieces(l, s), first = /^\s*/.exec(l[0].s)[0], last = /\s*$/.exec(l[n].s)[0], todo = null;
+      if (!list.length) return;
+      if (rtl || W.getComputedStyle(D.body).direction === 'rtl') turn(l[0].n);
+      if (!n) { if (l[0].n.data === l[0].s) write(l[0].n, first + list.map(function (g) { return g.sp + g.w; }).join('') + last); return; }
+      list[0].w = first + list[0].w; list[list.length - 1].w += last;
+      if (l.every(function (x) { return x.n.isConnected && (x.set || x.n.data === x.s); })) {
+        for (var base = l[0].n.parentNode; base && !l.every(function (x) { return base.contains(x.n); });) base = base.parentNode;
+        todo = base && lay(base, l, u.blank, list);
+      }
+      if (todo) { todo.forEach(function (f) { f(); }); return; }
+      fit(l, list).forEach(function (w, i) { var x = l[i]; if (!x.set && x.n.data === x.s) write(x.n, w); });        // (otherwise the page wrote something else meanwhile)
+    }
+    function back() {
+      order.forEach(function (l, base) {
+        Array.from(base.childNodes).forEach(function (n) { var k = mine.get(n); if (k && k.made) n.remove(); });
+        for (var i = l.length - 1, end = null; i >= 0; i--) if (l[i].parentNode === base) { if (l[i].nextSibling !== end) base.insertBefore(l[i], end); end = l[i]; }
+      });
+      order.clear();
+      [D].concat(roots).forEach(function (r) {
+        var w = D.createTreeWalker(r, 4), n;
+        while ((n = w.nextNode())) { var k = mine.get(n); if (k) { if (n.data === k.t) n.data = k.o; mine.delete(n); } }
+        r.querySelectorAll('input,textarea').forEach(function (el) { var b = boxes.get(el); if (b) { if (el[b.a] === b.t) el[b.a] = b.o; boxes.delete(el); } });
+      });
+      turned.forEach(function (d, el) { if (d === null) el.removeAttribute('dir'); else el.setAttribute('dir', d); }); turned.clear();
+      if (name && D.title === name.t) D.title = name.o;
+      if (lang !== null) { if (lang) D.documentElement.lang = lang; else D.documentElement.removeAttribute('lang'); }
+      name = lang = null;
+    }
+    function begin() {
+      if (!on) return;
+      if (!D.body) { D.addEventListener('DOMContentLoaded', begin, { once: true }); return; }
+      if (!ob) ob = new W.MutationObserver(changed);
+      see(D.documentElement);
+      lang = D.documentElement.lang || ''; D.documentElement.lang = to; rtl = /^(ar|he|fa|ur|yi|ps|sd|ug|dv|ckb)/.test(to);
+      if (top && LETTER.test(D.title)) wait.push({ title: true, s: D.title });
+      cur = null; walk(D.body); shut(); soon(0);
+    }
+    W.addEventListener('scroll', function () { if (on && wait.length) soon(150); }, { capture: true, passive: true });
+    return function (d) {
+      if (d.run === 'start') {
+        if (on && to === d.to) return;
+        if (to) { if (ob) ob.disconnect(); back(); }
+        to = d.to; top = !!d.top; on = true; wait = []; asked.clear(); out = hid = 0; begin();
+      } else if (d.run === 'stop') { on = false; to = ''; if (ob) { ob.disconnect(); ob = null; } dirty.clear(); back(); roots = []; }
+      else if (on && d.run === 'put') {
+        var had = false;
+        if (ob) changed(ob.takeRecords());
+        d.list.forEach(function (x) { var u = asked.get(x[0]); if (!u) return; had = true; asked.delete(x[0]); if (typeof x[1] === 'string') put(u, x[1]); });
+        if (ob) ob.takeRecords();                    // (what was just written here)
+        if (had) { out = Math.max(0, out - 1); if (wait.length) soon(0); }
+      } else if (d.run === 'fail') { on = false; to = ''; }
+    };
+  }
+  /* spTab:end */
+  var spTab = spTabFor(window, false, false), tabIs = null, spWords = null, wordsNow = null;
+  // The right-click menu, spelling and printing, and translating. Until index.html says so, the browser's own menu opens.
+  var spMenu = spMenuFor(window, function (m) { m.type = 'simple-proxy:menu'; tell(m, act); }, unwrap);
+  function act(d) {
+    if (d.what === 'print') { window.print(); return; }
+    Promise.resolve().then(function () { return spMenu(d); }).then(function (v) { if (d.tid) tell({ type: 'simple-proxy:menu', tid: d.tid, v: v }); },
+      function (e) { if (d.tid) tell({ type: 'simple-proxy:menu', tid: d.tid, err: String(e && e.message || e) }); });
+  }
+  function inside(what) {
+    for (var i = 0, v = ''; !v && i < window.frames.length && i < 30; i++) try { v = what(window.frames[i].__simpleProxy) || ''; } catch (e) {}
+    return v;
+  }
+  window.__simpleProxy.busy = function () { return spTab.busy() || inside(function (x) { return x.busy(); }); };
+  window.__simpleProxy.tab = function (d) {
+    tabIs = d; spTab.mute(!!d.mute); spTab.away(!!d.away);
+    spMenu({ what: 'set', on: !!d.menu, spell: d.spell !== false }); if (Array.isArray(d.keys)) appKeys = d.keys.map(String);
+    inside(function (x) { x.tab(d); });
+  };
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (e.source !== window.parent || window.parent === window || !d) return;
+    if (d.type === 'simple-proxy:rest') window.parent.postMessage({ type: 'simple-proxy:rest', id: d.id, v: window.__simpleProxy.busy() }, '*');
+    if (d.type === 'simple-proxy:tab') window.__simpleProxy.tab(d);
+    if (d.type === 'simple-proxy:do') (d.what === 'print' ? act : acting || act)(d);
+    if (d.type === 'simple-proxy:words') window.__simpleProxy.words(d);
+  });
+  window.__simpleProxy.words = function (d) {
+    wordsNow = d.run === 'start' ? d : d.run === 'stop' ? null : wordsNow;
+    if (!spWords) spWords = spWordsFor(window, function (m) { m.type = 'simple-proxy:words'; tell(m); });
+    spWords(outer ? Object.assign({}, d, { top: false }) : d);
+    inside(function (x) { x.words(d); });
+  };
+  // The same for a frame that loads later.
+  window.addEventListener('load', function (e) { if (tabIs && e.target && e.target.tagName === 'IFRAME') inside(function (x) { x.tab(tabIs); if (wordsNow) x.words(wordsNow); }); }, true);
 
   // Dark websites, asked for by index.html (or by the page around this one).
   /* spDark:start (copied from src/app.html by tools/build.js) */

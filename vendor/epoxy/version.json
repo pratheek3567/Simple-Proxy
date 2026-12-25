@@ -1,0 +1,1 @@
+{ "version": "2.1.20-1+sp1", "source": "https://github.com/MercuryWorkshop/epoxy-tls/tree/9cde724aea1a0f5e46b1c962b3d19ca1389af074", "changes": "build/epoxy.patch, and a line at the end of build/build.sh" }

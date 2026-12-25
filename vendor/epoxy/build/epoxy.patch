@@ -1,0 +1,260 @@
+diff --git a/client/src/lib.rs b/client/src/lib.rs
+index 4f49e1c..434e33b 100644
+--- a/client/src/lib.rs
++++ b/client/src/lib.rs
+@@ -159,6 +159,8 @@ pub enum EpoxyError {
+ 	InvalidRequestBody,
+ 	#[error("Invalid request")]
+ 	InvalidRequest,
++	#[error("Stopped")]
++	Stopped,
+ 	#[error("Invalid payload")]
+ 	InvalidPayload,
+ 	#[error("Failed to construct response headers object")]
+@@ -444,7 +446,8 @@ impl EpoxyClient {
+ 		builder
+ 			.http09_responses(true)
+ 			.http1_title_case_headers(options.title_case_headers)
+-			.http1_max_headers(options.header_limit);
++			.http1_max_headers(options.header_limit)
++			.pool_max_idle_per_host(8);
+ 
+ 		#[cfg(feature = "full")]
+ 		builder.http2_max_concurrent_reset_streams(10); // set back to default, on wasm it is 0
+@@ -577,10 +580,31 @@ impl EpoxyClient {
+ 		}
+ 	}
+ 
++	/// `options.stop`: a promise; when it resolves before the response is there, the request
++	/// is dropped and its connection closed.
+ 	pub async fn fetch(
+ 		&self,
+ 		url: EpoxyUrlInput,
+ 		options: Object,
++	) -> Result<web_sys::Response, EpoxyError> {
++		let stop = object_get(&options, "stop").dyn_into::<Promise>().ok();
++		let work = Box::pin(self.fetch_inner(url, options));
++		match stop {
++			Some(stop) => {
++				let stop = wasm_bindgen_futures::JsFuture::from(stop);
++				match futures_util::future::select(work, stop).await {
++					futures_util::future::Either::Left((res, _)) => res,
++					futures_util::future::Either::Right(_) => Err(EpoxyError::Stopped),
++				}
++			}
++			None => work.await,
++		}
++	}
++
++	async fn fetch_inner(
++		&self,
++		url: EpoxyUrlInput,
++		options: Object,
+ 	) -> Result<web_sys::Response, EpoxyError> {
+ 		let url: Uri = url.try_into()?;
+ 		// only valid `Scheme`s are HTTP and HTTPS, which are the ones we support
+diff --git a/wisp/src/locked_sink.rs b/wisp/src/locked_sink.rs
+index f028f93..46e60b9 100644
+--- a/wisp/src/locked_sink.rs
++++ b/wisp/src/locked_sink.rs
+@@ -157,6 +157,17 @@ impl<S: Sink<I>, I> SinkState<S, I> {
+ 	pub fn remove(&self, key: usize) {
+ 		self.lock_waiters().remove(key);
+ 	}
++
++	/// a waiter that goes away may have been the one that was woken: wake the next one
++	pub fn pass_on(&self) {
++		let mut waiters = self.lock_waiters();
++		if !self.locked.load(Ordering::Acquire) {
++			if let Some(next) = waiters.get_next() {
++				drop(waiters);
++				next.wake();
++			}
++		}
++	}
+ }
+ 
+ pub(crate) struct LockedSink<S: Sink<I>, I> {
+@@ -179,6 +190,10 @@ impl<S: Sink<I>, I> Clone for LockedSink<S, I> {
+ 
+ impl<S: Sink<I>, I> Drop for LockedSink<S, I> {
+ 	fn drop(&mut self) {
++		if let Some(pos) = self.pos.take() {
++			self.inner.remove(pos);
++			self.inner.pass_on();
++		}
+ 		self.unlock();
+ 	}
+ }
+diff --git a/wisp/src/mux/inner.rs b/wisp/src/mux/inner.rs
+index 428104d..5ffe153 100644
+--- a/wisp/src/mux/inner.rs
++++ b/wisp/src/mux/inner.rs
+@@ -306,7 +306,17 @@ impl<R: TransportRead, W: TransportWrite, M: MultiplexorActor<W>> MuxInner<R, W,
+ 						Ok(stream)
+ 					}
+ 					.await;
+-					let _ = channel.send(ret);
++					if let Err(Ok(stream)) = channel.send(ret) {
++						// nobody is waiting for it anymore
++						let (tx, _rx) = oneshot::channel();
++						let _ = self.actor_tx.try_send(WsEvent::Close(
++							stream.get_stream_id(),
++							ClosePacket {
++								reason: CloseReason::Unknown,
++							},
++							tx,
++						));
++					}
+ 				}
+ 				WsEvent::Close(id, close, channel) => {
+ 					if let Some(stream) = self.streams.remove(&id) {
+diff --git a/wisp/src/stream/compat.rs b/wisp/src/stream/compat.rs
+index eb9e9d9..99a3360 100644
+--- a/wisp/src/stream/compat.rs
++++ b/wisp/src/stream/compat.rs
+@@ -7,7 +7,7 @@ use std::{
+ 
+ use futures::{
+ 	channel::oneshot, stream::IntoAsyncRead, AsyncBufRead, AsyncRead, AsyncWrite, FutureExt,
+-	SinkExt, Stream, StreamExt, TryStreamExt,
++	Stream, StreamExt, TryStreamExt,
+ };
+ use pin_project::pin_project;
+ 
+@@ -95,6 +95,7 @@ pub struct MuxStreamAsyncWrite<W: TransportWrite> {
+ 	info: Arc<StreamInfo>,
+ 
+ 	oneshot: Option<oneshot::Receiver<Result<(), WispError>>>,
++	closed: bool,
+ }
+ 
+ impl<W: TransportWrite> MuxStreamAsyncWrite<W> {
+@@ -105,6 +106,7 @@ impl<W: TransportWrite> MuxStreamAsyncWrite<W> {
+ 			info: inner.info,
+ 
+ 			oneshot: None,
++			closed: false,
+ 		}
+ 	}
+ 
+@@ -141,22 +143,14 @@ impl<W: TransportWrite> AsyncWrite for MuxStreamAsyncWrite<W> {
+ 	}
+ 
+ 	fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+-		if let Some(oneshot) = &mut self.oneshot {
+-			let ret = ready!(oneshot.poll_unpin(cx));
+-			self.oneshot.take();
+-			Poll::Ready(
+-				ret.map_err(|_| io::Error::other(WispError::MuxMessageFailedToSend))?
+-					.map_err(io::Error::other),
+-			)
+-		} else {
++		if self.closed {
++			return Poll::Ready(Ok(()));
++		}
++		if self.oneshot.is_none() {
+ 			ready!(self.as_mut().poll_flush(cx))?;
+ 
+-			ready!(self.inner.poll_ready_unpin(cx))
+-				.map_err(|_| io::Error::other(WispError::MuxMessageFailedToSend))?;
+-
++			// the channel to the multiplexor is unbounded, so this never waits
+ 			let (tx, rx) = oneshot::channel();
+-			self.oneshot = Some(rx);
+-
+ 			let pkt = WsEvent::Close(
+ 				self.info.id,
+ 				ClosePacket {
+@@ -164,12 +158,39 @@ impl<W: TransportWrite> AsyncWrite for MuxStreamAsyncWrite<W> {
+ 				},
+ 				tx,
+ 			);
+-
++			self.closed = true;
+ 			self.inner
+-				.start_send_unpin(pkt)
++				.sender()
++				.try_send(pkt)
+ 				.map_err(|_| io::Error::other(WispError::MuxMessageFailedToSend))?;
++			self.closed = false;
++			self.oneshot = Some(rx);
++		}
++		if let Some(oneshot) = &mut self.oneshot {
++			let ret = ready!(oneshot.poll_unpin(cx));
++			self.oneshot.take();
++			self.closed = true;
++			return Poll::Ready(
++				ret.map_err(|_| io::Error::other(WispError::MuxMessageFailedToSend))?
++					.map_err(io::Error::other),
++			);
++		}
++		Poll::Ready(Ok(()))
++	}
++}
+ 
+-			Poll::Pending
++/// a connection that is dropped without being closed is closed too
++impl<W: TransportWrite> Drop for MuxStreamAsyncWrite<W> {
++	fn drop(&mut self) {
++		if !self.closed && self.oneshot.is_none() {
++			let (tx, _rx) = oneshot::channel();
++			let _ = self.inner.sender().try_send(WsEvent::Close(
++				self.info.id,
++				ClosePacket {
++					reason: CloseReason::Unknown,
++				},
++				tx,
++			));
+ 		}
+ 	}
+ }
+diff --git a/wisp/src/stream/mod.rs b/wisp/src/stream/mod.rs
+index 51d498c..aa337e2 100644
+--- a/wisp/src/stream/mod.rs
++++ b/wisp/src/stream/mod.rs
+@@ -255,19 +255,11 @@ impl<W: TransportWrite> Sink<Payload> for MuxStreamWrite<W> {
+ 	}
+ 
+ 	fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+-		if let Some(oneshot) = &mut self.oneshot {
+-			let ret = ready!(oneshot.poll_unpin(cx));
+-			self.oneshot.take();
+-			Poll::Ready(ret.map_err(|_| WispError::MuxMessageFailedToSend)?)
+-		} else {
++		if self.oneshot.is_none() {
+ 			ready!(self.as_mut().poll_flush(cx))?;
+ 
+-			ready!(self.inner.poll_ready_unpin(cx))
+-				.map_err(|_| WispError::MuxMessageFailedToSend)?;
+-
++			// the channel to the multiplexor is unbounded, so this never waits
+ 			let (tx, rx) = oneshot::channel();
+-			self.oneshot = Some(rx);
+-
+ 			let pkt = WsEvent::Close(
+ 				self.info.id,
+ 				ClosePacket {
+@@ -275,13 +267,18 @@ impl<W: TransportWrite> Sink<Payload> for MuxStreamWrite<W> {
+ 				},
+ 				tx,
+ 			);
+-
+ 			self.inner
+-				.start_send_unpin(pkt)
++				.sender()
++				.try_send(pkt)
+ 				.map_err(|_| WispError::MuxMessageFailedToSend)?;
+-
+-			Poll::Pending
++			self.oneshot = Some(rx);
++		}
++		if let Some(oneshot) = &mut self.oneshot {
++			let ret = ready!(oneshot.poll_unpin(cx));
++			self.oneshot.take();
++			return Poll::Ready(ret.map_err(|_| WispError::MuxMessageFailedToSend)?);
+ 		}
++		Poll::Ready(Ok(()))
+ 	}
+ }
+ 
