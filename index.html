@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"eced3f9ad2d4","date":"2026-12-25","time":"2026-12-25T18:38Z"});
+})('', {"id":"4689fe559902","date":"2026-12-25","time":"2026-12-25T18:49Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -4939,7 +4939,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"eced3f9ad2d4","date":"2026-12-25","time":"2026-12-25T18:38Z"};
+  var BUILD = {"id":"4689fe559902","date":"2026-12-25","time":"2026-12-25T18:49Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -10845,7 +10845,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var r = await Promise.race([p, gaveUp(req.search ? 7000 : 9000)]);
     if (r || my !== t.navId) return r;
     var eng = engineFor(req.url), c = relayConn(eng);
-    var quick = autoOn && !t.byForm && !req.search && !autoGave(t, req.url) && t.patient !== req.url;
+    var quick = autoOn && HERE_APP === 'sp' && !t.byForm && !req.search && !autoGave(t, req.url) && t.patient !== req.url;
     if (oneRelay() && !(t.auto && t.auto.fix.relay) && (!c || !c.connected || (c.lastRx || 0) < started + 500)) {
       // Nothing at all came back: the connection is dead. Ask again on a new one.
       if (usingBackup()) nextBackup();
@@ -10942,8 +10942,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         // A site that blocks the relay's address (many block hosting companies' addresses):
         // try another relay, up to twice. Robot checks aren't this: another relay won't help them.
         if (relayBlockedUs(r, html)) {
-          if (!autoOn && (req.relayTry || 0) < 2 && await otherRelay(finalUrl)) {
-
+          if (!(autoOn && HERE_APP === 'sp') && (req.relayTry || 0) < 2 && await otherRelay(finalUrl)) {
             if (DEBUG) console.log('[simple-proxy] ' + hostOf(finalUrl) + ' blocks this relay; trying another');
             if (my === t.navId) go(t, Object.assign({}, req, { relayTry: (req.relayTry || 0) + 1 }), false, t.how);
             return;
