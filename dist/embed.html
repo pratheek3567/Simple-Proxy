@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;bca8329184d8&quot;,&quot;date&quot;:&quot;2026-12-25&quot;,&quot;time&quot;:&quot;2026-12-25T07:43Z&quot;});
+})('', {&quot;id&quot;:&quot;b5e47a20d166&quot;,&quot;date&quot;:&quot;2026-12-25&quot;,&quot;time&quot;:&quot;2026-12-25T18:23Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -1033,6 +1033,8 @@ var spNewer = (function (APP, MINE) {
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Keep background tabs loaded&lt;/b&gt;&lt;span&gt;Going back to a tab is instant. Off: a tab you leave is unloaded after a few seconds to save memory, and comes back at the same place. Pinned tabs, tabs that play sound and tabs you typed something in stay loaded.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;tabCacheToggle&quot; aria-label=&quot;Keep background tabs loaded&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Hidden parts of sites&lt;/b&gt;&lt;span id=&quot;partsList&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Fix sites by itself&lt;/b&gt;&lt;span&gt;When a site doesn't open, other settings are tried until it does. Only for that site, and only until you leave it.&lt;/span&gt;&lt;/div&gt;
+              &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;autoFixToggle&quot; aria-label=&quot;Fix sites by itself&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Fixed sites&lt;/b&gt;&lt;span id=&quot;fixedList&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Ad blocking paused on&lt;/b&gt;&lt;span id=&quot;adPausedList&quot;&gt;No sites. Right-click a tab to pause ad blocking on its site.&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
           &lt;/div&gt;
@@ -4937,7 +4939,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;bca8329184d8&quot;,&quot;date&quot;:&quot;2026-12-25&quot;,&quot;time&quot;:&quot;2026-12-25T07:43Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;b5e47a20d166&quot;,&quot;date&quot;:&quot;2026-12-25&quot;,&quot;time&quot;:&quot;2026-12-25T18:23Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -5329,7 +5331,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var hostEngine = {}, hostBad = {};         // sites that only loaded with the other engine, or with neither
   function mainEngine() { return vpn.on ? 'openssl' : transport; }
   // page: the page that asks. A site fixed with &quot;Fix this site&quot; keeps the engine that worked, for all its files.
-  function engineFor(url, page) { return vpn.on ? 'openssl' : hostEngine[hostOf(url)] || fixedEngine(page || url) || transport; }
+  function engineFor(url, page) { return vpn.on ? 'openssl' : autoEngine(page || url) || hostEngine[hostOf(url)] || fixedEngine(page || url) || transport; }
   function fixedEngine(u) { var f = typeof siteFix === 'object' &amp;&amp; fixOf(u), e = f &amp;&amp; f.eng; return e &amp;&amp; hasEngine(e) ? e : ''; }
   // Is it here to be used straight away (not one that has to come from the server first)?
   function engineHere(n) { return hasEngine(n) &amp;&amp; (typeof ENGINE_DATA[n] === 'string' || !!engineReady[n]); }
@@ -6337,7 +6339,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var adPaused = (function () { try { var a = JSON.parse(load('simpleProxyCurl.adPause') || '[]'); return Array.isArray(a) ? a.slice(0, 200).map(function (x) { return String(x).replace(/^www\./, ''); }) : []; } catch (e) { return []; } })();
   function adSite(u) { return /^https?:/i.test(u || '') ? hostOf(u).replace(/^www\./, '') : ''; }
   function adsPausedOn(u) { var h = adSite(u); return !!h &amp;&amp; adPaused.indexOf(h) &gt;= 0; }
-  function adsPausedHere() { var t = typeof active === 'function' ? active() : null; return !!(t &amp;&amp; adsPausedOn(t.url)); }
+  function adsPausedHere() { var t = typeof active === 'function' ? active() : null; return !!(t &amp;&amp; (adsPausedOn(t.url) || (t.auto &amp;&amp; t.auto.fix.ads &amp;&amp; autoSite(t.url) === t.auto.site))); }
   function drawAdPaused() {
     var el = document.getElementById('adPausedList'); if (!el) return;
     el.textContent = '';
@@ -8492,7 +8494,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // how far each was scrolled, and what its sites keep for this tab only (sessionStorage).
   function tabCopy(t) {
     var p = t.parked;
-    return { url: t.pending || t.url || (p &amp;&amp; p.url) || '', title: t.title || (p &amp;&amp; p.title) || '', mode: t.mode, exp: t.exp || null, pin: t.pin, g: t.g, muted: !!t.muted, at: tabs.indexOf(t), pos: t.pos,
+    return { url: t.pending || t.url || (p &amp;&amp; p.url) || '', title: t.title || (p &amp;&amp; p.title) || '', mode: t.auto ? t.auto.home.mode : t.mode, exp: (t.auto ? t.auto.home.exp : t.exp) || null, pin: t.pin, g: t.g, muted: !!t.muted, at: tabs.indexOf(t), pos: t.pos,
       session: t.session ? JSON.parse(JSON.stringify(t.session)) : null,
       hist: t.hist.map(function (e) { return { url: e.url, referrer: e.referrer, policy: e.policy, st: e.st, at: e.at, page: e.page, nk: e.nk, ni: e.ni, ns: e.ns }; }) };
   }
@@ -9091,6 +9093,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function closeTab(t) {
     var i = tabs.indexOf(t);
     if (i &lt; 0) return;
+    autoLeave(t, '');
     t.navId++;
     closeReader(t);
     tellOpener(t, { do: 'closed' });
@@ -9125,7 +9128,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (!/^https?:\/\//i.test(u || '') || list.length &gt;= 30 || (onlyPinned &amp;&amp; !x.pin)) return;
       if (x.id === activeId) out.at = list.length;
       at[x.id] = list.length;
-      var o = { u: u, t: (x.title || (x.parked &amp;&amp; x.parked.title) || '').slice(0, 120), m: wayOf(x) };
+      var o = { u: u, t: (x.title || (x.parked &amp;&amp; x.parked.title) || '').slice(0, 120), m: x.auto ? wayOf(x.auto.home) : wayOf(x) };
       if (x.pin) o.p = 1;
       if (x.g) o.g = x.g;
       if (x.hist.length &gt; 1) { var from = Math.max(0, x.pos - 9); o.h = x.hist.slice(from, x.pos + 6).map(function (e) { return e.url.slice(0, 2000); }); o.i = x.pos - from; }
@@ -9354,6 +9357,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     placeYou();
     if (typeof findReset === 'function') findReset();
     var t = active();
+    if (t &amp;&amp; t.said) { var said = t.said; t.said = null; if (said.nav === t.navId) setTimeout(function () { autoSay(t, said); }); }
     saveTabsSoon();
     tabs.forEach(function (x) {
       if (x.frame &amp;&amp; x.zoomFor !== siteOf(x.url)) { x.zoomFor = siteOf(x.url); applyZoom(x); }
@@ -9855,6 +9859,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (blk) { toast(blk); try { noteTried(new URL(url).hostname.replace(/^www\./, '')); } catch (e) {} return; }
     closeSettings();
     var t = active(), was = t.fixed;
+    t.gaveUp = null;
+    if (autoLeave(t, t.frame ? url : '')) was = '';
     if (!t.frame || (was &amp;&amp; was !== partSite(url))) {                  // from the home screen: use the chosen mode (or engine)
       t.fixed = '';
       t.exp = expEngine &amp;&amp; server &amp;&amp; !limitOff('exp') ? expEngine : null;
@@ -9870,6 +9876,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
 
   // The same for a tab that isn't the active one (the other half of a split view). from: the page with the link.
   function openInTab(t, url, from) {
+    autoLeave(t, url);
     fixedWay(t, url);
     frameFor(t);
     if (t.mode === 'server') openServer(t, url); else go(t, { url: url, referrer: from || '' }, true);
@@ -9933,6 +9940,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       render();
       return;
     }
+    if (force) t.gaveUp = null;
+    if (autoLeave(t, entry.url)) frameFor(t);
     if (t.mode === 'server') {
       t.expect = entry.url;
       t.url = entry.url;
@@ -9995,6 +10004,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (my !== t.navId || t.frame !== f || t.heardNav === my) return;
         if (!again) { again = true; f.addEventListener('load', check); f.src = server + next; return; }
         f.removeEventListener('load', check);
+        if (autoFailed(t, 'Full mode didn\u2019t open here')) return;
         fullBlockedFor = { t: t, url: url };
         $('fullBlocked').hidden = false;
       }, 3500);
@@ -10027,7 +10037,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var tryFor = null;
   function hideTry() { tryFor = null; $('tryBar').hidden = true; }
   function wayOf(t) { return t.exp ? t.exp : t.mode === 'server' ? 'server' : 'curl'; }
-  function offerOthers(t, url, failed, why) {
+  // ask: nothing is tried by itself (the browser or a setting here stopped it, not the site).
+  function offerOthers(t, url, failed, why, ask) {
+    if (t &amp;&amp; url &amp;&amp; ((ask ? autoFailed(t, why) : autoTry(t, url, why, 'net')) || autoGave(t, url))) return;
     if (!t || !url || !/^https?:\/\//i.test(url) || t.id !== activeId) return;
     var ways = WAYS.filter(function (w) {
       if (w[0] === failed) return false;
@@ -10079,6 +10091,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (!t || !isHttp(t.url)) { toast('Open the site first.'); return; }
     leaveOverlays(); if (settingsOpen) closeSettings();
     if (partsNow) endParts();
+    autoLeave(t, '');
     var h = partSite(t.url), had = siteFix[h];
     if (fixing) endFix(false);
     delete siteFix[h];
@@ -10144,9 +10157,151 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   setTimeout(drawFixes);
 
+  /* ------------------------------------------------- sites that fix themselves */
+  // A site that doesn't open is tried with other settings, one after the other. What works is kept
+  // for that site in that tab until it goes somewhere else; your own settings never change.
+  // t.auto: { site, url, home: how the tab was, fix: what's different now, on: still trying }
+  var KEY_AUTO = 'simpleProxyCurl.autoFix', autoOn = load(KEY_AUTO) !== '0';
+  var EMPTY_WHY = 'It sent an empty page. Usually the site is checking for robots, or it blocks the relay\u2019s address';
+  function autoSite(u) { return isHttp(u) ? siteName(hostOf(u)) : ''; }
+  function autoName(t) { return hostOf(t.auto.url).replace(/^www\./, ''); }
+  function autoEngine(u) {
+    for (var i = 0; i &lt; tabs.length; i++) { var a = tabs[i].auto; if (a &amp;&amp; a.fix.eng &amp;&amp; autoSite(u) === a.site) return a.fix.eng; }
+    return '';
+  }
+  function autoHold(t, url) {
+    if (!t.auto) t.auto = { site: autoSite(url), url: url, home: { mode: t.mode, exp: t.exp || null }, fix: {}, on: false, run: 0 };
+    return t.auto;
+  }
+  // Forgets what was different, without touching how the tab is opened now.
+  function autoDrop(t) {
+    var a = t.auto; if (!a) return;
+    t.auto = null; a.run++;
+    if (a.on &amp;&amp; tryFor &amp;&amp; tryFor.t === t) hideTry();
+    if (a.relay &amp;&amp; backupUntil &amp;&amp; !tabs.some(function (x) { return x.auto &amp;&amp; x.auto.relay; })) { backupUntil = 0; refreshing = null; refreshTicket().catch(function () {}); }
+  }
+  // Sign-in pages of another address belong to the site that sent you there.
+  var SIGN_IN = /^https:\/\/([\w-]+\.)*(accounts?|login|signin|auth|sso|idp?)\./i;
+  // The tab goes to url ('': away). On another site it's opened your way again: true when that's a different way.
+  function autoLeave(t, url) {
+    var a = t.auto; if (url &amp;&amp; t.gaveUp &amp;&amp; t.gaveUp.site !== autoSite(url)) t.gaveUp = null;
+    if (!a || (url &amp;&amp; (autoSite(url) === a.site || (!a.on &amp;&amp; SIGN_IN.test(url))))) return false;
+    var other = t.mode !== a.home.mode || (t.exp || null) !== a.home.exp;
+    autoDrop(t);
+    t.mode = a.home.mode; t.exp = a.home.exp;
+    return other;
+  }
+  function autoGave(t, url) { return !!t.gaveUp &amp;&amp; t.gaveUp.site === autoSite(url); }
+  // While trying: this one didn't work either.
+  function autoFailed(t, why) { if (!t.auto || !t.auto.on) return false; t.auto.failed = String(why || 'It didn\u2019t load'); return true; }
+  // The site's own error page (not a robot check: nothing here gets past those).
+  function siteBroke(r, html) {
+    return r.status &gt;= 500 &amp;&amp; !r.headers.get('cf-mitigated') &amp;&amp; html.length &lt; 150000 &amp;&amp; !/challenge-platform|cf-chl|cf_chl|g-recaptcha|h-captcha|hcaptcha\.com|recaptcha\/api|turnstile/i.test(html.slice(0, 80000));
+  }
+  function autoSteps(t, kind) {
+    var l = [], now = wayOf(t), both = hasEngine('epoxy') &amp;&amp; hasEngine('openssl') &amp;&amp; !vpn.on &amp;&amp; netWay !== 'bare';
+    if (now === 'curl') {
+      if (kind === 'empty' &amp;&amp; adblockOn &amp;&amp; !(LIMITS &amp;&amp; LIMITS.adblock) &amp;&amp; !adsPausedOn(t.url)) l.push(['ads', 'without the ad blocker']);
+      if (both &amp;&amp; kind !== 'page') l.push(['eng', 'with the other transport']);
+      if (kind === 'net' &amp;&amp; !relayCustom &amp;&amp; !vpn.on &amp;&amp; !oneRelay()) l.push(['relay', 'through another relay']);
+    } else if (!(LIMITS &amp;&amp; LIMITS.private === false)) l.push(['curl', 'in Private mode']);
+    // Not with a VPN (these don't go through it), and not in game mode (every tab would load again).
+    if (server &amp;&amp; !serverDown &amp;&amp; !vpn.on &amp;&amp; !COI_ON) {
+      if (now !== 'server' &amp;&amp; !(LIMITS &amp;&amp; LIMITS.full === false)) l.push(['server', 'in Full mode']);
+      if (now !== 'uv' &amp;&amp; !limitOff('exp')) l.push(['uv', 'with Ultraviolet']);
+    }
+    return l;
+  }
+  // A page didn't load. True: it's being tried another way, so there's nothing to show yet.
+  function autoTry(t, url, why, kind) {
+    if (autoFailed(t, why)) return true;
+    if (HERE_APP !== 'sp' || !autoOn || fixing || !isHttp(url) || t.byForm || !t.frame || autoGave(t, url) || knownNote(url)) return false;
+    // A link inside a page of the other modes: the address isn't known for sure, so you're asked instead.
+    if (t.mode === 'server' &amp;&amp; t.okNav === t.navId) return false;
+    autoLeave(t, url);
+    var a = autoHold(t, url);
+    a.url = url; a.kind = kind; a.why = String(why || 'It didn\u2019t load').replace(/[\s.]+$/, ''); a.at = -1; a.on = true; a.fix = {}; a.tried = 0;
+    a.eng = hostEngine[hostOf(url)] || fixedEngine(url) || transport;
+    a.steps = navigator.onLine === false ? [] : autoSteps(t, kind);
+    // What worked here before goes first.
+    a.steps.sort(function (x, y) { return (y[0] === autoWon[a.site]) - (x[0] === autoWon[a.site]); });
+    autoNext(t, a);
+    return true;
+  }
+  function autoOpen(t, url, way) {
+    var cur = t.hist[t.pos], same = !!cur &amp;&amp; cur.url === url;      // no extra steps for the Back button
+    t.transport = ''; t.mode = way === 'curl' ? 'curl' : 'server'; t.exp = way === 'curl' || way === 'server' ? null : way;
+    frameFor(t); render();
+    if (way === 'curl') go(t, same ? cur : { url: url }, !same);
+    else if (t.exp &amp;&amp; same) openExp(t, url);
+    else openServer(t, url);
+  }
+  async function autoNext(t, a) {
+    var my = ++a.run, s, way, i, quiet = 0;
+    var gone = function () { return t.auto !== a || a.run !== my || tabs.indexOf(t) &lt; 0; };
+    a.at++; a.failed = ''; a.fix = {};
+    s = a.steps[a.at];
+    if (!s) return autoGiveUp(t, a);
+    if (t.id === activeId) showNote(t, autoName(t) + ' didn\u2019t open. Trying it ' + s[1] + '\u2026', 'Only for this site. Your settings stay as they are.', [['Stop', function () { if (!gone()) autoGiveUp(t, a); }]]);
+    if (s[0] === 'relay' &amp;&amp; !(await otherRelay(a.url))) { if (!gone()) autoNext(t, a); return; }
+    if (gone()) return;
+    a.tried++;
+    if (s[0] === 'ads') a.fix.ads = 1;
+    if (s[0] === 'eng') a.fix.eng = a.eng === 'epoxy' ? 'openssl' : 'epoxy';
+    way = s[0] === 'server' || s[0] === 'uv' || s[0] === 'curl' ? s[0] : wayOf(a.home);
+    autoOpen(t, a.url, way);
+    for (i = 0; i &lt; 120; i++) {
+      await sleep(250);
+      if (gone()) return;
+      if (!t.frame) { a.on = false; hideTry(); return; }      // gone to Home
+      if (a.failed) break;
+      if (way === 'curl') {
+        if (t.loading) continue;
+        if (t.sorry === t.navId) break;
+        if (!t.doc) return autoWorks(t, a, s);
+        var empty = await runInPage(t, spLooksEmpty, null, 3000).catch(function () { return null; });
+        if (gone()) return;
+        if (a.failed) break;
+        if (empty === false) return autoWorks(t, a, s);
+        if (++quiet &gt; 20) break;
+      } else if (t.okNav === t.navId) {
+        if (/^(403|429|451|5\d\d)$/.test(t.saw.st)) break;
+        if (t.saw.has) return autoWorks(t, a, s);
+        if (++quiet &gt; 40) break;
+      }
+    }
+    autoNext(t, a);
+  }
+  var autoWon = {};      // site: the step that opened it, until this file is closed
+  function autoWorks(t, a, s) {
+    a.on = false; autoWon[a.site] = s[0];
+    if (tryFor &amp;&amp; tryFor.t === t) hideTry();
+    if (t.id === activeId) toast(autoName(t) + ' opened ' + s[1] + '. Other sites keep your settings.');
+  }
+  // Nothing worked: your own settings again, and why.
+  function autoGiveUp(t, a) {
+    var name = autoName(t), url = a.url, home = a.home, said = { url: url, name: name, why: a.why, tried: a.tried };
+    if (tryFor &amp;&amp; tryFor.t === t) hideTry();
+    autoLeave(t, '');
+    t.gaveUp = { site: autoSite(url) };
+    if (navigator.onLine === false) said.why = 'This computer isn\u2019t connected to the internet';
+    else if (server &amp;&amp; serverDown &amp;&amp; a.kind === 'net') said.why += '. Your server isn\u2019t answering either, so it may not be the site';
+    if (a.kind === 'net' &amp;&amp; wayOf(home) === 'curl') { ++t.navId; t.url = url; frameFor(t); setLoading(t, ''); renderMessage(t, name + ' isn\u2019t working', said.why + '.'); }
+    else autoOpen(t, url, wayOf(home));
+    said.nav = t.navId;
+    if (t.id === activeId) autoSay(t, said); else t.said = said;
+  }
+  function autoSay(t, x) {
+    showNote(t, x.name + ' isn\u2019t working', x.why + '. ' + (x.tried ? 'SP tried ' + x.tried + ' other way' + (x.tried &gt; 1 ? 's' : '') + ' too. ' : '') + 'Your settings are back to how you had them.',
+      [['Try again', function () { t.gaveUp = null; autoOpen(t, x.url, wayOf(t)); }], ['Open this site directly', function () { openDirect(x.url); }]]);
+  }
+  $('autoFixToggle').checked = autoOn;
+  $('autoFixToggle').addEventListener('change', function () { autoOn = this.checked; store(KEY_AUTO, autoOn ? null : '0'); });
+
   // Opens the address in this tab the chosen way. (Settings stay as they are: this is just for this tab.)
   function openIn(t, url, way) {
     if (t.id !== activeId) switchTo(t);
+    autoDrop(t);
     t.transport = '';
     if (way === 'curl') { t.mode = 'curl'; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }
     t.mode = 'server'; t.exp = way === 'server' ? null : way;
@@ -10279,9 +10434,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (HERE_APP !== 'sp' || t.emptyFor === nav || !/^https?:/i.test(url || '')) return;
     t.emptyFor = nav;
     setTimeout(function () {
-      if (t.navId !== nav || t.id !== activeId || t.loading || !t.doc || !t.doc.alive || !$('tryBar').hidden) return;
+      if (t.navId !== nav || t.id !== activeId || t.loading || !t.doc || !t.doc.alive || !$('tryBar').hidden || (t.auto &amp;&amp; t.auto.on)) return;
       runInPage(t, spLooksEmpty, null, 4000).then(function (yes) {
-        if (yes !== true || t.navId !== nav || t.id !== activeId) return;
+        if (yes !== true || t.navId !== nav || t.id !== activeId || autoGave(t, url)) return;
+        if (!knownNote(url) &amp;&amp; !(t.capLook &amp;&amp; noted['cap:' + siteOf(url)]) &amp;&amp; autoTry(t, url, EMPTY_WHY, 'empty')) return;
         var btns = [['Open this site directly', function () { openDirect(t.url); }], ['Load it again', function () { reload(t); }]];
         if (server &amp;&amp; !limitOff('full')) btns.push(['Try Full mode', function () { openIn(t, t.url, 'server'); }]);
         showNote(t, siteOf(url).replace(/^www\./, '') + ' sent an empty page.', 'Usually the site is checking for robots, or it blocks the relay\u2019s address, and shows nothing instead of saying so.', btns);
@@ -10496,11 +10652,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     setTimeout(function () {
       if (t.navId !== my || t.expHello || !t.exp) return;
       setLoading(t, '');
-      offerOthers(t, url, t.exp, EXP_NAMES[t.exp] + &quot; didn't load here. Something on this computer (an extension, antivirus or a school filter) may be blocking &quot; + serverName(server).replace(/ \(.*\)$/, '') + &quot;'s engine pages.&quot;);
+      offerOthers(t, url, t.exp, EXP_NAMES[t.exp] + &quot; didn't load here. Something on this computer (an extension, antivirus or a school filter) may be blocking &quot; + serverName(server).replace(/ \(.*\)$/, '') + &quot;'s engine pages.&quot;, true);
     }, 12000);
     render();
   }
   function expOwnTab(t) {
+    if (autoFailed(t, 'This browser didn\u2019t let ' + EXP_NAMES[t.exp] + ' start')) return;
     var launch = t.expLaunch, url = t.url || '';
     if (!launch || !t.frame) return;
     var w = null; try { w = window.open(launch, '_blank'); } catch (e) {}
@@ -10531,8 +10688,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (d.failed) offerOthers(t, String(d.url || t.url), t.exp, 'The site sent an error page.');
     // Where the engine's page went (a link clicked in it): show it in the bar and on the tab.
     var u = String(d.url || ''); if (!/^https?:\/\//i.test(u)) return;
+    if (autoLeave(t, u)) { frameFor(t); render(); if (t.mode === 'server') openServer(t, u); else go(t, { url: u }, true); return; }
+    if (!d.failed) { t.okNav = t.navId; t.saw = { st: +d.st || 0, has: d.has !== false }; }
     // Teams runs workers inside its workers, which these two can't do.
-    if (!d.failed &amp;&amp; TEAMS.test(hostOf(u)) &amp;&amp; t.teamsSaid !== t.navId) { t.teamsSaid = t.navId; offerOthers(t, u, t.exp, 'Teams only starts in Private mode.'); }
+    if (!d.failed &amp;&amp; TEAMS.test(hostOf(u)) &amp;&amp; t.teamsSaid !== t.navId) { t.teamsSaid = t.navId; offerOthers(t, u, t.exp, 'Teams only starts in Private mode.', true); }
     t.loading = '';
     if (u !== t.url) { t.url = u; try { addVisit(u, d.title || ''); } catch (x) {} }
     t.title = String(d.title || '').slice(0, 200);
@@ -10593,6 +10752,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     setTimeout(function () { if (t.frame) { applyDark(t); darkFull(t); tellFull(t); } }, 0);
     var url = String(d.url || '');
     var title = String(d.title || '');
+    if (autoLeave(t, url)) { frameFor(t); render(); if (t.mode === 'server') openServer(t, url); else go(t, { url: url }, true); return; }
+    t.okNav = t.navId; t.saw = { st: +d.st || 0, has: d.has !== false };
     var cur = t.hist[t.pos];
     if (t.expect &amp;&amp; t.expect === url) {
       t.expect = null;                         // arrived where back/forward sent us
@@ -10611,7 +10772,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     trUp(t); render();
     // Teams, and the Microsoft sign-in page it goes to, stay empty in Full mode: they check that no other page is around them.
     var h = hostOf(url);
-    if ((TEAMS.test(h) || h === 'login.microsoftonline.com') &amp;&amp; t.teamsSaid !== t.navId) { t.teamsSaid = t.navId; offerOthers(t, url, 'server', (TEAMS.test(h) ? 'Teams' : 'Microsoft\u2019s sign-in') + ' only starts in Private mode.'); }
+    if ((TEAMS.test(h) || h === 'login.microsoftonline.com') &amp;&amp; t.teamsSaid !== t.navId) { t.teamsSaid = t.navId; offerOthers(t, url, 'server', (TEAMS.test(h) ? 'Teams' : 'Microsoft\u2019s sign-in') + ' only starts in Private mode.', true); }
   });
 
   /* ------------------------------------------------- Private (curl) mode */
@@ -10676,8 +10837,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (r || my !== t.navId) return r;
     }
     if (req.search &amp;&amp; nextSearch(t, req.search)) return null;
-    r = await Promise.race([p, gaveUp(75000)]);
-    if (!r &amp;&amp; my === t.navId) throw new Error('No answer after 90 seconds. The site or the relay server may be down');
+    var quick = autoOn &amp;&amp; !t.byForm &amp;&amp; !req.search &amp;&amp; !autoGave(t, req.url);
+    r = await Promise.race([p, gaveUp(quick ? 20000 : 75000)]);
+    if (!r &amp;&amp; my === t.navId) throw new Error('No answer after ' + (quick ? 30 : 90) + ' seconds. The site or the relay server may be down');
     return r;
   }
 
@@ -10696,6 +10858,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var blocked = siteWhy(req.url);
     if (blocked) { try { noteTried(new URL(req.url).hostname.replace(/^www\./, '')); } catch (e) {} }
     if (blocked) { ++t.navId; t.url = req.url; setLoading(t, ''); renderMessage(t, /^You've/.test(blocked) ? &quot;Time's up for this site&quot; : 'Blocked by the owner', blocked); return; }
+    // Leaving a site that was opened with other settings: yours again. (What a form sends stays with it.)
+    t.byForm = !!req.method &amp;&amp; !/^(GET|HEAD)$/i.test(req.method);
+    if (!t.byForm &amp;&amp; autoLeave(t, req.url) &amp;&amp; t.mode === 'server') { frameFor(t); render(); return openServer(t, req.url); }
     var my = ++t.navId;
     t.navAt = Date.now(); t.how = how || (push ? 'push' : 'replace');
     // referrer: the page with the link or form (none when you type an address or use a bookmark).
@@ -10758,14 +10923,19 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         // A site that blocks the relay's address (many block hosting companies' addresses):
         // try another relay, up to twice. Robot checks aren't this: another relay won't help them.
         if (relayBlockedUs(r, html)) {
-          if ((req.relayTry || 0) &lt; 2 &amp;&amp; await otherRelay(finalUrl)) {
+          var spare = backupUntil;
+          if (!(t.auto &amp;&amp; t.auto.on) &amp;&amp; (req.relayTry || 0) &lt; 2 &amp;&amp; await otherRelay(finalUrl)) {
+            if (oneRelay() &amp;&amp; backupUntil &amp;&amp; !spare) autoHold(t, finalUrl).relay = true;
             if (DEBUG) console.log('[simple-proxy] ' + hostOf(finalUrl) + ' blocks this relay; trying another');
             if (my === t.navId) go(t, Object.assign({}, req, { relayTry: (req.relayTry || 0) + 1 }), false, t.how);
             return;
           }
-          setTimeout(function () { showNote(t, hostOf(finalUrl).replace(/^www\./, '') + ' blocks the relay\u2019s address.', 'Some sites block the addresses of hosting companies, which every relay uses. Try again later, or open it directly.',
+          if (my !== t.navId) return;
+          if (!srch &amp;&amp; autoTry(t, finalUrl, 'It blocks the relay\u2019s address. Many sites block the addresses of hosting companies, which relays use', 'page')) return;
+          if (!autoGave(t, finalUrl)) setTimeout(function () { showNote(t, hostOf(finalUrl).replace(/^www\./, '') + ' blocks the relay\u2019s address.', 'Some sites block the addresses of hosting companies, which every relay uses. Try again later, or open it directly.',
             [['Open this site directly', function () { openDirect(finalUrl); }]]); }, 600);
         }
+        else if (!srch &amp;&amp; siteBroke(r, html) &amp;&amp; autoTry(t, finalUrl, 'The site sent an error (' + r.status + '), so it may be down or busy', 'page')) return;
         if (srch &amp;&amp; looksBlocked(html, finalUrl, !!req.search)) {
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
           if (nextSearch(t, srch)) return;
@@ -10789,6 +10959,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       }
     } catch (err) {
       if (my !== t.navId) return;
+      if (!srch &amp;&amp; autoTry(t, req.url, err &amp;&amp; err.message || String(err), 'net')) return;
       renderMessage(t, &quot;Couldn't load that page&quot;,
         (err &amp;&amp; err.message ? err.message : String(err)) +
         (relayCustom &amp;&amp; !relayOnServer() ? '. Try again in a moment. If this keeps happening, pick another relay in Settings (Alt+S) → Technical.'
