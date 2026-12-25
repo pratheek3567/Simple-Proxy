@@ -180,7 +180,7 @@ swap(`renderMessage(t, "Couldn't load that page",
 swap('<h1>Simple Proxy</h1>', '<h1>' + NAME + '</h1>');
 // The app's notes over a page (robot checks, "try Full mode", empty pages) are about websites.
 // Here only one thing can go wrong: the game didn't load. Then there's a button to try again.
-swap("  function offerOthers(t, url, failed, why) {\n", "  function offerOthers(t, url, failed, why) {\n    return;\n");
+swap("  function offerOthers(t, url, failed, why, ask) {\n", "  function offerOthers(t, url, failed, why, ask) {\n    return;\n");
 swap("  function showNote(t, title, text, btns) {\n", "  function showNote(t, title, text, btns) {\n    return;\n");
 swap("    setFrame(t, slipPage(title, '<p>' + esc(text) + '</p>'), null);",
   "    setFrame(t, slipPage(title, '<p>' + esc(text) + '</p>'), null);\n    $('again').hidden = false;");
