@@ -4,7 +4,9 @@ A web browser in a single file. Open it, enter the password, and browse sites in
 
 ## Getting started
 
-1. On GitHub, open `index.html` and click **Download raw file** (the down arrow at the top right). If a white page says **Error 503**, GitHub's downloads are busy: reload it, or click **Code → Download ZIP** and open `index.html` from the ZIP. If you have a server, its address with `/download` at the end gives you the file too.
+1. **[Download Simple Proxy](https://simple-proxy-production-d7b6cc76.up.railway.app/download)** (one file, always the newest).
+   If that link doesn't answer, get the **[ZIP](https://github.com/pratheek3567/Simple-Proxy/archive/refs/heads/main.zip)**, unzip it and use `index.html` inside.
+   Don't use GitHub's own **Download raw file** button: it often saves a small page that says **Error 503** instead of the real file.
 2. Save it anywhere (your Desktop, a USB drive) and double-click it.
 3. Enter the password and click **Connect**.
 4. Type a site, or just ask something ("how tall is mount everest"), and press Enter.
