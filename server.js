@@ -1879,18 +1879,19 @@ function passOn(res, enc, url, ws, say) {
   const p = new URL(url).pathname.toLowerCase(), headers = {};
   for (const k of ['last-modified', 'etag', 'cache-control']) if (res.headers[k]) headers[k] = res.headers[k];
   headers['content-type'] = /\.wasm\.gz$/.test(p) ? 'application/wasm' : /\.js\.gz$/.test(p) ? 'application/javascript' : 'application/octet-stream';
-  let first = true, finished = false;
+  let first = true, finished = false, squeeze = false;
   const end = (o) => { if (finished) return; finished = true; say(o); ws.close(); };
   res.on('data', (chunk) => {
     if (ws.readyState !== 1) { res.destroy(); return; }
     if (first) {
       first = false;
       const gz = chunk[0] === 0x1f && chunk[1] === 0x8b;
+      squeeze = !gz && /\.gz$/.test(p);             // came unpacked after all: smaller on the way, as for older pages
       if (!gz && !enc && res.headers['content-length']) headers['content-length'] = res.headers['content-length'];
       say({ status: 200, statusText: 'OK', headers, url, packed: gz ? 1 : 0 });
     }
     gameUse.bytes += chunk.length;
-    ws.send(chunk, { compress: false });
+    ws.send(chunk, { compress: squeeze });
     // Don't read faster than the page takes it.
     if (ws.bufferedAmount > 8 * 1048576 && !res.isPaused()) {
       res.pause();
@@ -1910,7 +1911,7 @@ function getGameFile(url, hops, ws, say, keepPacked) {
     headers: {
       'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
       // No extra compression on top: the game's files are already compressed.
-      accept: '*/*', 'accept-encoding': 'identity', referer: url.replace(/[^/]*$/, ''),
+      accept: '*/*', 'accept-encoding': keepPacked ? 'gzip' : 'identity', referer: url.replace(/[^/]*$/, ''),
     },
     timeout: 30000,
   }, (res) => {
