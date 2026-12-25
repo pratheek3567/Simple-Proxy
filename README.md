@@ -30,7 +30,7 @@ A web browser in a single file. Open it, enter the password, and browse sites in
   - **Does it work? (Alt+Y)** is a list of about 130 sites: works, partly or doesn't work, and why. Everyone who uses the same server can add their answer.
   - **Hide parts** removes a pop-up, a banner or anything else you click on a page, and can remember it for that site. Settings → General brings it back.
   - **Fix this site** tries other ways of opening a site that doesn't work, one after the other, and remembers the one you say works.
-- **Sites fix themselves.** When a site doesn't open, other settings are tried until it does, only for that site and only until you leave it. If nothing works, a message says why. Settings → General turns it off.
+- **Sites fix themselves.** When a site doesn't open, or a part of it doesn't work, other ways are tried, only for that site. If nothing works, a message says why. Settings → General turns it off.
 - **Lighter mode** (Settings → General) is for Chromebooks and slow computers: less runs at the same time and tabs you leave are unloaded.
 - **Sync between computers.** Settings → Files and backup gives you a code. Type it on another computer to have the same bookmarks, home screen, notes and settings there. It needs a server.
 - **Your own home screen.** Choose the buttons, their order, the clock (12 or 24 hours), a color or picture behind it (your own, one from a web address, or a random photo from picsum.photos), and what shows below.
