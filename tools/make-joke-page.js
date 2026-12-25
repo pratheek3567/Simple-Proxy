@@ -1,6 +1,6 @@
 // Makes the "Totally Legit Proxy" joke page (not in any repo) from the built
-// Simple Proxy file. It is the same app (tabs, home screen, settings, bookmarks, history, shortcuts)
-// with its own look, except that every website opens a rickroll. The one site that really loads is
+// Simple Proxy file. It is the same app (tabs, home screen, bookmarks, history, shortcuts)
+// with its own look and no Settings (everything stays as it is to begin with), except that every website opens a rickroll. The one site that really loads is
 // taggame.io, through the server's taggame-only relay (no password; it can't reach anything else).
 // Usage: node tools/make-joke-page.js . <output file> [server address]
 //        (run "node tools/build.js" first)
@@ -49,6 +49,28 @@ swap("})('', {\"id\":", "})('Legit', {\"id\":");   // (files opened from one com
 swap('<button type="button" class="ghost" id="updBtn">Check for updates</button>', '<button type="button" class="ghost" id="updBtn" hidden></button>');
 swap("var SUGGEST_FROM = 'proxy';", "var SUGGEST_FROM = 'tag';");
 swap("var HERE_APP = 'sp';", "var HERE_APP = 'tag';");
+
+/* ---- no Settings: everything is what it is to begin with ---- */
+// What an older copy of this page saved there is forgotten.
+swap("  var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));",
+  "  'mode relay server scripts engine vpn adblock backup serverPin hide atOnce autoFix tabCache copies exp game gameAuto home keys keysOn letters light netLog pieces menu netWorker ocr ocrLang ownEngine pdf pictures webrtc servers several quick skin spell sw syncCode syncState transport way ua uaOwn fromHeaders keepData bmBar icons keepTabs boot'" +
+  ".split(' ').forEach(function (k) { store('legitProxy.' + k, null); });\n" +
+  "  var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));");
+swap('  function openSettings(pane) {\n', '  function openSettings(pane) {\n    return;\n');
+swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = SHORTCUTS.map(function (s) { return s[0]; }).filter(function (a) { return a !== 'settings' && a !== 'vpn'; });");
+// Its buttons, the VPN's and the home screen's Customize. (The page's scripts look for them, so they're only hidden.)
+swap('\n</style>\n</head>', '\n#setBtn, #setOpenHome, #vpnBtn, #homeCustom, #homeEdit, #settingsPage { display:none !important; }\n</style>\n</head>');
+{ const i = s.indexOf('<p class="keys">Shortcuts: '), j = s.indexOf('</p>', i); if (i < 0 || j < 0) throw new Error('the shortcuts line is gone');
+  const old = s.slice(i + '<p class="keys">'.length, j);
+  s = s.slice(0, i) + '<p class="keys">Shortcuts: <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>B</kbd> hide screen<span hidden>' + old + '</span>' + s.slice(j); }
+// The site buttons stay as they are: no Add, and a right click only opens one in a new tab.
+swap('    box.appendChild(add);\n', '');
+swap("], ['Change', '', false, function () { setSiteEdit(true); editSite(i); }], ['Remove', '', false, function () { l.splice(i, 1); saveSites(l); }]]", ']]');
+// Messages leave out the sentence that sends you to Settings.
+const noSet = (v) => '    ' + v + " = String(" + v + " || '').replace(/[^.!?]*\\bSettings\\b[^.!?]*[.!?]*/g, '').trim() || " + v + ";\n";
+swap('  function toast(text, exact) {\n', '  function toast(text, exact) {\n' + noSet('text'));
+swap('  function renderMessage(t, title, text) {\n', '  function renderMessage(t, title, text) {\n' + noSet('text'));
+{ const n = s.length; s = s.replace(/\[\['Tell the owner', function \(\) \{ endFix\(true\); openSettings\('suggest'\);.*?\}\], (?=\['Close')/, '['); if (s.length === n) throw new Error('Tell the owner not found'); }
 
 /* ---- the rickroll ---- */
 swap('  async function go(t, req, push, how) {\n',
@@ -106,7 +128,7 @@ s = s.split('Simple Proxy').join(NAME);
 swap('<div class="toast" id="toast" hidden></div>',
   '<div class="toast" id="toast" hidden></div>\n' +
   '<div id="legitTicker"><span>✅ 100% legit ✅ totally safe ✅ every site works (trust) ✅ not a rickroll ✅ only taggame.io works but that\'s none of your business ✅ ' +
-  'press Alt+S for settings ✅ v0.0.1 ✅ made by a professional ✅</span></div>\n' +
+  'v0.0.1 ✅ made by a professional ✅</span></div>\n' +
   '<audio id="legitRick" loop preload="auto" src="' + RICK_MP3 + '"></audio>');
 swap('  function open(input) {\n',
   '  $("legitTag").addEventListener("click", function () { open("https://taggame.io/game/tag/"); });\n  function open(input) {\n');
