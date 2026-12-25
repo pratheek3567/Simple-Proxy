@@ -21872,8 +21872,8 @@ var spReset = (function (GAME) {
   var OWNER_GAMES = [
     { name: 'Madalin Stunt Cars 3', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
       site: 'https://madalin-cars.vercel.app/', proxy: false,
-      file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%203%20(USE%20THIS%20VERSION).html',
-      fileName: 'Madalin Stunt Cars 3.html',
+      file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
+      fileName: 'Madalin Stunt Cars.html',
       text: 'Drive supercars on huge stunt maps, alone or online with friends. Fast loading, graphics settings for slower computers.' },
     { name: 'Madalin Stunt Cars 2', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
       site: 'https://madalin-cars.vercel.app/msc2', proxy: false,
