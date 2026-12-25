@@ -4,7 +4,7 @@ A web browser in a single file. Open it, enter the password, and browse sites in
 
 ## Getting started
 
-1. On GitHub, open `index.html` and click **Download raw file** (the down arrow at the top right).
+1. On GitHub, open `index.html` and click **Download raw file** (the down arrow at the top right). If a white page says **Error 503**, GitHub's downloads are busy: reload it, or click **Code → Download ZIP** and open `index.html` from the ZIP. If you have a server, its address with `/download` at the end gives you the file too.
 2. Save it anywhere (your Desktop, a USB drive) and double-click it.
 3. Enter the password and click **Connect**.
 4. Type a site, or just ask something ("how tall is mount everest"), and press Enter.
@@ -24,6 +24,10 @@ A web browser in a single file. Open it, enter the password, and browse sites in
   - **Screenshot (Alt+Z)** takes a picture of what's on the screen or the whole page, to copy or save.
   - **Downloads (Alt+J)** lists the files you saved, with their progress. You can also paste a link to save its file.
   - **Does it work? (Alt+Y)** is a list of about 130 sites: works, partly or doesn't work, and why. Everyone who uses the same server can add their answer.
+  - **Hide parts** removes a pop-up, a banner or anything else you click on a page, and can remember it for that site. Settings → General brings it back.
+  - **Fix this site** tries other ways of opening a site that doesn't work, one after the other, and remembers the one you say works.
+- **Lighter mode** (Settings → General) is for Chromebooks and slow computers: less runs at the same time and tabs you leave are unloaded.
+- **Sync between computers.** Settings → Files and backup gives you a code. Type it on another computer to have the same bookmarks, home screen, notes and settings there. It needs a server.
 - **Your own home screen.** Choose the buttons, their order, the clock (12 or 24 hours), a color or picture behind it (your own, one from a web address, or a random photo from picsum.photos), and what shows below.
 - **Search like a browser.** Anything that isn't a web address is searched. Suggestions appear while you type, from the search engine and from your bookmarks and history. Choose the search engine with the small button in the address bar: DuckDuckGo, DuckDuckGo HTML, DuckDuckGo Lite, Brave Search, Startpage, Bing, Google, Yahoo, or one you add yourself. If one answers with a robot check instead of results, the search moves to the next engine by itself.
 - **Site info.** The lock in the address bar shows a page's cookies and saved copies, and can delete them.
@@ -31,7 +35,7 @@ A web browser in a single file. Open it, enter the password, and browse sites in
 - **Translate (Alt+G)** turns a page into your language, or just the words you marked. The words go to Google Translate.
 - **Sign in to sites.** Sites remember you while the file is open, so you can log in with your email or username and password and stay logged in as you move around the site. Tested: Roblox, Discord, Scratch and Spotify sign-in pages. If a site asks you to prove you're human, answer it like you normally would.
 - **Bookmarks and history.** **☆** bookmarks a page. The bookmarks bar can be shown or hidden, and bookmarks can be added, edited and moved. The last 2,000 sites you opened are in the history on the home screen, with **Clear history**. They stay in your browser only.
-- **Owner games.** The **Owner games** button (on the home screen, and the game-pad button next to Settings) lists games from the owner and his friends: Madalin Stunt Cars 2, PolyTrack Ranked and Rocketpult, each with **Play** and a link to its GitHub page. It opens like Settings, under your tabs, and **Alt+A** opens or closes it. More are on the way.
+- **Owner games.** The **Owner games** button (on the home screen, and the game-pad button next to Settings) lists games from the owner and his friends: Madalin Stunt Cars, Tag, PolyTrack Ranked and Rocketpult, each with a link to its GitHub page. It opens like Settings, under your tabs, and **Alt+A** opens or closes it.
 - **VPN (optional).** Click **VPN** or press **Alt+V** to turn it on or off at once. Use your own VPN, or let the file pick free public proxies. If the VPN is on but not working, nothing is sent until it works. **What sites see** shows the address sites see right now, and **New route** switches to a different route at once.
 - **Blocks ads and trackers.** Requests to ad and tracking companies are dropped, so pages load faster and less of what you do is reported. Settings → General shows how many were blocked, and can turn it off.
 - **Built-in viewers.** PDFs open in a viewer of its own with pages, zoom, search and printing. Pictures can be zoomed and dragged. Long videos and songs load in pieces, so they start sooner and you can jump ahead. Text files (JSON, XML, code) are shown with line numbers, and CSV files as a table. Each has a **Save** button, and the picture and PDF viewers and the loading in pieces can be turned off in Settings → Files and backup. YouTube opens in a light player and search of its own, with quality choice and "Show more".

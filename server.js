@@ -687,6 +687,8 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
   if (pathname === '/__proxy/suggest') return handleSuggest(req, res);
   if (pathname === '/__proxy/here') return handleHere(req, res);
+  if (pathname === '/__proxy/sync') return handleSync(req, res);
+  if (pathname === '/download') return handleDownload(req, res);
   if (pathname === '/__proxy/update' || pathname === '/__proxy/engine') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
   if (pathname.startsWith('/bare/')) {
@@ -1392,6 +1394,81 @@ function suggestSocket(req, socket, head) {
       ws.close();
     });
   });
+}
+
+/* ------------------------------------------------- the file itself */
+// The same index.html as on GitHub, to save on a computer: GitHub's own download answers "503" at times.
+const downTimes = new Map();
+async function handleDownload(req, res) {
+  if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req));
+  if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Use GET');
+  const who = clientAddress(req), now = Date.now(), times = (downTimes.get(who) || []).filter((t) => now - t < 3600000);
+  if (times.length >= 20) return sendText(res, 429, 'That was a lot of downloads. Try again in an hour.');
+  const file = appFile('index.html');
+  if (!file) return sendText(res, 404, 'Not found');
+  const head = { 'content-type': 'text/html; charset=utf-8', 'content-disposition': 'attachment; filename="Simple Proxy.html"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+  if (req.method === 'HEAD') { res.writeHead(200, { ...head, 'content-length': file.length }); return res.end(); }
+  times.push(now); downTimes.set(who, times);
+  if (downTimes.size > 5000) downTimes.delete(downTimes.keys().next().value);
+  return sendPacked(req, res, file, head);
+}
+
+/* ------------------------------------------------- the same on every computer */
+// Bookmarks and settings people keep the same on their computers. They come locked with a key this
+// server never sees: one file for each sync code, named after a hash of it. Kept next to the suggestions.
+const SYNC_DIR = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'sync') : '';
+const SYNC_MAX = 1024 * 1024, SYNC_FILES = 200, SYNC_KEEP = 200 * 86400000;
+const syncMemory = new Map(), syncTimes = new Map();        // memory: without a folder to write to
+if (SYNC_DIR) try { fs.mkdirSync(SYNC_DIR, { recursive: true }); } catch {}
+const syncFile = (id) => path.join(SYNC_DIR, id + '.json');
+function syncRead(id) {
+  if (!SYNC_DIR) return syncMemory.get(id) || null;
+  try { return JSON.parse(fs.readFileSync(syncFile(id), 'utf8')); } catch { return null; }
+}
+// Room for one more: files nobody used for months go; else no new ones.
+function syncRoom() {
+  if (!SYNC_DIR) return syncMemory.size < SYNC_FILES;
+  let n = 0;
+  for (const f of fs.readdirSync(SYNC_DIR)) {
+    const p = path.join(SYNC_DIR, f);
+    try { if (Date.now() - fs.statSync(p).mtimeMs > SYNC_KEEP) fs.unlinkSync(p); else n++; } catch {}
+  }
+  return n < SYNC_FILES;
+}
+async function handleSync(req, res) {
+  const cors = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+  if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' }); return res.end(); }
+  const say = (status, x) => sendText(res, status, typeof x === 'string' ? x : JSON.stringify(x), undefined, cors);
+  if (req.method !== 'POST') return say(405, 'Send it with POST.');
+  if (isBlocked('sp', req)) return say(403, blockText('sp', req));
+  const locked = lockedMinutes(req);
+  if (locked) return say(429, lockedText(locked));
+  if (+req.headers['content-length'] > SYNC_MAX * 1.5) return say(413, 'too much to sync (the limit is 1 MB)');
+  let o;
+  try { o = JSON.parse((await readBody(req)).toString()); } catch { return say(400, 'Not understood.'); }
+  if (!o || typeof o !== 'object') return say(400, 'Not understood.');
+  if (PASSWORD && !keyOk(String(o.key || ''))) { recordFailure(req); return say(401, 'log in first'); }
+  const id = String(o.id || '');
+  if (!/^[0-9a-f]{64}$/.test(id)) return say(400, 'Not understood.');
+  const who = clientAddress(req), now = Date.now(), times = (syncTimes.get(who) || []).filter((t) => now - t < 600000);
+  if (times.length >= 300) return say(429, 'that was a lot at once, try again in a few minutes');
+  times.push(now); syncTimes.set(who, times);
+  if (syncTimes.size > 5000) syncTimes.delete(syncTimes.keys().next().value);
+  const have = syncRead(id);
+  if (o.op === 'get') return say(200, have ? { ver: have.ver, data: have.data } : { ver: 0 });
+  if (o.op === 'erase') {
+    syncMemory.delete(id);
+    if (SYNC_DIR) try { fs.unlinkSync(syncFile(id)); } catch {}
+    return say(200, { ok: 1 });
+  }
+  if (o.op !== 'put' || typeof o.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(o.data)) return say(400, 'Not understood.');
+  if (o.data.length > SYNC_MAX) return say(413, 'too much to sync (the limit is 1 MB)');
+  if ((have ? have.ver : 0) !== (+o.ver || 0)) return say(200, { again: 1 });
+  if (!have && !syncRoom()) return say(507, 'the server has no room for another one');
+  const x = { ver: (have ? have.ver : 0) + 1, data: o.data };
+  if (!SYNC_DIR) syncMemory.set(id, x);
+  else try { fs.writeFileSync(syncFile(id) + '.new', JSON.stringify(x)); fs.renameSync(syncFile(id) + '.new', syncFile(id)); } catch (e) { console.log("Can't save sync: " + e.code); return say(500, "the server couldn't save it"); }
+  say(200, { ver: x.ver });
 }
 
 /* ------------------------------------------------- "Does it work?" */

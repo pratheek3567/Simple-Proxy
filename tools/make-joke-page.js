@@ -44,6 +44,7 @@ swap('  function openIn(t, url, way) {\n', '  function openIn(t, url, way) {\n  
 // It isn't published anywhere, so it can't look for a newer copy of itself.
 swap("var UPDATE_AUTO = true;", 'var UPDATE_AUTO = false;');
 swap("var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';", "var UPDATE_GIT = '';");
+swap("var GIT_COPY = 'https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/';", "var GIT_COPY = '';");
 swap("})('', {\"id\":", "})('Legit', {\"id\":");   // (files opened from one computer share their storage)
 swap('<button type="button" class="ghost" id="updBtn">Check for updates</button>', '<button type="button" class="ghost" id="updBtn" hidden></button>');
 swap("var SUGGEST_FROM = 'proxy';", "var SUGGEST_FROM = 'tag';");
