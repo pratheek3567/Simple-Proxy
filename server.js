@@ -1865,17 +1865,47 @@ function gameFile(req, socket, head) {
     ws.on('message', (data) => {
       if (started) return;
       started = true;
-      let url;
-      try { url = String(JSON.parse(String(data)).url); } catch { url = ''; }
+      let url, packed = false;
+      try { const m = JSON.parse(String(data)); url = String(m.url); packed = !!m.packed; } catch { url = ''; }
       if (!GAME_FILES_RE.test(url)) { say({ error: 'Not a game file.' }); return ws.close(); }
       if (gameOverLimit()) { say({ error: 'Monthly game limit reached on this server.' }); return ws.close(); }
-      getGameFile(url, 0, ws, say);
+      getGameFile(url, 0, ws, say, packed);
     });
   });
 }
 
-function getGameFile(url, hops, ws, say) {
+// Sends a file on the way it came. Only a real gzip file is called packed; anything else in a .gz goes out as it is.
+function passOn(res, enc, url, ws, say) {
+  const p = new URL(url).pathname.toLowerCase(), headers = {};
+  for (const k of ['last-modified', 'etag', 'cache-control']) if (res.headers[k]) headers[k] = res.headers[k];
+  headers['content-type'] = /\.wasm\.gz$/.test(p) ? 'application/wasm' : /\.js\.gz$/.test(p) ? 'application/javascript' : 'application/octet-stream';
+  let first = true, finished = false;
+  const end = (o) => { if (finished) return; finished = true; say(o); ws.close(); };
+  res.on('data', (chunk) => {
+    if (ws.readyState !== 1) { res.destroy(); return; }
+    if (first) {
+      first = false;
+      const gz = chunk[0] === 0x1f && chunk[1] === 0x8b;
+      if (!gz && !enc && res.headers['content-length']) headers['content-length'] = res.headers['content-length'];
+      say({ status: 200, statusText: 'OK', headers, url, packed: gz ? 1 : 0 });
+    }
+    gameUse.bytes += chunk.length;
+    ws.send(chunk, { compress: false });
+    // Don't read faster than the page takes it.
+    if (ws.bufferedAmount > 8 * 1048576 && !res.isPaused()) {
+      res.pause();
+      const wait = setInterval(() => {
+        if (ws.readyState !== 1) { clearInterval(wait); res.destroy(); }
+        else if (ws.bufferedAmount < 2 * 1048576) { clearInterval(wait); res.resume(); }
+      }, 25);
+    }
+  });
+  res.on('end', () => end({ end: true }));
+  const broke = () => end({ error: 'The download broke off.' });
+  res.on('error', broke); res.on('aborted', broke);
+}
 
+function getGameFile(url, hops, ws, say, keepPacked) {
   const r = (url.startsWith('http:') ? http : require('https')).get(url, {
     headers: {
       'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
@@ -1888,10 +1918,12 @@ function getGameFile(url, hops, ws, say) {
       res.resume();
       const next = new URL(res.headers.location, url).href;
       if (!GAME_FILES_RE.test(next)) { say({ error: 'Redirected away from the game.' }); return ws.close(); }
-      return getGameFile(next, hops + 1, ws, say);
+      return getGameFile(next, hops + 1, ws, say, keepPacked);
     }
     // Send the file as the page would see it: decompressed, like a browser does.
     const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+    // The page can unpack a .gz itself: then it goes on as it is, smaller and without work here.
+    if (keepPacked && res.statusCode === 200 && /\.(gz|bundle)$/i.test(new URL(url).pathname) && /^(|gzip|x-gzip)$/.test(enc)) return passOn(res, enc, url, ws, say);
     let body = res;
     if (enc === 'gzip' || enc === 'x-gzip') body = res.pipe(zlib.createGunzip());
     else if (enc === 'br') body = res.pipe(zlib.createBrotliDecompress());

@@ -27,6 +27,8 @@ const GAMES = {
     url: 'https://www.madalingames.com/wp-content/uploads/games/webgl/M/msc3-files/005/msc3-webgl/',
     files: String.raw`/^https:\/\/www\.madalingames\.com\/wp-content\/uploads\/games\/webgl\//i`,
     cache: 'msc3-files-v1', oldCaches: [], keys: 'msc3',
+    // Fetched while the menu is up, in this order: what the garage needs, then the first map.
+    ahead: '[/duplicateassetisolation/, /unitybuiltinshaders/, /scene1game/]',
     // The main one ("USE THIS VERSION", at the main address).
     play: 'https://madalin-cars.vercel.app/',
     file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
@@ -319,11 +321,15 @@ swap('  async function curlFetch(url, opts, retried) {\n',
   }
   // The server downloads the file itself and streams it here: much faster than decrypting
   // tens of megabytes inside the page.
-  async function fastFetch(url) {
+  // ahead: true = only into the browser's copy, 'early' = the game takes it over when it asks.
+  var filesComing = {}, filesEarly = {}, filesKept = {};
+  async function fastFetch(url, ahead) {
     // The game itself and its maps (.bundle) are kept: their names change when they do.
     var big = /\\/Build\\/|\\.bundle$/.test(url);
     var cache = big ? await gameCache() : null;
     filesUsed[url] = 1;
+    if (filesEarly[url] && !ahead) { var early = filesEarly[url]; delete filesEarly[url]; return early; }
+    if (filesComing[url] && !ahead) await filesComing[url];
     if (cache) {
       var hit = await cache.match(url).catch(function () { return null; });
       if (hit) { if (DEBUG) console.log('[simple-proxy] from the browser\\'s copy', url); return withUrl(hit, url); }
@@ -332,9 +338,9 @@ swap('  async function curlFetch(url, opts, retried) {\n',
     return new Promise(function (resolve, reject) {
       var ws = new WebSocket(server.replace(/^http/, 'ws') + '/wisp/gamefile/');
       ws.binaryType = 'arraybuffer';
-      var ctrl = null, head = false, ended = false;
+      var ctrl = null, head = false, ended = false, over, gone = new Promise(function (ok) { over = ok; });
       var body = new ReadableStream({ start: function (c) { ctrl = c; }, cancel: function () { try { ws.close(); } catch (e) {} } });
-      ws.onopen = function () { ws.send(JSON.stringify({ url: url })); };
+      ws.onopen = function () { ws.send(JSON.stringify({ url: url, packed: typeof DecompressionStream === 'function' ? 1 : 0 })); };
       ws.onmessage = function (e) {
         if (typeof e.data !== 'string') { try { ctrl.enqueue(new Uint8Array(e.data)); } catch (x) {} return; }
         var m; try { m = JSON.parse(e.data); } catch (x) { return; }
@@ -342,24 +348,101 @@ swap('  async function curlFetch(url, opts, retried) {\n',
         if (m.end) { ended = true; try { ctrl.close(); } catch (x) {} return ws.close(); }
         head = true;
         var stream = body, keep = null;
-        if (cache && m.status === 200) { var two = body.tee(); stream = two[0]; keep = two[1]; }
+        if (m.packed) stream = unpacked(stream);
+        if (cache && m.status === 200 && ahead !== true) { var two = stream.tee(); stream = two[0]; keep = two[1]; }
         var none = m.status === 204 || m.status === 304;
         var r = withUrl(new Response(none ? null : stream, { status: m.status, statusText: m.statusText || '', headers: m.headers || {} }), m.url || url);
-        if (keep) cache.put(url, new Response(keep, { status: 200, headers: m.headers || {} })).catch(function () {});
+        if (keep) filesKept[url] = cache.put(url, new Response(keep, { status: 200, headers: m.headers || {} })).then(function () { return true; }, function (e) {
+          if (DEBUG) console.log('[simple-proxy] not kept in the browser:', e && e.message, url);
+          return gone;                                  // (once it's all here, though the browser didn't keep it)
+        });
         resolve(r);
       };
       ws.onerror = ws.onclose = function () {
+        over(false);
         if (!head) reject(new Error('fast download not available'));
         else if (!ended) { ended = true; try { ctrl.error(new Error('The connection broke off.')); } catch (x) {} }
       };
     });
+  }
+  // A file that arrives as the .gz it is on the game's own site.
+  function unpacked(stream, again) {
+    var r = stream.pipeThrough(new DecompressionStream('gzip')).getReader(), first = true;
+    return new ReadableStream({
+      pull: async function (c) {
+        var x = await r.read();
+        if (first) {
+          first = false;
+          var v = x.value, rest = r;
+          // Packed twice: once more.
+          if (v && v[0] === 0x1f && v[1] === 0x8b && !again) {
+            r = unpacked(new ReadableStream({ start: function (d) { d.enqueue(v); }, pull: function (d) { return rest.read().then(function (y) { if (y.done) d.close(); else d.enqueue(y.value); }); } }), true).getReader();
+            x = await r.read();
+          }
+        }
+        if (x.done) c.close(); else c.enqueue(x.value);
+      },
+      cancel: function (e) { return r.cancel(e); },
+    });
+  }
+  // The game's start page names its big files: they start right away, not only once the game gets to them.
+  // While it then starts up, the garage and the first map come, so they're there when you click them.
+  async function startEarly(page, text) {
+    if (!AHEAD || aheadDone) return;
+    var base = page.replace(/[?#].*$/, '').replace(/[^\\/]*$/, '');
+    var names = (text.match(/\\/[\\w.-]+\\.(?:loader\\.js|framework\\.js\\.gz|wasm\\.gz|data\\.gz)(?=")/g) || []);
+    if (!names.length || !(await gameCache())) return;
+    var urls = names.map(function (n) { return base + 'Build' + n; }).filter(function (u) { return !filesUsed[u]; });
+    await Promise.all(urls.map(function (u) {
+      var p = fastFetch(u, 'early');
+      filesEarly[u] = p;
+      return p.catch(function () { delete filesEarly[u]; });
+    }));
+    var kept = await Promise.all(urls.map(function (u) { return filesKept[u]; }));
+    if (DEBUG) console.log('[simple-proxy] the main files are here');
+    if (kept.indexOf(false) >= 0) { aheadDone = true; return; }        // no room in the browser: the rest wouldn't be kept either
+    var list = base + 'StreamingAssets/aa/catalog.json', r = await fastFetch(list);
+    if (r.status === 200) await fetchAhead(list, await r.text());
+  }
+  var AHEAD = ${G.ahead || 'null'}, aheadDone = false;
+  async function fetchAhead(listUrl, text) {
+    if (!AHEAD || aheadDone) return;
+    aheadDone = true;
+    var cache = await gameCache(), names = (text.match(/WebGL\\/[\\w.-]+?\\.bundle/g) || []).filter(function (n, i, a) { return a.indexOf(n) === i; });
+    if (!cache || (navigator.connection && navigator.connection.saveData)) return;
+    names = AHEAD.map(function (re) { return names.find(function (n) { return re.test(n); }); }).filter(Boolean);
+    for (var i = 0; i < names.length; i++) {
+      var u = listUrl.replace(/[^\\/]*$/, '') + names[i];
+      try {
+        if (filesUsed[u] || await cache.match(u)) { filesUsed[u] = 1; continue; }
+        await (filesComing[u] = bring(cache, u));
+      } catch (e) { if (DEBUG) console.log('[simple-proxy] not fetched ahead:', e && e.message); }
+      delete filesComing[u];
+    }
+  }
+  function bring(cache, u) {
+    return fastFetch(u, true).then(function (r) { if (r.status === 200) return cache.put(u, r); }).then(function () { if (DEBUG) console.log('[simple-proxy] fetched ahead', u); })
+      .catch(function (e) { if (DEBUG) console.log('[simple-proxy] not fetched ahead:', e && e.message); });
   }
   async function curlFetch(url, opts, retried) {
     // Unity's usage tracking isn't part of the game, and it kept asking for a connection again and again.
     if (/^https:\\/\\/(config\\.uca|cdp)\\.cloud\\.unity3d\\.com\\//i.test(url)) return withUrl(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }), url);
     if (GAME_FILES.test(url)) await ensureServer();
     if (!serverDown && GAME_FILES.test(url) && !(opts && opts.method && !/^GET$/i.test(opts.method)) && !(opts && opts.headers && (opts.headers.Range || opts.headers.range))) {
-      try { return await fastFetch(url); } catch (e) {
+      try {
+        var got = await fastFetch(url);
+        if (/\\/aa\\/catalog\\.json$/.test(url) && got.status === 200) {
+          var words = await got.text();
+          setTimeout(fetchAhead, 1500, url, words);
+          got = withUrl(new Response(words, { status: 200, headers: { 'content-type': 'application/json' } }), url);
+        }
+        if (AHEAD && got.status === 200 && /\\/(index\\.html)?([?#].*)?$/.test(url)) {
+          var html = await got.text(), type = got.headers.get('content-type') || 'text/html';
+          startEarly(url, html).catch(function (e) { if (DEBUG) console.log('[simple-proxy] not started early:', e && e.message); });
+          got = withUrl(new Response(html, { status: 200, headers: { 'content-type': type } }), url);
+        }
+        return got;
+      } catch (e) {
         if (DEBUG) console.log('[simple-proxy] fast download failed, using the relay:', e && e.message);
         // The server used up its monthly game allowance: use a public relay instead.
         if (e && /limit/i.test(e.message)) { markServerDown('game limit'); await refreshTicket(); }

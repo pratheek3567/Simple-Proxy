@@ -1,4 +1,4 @@
-// Makes the "Totally Legit Proxy" joke page (legit-proxy.html, not in any repo) from the built
+// Makes the "Totally Legit Proxy" joke page (not in any repo) from the built
 // Simple Proxy file. It is the same app (tabs, home screen, settings, bookmarks, history, shortcuts)
 // with its own look, except that every website opens a rickroll. The one site that really loads is
 // taggame.io, through the server's taggame-only relay (no password; it can't reach anything else).
@@ -96,7 +96,7 @@ s = s.replace(/<!--\n  Simple Proxy: one self-contained file\.[\s\S]*?-->/, '<!-
 swap('<h1>Simple Proxy</h1>', '<h1>Totally Legit Proxy</h1>');
 { const i = s.indexOf('<div class="titlerow"><h1>Totally Legit Proxy</h1>'), j = s.indexOf('</div>', i) + 6; if (i < 0 || j < 6) throw new Error('titlerow not found');
   s = s.slice(0, j) + '\n    <button type="button" id="legitTag" title="The only site that actually works here">★ PLAY TAG GAME (taggame.io) — THE ONLY SITE THAT ACTUALLY WORKS ★</button>' + s.slice(j); }
-swap("var name = 'Simple Proxy.html';", "var name = 'legit-proxy.html';");
+swap("var name = 'Simple Proxy.html';", "var name = 'Totally Legit Proxy.html';");
 swap('<b>Source code</b><span>Updates, instructions and the server.</span>', '<b>Tag Game</b><span>The one website that works here.</span>');
 s = s.replace(/ *<div class="srow"><div class="what"><b>Experimental engines<\/b>.*\n/, '');   // not used here
 s = s.split('https://github.com/pratheek3567/Simple-Proxy').join('https://github.com/pratheek3567/Tag-Game');
