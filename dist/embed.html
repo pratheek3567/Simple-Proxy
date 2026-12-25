@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;4689fe559902&quot;,&quot;date&quot;:&quot;2026-12-25&quot;,&quot;time&quot;:&quot;2026-12-25T18:49Z&quot;});
+})('', {&quot;id&quot;:&quot;e73f42d3571c&quot;,&quot;date&quot;:&quot;2026-12-25&quot;,&quot;time&quot;:&quot;2026-12-25T20:58Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -1033,7 +1033,7 @@ var spNewer = (function (APP, MINE) {
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Keep background tabs loaded&lt;/b&gt;&lt;span&gt;Going back to a tab is instant. Off: a tab you leave is unloaded after a few seconds to save memory, and comes back at the same place. Pinned tabs, tabs that play sound and tabs you typed something in stay loaded.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;tabCacheToggle&quot; aria-label=&quot;Keep background tabs loaded&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Hidden parts of sites&lt;/b&gt;&lt;span id=&quot;partsList&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
-            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Fix sites by itself&lt;/b&gt;&lt;span&gt;When a site doesn't open, other settings are tried until it does. Only for that site, and only until you leave it.&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Fix sites by itself&lt;/b&gt;&lt;span&gt;When a site doesn't open, or something on it doesn't work, other ways are tried. Only for that site; your settings stay as they are.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;autoFixToggle&quot; aria-label=&quot;Fix sites by itself&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Fixed sites&lt;/b&gt;&lt;span id=&quot;fixedList&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Ad blocking paused on&lt;/b&gt;&lt;span id=&quot;adPausedList&quot;&gt;No sites. Right-click a tab to pause ad blocking on its site.&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
@@ -4939,7 +4939,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;4689fe559902&quot;,&quot;date&quot;:&quot;2026-12-25&quot;,&quot;time&quot;:&quot;2026-12-25T18:49Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;e73f42d3571c&quot;,&quot;date&quot;:&quot;2026-12-25&quot;,&quot;time&quot;:&quot;2026-12-25T20:58Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -6209,8 +6209,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (several) relaysHere().filter(fine).slice(0, POOL_RELAYS).forEach(function (s) { list.push({ u: s.u, kind: 'wisp', ms: s.ms, web: WEB_PORTS_ONLY.indexOf(s.u) &gt;= 0 }); });
       // (your server's own relay only stands in for the others: its host counts every gigabyte)
       list.push({ u: 'main', kind: 'wisp', own: true, spare: list.length &gt; 0 &amp;&amp; !relayCustom, web: several &amp;&amp; WEB_PORTS_ONLY.indexOf(relayCustom) &gt;= 0, single: oneRelay() });
-      (tabs || []).forEach(function (t) {
-        var u = t.auto &amp;&amp; t.auto.fix.relay;
+      mendRelays.concat((tabs || []).map(function (t) { return t.auto &amp;&amp; t.auto.fix.relay; })).forEach(function (u) {
         if (u &amp;&amp; !list.some(function (x) { return x.u === u; })) list.push({ u: u, kind: 'wisp', held: true, web: WEB_PORTS_ONLY.indexOf(u) &gt;= 0 });
       });
     }
@@ -7344,7 +7343,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var plain = /^(GET|HEAD)$/.test(p.method) &amp;&amp; !h.Cookie &amp;&amp; !h.Authorization &amp;&amp; !h.authorization, tied = !plain || !(MEDIA.test(kind) || CODE.test(kind));
     if (ask.page) try { from = siteName(new URL(ask.page).hostname); } catch (e) {}
     var tab = opts.tab || (ask.page &amp;&amp; kind !== 'document' ? tabs.find(function (t) { return t.url &amp;&amp; t.url.split('#')[0] === ask.page.split('#')[0]; }) : null);
-    return { on: autoOnly(kind === 'document' ? here : ask.page || here), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from &amp;&amp; from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, tied: tied, code: CODE.test(kind),
+    return { on: opts.mend &amp;&amp; opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from &amp;&amp; from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, tied: tied, code: CODE.test(kind),
              odd: oddPort(u), size: MEDIA.test(kind) ? (RANKS[kind] === 3 ? 3e6 : 40000) : 80000, rank: kind in RANKS ? RANKS[kind] : 1, signal: p.signal,
              back: tab ? function () { return tabs.indexOf(tab) &gt;= 0 &amp;&amp; !shown(tab); } : null };
   }
@@ -7419,6 +7418,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     opts = opts || {};
     if (CAPTCHA_URL.test(url)) setTimeout(spotCaptcha);
     if (adblockOn &amp;&amp; !adsPausedHere() &amp;&amp; isAdUrl(url) &amp;&amp; !(opts.ask &amp;&amp; opts.ask.kind === 'document')) return blockedAnswer(url);
+    if (canMend(url, opts)) return mendFetch(url, opts);
     var st = { eng: '', here: url, s: null, proxy: null };
     try {
       return await askSite(function (here, p) { return sendOne(here, p, st, opts); }, url, opts);
@@ -7464,6 +7464,77 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       await refreshTicket();
       return curlFetch(url, opts, true);
     }
+  }
+
+  /* ------------------------------------------------- parts of a page that don't load */
+  // A picture, script, video or answer that fails is asked for again through another relay before the page
+  // hears about it. The address it came from keeps that relay for a while; the page and other sites don't change.
+  var mendHosts = {}, mendRelays = [], mendPick = null;      // host -&gt; { u: its relay, until, miss, first: the first try, while it runs }
+  function canMend(url, opts) {
+    var a = opts.ask;
+    return HERE_APP === 'sp' &amp;&amp; autoOn &amp;&amp; !fixing &amp;&amp; backupOn &amp;&amp; !vpn.on &amp;&amp; netWay !== 'bare' &amp;&amp; !opts.mend &amp;&amp; !opts.helper &amp;&amp; opts.proxy === undefined &amp;&amp;
+      !!a &amp;&amp; !!a.page &amp;&amp; a.kind !== 'document' &amp;&amp; /^(GET|HEAD)$/i.test(opts.method || 'GET') &amp;&amp; opts.cache !== 'only-if-cached' &amp;&amp; /^https?:/i.test(url) &amp;&amp; !CAPTCHA_URL.test(url);
+  }
+  // Would another relay help? A &quot;no&quot; that belongs to the site (not found, sign in first, a robot check) is an answer.
+  function mendable(r, kind) {
+    if (r.headers.get('cf-mitigated')) return false;
+    return /^(429|502|503|504|52\d)$/.test(String(r.status)) || (/^(403|451)$/.test(String(r.status)) &amp;&amp; (MEDIA.test(kind) || CODE.test(kind)));
+  }
+  // The relay for it: one for all of them, looked for again after ten minutes or when it fails.
+  function mendRelay(site) {
+    if (mendPick &amp;&amp; Date.now() - mendPick.at &lt; 600000) return mendPick.u;
+    var p = mendPick = { at: Date.now() };
+    p.u = autoRelay({ site: site, used: [] }).then(function (u) {
+      if (!u) { p.at = Date.now() - 570000; return ''; }                 // none answered: asked again in half a minute
+      if (mendRelays.indexOf(u) &lt; 0) { mendRelays = mendRelays.concat(u).slice(-3); fillPool(); }
+      return u;
+    }, function () { return ''; });
+    return p.u;
+  }
+  async function mendFetch(url, opts) {
+    var host = hostOf(url), kind = opts.ask.kind || '', stop = opts.signal || opts.stop, m = mendHosts[host], first = null, err = null;
+    var off = function () { return !!stop &amp;&amp; stop.aborted; };
+    var ask = async function (u) {
+      var r = await curlFetch(url, Object.assign({}, opts, { mend: u || '-' }));
+      // Code and fonts are no use in part: one that breaks off counts as failed.
+      if (!r.ok || r.status === 206 || !(CODE.test(kind) || kind === 'font')) return r;
+      var b = await r.arrayBuffer();
+      return makeAnswer({ status: r.status, statusText: r.statusText, body: b }, r.headers, r.url || url, !!r.redirected);
+    };
+    var drop = function (r) { if (r &amp;&amp; r.body &amp;&amp; !r.bodyUsed) try { r.body.cancel().catch(function () {}); } catch (e) {} };
+    if (m &amp;&amp; m.u &amp;&amp; m.until &gt; Date.now()) {
+      try { first = await ask(m.u); if (!mendable(first, kind)) return first; drop(first); }
+      catch (e) { if (off()) throw e; }
+      delete mendHosts[host]; m = first = null;
+    }
+    var p = ask(''), slow = MEDIA.test(kind) || CODE.test(kind);
+    p.catch(function () {});
+    try {
+      // Silence counts too, for files. (What a page's own code asks for may be meant to wait.)
+      first = slow ? await Promise.race([p, sleep(12000).then(function () { return null; })]) : await p;
+      if (first &amp;&amp; !mendable(first, kind)) return first;
+    } catch (e) { err = e; }
+    if (off()) throw err || new DOMException('The operation was aborted.', 'AbortError');
+    var end = function () { if (err) throw err; return first || p; };
+    if (m &amp;&amp; m.until &gt; Date.now() &amp;&amp; m.miss &gt;= 3) return end();
+    // One at a time finds out whether another relay helps with this address.
+    if (m &amp;&amp; m.first &amp;&amp; !(await m.first)) return end();
+    if (off()) throw err || new DOMException('The operation was aborted.', 'AbortError');
+    m = mendHosts[host] = mendHosts[host] || { u: '', until: 0, miss: 0, first: null };
+    var said, mine = !m.first &amp;&amp; !m.u; if (mine) m.first = new Promise(function (ok) { said = ok; });
+    var r = null, u = '';
+    try {
+      u = m.u || await mendRelay(siteName(host));
+      if (u &amp;&amp; !off()) r = await Promise.race([ask(u), sleep(12000).then(function () { return null; })]);
+      if (r &amp;&amp; mendable(r, kind)) { drop(r); r = null; }
+    } catch (e) { r = null; }
+    m.until = Date.now() + 10 * 60000;
+    if (r) { m.u = u; m.miss = 0; } else { m.miss++; if (u &amp;&amp; !first) mendPick = null; }
+    if (mine) { m.first = null; said(!!r); }
+    if (!r) return end();
+    drop(first); if (!first &amp;&amp; !err) p.then(drop, function () {});
+    if (DEBUG) console.log('[simple-proxy] mended ' + url.slice(0, 160) + ' through ' + hostOf(u));
+    return r;
   }
 
   /* ------------------------------------------------- saved copies (RFC 9111) */
@@ -10069,7 +10140,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   $('tryX').addEventListener('click', hideTry);
   /* ------------------------------------------------- Fix this site */
-  // Tries the other ways of loading a site, one after the other, and asks after each whether it works now.
+  // Tries the other ways of loading a site in Private mode, one after the other, and asks after each whether it works now.
   // The one that did is remembered for the site: { site: { ads, eng, relay, way } }.
   var KEY_FIX = 'simpleProxyCurl.fixes', siteFix = asObject(loadJson(KEY_FIX)), fixing = null, relayMoved = {};
   function fixOf(u) { var h = partSite(u); return h &amp;&amp; Object.prototype.hasOwnProperty.call(siteFix, h) ? siteFix[h] : null; }
@@ -10087,8 +10158,6 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (both) l.push(['eng', 'with the other transport']);
       if (!relayCustom &amp;&amp; !vpn.on) l.push(['relay', 'through another relay']);
     } else l.push(['curl', 'in Private mode']);
-    if (server &amp;&amp; now !== 'server' &amp;&amp; !(LIMITS &amp;&amp; LIMITS.full === false)) l.push(['server', 'in Full mode']);
-    if (server &amp;&amp; now !== 'uv' &amp;&amp; !limitOff('exp')) l.push(['uv', 'with Ultraviolet']);
     return l;
   }
   function startFix() {
@@ -10211,9 +10280,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var canRelay = netWay !== 'bare' &amp;&amp; !vpn.on &amp;&amp; backupOn;
     // (a request that failed was already asked again with the other transport, unless that couldn't be known to be safe)
     var canEng = kind === 'net' &amp;&amp; hasEngine('epoxy') &amp;&amp; hasEngine('openssl') &amp;&amp; !vpn.on &amp;&amp; netWay !== 'bare' &amp;&amp; !(Date.now() - (hostBad[hostOf(url)] || 0) &lt; 60000);
-    var tls = /secure connection|ended the connection/.test(why), once = kind === 'error' || kind === 'empty' || /no site at|security certificate/.test(why);
+    var tls = /secure connection|ended the connection/.test(why), part = kind === 'video' || kind === 'button', once = kind === 'error' || kind === 'empty' || part || /no site at|security certificate/.test(why);
     // Did the ad blocker stop anything on this page?
-    if (kind === 'empty' &amp;&amp; adblockOn &amp;&amp; !(LIMITS &amp;&amp; LIMITS.adblock) &amp;&amp; !adsPausedOn(url) &amp;&amp; adsBlocked &gt; (t.adsAt || 0)) l.push(ads);
+    if ((kind === 'empty' || part) &amp;&amp; adblockOn &amp;&amp; !(LIMITS &amp;&amp; LIMITS.adblock) &amp;&amp; !adsPausedOn(url) &amp;&amp; adsBlocked &gt; (t.adsAt || 0)) l.push(ads);
     if (canEng &amp;&amp; tls) l.push(eng);
     if (canRelay) { l.push(relay); if (!once) l.push(relay); }
     if (canEng &amp;&amp; !tls &amp;&amp; !once) l.push(eng);
@@ -10252,6 +10321,25 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     autoNext(t, a);
     return true;
   }
+  // Something on a page that did open doesn't work. m: { what: 'video' or 'button', busy: typed words or sound, played }
+  function partBroke(t, m) {
+    var url = t.url, what = m.what === 'video' ? 'video' : 'button', a = t.auto;
+    if (HERE_APP !== 'sp' || !autoOn || fixing || t.id !== activeId || t.loading || !isHttp(url) || knownNote(url) || autoGave(t, url)) return;
+    t.broke = t.navId;
+    if (a &amp;&amp; a.on) return;
+    if (!$('tryBar').hidden || t.brokeSaid === t.navId) return;
+    var go = function () {
+      if (t.url !== url || t.auto &amp;&amp; t.auto.on) return;
+      a = t.auto;
+      if (a &amp;&amp; a.kind === what &amp;&amp; a.steps &amp;&amp; a.at &lt; a.steps.length) { a.on = true; a.url = url; autoNext(t, a); }     // the last way didn't help: the next one
+      else autoTry(t, url, what === 'video' ? 'A video on it doesn\u2019t play' : 'A button on it does nothing', what);
+    };
+    t.brokeSaid = t.navId;
+    if (what === 'video' &amp;&amp; !m.busy &amp;&amp; !m.played &amp;&amp; !t.byForm) { go(); return; }
+    // Loading it again would lose something, or it isn't certain: you decide.
+    if (t.byForm) return;
+    showNote(t, what === 'video' ? 'The video on this page stopped working.' : 'Is that button not working?', 'SP can open the page another way. It loads again, so anything you typed on it is lost.', [['Fix it', go], ['Leave it', function () {}]]);
+  }
   function autoOpen(t, url, way) {
     var cur = t.hist[t.pos], same = !!cur &amp;&amp; cur.url === url;      // no extra steps for the Back button
     t.transport = ''; t.mode = way === 'curl' ? 'curl' : 'server'; t.exp = way === 'curl' || way === 'server' ? null : way;
@@ -10266,7 +10354,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     a.at++; a.failed = ''; a.fix = {};
     s = a.steps[a.at];
     if (!s) return autoGiveUp(t, a);
-    if (t.id === activeId) showNote(t, autoName(t) + ' didn\u2019t open. Trying it ' + s[1] + '\u2026', 'Only for this site. Your settings stay as they are.', [['Stop', function () { if (!gone()) autoGiveUp(t, a); }]]);
+    if (t.id === activeId) showNote(t, autoName(t) + (a.kind === 'video' ? '\u2019s video didn\u2019t play' : a.kind === 'button' ? ' has a button that does nothing' : ' didn\u2019t open') + '. Trying it ' + s[1] + '\u2026', 'Only for this site. Your settings stay as they are.', [['Stop', function () { if (!gone()) autoGiveUp(t, a); }]]);
     if (s[0] === 'relay') { u = await autoRelay(a); if (gone()) return; if (!u) { autoNext(t, a); return; } a.fix.relay = u; fillPool(); }
     a.tried++;
     if (s[0] === 'ads') a.fix.ads = 1;
@@ -10284,20 +10372,26 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       var empty = await runInPage(t, spLooksEmpty, null, 3000).catch(function () { return null; });
       if (gone()) return;
       if (a.failed) break;
-      if (empty === false) return autoWorks(t, a, s);
+      if (empty === false) {
+        // Does the video play now? It has a few seconds to say that it doesn't.
+        if (a.kind === 'video') { for (var v = 0, n = t.navId; v &lt; 36 &amp;&amp; t.broke !== n; v++) { await sleep(250); if (gone()) return; } if (t.broke === n) break; }
+        return autoWorks(t, a, s);
+      }
       if (++quiet &gt; 20) break;
     }
     autoNext(t, a);
   }
   var autoWon = {};      // site: what opened it, until this file is closed
   function autoWorks(t, a, s) {
-    a.on = false; autoWon[a.site] = { step: s[0], relay: a.fix.relay || '' };
+    var part = a.kind === 'video' || a.kind === 'button';
+    a.on = false; if (!part) autoWon[a.site] = { step: s[0], relay: a.fix.relay || '' };
     if (tryFor &amp;&amp; tryFor.t === t) hideTry();
+    if (part) { if (t.id === activeId) toast('Opened ' + s[1] + '. Try the ' + a.kind + ' again.'); return; }
     if (t.id === activeId) toast(autoName(t) + ' opened ' + s[1] + '. Other sites keep your settings.');
   }
   // Nothing worked: your own settings again, and why.
   function autoGiveUp(t, a) {
-    var name = autoName(t), url = a.url, home = a.home, said = { url: url, name: name, why: a.why, tried: a.tried };
+    var name = autoName(t), url = a.url, home = a.home, said = { url: url, name: name, why: a.why, tried: a.tried, part: a.kind === 'video' || a.kind === 'button' };
     if (tryFor &amp;&amp; tryFor.t === t) hideTry();
     autoLeave(t, '');
     t.gaveUp = { site: autoSite(url) };
@@ -10309,7 +10403,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (t.id === activeId) autoSay(t, said); else t.said = said;
   }
   function autoSay(t, x) {
-    showNote(t, x.name + ' isn\u2019t working', x.why + '. ' + (x.tried ? 'SP tried ' + x.tried + ' other way' + (x.tried &gt; 1 ? 's' : '') + ' too. ' : '') + 'Your settings are back to how you had them.',
+    showNote(t, (x.part ? 'Part of ' : '') + x.name + ' isn\u2019t working', x.why + '. ' + (x.tried ? 'SP tried ' + x.tried + ' other way' + (x.tried &gt; 1 ? 's' : '') + ' too. ' : '') + 'Your settings are back to how you had them.',
       [['Try again', function () { t.gaveUp = null; if (/^No answer/.test(x.why)) t.patient = x.url; autoOpen(t, x.url, wayOf(t)); }], ['Open this site directly', function () { openDirect(x.url); }]]);
   }
   $('autoFixToggle').checked = autoOn;
@@ -13653,15 +13747,17 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       var ck = cookieHeader(d.url); if (ck) headers.Cookie = ck;
       var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
       // true: it opened (and has closed by now). false: it never opened.
-      var attempt = async function (e, s) {
+      // sure: said to be open only when it still is a moment later, or says something (a relay can take one that the site then refuses).
+      var attempt = async function (e, s, sure) {
         await startEngine(e);
         if (s.u === 'main') { if (q.odd) await relayForPort(d.url); await ensureRelay(e); }
         if (gone || !doc.alive) return true;
         return new Promise(function (ok) {
           var to = relayTo(s.u === 'main' ? '' : s.u), open = false, shut = false, t0 = Date.now(), ws = cur = engineSocket(e, to, d.url, want, headers, proxy);
           if (DEBUG) console.log('[simple-proxy] websocket', d.url.slice(0, 200), 'via', hostOf(to.url), TRANSPORTS[e]);
-          ws.onopen = function () { open = true; logNet('WebSocket', d.url, 'open', e, s, proxy, t0); if (DEBUG) console.log('[simple-proxy] websocket open', d.url.slice(0, 120)); send({ type: 'open', protocol: ws.protocol }); };
-          ws.onmessage = function (ev) { send({ type: 'message', data: ev.data }); };
+          var opened = function () { if (open || shut) return; open = true; logNet('WebSocket', d.url, 'open', e, s, proxy, t0); if (DEBUG) console.log('[simple-proxy] websocket open', d.url.slice(0, 120)); send({ type: 'open', protocol: ws.protocol }); };
+          ws.onopen = function () { if (sure) setTimeout(opened, 600); else opened(); };
+          ws.onmessage = function (ev) { opened(); send({ type: 'message', data: ev.data }); };
           ws.onerror = function () { if (DEBUG) console.log('[simple-proxy] websocket error', d.url.slice(0, 120)); if (open &amp;&amp; !shut) send({ type: 'error' }); };
           ws.onclose = function (ev) {
             if (shut) return;
@@ -13682,6 +13778,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         q.not.push(s.u);
       }
       if (!srv || gone || !doc.alive || proxy || !engineHere(other) || !(await attempt(other, srv))) {
+        if (HERE_APP === 'sp' &amp;&amp; autoOn &amp;&amp; backupOn &amp;&amp; !proxy &amp;&amp; !gone &amp;&amp; doc.alive) {
+          var far = await mendRelay(site);
+          if (far &amp;&amp; !(srv &amp;&amp; srv.u === far) &amp;&amp; !(q.odd &amp;&amp; WEB_PORTS_ONLY.indexOf(far) &gt;= 0) &amp;&amp; !gone &amp;&amp; doc.alive &amp;&amp; await attempt(eng, { u: far }, true)) return;
+        }
         if (q.odd &amp;&amp; !gone &amp;&amp; doc.alive &amp;&amp; srv &amp;&amp; srv.u === 'main' &amp;&amp; WEB_PORTS_ONLY.indexOf(relay) &gt;= 0) noPort(t, d.url);
         failed();
       }
@@ -13807,6 +13907,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       case 'player': reply(doc, d.id, { code: spMediaFor.toString() }); break;
       case 'dark': if (isTop) darkTold(t, doc, d.v); break;
       case 'err': if ((t.errs = t.errs || []).length &lt; 8) t.errs.push(String(d.text || '').slice(0, 300)); break;
+      case 'broke': partBroke(t, d); break;
       case 'nav': {
         var to = { url: String(d.url), method: d.method, body: d.body, headers: d.headers, referrer: doc.url, policy: cleanPolicy(d.policy) || doc.refPolicy, user: !!d.user };
         if (d.reload &amp;&amp; isTop &amp;&amp; t.hist[t.pos]) { t.hist[t.pos].referrer = doc.url; t.hist[t.pos].policy = doc.refPolicy; reload(t); break; }   // (a reload by the page itself comes from the page)
@@ -16578,6 +16679,50 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
        send it somewhere, write into it, close it, and talk to it through the app (sign-in windows do). */
     var pops = new Map(), popN = 0, openedFor = 0, pressedAt = 0;
     ['mousedown', 'keydown', 'touchend', 'pointerup'].forEach(function (k) { W.addEventListener(k, function (e) { if (e.isTrusted &amp;&amp; !(k === 'pointerup' &amp;&amp; e.pointerType === 'mouse')) pressedAt = Date.now(); }, true); });
+    // A video that can't play, or a button that does nothing however often it's pressed: the app is told, once.
+    (function () {
+      var MO = W.MutationObserver, later = W.setTimeout, tap = null, told = {}, moves = 0;
+      function tell(what, played) { if (told[what]) return; told[what] = 1; post({ op: 'broke', what: what, busy: spTab.busy(), played: !!played }); }
+      // Only one you want to see counts: you pressed it, or it's big, in view and starts by itself. Many pages have
+      // a dead one somewhere that nobody looks at.
+      var wanted = new WeakSet();
+      W.addEventListener('pointerdown', function (e) {
+        if (!e.isTrusted) return;
+        Array.prototype.forEach.call(D.querySelectorAll('video'), function (v) {
+          var r = v.getBoundingClientRect();
+          if (e.clientX &lt; r.left || e.clientX &gt; r.right || e.clientY &lt; r.top || e.clientY &gt; r.bottom) return;
+          wanted.add(v); if (v.error) dead(v);
+        });
+      }, true);
+      W.addEventListener('error', function (e) { if (e.target &amp;&amp; e.target.nodeName === 'VIDEO') dead(e.target); }, true);
+      function dead(v) {
+        later.call(W, function () {
+          var r = v.getBoundingClientRect(), seen = r.top &lt; W.innerHeight &amp;&amp; r.bottom &gt; 0 &amp;&amp; r.left &lt; W.innerWidth &amp;&amp; r.right &gt; 0;
+          if (!wanted.has(v) &amp;&amp; !(v.autoplay &amp;&amp; seen &amp;&amp; r.width * r.height &gt; W.innerWidth * W.innerHeight * 0.12)) return;
+          if (!v.isConnected || !v.error || r.width &lt; 240 || r.height &lt; 130 || Array.prototype.some.call(D.querySelectorAll('video'), function (o) { return o !== v &amp;&amp; o.readyState &gt; 2; })) return;
+          tell('video', v.currentTime &gt; 5);
+        }, 3000);
+      }
+      function drop() { if (tap) { tap.see.disconnect(); tap = null; } }
+      ['scroll', 'focusin', 'input', 'change', 'toggle', 'fullscreenchange', 'play', 'pause'].forEach(function (k) { D.addEventListener(k, function () { moves++; }, true); });
+      W.addEventListener('click', function (e) {
+        if (!e.isTrusted) return;
+        var el = e.composedPath()[0]; el = el &amp;&amp; el.closest &amp;&amp; el.closest('button,a[href],[role=button],input[type=submit],input[type=button]');
+        if (!el || el.disabled || el.closest('[aria-disabled=true],[disabled],[inert]') || D.querySelector('canvas')) { drop(); return; }
+        var now = Date.now();
+        if (!tap || tap.el !== el || now - tap.at &gt; 2500) {
+          drop();
+          var mine = tap = { el: el, n: 0, at: now, moved: false, asks: nextId, see: null, from: 0 };
+          mine.see = new MO(function () { mine.moved = true; });
+          mine.see.observe(D, { subtree: true, childList: true, attributes: true, characterData: true });
+          later.call(W, function () { mine.from = moves; }, 0);              // (the first press moves the focus)
+        }
+        tap.n++; tap.at = now;
+        if (tap.n !== 3) return;
+        var t = tap;
+        later.call(W, function () { if (tap === t &amp;&amp; !t.moved &amp;&amp; t.asks === nextId &amp;&amp; t.from === moves &amp;&amp; D.visibilityState === 'visible') tell('button'); if (tap === t) drop(); }, 1800);
+      });
+    })();
     // info: { id, url, close, go, send }
     function farWin(info) {
       var w = { closed: false, length: 0, name: info.name || '', opener: null, focus: function () { info.send({ do: 'focus' }); }, blur: function () {}, print: function () { info.send({ do: 'print' }); },
