@@ -604,7 +604,15 @@ async function handleWebProxy(req, res, target) {
 
   let upstream;
   try {
-    upstream = await fetch(target, { method, headers, body, redirect: 'manual' });
+    for (let n = 0; ; n++) {
+      upstream = await fetch(target, { method, headers, body, redirect: 'manual' });
+      // "Too busy, come back in a moment" (502-504): a page is asked for again before that's shown.
+      const h = upstream.headers, after = h.get('retry-after');
+      if (method !== 'GET' || !/^(document|iframe|script|style)$/.test(dest || '') || n > 2 || upstream.status < 502 || upstream.status > 504 ||
+          h.get('cf-mitigated') || (after && !(+after <= 5)) || res.destroyed) break;
+      if (upstream.body) upstream.body.cancel().catch(() => {});
+      await new Promise((ok) => setTimeout(ok, [600, 1500, 3000][n]));
+    }
   } catch (err) {
     return errorPage(res, 502, `${target.host} could not be reached (${err.cause?.code || err.message}).`);
   }
