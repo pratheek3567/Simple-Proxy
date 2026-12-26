@@ -53,13 +53,13 @@ swap("var HERE_APP = 'sp';", "var HERE_APP = 'tag';");
 /* ---- no Settings: everything is what it is to begin with ---- */
 // What an older copy of this page saved there is forgotten.
 swap("  var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));",
-  "  'mode relay server scripts engine vpn adblock backup serverPin hide atOnce autoFix tabCache copies exp game gameAuto home keys keysOn letters light netLog pieces menu netWorker ocr ocrLang ownEngine pdf pictures webrtc servers several quick skin spell sw syncCode syncState transport way ua uaOwn fromHeaders keepData bmBar icons keepTabs boot'" +
+  "  'mode relay server scripts engine vpn adblock backup serverPin hide atOnce autoFix tabCache copies exp game gameAuto home keys keysOn letters light netLog pieces menu netWorker ocr ocrLang ownEngine pdf pictures webrtc servers several quick skin spell sw syncCode syncState transport way ua uaOwn fromHeaders keepData bmBar icons keepTabs boot snow'" +
   ".split(' ').forEach(function (k) { store('legitProxy.' + k, null); });\n" +
   "  var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));");
 swap('  function openSettings(pane) {\n', '  function openSettings(pane) {\n    return;\n');
 swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = SHORTCUTS.map(function (s) { return s[0]; }).filter(function (a) { return a !== 'settings' && a !== 'vpn'; });");
 // Its buttons, the VPN's and the home screen's Customize. (The page's scripts look for them, so they're only hidden.)
-swap('\n</style>\n</head>', '\n#setBtn, #setOpenHome, #vpnBtn, #homeCustom, #homeEdit, #settingsPage { display:none !important; }\n</style>\n</head>');
+swap('\n</style>\n</head>', '\n#setBtn, #setOpenHome, #vpnBtn, #homeCustom, #homeEdit, #newsLine, #settingsPage { display:none !important; }\n</style>\n</head>');
 { const i = s.indexOf('<p class="keys">Shortcuts: '), j = s.indexOf('</p>', i); if (i < 0 || j < 0) throw new Error('the shortcuts line is gone');
   const old = s.slice(i + '<p class="keys">'.length, j);
   s = s.slice(0, i) + '<p class="keys">Shortcuts: <kbd>Alt</kbd>+<kbd>T</kbd> new tab · <kbd>Alt</kbd>+<kbd>W</kbd> close tab · <kbd>Alt</kbd>+<kbd>B</kbd> hide screen<span hidden>' + old + '</span>' + s.slice(j); }

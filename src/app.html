@@ -372,7 +372,9 @@ var spNewer = (function (APP, MINE) {
   /* home screen */
   #stage { position:relative; flex:1; min-height:0; }
   #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }
-  main { width:100%; max-width:680px; }
+  main { width:100%; max-width:680px; position:relative; }   /* (above the snow) */
+  #snow { position:fixed; pointer-events:none; }
+  #newsLine { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:14px 0 0; } #newsLine[hidden] { display:none; }
   h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }
   p.sub { color:var(--muted); margin:0 0 24px; }
   form.big { display:flex; gap:10px; }
@@ -518,6 +520,7 @@ var spNewer = (function (APP, MINE) {
   .srow .what { min-width:0; flex:1; }
   .srow .what b { display:block; font-weight:600; }
   .srow .what span { color:var(--muted); font-size:13px; }
+  .scard h4 .isnew { color:var(--accent); margin-left:8px; }
   .kgrid { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; font-size:14px; align-items:center; }
   .kgrid .k { white-space:nowrap; }
   .kbtn { font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:8px; padding:3px 6px; cursor:pointer; white-space:nowrap; }
@@ -865,6 +868,7 @@ var spNewer = (function (APP, MINE) {
     <p class="note" id="noteState" aria-live="polite"></p>
   </aside>
   <div id="home">
+  <canvas id="snow" aria-hidden="true" hidden></canvas>
   <main>
     <div class="clock" id="homeClock" hidden><b id="clockTime"></b><span id="clockDate"></span></div>
     <div class="titlerow"><h1>Simple Proxy</h1>
@@ -922,6 +926,8 @@ var spNewer = (function (APP, MINE) {
         <div class="status"><span class="dot" id="dot"></span><span id="statusText">Starting…</span></div>
         <span class="homebtns"><button type="button" class="ghost" id="homeCustom" title="Background, clock and site buttons">Customize</button><button type="button" class="ghost" id="gamesOpenHome" title="Games you can play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="13.5" r="1" fill="currentColor"/></svg> Owner games</button><button type="button" class="ghost" id="setOpenHome" title="Mode, search engine, shortcuts and more (Alt+S)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z"/></svg> Settings</button></span>
       </div>
+
+      <p class="note" id="newsLine" hidden><span id="newsText"></span><button type="button" class="linkbtn" id="newsOpen">See what's new</button><button type="button" class="linkbtn" id="newsHide">Hide</button></p>
 
       <div class="homeedit" id="homeEdit" hidden>
         <form id="siteForm"><b>Site buttons</b><div class="hrow"><input type="text" id="siteUrl" placeholder="Address, like poki.com" autocomplete="off" spellcheck="false" aria-label="Address"><input type="text" id="siteName" placeholder="Name" maxlength="40" autocomplete="off" aria-label="Name"><button type="submit" id="siteSave">Add</button></div>
@@ -993,6 +999,7 @@ var spNewer = (function (APP, MINE) {
         <button type="button" data-pane="tech">Technical</button>
         <button type="button" data-pane="exp">Scramjet or Ultraviolet</button>
         <button type="button" data-pane="suggest">Suggestions</button>
+        <button type="button" data-pane="news">What's new</button>
         <button type="button" data-pane="about">About</button>
       </nav>
       <div class="spanes">
@@ -1016,6 +1023,8 @@ var spNewer = (function (APP, MINE) {
               <label class="switch"><input type="checkbox" id="darkToggle" aria-label="Dark websites"><span></span></label></div>
             <div class="srow"><div class="what"><b>Letters</b><span>How the app's own words look. Websites keep their own.</span></div>
               <select id="lettersPick" aria-label="Letters"><option value="">This computer's (normal)</option><option value="grotesk">Space Grotesk</option><option value="mono">JetBrains Mono</option></select></div>
+            <div class="srow"><div class="what"><b>Christmas snow</b><span>Snow falls on the home screen. Lighter mode turns it off.</span></div>
+              <select id="snowPick" aria-label="Christmas snow"><option value="">In December</option><option value="on">Always</option><option value="off">Off</option></select></div>
           </div>
           <div class="scard"><h4>Search</h4>
             <div class="srow"><div class="what"><b>Search engine</b><span>Used when you type words instead of an address. The button at the left of the address box changes it too.</span></div>
@@ -1226,12 +1235,18 @@ var spNewer = (function (APP, MINE) {
           </div>
         </section>
 
+        <section class="spane" data-pane="news" hidden>
+          <h3>What's new</h3><p class="note">What was added to Simple Proxy, newest first.</p>
+          <div id="newsList"></div>
+        </section>
+
         <section class="spane" data-pane="about" hidden>
           <h3>About</h3><p class="note">Simple Proxy opens websites inside this page.</p>
           <div class="scard">
             <div class="srow"><div class="what"><b>Source code</b><span>Updates, instructions and the server.</span></div>
               <a class="gh" href="https://github.com/pratheek3567/Simple-Proxy" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>pratheek3567/Simple-Proxy</span></a></div>
             <div class="srow"><div class="what"><b>Version</b><span id="verText"></span></div>
+              <button type="button" class="ghost" id="newsBtn">What's new</button>
               <button type="button" class="ghost" id="verOld" hidden>Use my file's version</button>
               <button type="button" class="ghost" id="updBtn">Check for updates</button></div>
             <div class="srow"><div class="what"><b>Apple Catcher</b><span>The game you can play while pages load.</span></div></div>
@@ -19316,6 +19331,107 @@ var spReset = (function (GAME) {
   $('lettersPick').addEventListener('change', function () { setLetters(this.value); store(KEY_LETTERS, this.value || null); });
   setLetters(load(KEY_LETTERS));
   store('simpleProxyCurl.textSize', null);        // a setting older versions had
+  /* ------------------------------------------------- snow on the home screen */
+  // In December (and New Year's Day), always or never. It stands still while the home screen isn't in view.
+  var KEY_SNOW = 'simpleProxyCurl.snow', snowRaf = 0, snowWait = 0, snowAt = 0, flakes = [];
+  function snowOn() {
+    var v = load(KEY_SNOW), d = new Date();
+    if (light || v === 'off') return false;
+    if (v === 'on') return true;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() === 1);
+  }
+  function drawSnow() {
+    cancelAnimationFrame(snowRaf); clearTimeout(snowWait); snowRaf = snowWait = 0;
+    var c = $('snow'), h = $('home'), on = snowOn();
+    c.hidden = !on;
+    if (on && !h.hidden) { snowAt = 0; snowRaf = requestAnimationFrame(snowStep); }
+  }
+  function snowStep(now) {
+    var c = $('snow'), h = $('home');
+    if (h.hidden || c.hidden) { snowRaf = 0; return; }
+    // Another page of the app is on top: look again in a moment.
+    if (!$('settingsPage').hidden || !$('gamesPage').hidden || !$('worksPage').hidden) { snowAt = 0; snowRaf = 0; snowWait = setTimeout(function () { snowRaf = requestAnimationFrame(snowStep); }, 400); return; }
+    snowRaf = requestAnimationFrame(snowStep);
+    if (snowAt && now - snowAt < 30) return;      // about 30 times a second is enough
+    var dt = snowAt ? Math.min(.1, (now - snowAt) / 1000) : 0; snowAt = now;
+    var r = h.getBoundingClientRect(), w = h.clientWidth, t = h.clientHeight;
+    if (c.width !== w || c.height !== t) { c.width = w; c.height = t; }
+    if (c.style.left !== r.left + 'px') c.style.left = r.left + 'px';
+    if (c.style.top !== r.top + 'px') c.style.top = r.top + 'px';
+    var many = Math.min(110, Math.round(w * t / 9000));
+    while (flakes.length < many) flakes.push({ x: Math.random(), y: Math.random() * t, r: .8 + Math.random() * 1.9, p: Math.random() * 6.3 });
+    flakes.length = many;
+    var g = c.getContext('2d');
+    g.clearRect(0, 0, w, t);
+    g.fillStyle = document.documentElement.dataset.skin === 'light' ? 'rgba(120,146,190,.55)' : 'rgba(255,255,255,.6)';
+    g.beginPath();
+    flakes.forEach(function (f) {
+      f.y += (14 + f.r * 15) * dt; f.p += dt * .8;
+      if (f.y > t + 4) { f.y = -4; f.x = Math.random(); }
+      var x = f.x * w + Math.sin(f.p) * 12;
+      g.moveTo(x + f.r, f.y); g.arc(x, f.y, f.r, 0, 6.3);
+    });
+    g.fill();
+  }
+  $('snowPick').value = /^(on|off)$/.test(load(KEY_SNOW)) ? load(KEY_SNOW) : '';
+  $('snowPick').addEventListener('change', function () { store(KEY_SNOW, this.value || null); drawSnow(); });
+  new MutationObserver(drawSnow).observe($('home'), { attributes: true, attributeFilter: ['hidden'] });
+  drawSnow();
+
+  /* ------------------------------------------------- what's new */
+  // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
+  var NEWS = [
+    { n: 5, day: '2026-12-25', line: 'New: Christmas snow, search in Settings, and this list of what changed.', what: [
+      ['Christmas snow', 'It falls on the home screen in December. Settings, General, Look has a switch for all year or never.'],
+      ["What's new", 'This page. The home screen tells you once when something is added.'],
+      ['Search in Settings', 'Type a word at the top of Settings to find what you want to change.'],
+      ['Sites fix themselves', "When a site doesn't open, or a part of it doesn't work, other ways are tried by themselves."],
+      ['Madalin Cars Multiplayer', "It's on the games page now."]] },
+    { n: 4, day: '2026-12-24', what: [
+      ['Lighter mode', 'For Chromebooks and slow computers.'],
+      ['Hide parts of a site', 'Tools, Hide parts: click a pop-up or banner and it is gone.'],
+      ['Sync between computers', 'Your bookmarks, home screen, notes and settings on every computer you use.'],
+      ['Spell check and translate', 'Misspelled words are underlined, and whole pages can be translated.'],
+      ['PDFs and text in pictures', 'PDFs open right here, and words in a picture can be copied.'],
+      ['Letters', "Two more kinds of letters for the app's own words."]] },
+    { n: 3, day: '2026-12-22', what: [
+      ['Your own home screen', 'Customize changes the background, the clock and the site buttons.'],
+      ['Split view and tab groups', 'Two pages next to each other, and tabs kept together.'],
+      ['Notes and to-do list', 'Write next to the page you have open.'],
+      ['Screenshots', 'Take a picture of a page.'],
+      ['Does it work?', 'A list of which sites work here. You can add your answer.'],
+      ['Dark websites', 'Makes bright sites dark.']] },
+    { n: 2, day: '2026-12-18', what: [
+      ['Bookmarks bar', 'Your bookmarks in a row under the address bar.'],
+      ['Reopen my tabs', 'The tabs you had open come back next time.'],
+      ['Search your history', 'Find a page you visited before.']] },
+    { n: 1, day: '2026-12-11', what: [
+      ['Skins', 'Eight looks for the app.'],
+      ['Keyboard shortcuts', 'Change any shortcut to the keys you like.']] }
+  ];
+  var KEY_NEWS = 'simpleProxyCurl.newsSeen';
+  function newsSeen() {
+    var v = load(KEY_NEWS);
+    if (v !== null) return +v || 0;
+    // Someone who used it before this list existed hears about the newest; for someone new, everything is.
+    if (bookmarks.length || loadJson(KEY.history).length) return NEWS[0].n - 1;
+    store(KEY_NEWS, String(NEWS[0].n)); return NEWS[0].n;
+  }
+  function newsRead() { store(KEY_NEWS, String(NEWS[0].n)); $('newsLine').hidden = true; }
+  function drawNews() {
+    var seen = newsSeen(), months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    $('newsList').innerHTML = NEWS.map(function (e) {
+      var d = e.day.split('-');
+      return '<div class="scard"><h4>' + months[d[1] - 1] + ' ' + (+d[2]) + ', ' + d[0] + (e.n > seen ? '<span class="isnew">New</span>' : '') + '</h4>' +
+        e.what.map(function (w) { return '<div class="srow"><div class="what"><b>' + esc(w[0]) + '</b><span>' + esc(w[1]) + '</span></div></div>'; }).join('') + '</div>';
+    }).join('');
+  }
+  $('newsLine').hidden = newsSeen() >= NEWS[0].n;
+  $('newsText').textContent = NEWS[0].line;
+  $('newsOpen').addEventListener('click', function () { openSettings('news'); });
+  $('newsBtn').addEventListener('click', function () { openSettings('news'); });
+  $('newsHide').addEventListener('click', newsRead);
   SKINS.forEach(function (k) {
     var b = document.createElement('button');
     b.type = 'button'; b.dataset.skin = k[0];
@@ -20204,7 +20320,7 @@ var spReset = (function (GAME) {
     AT_ONCE = lightNumbers();
     var own = null; try { own = JSON.parse(load(KEY_AT_ONCE)); } catch (e) {}
     setOnce(own || {});
-    $('tabCacheToggle').disabled = light; restSoon();
+    $('tabCacheToggle').disabled = light; restSoon(); drawSnow();
   }
   $('tabCacheToggle').disabled = light;
   $('tabCacheToggle').addEventListener('change', function () { tabCache = this.checked; store(KEY_CACHE, tabCache ? null : '0'); restSoon(); });
@@ -21320,6 +21436,7 @@ var spReset = (function (GAME) {
     document.querySelectorAll('#snav button').forEach(function (b) { b.classList.toggle('on', b.dataset.pane === name); });
     document.querySelectorAll('.spane').forEach(function (p) { p.hidden = p.dataset.pane !== name; });
     if (name === 'tech') srvTick();
+    if (name === 'news') { drawNews(); newsRead(); }
   }
   // Search in Settings: only what matches is left, from every part. Other words people may type for a setting:
   var ALSO = { skins: 'theme color colour background dark light mode appearance', darkToggle: 'dark mode night theme black', lettersPick: 'font text typeface',
@@ -21329,7 +21446,7 @@ var spReset = (function (GAME) {
     logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', forgetData: 'clear delete cookies cache history log out logout',
     ocrToggle: 'ocr scan', backupSave: 'export import', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
     hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',
-    verText: 'update updates new', expEngine: 'engine proxy' };
+    verText: 'update updates new whats changes changed changelog news', snowPick: 'snowflakes winter holiday xmas effect', expEngine: 'engine proxy' };
   function findWords(s) { return s.toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9\u00c0-\uffff]+/).filter(Boolean); }
   function findSettings() {
     var q = findWords($('setFind').value), page = $('settingsPage'), n = 0;
@@ -21347,6 +21464,7 @@ var spReset = (function (GAME) {
     page.classList.add('finding');
     document.querySelectorAll('#snav button').forEach(function (b) { b.classList.remove('on'); });
     document.querySelectorAll('.spane').forEach(function (pane) {
+      if (pane.dataset.pane === 'news') { pane.hidden = true; return; }   // nothing to set there
       var all = has(pane.querySelector('h3').textContent), any = false;
       pane.querySelectorAll('.scard').forEach(function (card) {
         var h = card.querySelector('h4'), title = h ? h.textContent : '', whole = all || has(title), hit = 0, first = true, rest = title, keys = card.querySelector('.kgrid');
