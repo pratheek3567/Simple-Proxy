@@ -36,6 +36,8 @@ const ALLOW_PRIVATE = /^(1|true|yes)$/i.test(process.env.ALLOW_PRIVATE || '');
 // Public game pages (no password): the addresses they're allowed to run from, comma-separated,
 // e.g. https://my-game.netlify.app. Left empty, the game doors stay shut.
 const GAME_SITES = (process.env.GAME_SITES || '').split(',').map((s) => s.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean);
+// The owner's Netlify copy of the game, wherever the game doors are open.
+if (GAME_SITES.length && !GAME_SITES.includes('https://madaline-cars.netlify.app')) GAME_SITES.push('https://madaline-cars.netlify.app');
 // A downloaded copy opened from the computer has no address ("null"); allowed unless turned off.
 const GAME_FILES = !/^(0|false|no)$/i.test(process.env.GAME_ALLOW_FILES || '');
 const PREFIX = '/p/';
@@ -690,6 +692,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/here') return handleHere(req, res);
   if (pathname === '/__proxy/sync') return handleSync(req, res);
   if (pathname === '/download') return handleDownload(req, res);
+  if (pathname === '/msc') return handleMsc(req, res);
   if (pathname === '/__proxy/update' || pathname === '/__proxy/engine') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
   if (pathname.startsWith('/bare/')) {
@@ -1419,6 +1422,36 @@ async function handleDownload(req, res) {
   return sendPacked(req, res, file, head);
 }
 
+/* ------------------------------------------------- the Madalin page, when its other addresses are down */
+// The newest one from its repository, kept for 10 minutes (and after that when GitHub doesn't answer).
+const MSC_FILE = '/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html';
+const MSC_FROM = ['https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main' + MSC_FILE, 'https://cdn.jsdelivr.net/gh/pratheek3567/Madalin-Cars@main' + MSC_FILE];
+let mscPage = null, mscGetting = null;
+const mscTimes = new Map();
+async function getMsc() {
+  for (const u of MSC_FROM) {
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(20000) });
+      const file = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+      if (file && file.length > 100000 && /<html/i.test(file.subarray(0, 5000).toString('latin1'))) { mscPage = { file, packed: zlib.gzipSync(file), at: Date.now() }; return; }
+    } catch {}
+  }
+  if (mscPage) mscPage.at = Date.now() - 540000;      // try again in a minute
+}
+async function handleMsc(req, res) {
+  if (isBlocked('msc', req)) return sendText(res, 403, blockText('msc', req));
+  if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Use GET');
+  const who = clientAddress(req), now = Date.now(), times = (mscTimes.get(who) || []).filter((t) => now - t < 3600000);
+  if (times.length >= 40) return sendText(res, 429, 'That was a lot of times. Try again in an hour.');
+  if (!mscPage || now - mscPage.at > 600000) await (mscGetting = mscGetting || getMsc().finally(() => { mscGetting = null; }));
+  if (!mscPage) return sendText(res, 502, 'The game page could not be loaded. Try again in a minute.');
+  const head = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'access-control-allow-origin': '*' };
+  if (req.method === 'HEAD') { res.writeHead(200, head); return res.end(); }
+  times.push(now); mscTimes.set(who, times);
+  if (mscTimes.size > 5000) mscTimes.delete(mscTimes.keys().next().value);
+  return sendPacked(req, res, mscPage.file, head, mscPage.packed);
+}
+
 /* ------------------------------------------------- the same on every computer */
 // Bookmarks and settings people keep the same on their computers. They come locked with a key this
 // server never sees: one file for each sync code, named after a hash of it. Kept next to the suggestions.
@@ -1800,7 +1833,8 @@ const GAME_FILES_RE = process.env.GAME_FILES_TEST   // for testing against anoth
 function gameOriginOk(req) {
   if (!GAME_SITES.length) return false;
   const o = String(req.headers.origin || '').toLowerCase();
-  return (o === 'null' && GAME_FILES) || GAME_SITES.includes(o);
+  // (or from this server's own copy of the page, at /msc)
+  return (o === 'null' && GAME_FILES) || GAME_SITES.includes(o) || (!!req.headers.host && o === 'https://' + String(req.headers.host).toLowerCase());
 }
 // Free hosts allow little data a month (Render: 5 GB, then the server is suspended until the
 // next month). Game downloads are the biggest use, so they stop at GAME_MONTHLY_GB (default 3,

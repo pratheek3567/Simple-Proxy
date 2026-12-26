@@ -2,6 +2,8 @@
 
 A web browser in a single file. Open it, enter the password, and browse sites inside it, with tabs, search, bookmarks, games and an optional VPN.
 
+**[Proxy Settings](Proxy%20Settings.md)**: what every setting does.
+
 ## Getting started
 
 **[Open Simple Proxy](https://pratheek3567.github.io/Simple-Proxy/)** in your browser, with nothing to download. Or keep it as a file:
