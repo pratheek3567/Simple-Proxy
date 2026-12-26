@@ -1,8 +1,9 @@
+| README | [Proxy Settings](Proxy%20Settings.md) | [MIT license](LICENSE) |
+| :---: | :---: | :---: |
+
 # Simple Proxy
 
 A web browser in a single file. Open it, enter the password, and browse sites inside it, with tabs, search, bookmarks, games and an optional VPN.
-
-**[Proxy Settings](Proxy%20Settings.md)**: what every setting does.
 
 ## Getting started
 

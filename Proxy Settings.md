@@ -1,3 +1,6 @@
+| [README](https://github.com/pratheek3567/Simple-Proxy#readme) | Proxy Settings | [MIT license](LICENSE) |
+| :---: | :---: | :---: |
+
 # Proxy Settings
 
 What each setting does and how it is set when you first open the file.
