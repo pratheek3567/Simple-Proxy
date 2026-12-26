@@ -19,7 +19,3 @@
 /* The short messages go below the graphics bar, not over its buttons. */
 .toast{top:62px}
 @media(max-width:560px){.toast{top:96px}}
-/* Settings: the drawing of a controller that shows which button does what. */
-#padPic{display:block;width:100%;max-width:340px;margin:0 auto 14px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round}
-#padPic [data-b].want{stroke:var(--accent)}#padPic [data-b].lit{fill:var(--accent);stroke:var(--accent)}
-#padPic text{fill:var(--text);stroke:none;font:700 11px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
