@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;a60d7467dbf4&quot;,&quot;date&quot;:&quot;2026-12-26&quot;,&quot;time&quot;:&quot;2026-12-26T05:20Z&quot;});
+})('', {&quot;id&quot;:&quot;fd76de2d2461&quot;,&quot;date&quot;:&quot;2026-12-26&quot;,&quot;time&quot;:&quot;2026-12-26T05:37Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -374,7 +374,16 @@ var spNewer = (function (APP, MINE) {
   #stage { position:relative; flex:1; min-height:0; }
   #home { position:absolute; inset:0; overflow:auto; display:flex; justify-content:center; padding:7vh 24px 40px; }
   main { width:100%; max-width:680px; position:relative; }   /* (above the snow) */
-  #snow { position:fixed; pointer-events:none; }
+  /* Christmas: snow, hills and lights behind the home screen, Settings and the games page (Settings -&gt; General -&gt; Look) */
+  #settingsPage .wrap, #gamesPage .wrap { position:relative; }
+  #winter { position:fixed; pointer-events:none; overflow:hidden; } #winter canvas { position:absolute; left:0; top:0; width:100%; height:100%; }
+  #xlights { position:absolute; left:0; right:0; top:0; height:30px; pointer-events:none; } #xlights i { position:absolute; inset:0; background-repeat:repeat-x; }
+  @keyframes xglow { 0%, 100% { opacity:1; } 50% { opacity:.4; } }
+  html.xmove #xlights i { animation:xglow 5s steps(5) infinite; } html.xmove #xlights i + i { animation-delay:-2.5s; } html.xmove #xlights i:first-child { animation:none; }
+  html.xmas #home h1 { position:relative; }
+  html.xmas #home h1::before { content:&quot;&quot;; position:absolute; left:-13px; top:-9px; width:30px; height:25px; transform:rotate(-14deg); background:var(--xhat) center / contain no-repeat; }
+  html.xmas .gcard { position:relative; }
+  html.xmas .gcard::before { content:&quot;&quot;; position:absolute; left:4px; right:4px; top:-6px; height:15px; background:var(--xcap) center / 100% 100% no-repeat; pointer-events:none; }
   #newsLine { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:14px 0 0; } #newsLine[hidden] { display:none; }
   h1 { font-size:32px; margin:0 0 6px; letter-spacing:-.5px; }
   p.sub { color:var(--muted); margin:0 0 24px; }
@@ -869,7 +878,7 @@ var spNewer = (function (APP, MINE) {
     &lt;p class=&quot;note&quot; id=&quot;noteState&quot; aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
   &lt;/aside&gt;
   &lt;div id=&quot;home&quot;&gt;
-  &lt;canvas id=&quot;snow&quot; aria-hidden=&quot;true&quot; hidden&gt;&lt;/canvas&gt;
+  &lt;div id=&quot;winter&quot; aria-hidden=&quot;true&quot; hidden&gt;&lt;canvas id=&quot;hills&quot;&gt;&lt;/canvas&gt;&lt;canvas id=&quot;snow&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;&lt;div id=&quot;xlights&quot; aria-hidden=&quot;true&quot; hidden&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;
   &lt;main&gt;
     &lt;div class=&quot;clock&quot; id=&quot;homeClock&quot; hidden&gt;&lt;b id=&quot;clockTime&quot;&gt;&lt;/b&gt;&lt;span id=&quot;clockDate&quot;&gt;&lt;/span&gt;&lt;/div&gt;
     &lt;div class=&quot;titlerow&quot;&gt;&lt;h1&gt;Simple Proxy&lt;/h1&gt;
@@ -1024,8 +1033,8 @@ var spNewer = (function (APP, MINE) {
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;darkToggle&quot; aria-label=&quot;Dark websites&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Letters&lt;/b&gt;&lt;span&gt;How the app's own words look. Websites keep their own.&lt;/span&gt;&lt;/div&gt;
               &lt;select id=&quot;lettersPick&quot; aria-label=&quot;Letters&quot;&gt;&lt;option value=&quot;&quot;&gt;This computer's (normal)&lt;/option&gt;&lt;option value=&quot;grotesk&quot;&gt;Space Grotesk&lt;/option&gt;&lt;option value=&quot;mono&quot;&gt;JetBrains Mono&lt;/option&gt;&lt;/select&gt;&lt;/div&gt;
-            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Christmas snow&lt;/b&gt;&lt;span&gt;Snow falls on the home screen. Lighter mode turns it off.&lt;/span&gt;&lt;/div&gt;
-              &lt;select id=&quot;snowPick&quot; aria-label=&quot;Christmas snow&quot;&gt;&lt;option value=&quot;&quot;&gt;In December&lt;/option&gt;&lt;option value=&quot;on&quot;&gt;Always&lt;/option&gt;&lt;option value=&quot;off&quot;&gt;Off&lt;/option&gt;&lt;/select&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Christmas and snow&lt;/b&gt;&lt;span&gt;Snow, hills and lights on the home screen, in Settings and on the games page. In Lighter mode nothing moves.&lt;/span&gt;&lt;/div&gt;
+              &lt;select id=&quot;snowPick&quot; aria-label=&quot;Christmas and snow&quot;&gt;&lt;option value=&quot;&quot;&gt;In December&lt;/option&gt;&lt;option value=&quot;on&quot;&gt;Always&lt;/option&gt;&lt;option value=&quot;off&quot;&gt;Off&lt;/option&gt;&lt;/select&gt;&lt;/div&gt;
           &lt;/div&gt;
           &lt;div class=&quot;scard&quot;&gt;&lt;h4&gt;Search&lt;/h4&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Search engine&lt;/b&gt;&lt;span&gt;Used when you type words instead of an address. The button at the left of the address box changes it too.&lt;/span&gt;&lt;/div&gt;
@@ -4963,7 +4972,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;a60d7467dbf4&quot;,&quot;date&quot;:&quot;2026-12-26&quot;,&quot;time&quot;:&quot;2026-12-26T05:20Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;fd76de2d2461&quot;,&quot;date&quot;:&quot;2026-12-26&quot;,&quot;time&quot;:&quot;2026-12-26T05:37Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -22828,6 +22837,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (id === 'dark') delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin = id;
     document.querySelectorAll('#skins button').forEach(function (b) { b.classList.toggle('on', b.dataset.skin === id); });
     newLook();
+    if (!$('winter').hidden) snowBox = snowPlace();
   }
   function newLook() { tabs.forEach(function (t) { if (t.pdf) t.pdf.send({ op: 'look', css: lookCss() }); }); }
   // The letters of the app: this computer's own, Space Grotesk or JetBrains Mono.
@@ -22839,59 +22849,147 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   $('lettersPick').addEventListener('change', function () { setLetters(this.value); store(KEY_LETTERS, this.value || null); });
   setLetters(load(KEY_LETTERS));
   store('simpleProxyCurl.textSize', null);        // a setting older versions had
-  /* ------------------------------------------------- snow on the home screen */
-  // In December (and New Year's Day), always or never. It stands still while the home screen isn't in view.
-  var KEY_SNOW = 'simpleProxyCurl.snow', snowRaf = 0, snowWait = 0, snowAt = 0, flakes = [];
+  /* ------------------------------------------------- Christmas and snow */
+  // In December (and New Year's Day), always or never. One set of decorations, which moves to the page in view
+  // (home, Settings or games). Lighter mode, and a computer set to less motion, get them without anything moving.
+  var KEY_SNOW = 'simpleProxyCurl.snow', snowRaf = 0, snowWait = 0, snowAt = 0, snowTime = 0, snowGap = 30, snowSlow = 0, snowCount = 0, flakes = [], hillsKey = '', flakePics = null, snowBox = null;
+  var svgUrl = function (w, h, x) { return 'url(&quot;data:image/svg+xml,' + encodeURIComponent('&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;' + w + '&quot; height=&quot;' + h + '&quot; viewBox=&quot;0 0 ' + w + ' ' + h + '&quot; preserveAspectRatio=&quot;none&quot;&gt;' + x + '&lt;/svg&gt;') + '&quot;)'; };
   function snowOn() {
     var v = load(KEY_SNOW), d = new Date();
-    if (light || v === 'off') return false;
-    if (v === 'on') return true;
-    if (window.matchMedia &amp;&amp; matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-    return d.getMonth() === 11 || (d.getMonth() === 0 &amp;&amp; d.getDate() === 1);
+    return v === 'on' || (v !== 'off' &amp;&amp; (d.getMonth() === 11 || (d.getMonth() === 0 &amp;&amp; d.getDate() === 1)));
   }
+  function snowMoves() { return !light &amp;&amp; (load(KEY_SNOW) === 'on' || !(window.matchMedia &amp;&amp; matchMedia('(prefers-reduced-motion: reduce)').matches)); }
+  function snowDress() {
+    var css = document.documentElement.style, i = $('xlights').children;
+    if (i[0].style.backgroundImage) return;
+    css.setProperty('--xhat', svgUrl(60, 50, '&lt;path d=&quot;M9 38C10 18 22 5 37 6c9 1 15 8 17 19l-6 1c-2-5-4-8-7-9 5 7 7 14 7 21z&quot; fill=&quot;#d23b3b&quot;/&gt;&lt;path d=&quot;M41 17c5 7 7 14 7 21H36c4-7 6-14 5-21z&quot; fill=&quot;#b32f2f&quot;/&gt;&lt;rect x=&quot;5&quot; y=&quot;35&quot; width=&quot;47&quot; height=&quot;11&quot; rx=&quot;5.5&quot; fill=&quot;#f6f8fc&quot;/&gt;&lt;circle cx=&quot;52&quot; cy=&quot;27&quot; r=&quot;6&quot; fill=&quot;#f6f8fc&quot;/&gt;'));
+    css.setProperty('--xcap', svgUrl(300, 15, '&lt;defs&gt;&lt;linearGradient id=&quot;a&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop stop-color=&quot;#fff&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#b9c9e2&quot;/&gt;&lt;/linearGradient&gt;&lt;/defs&gt;&lt;path d=&quot;M3 9C5 5 12 3 22 3c30-3 52 0 78-1 34-2 60 0 92-1 30-1 58 1 84 1 12 0 20 3 21 7 0 3-4 2-8 1-5-1-7 5-12 4-6-1-6-6-14-5-10 0-10 2-18 2-9 0-11-3-20-2-7 1-7 5-13 5-7 0-7-5-15-6-12 0-16 3-27 2-9 0-12-2-20-1-6 1-6 4-12 4-7 0-9-4-17-4-10 0-13 2-22 2-9 0-10-3-17-2-6 1-6 6-13 6-6-1-6-6-13-7-11 0-14 3-24 2-8 0-10-2-17-1-6 1-6 4-11 4-6 0-7-3-12-3-4 0-8 2-7-1z&quot; fill=&quot;url(#a)&quot; opacity=&quot;.88&quot;/&gt;'));
+    // The wire, and two sets of bulbs that glow in turn.
+    var red = '#e2504a', gold = '#f2b53c', green = '#41b06e';
+    function bulbs(list) {
+      return list.map(function (b) {
+        var t = (b[0] % 120) / 120, y = 2 + 34 * t * (1 - t);
+        return '&lt;circle cx=&quot;' + b[0] + '&quot; cy=&quot;' + (y + 6) + '&quot; r=&quot;8&quot; fill=&quot;' + b[1] + '&quot; opacity=&quot;.16&quot;/&gt;&lt;path d=&quot;M' + (b[0] - 1.4) + ' ' + y + 'h2.8v3h-2.8z&quot; fill=&quot;#6d7688&quot;/&gt;&lt;ellipse cx=&quot;' + b[0] + '&quot; cy=&quot;' + (y + 6.5) + '&quot; rx=&quot;2.7&quot; ry=&quot;4&quot; fill=&quot;' + b[1] + '&quot;/&gt;';
+      }).join('');
+    }
+    i[0].style.backgroundImage = svgUrl(240, 30, '&lt;path d=&quot;M0 2Q60 19 120 2Q180 19 240 2&quot; fill=&quot;none&quot; stroke=&quot;#6d7688&quot; stroke-width=&quot;1.2&quot;/&gt;');
+    i[1].style.backgroundImage = svgUrl(240, 30, bulbs([[20, red], [100, green], [180, gold]]));
+    i[2].style.backgroundImage = svgUrl(240, 30, bulbs([[60, gold], [140, red], [220, green]]));
+  }
+  function snowColor() { return document.documentElement.dataset.skin === 'light' ? '104,134,186' : '255,255,255'; }
   function drawSnow() {
-    cancelAnimationFrame(snowRaf); clearTimeout(snowWait); snowRaf = snowWait = 0;
-    var c = $('snow'), h = $('home'), on = snowOn();
-    c.hidden = !on;
-    if (on &amp;&amp; !h.hidden) { snowAt = 0; snowRaf = requestAnimationFrame(snowStep); }
+    cancelAnimationFrame(snowRaf); clearTimeout(snowWait);
+    var on = snowOn(), moves = on &amp;&amp; snowMoves(), w = $('winter'), l = $('xlights'), page = null;
+    document.documentElement.classList.toggle('xmas', on);
+    document.documentElement.classList.toggle('xmove', moves);
+    w.hidden = l.hidden = !on;
+    $('snow').hidden = !moves;
+    if (!on) return;
+    snowDress();
+    if (!$('settingsPage').hidden) page = $('settingsPage'); else if (!$('gamesPage').hidden) page = $('gamesPage');
+    else if ($('worksPage').hidden &amp;&amp; !$('home').hidden) page = $('home');
+    if (!page) return;
+    if (w.parentNode !== page) { page.insertBefore(l, page.firstChild); page.insertBefore(w, l); }
+    snowPlace();
+    snowBox = null;
+    if (moves) { snowAt = 0; snowRaf = requestAnimationFrame(snowStep); }
+  }
+  // As big as the page it's in, without the scroll bar. The hills are only drawn again when something about them changed.
+  function snowPlace() {
+    var box = $('winter'), page = box.parentNode, r = page.getBoundingClientRect(), w = page.clientWidth, h = page.clientHeight, d = Math.min(1.5, window.devicePixelRatio || 1);
+    var at = [r.left, r.top, w, h].map(function (n) { return n + 'px'; });
+    ['left', 'top', 'width', 'height'].forEach(function (k, i) { if (box.style[k] !== at[i]) box.style[k] = at[i]; });
+    var key = [w, h, d, snowColor()].join();
+    if (key !== hillsKey &amp;&amp; w &amp;&amp; h) {
+      hillsKey = key; flakePics = null;
+      ['hills', 'snow'].forEach(function (id) { $(id).width = Math.round(w * d); $(id).height = Math.round(h * d); });
+      drawHills(w, h, d);
+    }
+    return { w: w, h: h, d: d };
+  }
+  function drawHills(w, h, d) {
+    var g = $('hills').getContext('2d'), rgb = snowColor(), dark = rgb.charAt(0) === '2', tall = Math.min(150, h * .2);
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    // Each layer first cuts out what's behind it, so see-through colors don't add up.
+    function fill(path, a) { g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fill(path); g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(' + rgb + ',' + a + ')'; g.fill(path); }
+    function line(k, x) { return k === 0 ? h - tall * (.56 + .2 * Math.sin(x / 260 + 1) + .07 * Math.sin(x / 97)) : k === 1 ? h - tall * (.36 + .16 * Math.sin(x / 210 + 3.6) + .04 * Math.sin(x / 71)) : h - tall * (.15 + .09 * Math.sin(x / 300 + 5)); }
+    function hill(k, a) { var p = new Path2D(); p.moveTo(0, h); for (var x = 0; x &lt;= w + 8; x += 8) p.lineTo(x, line(k, x)); p.lineTo(w + 8, h); p.closePath(); fill(p, a); }
+    function trees(k, a, big, gap, seed) {
+      var p = new Path2D();
+      for (var x = gap * .4, n = seed; x &lt; w; n++) {
+        var q = Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1, t = big * (.65 + q * .6), y = line(k, x) + 4;
+        for (var i = 0; i &lt; 3; i++) { var top = y - t + i * t * .22, wide = t * (.15 + i * .075), low = top + t * .4; p.moveTo(x, top); p.lineTo(x + wide, low); p.lineTo(x - wide, low); p.closePath(); }
+        p.rect(x - t * .03, y - t * .2, t * .06, t * .2);
+        x += q &lt; .3 ? big * .42 : gap * (.5 + q);     // some stand close together
+      }
+      fill(p, a);
+    }
+    var k = dark ? 1 : 1.5;
+    hill(0, .035 * k); trees(0, .05 * k, tall * .3, 170, 3);
+    hill(1, .06 * k); trees(1, .075 * k, tall * .46, 300, 11);
+    hill(2, .1 * k);
+  }
+  // Three kinds: a small dot, a soft one and a crystal. Drawn once, then only copied.
+  function makeFlakes(d) {
+    var rgb = snowColor(), size = [4, 10, 16];
+    flakePics = size.map(function (z, k) {
+      var c = document.createElement('canvas'), g = c.getContext('2d'), m = z / 2, i; c.width = c.height = Math.ceil(z * d);
+      g.scale(c.width / z, c.width / z);
+      if (k &lt; 2) {
+        var r = g.createRadialGradient(m, m, 0, m, m, m); r.addColorStop(0, 'rgba(' + rgb + ',1)'); r.addColorStop(k ? .3 : .55, 'rgba(' + rgb + ',' + (k ? .7 : .9) + ')'); r.addColorStop(1, 'rgba(' + rgb + ',0)');
+        g.fillStyle = r; g.fillRect(0, 0, z, z);
+      } else {
+        g.translate(m, m); g.strokeStyle = 'rgb(' + rgb + ')'; g.lineWidth = 1; g.lineCap = 'round'; g.beginPath();
+        for (i = 0; i &lt; 6; i++) { g.moveTo(0, 0); g.lineTo(0, -7); g.moveTo(-2, -6); g.lineTo(0, -4.2); g.lineTo(2, -6); g.rotate(Math.PI / 3); }
+        g.stroke();
+      }
+      return c;
+    });
   }
   function snowStep(now) {
-    var c = $('snow'), h = $('home');
-    if (h.hidden || c.hidden) { snowRaf = 0; return; }
-    // Another page of the app is on top: look again in a moment.
-    if (!$('settingsPage').hidden || !$('gamesPage').hidden || !$('worksPage').hidden) { snowAt = 0; snowRaf = 0; snowWait = setTimeout(function () { snowRaf = requestAnimationFrame(snowStep); }, 400); return; }
-    snowRaf = requestAnimationFrame(snowStep);
-    if (snowAt &amp;&amp; now - snowAt &lt; 30) return;      // about 30 times a second is enough
-    var dt = snowAt ? Math.min(.1, (now - snowAt) / 1000) : 0; snowAt = now;
-    var r = h.getBoundingClientRect(), w = h.clientWidth, t = h.clientHeight;
-    if (c.width !== w || c.height !== t) { c.width = w; c.height = t; }
-    if (c.style.left !== r.left + 'px') c.style.left = r.left + 'px';
-    if (c.style.top !== r.top + 'px') c.style.top = r.top + 'px';
-    var many = Math.min(110, Math.round(w * t / 9000));
-    while (flakes.length &lt; many) flakes.push({ x: Math.random(), y: Math.random() * t, r: .8 + Math.random() * 1.9, p: Math.random() * 6.3 });
-    flakes.length = many;
-    var g = c.getContext('2d');
-    g.clearRect(0, 0, w, t);
-    g.fillStyle = document.documentElement.dataset.skin === 'light' ? 'rgba(120,146,190,.55)' : 'rgba(255,255,255,.6)';
-    g.beginPath();
-    flakes.forEach(function (f) {
-      f.y += (14 + f.r * 15) * dt; f.p += dt * .8;
-      if (f.y &gt; t + 4) { f.y = -4; f.x = Math.random(); }
-      var x = f.x * w + Math.sin(f.p) * 12;
-      g.moveTo(x + f.r, f.y); g.arc(x, f.y, f.r, 0, 6.3);
-    });
-    g.fill();
+    if ($('winter').parentNode.hidden) return;
+    // About 25 times a second is enough; fewer, with less snow, when this computer can't keep up.
+    snowWait = setTimeout(function () { snowRaf = requestAnimationFrame(snowStep); }, snowGap);
+    var late = snowAt ? now - snowAt - snowGap : 0;
+    snowSlow = Math.max(0, snowSlow + (late &gt; 45 ? 1 : -.5));
+    if (snowSlow &gt; 12 &amp;&amp; snowGap &lt; 80) { snowGap += 25; snowSlow = 0; }
+    var dt = snowAt ? Math.min(.15, (now - snowAt) / 1000) : 0, g = $('snow').getContext('2d'); snowAt = now; snowTime += dt;
+    if (snowCount++ % 20 === 0 || !snowBox) snowBox = snowPlace();
+    var s = snowBox;
+    if (!flakePics) makeFlakes(s.d);
+    var many = Math.min(130, Math.round(s.w * s.h / 7500)) * (snowGap &gt; 30 ? .5 : 1), i, f, a;
+    if ($('winter').parentNode.id !== 'home') many = Math.round(many * .6);     // calmer where there's more to read
+    while (flakes.length &lt; 150) {
+      i = flakes.length % 15; i = i === 7 ? 2 : i % 4 === 1 ? 1 : 0;
+      flakes.push({ k: i, x: Math.random(), y: Math.random(), z: [.55, .75, .7][i] + Math.random() * .5, p: Math.random() * 6.3, turn: (Math.random() - .5) * .8 });
+    }
+    // A breeze that comes and goes; what's nearer moves more.
+    var wind = 9 * Math.sin(snowTime * .17) + 6 * Math.sin(snowTime * .41 + 2);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    for (i = 0; i &lt; many; i++) {
+      f = flakes[i]; var near = [.5, .85, 1.1][f.k] * f.z, pic = flakePics[f.k], z = [4, 10, 16][f.k] * f.z;
+      f.y += (16 + 34 * near) * dt / s.h; f.x += (wind * near + 7 * Math.sin(snowTime * .7 + f.p)) * dt / s.w;
+      if (f.y &gt; 1.03) { f.y = -.03; f.x = Math.random(); }
+      if (f.x &lt; -.02) f.x = 1.02; else if (f.x &gt; 1.02) f.x = -.02;
+      a = [.6, .5, .42][f.k] * Math.min(1, (1.02 - f.y) * 9);      // melts into the hills
+      if (a &lt;= 0) continue;
+      g.globalAlpha = a;
+      if (f.k === 2) { var turn = f.p + snowTime * f.turn, co = Math.cos(turn) * s.d, si = Math.sin(turn) * s.d; g.setTransform(co, si, -si, co, f.x * s.w * s.d, f.y * s.h * s.d); g.drawImage(pic, -z / 2, -z / 2, z, z); g.setTransform(1, 0, 0, 1, 0, 0); }
+      else g.drawImage(pic, (f.x * s.w - z / 2) * s.d, (f.y * s.h - z / 2) * s.d, z * s.d, z * s.d);
+    }
+    g.globalAlpha = 1;
   }
   $('snowPick').value = /^(on|off)$/.test(load(KEY_SNOW)) ? load(KEY_SNOW) : '';
   $('snowPick').addEventListener('change', function () { store(KEY_SNOW, this.value || null); drawSnow(); });
-  new MutationObserver(drawSnow).observe($('home'), { attributes: true, attributeFilter: ['hidden'] });
+  ['home', 'settingsPage', 'gamesPage', 'worksPage'].forEach(function (id) { new MutationObserver(drawSnow).observe($(id), { attributes: true, attributeFilter: ['hidden'] }); });
+  if (window.ResizeObserver) { var snowSize = new ResizeObserver(function () { if (!$('winter').hidden &amp;&amp; !$('winter').parentNode.hidden) snowBox = snowPlace(); }); ['home', 'settingsPage', 'gamesPage'].forEach(function (id) { snowSize.observe($(id)); }); }
   drawSnow();
 
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
-    { n: 5, day: '2026-12-25', line: 'New: Christmas snow, search in Settings, and this list of what changed.', what: [
-      ['Christmas snow', 'It falls on the home screen in December. Settings, General, Look has a switch for all year or never.'],
+    { n: 5, day: '2026-12-25', line: 'New: a Christmas look, search in Settings, and this list of what changed.', what: [
+      ['Christmas and snow', 'Snow and lights in December. Settings, General, Look can keep them all year or turn them off.'],
       [&quot;What's new&quot;, 'This page. The home screen tells you once when something is added.'],
       ['Search in Settings', 'Type a word at the top of Settings to find what you want to change.'],
       ['Sites fix themselves', &quot;When a site doesn't open, or a part of it doesn't work, other ways are tried by themselves.&quot;],
@@ -24060,6 +24158,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var OWNER_GAMES = [
     { name: 'Madalin Stunt Cars 3', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
       site: 'https://madalin-cars.vercel.app/', proxy: false,
+      sites: ['https://madaline-cars.netlify.app/', 'https://madalin-cars.vercel.app/', DEFAULT_SERVER + '/msc'],
       file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Stunt%20Cars%20(USE%20THIS%20VERSION).html',
       fileName: 'Madalin Stunt Cars.html',
       best: 'The updated version. Use this one.',
@@ -24088,7 +24187,17 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       site: 'https://rocket-pult.netlify.app/', proxy: true,
       text: 'Launch a rocket as far as it can go, then upgrade it and try again.' }
   ];
+  // A game with more than one address opens at the first one, in that order, that answers as it should.
+  function pickSite(g) {
+    if (!g.sites || Date.now() - (g.asked || 0) &lt; 300000) return;
+    g.asked = Date.now();
+    Promise.all(g.sites.map(function (u) {
+      var stop = new AbortController(), t = setTimeout(function () { stop.abort(); }, 8000);
+      return fetch(u, { method: 'HEAD', cache: 'no-store', credentials: 'omit', signal: stop.signal }).then(function (r) { return r.ok; }, function () { return false; }).then(function (ok) { clearTimeout(t); return ok; });
+    })).then(function (ok) { var i = ok.indexOf(true); if (i &gt;= 0) g.site = g.sites[i]; });
+  }
   function drawGames() {
+    OWNER_GAMES.forEach(pickSite);
     var list = $('gamesList');
     if (list.childNodes.length) return;
     var gh = ($('ghHome').querySelector('svg') || document.createElement('span')).outerHTML;
@@ -24954,7 +25063,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', forgetData: 'clear delete cookies cache history log out logout',
     ocrToggle: 'ocr scan', backupSave: 'export import', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
     hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',
-    verText: 'update updates new whats changes changed changelog news', snowPick: 'snowflakes winter holiday xmas effect', expEngine: 'engine proxy' };
+    verText: 'update updates new whats changes changed changelog news', snowPick: 'snowflakes snowing winter holiday xmas effect decorations', expEngine: 'engine proxy' };
   function findWords(s) { return s.toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9\u00c0-\uffff]+/).filter(Boolean); }
   function findSettings() {
     var q = findWords($('setFind').value), page = $('settingsPage'), n = 0;
