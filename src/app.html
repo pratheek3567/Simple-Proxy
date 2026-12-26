@@ -11431,6 +11431,37 @@ var spReset = (function (GAME) {
       }
     });
     defProp(Navigator.prototype, 'cookieEnabled', { configurable: true, get: function () { return true; } });
+    // Sign-in boxes inside other sites ask whether they may use their cookies before they try. The browser
+    // says no, as it knows nothing of the page's cookies; the right answer is yes, except for a sealed
+    // frame, which has none (CFG.lone).
+    (function () {
+      var may = !CFG.lone, realQuery = W.Permissions && W.Permissions.prototype.query;
+      var put = function (o, k, f) { if (k in o) defProp(o, k, { configurable: true, enumerable: true, writable: true, value: f }); };
+      put(DP, 'hasStorageAccess', function hasStorageAccess() { return Promise.resolve(may); });
+      put(DP, 'hasUnpartitionedCookieAccess', function hasUnpartitionedCookieAccess() { return Promise.resolve(may); });
+      put(DP, 'requestStorageAccess', function requestStorageAccess(types) {
+        if (!may) return Promise.reject(new DOMException('requestStorageAccess not allowed', 'NotAllowedError'));
+        if (types === undefined) return Promise.resolve();
+        // With a list of what it wants, the page gets those by hand.
+        if (!types || typeof types !== 'object' || !Object.keys(types).some(function (k) { return types[k]; })) return Promise.reject(new DOMException('You must request access for at least one storage/communication medium.', 'SecurityError'));
+        var h = {};
+        ['localStorage', 'sessionStorage', 'indexedDB', 'caches', 'locks'].forEach(function (k) {
+          defProp(h, k, { enumerable: true, get: function () {
+            if (!types.all && !types[k]) throw new DOMException('Access to ' + k + ' was not requested.', 'SecurityError');
+            return k === 'locks' ? W.navigator.locks : W[k];
+          } });
+        });
+        ['BroadcastChannel', 'SharedWorker'].forEach(function (k) { h[k] = function (a, b) { return b === undefined ? new W[k](a) : new W[k](a, b); }; });
+        ['createObjectURL', 'revokeObjectURL'].forEach(function (k) { h[k] = function (x) { return W.URL[k](x); }; });
+        h.estimate = function () { return W.navigator.storage.estimate(); };
+        h.getDirectory = function () { return W.navigator.storage.getDirectory(); };
+        return Promise.resolve(h);
+      });
+      if (realQuery && may) put(W.Permissions.prototype, 'query', function query(q) {
+        var asked = realQuery.apply(this, arguments);
+        return q && q.name === 'storage-access' ? asked.then(function (st) { defProp(st, 'state', { configurable: true, enumerable: true, value: 'granted' }); return st; }) : asked;
+      });
+    })();
 
     /* -------- storage (the frame has no real storage of its own): the app keeps it and passes every
        change on to the site's other pages and frames. sessionStorage belongs to the tab. */
