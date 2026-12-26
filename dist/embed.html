@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;fd76de2d2461&quot;,&quot;date&quot;:&quot;2026-12-26&quot;,&quot;time&quot;:&quot;2026-12-26T05:37Z&quot;});
+})('', {&quot;id&quot;:&quot;56c5d3fd6b10&quot;,&quot;date&quot;:&quot;2026-12-26&quot;,&quot;time&quot;:&quot;2026-12-26T17:55Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -333,6 +333,8 @@ var spNewer = (function (APP, MINE) {
   .vpnbtn.on { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }
   .vpnbtn.on .d { background:var(--ok); box-shadow:0 0 6px var(--ok); }
   .vpnbtn.wait .d { background:var(--warn); }
+  .vpnbtn.bad { color:var(--bad); border-color:currentColor; }
+  .vpnbtn.bad .d { background:currentColor; }
   .vpnpanel { position:fixed; z-index:55; width:340px; max-width:calc(100vw - 16px); background:var(--card); border:1px solid var(--line);
               border-radius:14px; padding:14px; box-shadow:0 14px 40px rgba(0,0,0,.5); font-size:14px; }
   .vpnpanel .vh { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
@@ -4972,7 +4974,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;fd76de2d2461&quot;,&quot;date&quot;:&quot;2026-12-26&quot;,&quot;time&quot;:&quot;2026-12-26T05:37Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;56c5d3fd6b10&quot;,&quot;date&quot;:&quot;2026-12-26&quot;,&quot;time&quot;:&quot;2026-12-26T17:55Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -6653,7 +6655,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       else curlReady = startMain();
       if (several &amp;&amp; !rankFresh) { rankFresh = true; rankRelays(); }
     }
-    curlReady.catch(function () { curlReady = null; });
+    curlReady.then(function () { if (!vpnTest) checkVpn(); }, function () { curlReady = null; });
     return curlReady;
   }
 
@@ -7467,6 +7469,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (!/^(GET|HEAD)$/i.test(opts.method || 'GET') &amp;&amp; !neverSent(why)) throw err;
       // A free proxy that stopped working: change to another one.
       if (proxy &amp;&amp; vpn.type === 'public' &amp;&amp; (retried || 0) &lt; 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
+      if (proxy &amp;&amp; vpn.type === 'socks' &amp;&amp; Date.now() - vpnTested &gt; 30000) checkVpn();       // is it the site, or the VPN?
       if (proxy &amp;&amp; vpn.type === 'socks') err = new Error((err &amp;&amp; err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
       if (st.s.u !== 'main') throw err;                 // other servers have been asked already
       // The relay's connection was cut while this was on it (it had one): again, on a new one.
@@ -8023,6 +8026,43 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     drawVpn();
   }
 
+  // Is your VPN's server really answering? Asked when it's turned on or changed, when the app
+  // starts with it on, and when a page fails through it. vpnTest: what the last answer was.
+  var vpnTest = null, vpnTested = 0;
+  function whyNot(e) {
+    var m = String(e &amp;&amp; (e.from || e.message) || e), c = +(/error code (\d+)/.exec(m) || [])[1];
+    if (/auth|407|user was rejected|password/i.test(m)) return 'It said no to the username or password.';
+    if (c === 28 || /No answer/.test(m)) return &quot;It didn't answer in time.&quot;;
+    return &quot;It couldn't be used. Check the address, port, username and password.&quot;;
+  }
+  function checkVpn() {
+    var p = vpn.on &amp;&amp; vpn.type === 'socks' ? socksUrl() : null;
+    if (!p) { vpnTest = vpn.on &amp;&amp; vpn.type === 'socks' ? { p: '', why: &quot;That isn't a server address. Use host:port, like nl.socks.example.com:1080.&quot; } : null; return Promise.resolve(); }
+    if (vpnTest &amp;&amp; vpnTest.p === p &amp;&amp; vpnTest.busy) return vpnTest.busy;
+    var mine = vpnTest = { p: p, busy: null, info: null, why: '' };
+    vpnTested = Date.now();
+    function ask(url) { return rawCurl(url, p, 12000).then(function (t) { var i = traceInfo(t); if (!i) throw new Error('No answer'); return i; }); }
+    // The second address has no name to look up: some VPNs can't look up every name.
+    mine.busy = ask('https://www.cloudflare.com/cdn-cgi/trace').catch(function (e) {
+      return ask('https://1.1.1.1/cdn-cgi/trace').catch(function () { throw e; });
+    }).then(function (i) { mine.info = i; }, function (e) {
+      if (DEBUG) console.log('[simple-proxy] VPN test: ' + (e &amp;&amp; (e.from || e.message) || e));
+      mine.why = whyNot(e);
+      if (/error code (5|7|97)\b/.test(String(e &amp;&amp; (e.from || e.message) || e)) || /no to the user/.test(mine.why)) return;       // the VPN's own answer
+      // Is it the VPN, or is nothing getting through at all?
+      return rawCurl('https://www.cloudflare.com/cdn-cgi/trace', null, 10000).then(function () {},
+        function () { mine.why = &quot;The app itself can't connect right now, so the VPN couldn't be tested.&quot;; mine.unsure = true; });
+    }).then(function () { mine.busy = null; if (vpnTest === mine) drawVpn(); });
+    drawVpn();
+    return mine.busy;
+  }
+  function vpnSays() {
+    var t = vpnTest, at = vpnHost();
+    if (!t || t.busy) return 'Testing ' + at + '\u2026';
+    if (t.info) return 'Working. Sites see ' + t.info.ip + (t.info.loc ? ' (' + t.info.loc + ')' : '') + '.';
+    return (t.unsure ? '' : 'Not working' + (at ? ': ' + at : '') + '. ') + t.why + &quot; Private mode pages won't open until it works or you turn it off.&quot;;
+  }
+
   // Pages open in Private mode load again, through the VPN or without it.
   function reloadPrivateTabs() {
     tabs.forEach(function (t) { if (t.frame &amp;&amp; t.mode !== 'server' &amp;&amp; t.pos &gt;= 0) reload(t); });
@@ -8038,20 +8078,23 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       return;
     }
     vpn.on = !!on;
-    exitInfo = null;
+    exitInfo = null; vpnTest = null;
     freshSession();
     store(KEY.vpn, JSON.stringify(vpn));
     if (vpn.on &amp;&amp; vpn.type === 'public') pickFree().catch(function () {});
     drawVpn();
+    checkVpn();
     reloadPrivateTabs();
   }
   function drawVpn(keepNote) {
-    var waiting = vpn.on &amp;&amp; vpn.type === 'public' &amp;&amp; !freeProxy;
+    var own = vpn.on &amp;&amp; vpn.type === 'socks', bad = own &amp;&amp; vpnTest &amp;&amp; !vpnTest.busy &amp;&amp; !vpnTest.info;
+    var waiting = own ? !bad &amp;&amp; !(vpnTest &amp;&amp; vpnTest.info) : vpn.on &amp;&amp; !freeProxy;
     ['vpnBtn'].forEach(function (id) {
       var b = $(id);
-      b.classList.toggle('on', vpn.on &amp;&amp; !waiting);
+      b.classList.toggle('on', vpn.on &amp;&amp; !waiting &amp;&amp; !bad);
+      b.classList.toggle('bad', !!bad);
       b.classList.toggle('wait', waiting);
-      b.lastChild.textContent = vpn.on ? 'VPN on' : 'VPN';
+      b.lastChild.textContent = bad ? (vpnTest.unsure ? 'VPN not tested' : 'VPN not working') : own &amp;&amp; waiting ? 'VPN testing' : vpn.on ? 'VPN on' : 'VPN';
       b.setAttribute('aria-pressed', vpn.on ? 'true' : 'false');
     });
     $('vpnOn').checked = vpn.on;
@@ -8063,7 +8106,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (document.activeElement !== $('vpnPass')) $('vpnPass').value = vpn.pass;
     if (keepNote) return;
     $('vpnState').textContent = !vpn.on ? &quot;Off. Sites see the relay's address, never yours.&quot;
-      : vpn.type === 'socks' ? 'On. Private mode goes through your VPN at ' + vpnHost() + '.'
+      : vpn.type === 'socks' ? vpnSays()
       : picking || waiting ? 'On. Finding a working free proxy… Pages wait for it.'
       : 'On. Private mode goes through the free proxy ' + vpnHost() + '.';
   }
@@ -8080,6 +8123,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     placePanel(btn);
     $('vpnPanel').hidden = false;
     drawVpn();
+    if (vpn.on &amp;&amp; (!vpnTest || (!vpnTest.info &amp;&amp; Date.now() - vpnTested &gt; 10000))) checkVpn();
   }
   function closeVpnPanel() { $('vpnPanel').hidden = true; panelFrom = null; }
   ['vpnBtn'].forEach(function (id) {
@@ -8105,6 +8149,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     $(id).addEventListener('change', function () {
       vpn.addr = $('vpnAddr').value.trim(); vpn.user = $('vpnUser').value; vpn.pass = $('vpnPass').value;
       store(KEY.vpn, JSON.stringify(vpn));
+      if (vpn.on &amp;&amp; !socksUrl()) { checkVpn(); drawVpn(); reloadPrivateTabs(); return; }     // stays on: nothing goes out without it
       if (vpn.addr &amp;&amp; !socksUrl()) { $('vpnState').textContent = &quot;That doesn't look like a server address. Use host:port, like nl.socks.example.com:1080.&quot;; return; }
       if (vpn.on) setVpnOn(true); else drawVpn();
     });
@@ -22988,6 +23033,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 6, day: '2026-12-26', line: 'New: the VPN button says if your VPN really works.', what: [
+      ['VPN test', &quot;Turn on your own VPN and it's tested right away: working, with the address sites see, or not working.&quot;]] },
     { n: 5, day: '2026-12-25', line: 'New: a Christmas look, search in Settings, and this list of what changed.', what: [
       ['Christmas and snow', 'Snow and lights in December. Settings, General, Look can keep them all year or turn them off.'],
       [&quot;What's new&quot;, 'This page. The home screen tells you once when something is added.'],
