@@ -3308,33 +3308,52 @@ var spReset = (function (GAME) {
 
   /* Cookies: one jar for both engines. This file reads every answer's Set-Cookie (also those of
      redirects) and adds the right ones to each request, by the same rules as a browser. */
-  var jar = new Map(), jarChanged = false;     // domain + path + name -> { d: domain, sub: also its subdomains, p: path, s: https only, e: expires, n, v, h: hidden from scripts }
+  var jar = new Map(), jarChanged = false;     // domain + path + name -> { d: domain, sub: also its subdomains, p: path, s: https only, e: expires, n, v, h: hidden from scripts, ss: its SameSite, '' when the site didn't say }
   function jarPut(c) {
     var k = (c.sub ? '.' : '') + c.d + '\t' + c.p + '\t' + c.n, old = jar.get(k);
     if (c.e && c.e <= Date.now() / 1000) { if (old) { jar.delete(k); jarChanged = true; if (!old.h) tellCookies(c.d); } return; }
-    if (old && old.v === c.v && old.e === c.e && old.s === c.s && old.h === c.h) return;
+    if (old && old.v === c.v && old.e === c.e && old.s === c.s && old.h === c.h && old.ss === c.ss) return;
     jar.set(k, c); jarChanged = true;
-    if (!c.h && !(old && old.v === c.v)) tellCookies(c.d);
+    if (!c.h && !(old && old.v === c.v && old.s === c.s && old.ss === c.ss)) tellCookies(c.d);
     if (jar.size > 4000) { var n = 400; jar.forEach(function (x, key) { if (n-- > 0) jar.delete(key); }); }
   }
-  // Kept as a Netscape cookie file, the format curl uses too.
+  // Kept as a Netscape cookie file, the format curl uses too. It has no place for SameSite, so that
+  // is a comment on the line before.
   function jarText() {
     var out = [];
-    jar.forEach(function (c) { out.push([(c.h ? '#HttpOnly_' : '') + (c.sub ? '.' : '') + c.d, c.sub ? 'TRUE' : 'FALSE', c.p, c.s ? 'TRUE' : 'FALSE', c.e || 0, c.n, c.v].join('\t')); });
+    jar.forEach(function (c) { if (c.ss) out.push('#SameSite_' + c.ss); out.push([(c.h ? '#HttpOnly_' : '') + (c.sub ? '.' : '') + c.d, c.sub ? 'TRUE' : 'FALSE', c.p, c.s ? 'TRUE' : 'FALSE', c.e || 0, c.n, c.v].join('\t')); });
     return out.join('\n') + (out.length ? '\n' : '');
   }
   function jarRead(text) {
+    var ss = '';
     String(text).split('\n').forEach(function (l) {
+      var mark = /^#SameSite_(strict|lax|none)\s*$/.exec(l);
+      if (mark) { ss = mark[1]; return; }
+      var said = ss; ss = '';
       var h = /^#HttpOnly_/.test(l), c = l.replace(/^#HttpOnly_/, '').split('\t');
       if (c.length < 7 || (l[0] === '#' && !h)) return;
-      jarPut({ d: c[0].replace(/^\./, '').toLowerCase(), sub: c[1] === 'TRUE', p: c[2] || '/', s: c[3] === 'TRUE', e: +c[4] || 0, n: c[5], v: c.slice(6).join('\t'), h: h });
+      jarPut({ d: c[0].replace(/^\./, '').toLowerCase(), sub: c[1] === 'TRUE', p: c[2] || '/', s: c[3] === 'TRUE', e: +c[4] || 0, n: c[5], v: c.slice(6).join('\t'), h: h, ss: said });
     });
   }
+  // Which cookies a request may carry: 2 all of them, 1 not the SameSite=Strict ones (a link from another
+  // site), 0 not the Lax ones either (another site's page asks for it, or has it in a frame).
+  // As in a browser, only the page and the pages around it count, not the addresses that redirected here.
+  // Cookies that don't say anything about SameSite always go, as in Firefox and Safari.
+  function cookieReach(ask, url, method) {
+    if (!ask) return 2;
+    var to; try { to = siteName(new URL(url).hostname); } catch (e) { return 2; }
+    var other = [ask.page].concat(ask.around || []).some(function (p) {
+      try { var u = new URL(p); return /^https?:$/.test(u.protocol) && siteName(u.hostname) !== to; } catch (e) { return false; }
+    });
+    return !other ? 2 : ask.kind === 'document' && /^(GET|HEAD)$/.test(method || 'GET') ? 1 : 0;
+  }
+  // The addresses of a page and of the pages it's in.
+  function pagesAround(doc) { var out = []; for (; doc; doc = doc.parent) out.push(doc.url); return out; }
   // One Set-Cookie, or (byPage) what a page's script wrote to document.cookie.
-  function setCookie(url, str, byPage) {
+  function setCookie(url, str, byPage, reach) {
     var u; try { u = new URL(url); } catch (e) { return; }
     var parts = String(str).split(';'), nv = parts.shift(), eq = nv.indexOf('='), host = u.hostname.toLowerCase();
-    var c = { d: host, sub: false, p: u.pathname.replace(/\/[^/]*$/, '') || '/', s: false, e: 0, h: false,
+    var c = { d: host, sub: false, p: u.pathname.replace(/\/[^/]*$/, '') || '/', s: false, e: 0, h: false, ss: '',
               n: eq < 0 ? '' : nv.slice(0, eq).trim(), v: (eq < 0 ? nv : nv.slice(eq + 1)).trim() };
     if ((!c.n && !c.v) || c.n.length + c.v.length > 4096 || /[\x00-\x08\x0a-\x1f\x7f]/.test(c.n + c.v)) return;
     var domain = '', age = null, until = 0, path = '';
@@ -3346,7 +3365,9 @@ var spReset = (function (GAME) {
       else if (k === 'expires') { var when = Date.parse(v.replace(/-/g, ' ')); if (isNaN(when)) when = Date.parse(v); if (!isNaN(when)) until = Math.max(1, Math.floor(when / 1000)); }
       else if (k === 'secure') c.s = true;
       else if (k === 'httponly') c.h = true;
+      else if (k === 'samesite') c.ss = /^(strict|lax|none)$/i.test(v) ? v.toLowerCase() : '';
     });
+    if (reach === 0 && /^(strict|lax)$/.test(c.ss)) return;       // another site's page can't have these set
     if (path) c.p = path;
     if (domain && domain !== host) {
       if (host.slice(-domain.length - 1) !== '.' + domain || domain.split('.').length <= suffixLabels(domain)) return;   // not this site's to set
@@ -3393,7 +3414,7 @@ var spReset = (function (GAME) {
       });
     }, 60);
   }
-  function cookieHeader(url) { return cookiesFor(url).map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; '); }
+  function cookieHeader(url, reach) { return cookiesFor(url).filter(function (c) { return c.ss === 'strict' ? reach === 2 : c.ss === 'lax' ? reach > 0 : true; }).map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; '); }
 
   /* Sites' data in Private mode: cookies, localStorage and IndexedDB. Kept in this file's own
      storage on this computer (Settings → Browsing → Keep sites' data), so logins and game saves
@@ -3751,7 +3772,7 @@ var spReset = (function (GAME) {
     for (var hop = 0; ; hop++) {
       var h = withHeaders(BROWSER_HEADERS, { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, own);
       was = h['Sec-Fetch-Site'] || '';
-      if (withCookies) { var ck = cookieHeader(at); if (ck) h.Cookie = ck; }
+      if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method)); if (ck) h.Cookie = ck; }
       var here = at.split('#')[0], r = await step(here, h);
       var to = '', hs = new Headers();
       r.headers.forEach(function (x) {
@@ -3806,7 +3827,7 @@ var spReset = (function (GAME) {
         if (hit && !(signal && signal.aborted) && copies.standIn(hit.e) && (r = await copies.answer(hit.e))) return r;
         throw e;
       }
-      if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1]); });
+      if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method)); });
       if (hit && r.status === 304) {
         if (r.body && r.body.cancel) try { r.body.cancel(); } catch (e) {}
         copies.renew(hit.e, r.headers, t0, Date.now());
@@ -4423,15 +4444,21 @@ var spReset = (function (GAME) {
     var scheme = m ? m[1].toLowerCase() : 'socks5h';
     if (scheme === 'socks5') scheme = 'socks5h';
     if (scheme === 'socks4') scheme = 'socks4a';
-    var rest = (m ? a.slice(m[0].length) : a).replace(/[/?#].*$/, '');
-    var login = '';
-    var at = rest.lastIndexOf('@');
-    if (at > -1) { login = rest.slice(0, at + 1); rest = rest.slice(at + 1); }
+    // The login comes off first: a password may have / ? # or @ in it.
+    var rest = m ? a.slice(m[0].length) : a, login = '', at = rest.lastIndexOf('@');
+    if (at > -1) {
+      var who = rest.slice(0, at), i = who.indexOf(':');
+      login = loginPart(i < 0 ? who : who.slice(0, i)) + (i < 0 ? '' : ':' + loginPart(who.slice(i + 1))) + '@';
+      rest = rest.slice(at + 1);
+    }
+    rest = rest.replace(/[/?#].*$/, '');
     if (!/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/i.test(rest)) return null;
     if (!/:\d{1,5}$/.test(rest)) rest += scheme === 'http' ? ':8080' : ':1080';
     if (!login && vpn.user) login = encodeURIComponent(vpn.user) + (vpn.pass ? ':' + encodeURIComponent(vpn.pass) : '') + '@';
     return scheme + '://' + login + rest;
   }
+  // A name or password from an address, written safely. One that already was (p%40ss) stays the same.
+  function loginPart(v) { try { v = decodeURIComponent(v); } catch (e) {} return encodeURIComponent(v); }
   function vpnHost() { var u = vpn.type === 'socks' ? socksUrl() : freeProxy; return u ? u.replace(/^[a-z0-9]+:\/\/([^@]*@)?/i, '') : ''; }
 
   // The proxy for the next request, or null with the VPN off. With the VPN on but not
@@ -9256,7 +9283,7 @@ var spReset = (function (GAME) {
 
   // Cookies scripts on a page can see: this site's, without the HttpOnly ones.
   function pageCookies(url) {
-    return cookiesFor(url, true).filter(function (c) { return !c.h; }).map(function (c) { return { n: c.n, v: c.v, p: c.p }; });
+    return cookiesFor(url, true).filter(function (c) { return !c.h; }).map(function (c) { return { n: c.n, v: c.v, p: c.p, d: c.sub ? c.d : '', e: c.e, s: c.s, ss: c.ss }; });
   }
 
   // Reads a stylesheet and changes what it loads, so it works inside a page here. This function is also
@@ -10042,7 +10069,7 @@ var spReset = (function (GAME) {
         var headers = d.headers;
         if (d.method && !/^(GET|HEAD)$/i.test(d.method)) headers = withHeaders({ Origin: originFor(from, d.url, rule) }, headers);
         // (given: its page as the site's service worker made it)
-        var gave = d.given, r = gave ? new Response(gave.body, { status: gave.status >= 200 && gave.status <= 599 ? gave.status : 200, headers: gave.headers }) : await curlFetch(d.url, { method: d.method || 'GET', body: d.body, headers: headers, ask: { kind: 'iframe', page: from, policy: rule, user: d.user } });
+        var gave = d.given, r = gave ? new Response(gave.body, { status: gave.status >= 200 && gave.status <= 599 ? gave.status : 200, headers: gave.headers }) : await curlFetch(d.url, { method: d.method || 'GET', body: d.body, headers: headers, ask: { kind: 'iframe', page: from, policy: rule, user: d.user, around: pagesAround(parent) } });
         base = (gave ? gave.url : r.url) || d.url;
         policy = cleanPolicy(r.headers.get('referrer-policy'));
         var type = (r.headers.get('content-type') || '').toLowerCase();
@@ -10217,7 +10244,7 @@ var spReset = (function (GAME) {
       if (d.body instanceof Blob) d.body = await d.body.arrayBuffer();
       var ff0 = Date.now();
       var r = await curlFetch(d.url, { method: d.method, headers: headers, body: d.body || undefined, credentials: credentials, cors: checked ? page.origin : '',
-        redirect: /^(manual|error)$/.test(d.redirect || '') ? d.redirect : '', cache: /^(no-store|reload|no-cache|force-cache|only-if-cached)$/.test(d.cache || '') ? d.cache : '', stop: ctrl.signal, tab: t, ask: { kind: kind, page: page.href, ref: d.ref && (d.asset || pageAt(doc, d.ref).href === d.ref) ? d.ref : '', mode: mode, policy: policy } });
+        redirect: /^(manual|error)$/.test(d.redirect || '') ? d.redirect : '', cache: /^(no-store|reload|no-cache|force-cache|only-if-cached)$/.test(d.cache || '') ? d.cache : '', stop: ctrl.signal, tab: t, ask: { kind: kind, page: page.href, around: pagesAround(doc.parent), ref: d.ref && (d.asset || pageAt(doc, d.ref).href === d.ref) ? d.ref : '', mode: mode, policy: policy } });
       if (DEBUG) (window.__spFF = window.__spFF || []).push([Date.now() - (t.navAt || 0), Date.now() - ff0, r.status, d.asset ? 'a' : 'f', String(d.url).slice(0, 110)]);
       if (!doc.alive || ctrl.signal.aborted) { if (r.body) try { r.body.cancel(); } catch (e) {} return; }
       if (d.redirect === 'manual' && /^30[12378]$/.test(String(r.status))) { reply(doc, d.id, { opaque: 'opaqueredirect', status: 0, url: d.url, headers: [], cookies: pageCookies(doc.url), cn: doc.cookieN }); return; }
@@ -10314,7 +10341,7 @@ var spReset = (function (GAME) {
       await startCurl();
       var proxy = await vpnProxy(), u = new URL(d.url), site = siteName(u.hostname), srv = null;
       var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
-      var ck = cookieHeader(d.url); if (ck) headers.Cookie = ck;
+      var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url)); if (ck) headers.Cookie = ck;
       var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
       // true: it opened (and has closed by now). false: it never opened.
       // sure: said to be open only when it still is a moment later, or says something (a relay can take one that the site then refuses).
@@ -11367,7 +11394,7 @@ var spReset = (function (GAME) {
     defProp(DP, 'domain', { configurable: true, get: function () { return cur.hostname; }, set: function () {} });
 
     /* -------- cookies (curl keeps the real ones; this is the page's view of them) */
-    // [{ n, v, p }] for this site, without HttpOnly ones (its own frames see the same list at once); how many this page set
+    // [{ n, v, p, d: domain ('' = only this host), e: expires, s: https only, ss: SameSite }] for this site, without HttpOnly ones (its own frames see the same list at once); how many this page set
     var jar = kin && kin.origin === cur.origin ? kin.jar : { list: CFG.cookies || [] }, cookieN = 0, cookieNews = null, saidNow = [];      // saidNow: cookies set a moment ago
     defProp(DP, 'cookie', {
       configurable: true,
@@ -11379,21 +11406,24 @@ var spReset = (function (GAME) {
         v = String(v);
         var parts = v.split(';'), nv = parts.shift(), eq = nv.indexOf('=');
         var name = eq < 0 ? '' : nv.slice(0, eq).trim(), value = eq < 0 ? nv.trim() : nv.slice(eq + 1).trim();
-        var path = cur.pathname.replace(/\/[^/]*$/, '') || '/', gone = false, dom = '', safe = cur.protocol === 'https:' || /^(localhost|127\.)/.test(cur.hostname), age = null, bad = false;
+        var path = cur.pathname.replace(/\/[^/]*$/, '') || '/', gone = false, dom = '', safe = cur.protocol === 'https:' || /^(localhost|127\.)/.test(cur.hostname), age = null, bad = false, until = 0, sec = false, ss = '';
         parts.forEach(function (p) {
           var kv = p.split('='), k = kv[0].trim().toLowerCase(), val = kv.slice(1).join('=').trim();
           if (k === 'path') path = val[0] === '/' ? val : path;
           if (k === 'domain') dom = val.replace(/^\./, '').toLowerCase();
           if (k === 'max-age' && /^-?\d+$/.test(val)) age = +val;
           if (k === 'expires' && age === null && Date.parse(val) < Date.now()) gone = true;
+          if (k === 'expires') until = Math.floor(Date.parse(val) / 1000) || 0;
+          if (k === 'secure') sec = true;
+          if (k === 'samesite') ss = /^(strict|lax|none)$/i.test(val) ? val.toLowerCase() : '';
           if ((k === 'secure' && !safe) || k === 'httponly') bad = true;
         });
-        if (age !== null) gone = age <= 0;
+        if (age !== null) { gone = age <= 0; until = Math.floor(Date.now() / 1000) + Math.min(age, 400 * 86400); }
         // Not this site's to set: another site's, or one for every .com (sites try these to find where their own name ends).
         if (dom && dom !== cur.hostname && (('.' + cur.hostname).slice(-dom.length - 1) !== '.' + dom || dom.length < (CFG.site || '').length)) bad = true;
         if (bad || (!name && !value)) return;
         jar.list = jar.list.filter(function (c) { return !(c.n === name && c.p === path); });
-        if (!gone) jar.list.push({ n: name, v: value, p: path });
+        if (!gone) jar.list.push({ n: name, v: value, p: path, d: dom, e: until, s: sec, ss: ss });
         if (cookieNews) cookieNews();
         var said = { op: 'cookie', url: cur.href, str: v, n: ++cookieN };
         saidNow.push({ url: said.url, str: v, n: said.n }); W.setTimeout(function () { saidNow.shift(); }, 300);
@@ -15883,7 +15913,7 @@ var spReset = (function (GAME) {
           return e;
         };
         Change.prototype = Object.create(Event.prototype); dub(Change, 'CookieChangeEvent');
-        var cs = Reflect.construct(EventTarget, [], Store), read = function (n) { return jar.list.filter(function (c) { return (n == null || c.n === n) && cur.pathname.indexOf(c.p) === 0; }).map(function (c) { return { name: c.n, value: c.v, domain: null, path: c.p, expires: null, secure: true, sameSite: 'lax', partitioned: false }; }); };
+        var cs = Reflect.construct(EventTarget, [], Store), read = function (n) { return jar.list.filter(function (c) { return (n == null || c.n === n) && cur.pathname.indexOf(c.p) === 0; }).map(function (c) { return { name: c.n, value: c.v, domain: c.d || null, path: c.p, expires: c.e ? c.e * 1000 : null, secure: !!c.s, sameSite: c.ss || 'lax', partitioned: false }; }); };
         var named = function (o) { return o && typeof o === 'object' ? o.name : o; };
         // The page hears of changes, its own and the site's.
         var map = function () { var m = {}; read().forEach(function (c) { m[c.name + ';' + c.path] = c; }); return m; }, was = map(), due = 0;
@@ -15898,7 +15928,7 @@ var spReset = (function (GAME) {
         cs.get = function get(o) { return Promise.resolve(read(named(o))[0] || null); };
         cs.set = function set(o, v) {
           if (!o || typeof o !== 'object') o = { name: o, value: v };
-          D.cookie = o.name + '=' + (o.value == null ? '' : o.value) + '; path=' + (o.path || '/') + (o.domain ? '; domain=' + o.domain : '') + (o.expires ? '; expires=' + new Date(+o.expires).toUTCString() : '') + (o.sameSite ? '; samesite=' + o.sameSite : '');
+          D.cookie = o.name + '=' + (o.value == null ? '' : o.value) + '; path=' + (o.path || '/') + (o.domain ? '; domain=' + o.domain : '') + (o.expires ? '; expires=' + new Date(+o.expires).toUTCString() : '') + '; samesite=' + (o.sameSite || 'strict') + (cur.protocol === 'https:' ? '; secure' : '');
           return Promise.resolve();
         };
         cs.delete = function (o) { D.cookie = named(o) + '=; path=' + ((o && o.path) || '/') + (o && o.domain ? '; domain=' + o.domain : '') + '; max-age=0'; return Promise.resolve(); };
@@ -19526,7 +19556,8 @@ var spReset = (function (GAME) {
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
     { n: 6, day: '2026-12-26', line: 'New: the VPN button says if your VPN really works.', what: [
-      ['VPN test', "Turn on your own VPN and it's tested right away: working, with the address sites see, or not working."]] },
+      ['VPN test', "Turn on your own VPN and it's tested right away: working, with the address sites see, or not working. A password with any symbols in it works too."],
+      ['Cookies', "Sites' own rules for when a cookie is sent are followed, like in other browsers."]] },
     { n: 5, day: '2026-12-25', line: 'New: a Christmas look, search in Settings, and this list of what changed.', what: [
       ['Christmas and snow', 'Snow and lights in December. Settings, General, Look can keep them all year or turn them off.'],
       ["What's new", 'This page. The home screen tells you once when something is added.'],
