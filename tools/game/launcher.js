@@ -167,15 +167,10 @@
     ps: ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'PS', 'Touchpad'],
     nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'Minus', 'Plus', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Home', 'Capture']
   };
-  var padOn = load(KEY_PAD) !== '0', padId = -1, padKind = 'xbox', padLoop = 0, padWas = {}, padSaid = '', padWait = null, padTold = false, padHeld = [], padFree = false;
-  var padMap = (function () {
-    var o = {}, saved = loadJson(KEY_PADMAP);
-    PAD_DO.forEach(function (a) { o[a[0]] = a[3]; });
-    if (saved && typeof saved === 'object') Object.keys(saved).forEach(function (k) { if (k in o && (saved[k] === null || (saved[k] >= 0 && saved[k] < 40))) o[k] = saved[k]; });
-    return o;
-  })();
-  var PAD_MARKS = { xbox: ['A', 'B', 'X', 'Y'], ps: ['×', '○', '□', '△'], nintendo: ['B', 'A', 'Y', 'X'] };   // on the drawing in Settings
-  function padBtn(i) { return i === null ? 'not set' : PAD_NAMES[padKind][i] || 'Button ' + (i + 1); }
+  var padId = -1, padKind = 'xbox', padLoop = 0, padWas = {}, padSaid = '', padTold = false, padHeld = [], padFree = false, padMap = {};
+  PAD_DO.forEach(function (a) { padMap[a[0]] = a[3]; });
+  store(KEY_PAD, null); store(KEY_PADMAP, null);   // the buttons could be changed in older versions
+  function padBtn(i) { return PAD_NAMES[padKind][i] || 'Button ' + (i + 1); }
   function kindOf(id) { return /054c|dualsense|dualshock|playstation|ps[345]/i.test(id) ? 'ps' : /057e|nintendo|switch|joy-con/i.test(id) ? 'nintendo' : 'xbox'; }
   function thePad() {
     var all; try { all = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { return null; }   // the page around this one may not allow it
@@ -229,23 +224,17 @@
   var padT = 0;
   function padTick(now) {
     padLoop = 0;
-    if (!padOn) { padStop(); return; }
     var g = thePad();
     if (!g) { padGone(); return; }
     padLoop = requestAnimationFrame(padTick);
     var dt = Math.min(0.05, (now - padT) / 1000); padT = now;
-    if (g.index !== padId) { padStop(); padId = g.index; padKind = kindOf(g.id); drawPad(g); hello(); padFree = false; }
+    if (g.index !== padId) { padStop(); padId = g.index; padKind = kindOf(g.id); hello(); padFree = false; }
     var down = []; g.buttons.forEach(function (b, i) { if (b.pressed || b.value > 0.5) down.push(i); });
-    // A button that's already down (the press that woke the controller up or chose a button, or one
+    // A button that's already down (the press that woke the controller up, or one
     // that's stuck) doesn't count until it's let go. The others work right away.
     if (!padFree) { padHeld = down; padFree = true; }
     padHeld = padHeld.filter(function (i) { return down.indexOf(i) >= 0; });
     down = down.filter(function (i) { return padHeld.indexOf(i) < 0; });
-    if (padWait) {                                          // Settings waits for a button
-      if (down.length) { givePad(padWait, down[0]); padFree = false; }
-      return;
-    }
-    if (settingsOpen && currentPane === 'pad') lightPad(down);
     var pointing = movePtr(g, dt, now), quiet = settingsOpen || !$('blackout').hidden;
     if (quiet && padSaid) padStop();
     PAD_DO.forEach(function (a) {
@@ -268,76 +257,24 @@
     padSaid = say;
     gameSend('pad', { x: x, y: y });
   }
-  var PAD_LAUNCH = { snap: snap, record: record, settings: function () { if (settingsOpen) closeSettings(); else openSettings('pad'); } };
+  var PAD_LAUNCH = { snap: snap, record: record, settings: function () { if (settingsOpen) closeSettings(); else openSettings(); } };
   function padGone() {
     if (padId < 0) return;
     padStop(); padWas = {}; padId = -1; ptr.shown = 0; $('padPtr').hidden = true;
     gameSend('pad', { off: 1 });
-    drawPad(null); toast('Controller disconnected.');
+    toast('Controller disconnected.');
   }
   function hello() {
     if (padTold) { toast('Controller connected.'); return; }
     padTold = true;
     var bit = function (a, n) { return padMap[a] === null || !(a in padMap) ? '' : ', ' + padBtn(padMap[a]) + ' ' + n; };
-    toast('Controller connected: left stick steers' + bit('gas', 'gas') + bit('brake', 'brake') + bit('nitro', 'nitro') + '. All buttons: Settings → Controller.', true);
+    toast('Controller connected: left stick steers' + bit('gas', 'gas') + bit('brake', 'brake') + bit('nitro', 'nitro') + '.', true);
   }
-  function padLook() { if (padOn && !padLoop && !document.hidden) padLoop = requestAnimationFrame(padTick); }
+  function padLook() { if (!padLoop && !document.hidden) padLoop = requestAnimationFrame(padTick); }
   window.addEventListener('gamepadconnected', padLook);
   window.addEventListener('gamepaddisconnected', padLook);
   setInterval(function () { if (!padLoop && thePad()) padLook(); }, 1000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) { if (padLoop) cancelAnimationFrame(padLoop); padLoop = 0; padStop(); } else padLook(); });
-  function savePadMap() {
-    var diff = {}; PAD_DO.forEach(function (a) { if (padMap[a[0]] !== a[3]) diff[a[0]] = padMap[a[0]]; });
-    store(KEY_PADMAP, Object.keys(diff).length ? JSON.stringify(diff) : null);
-  }
-  function givePad(a, i) {
-    // A button does one thing: what had it before gets this one's old button.
-    var had = PAD_DO.filter(function (x) { return x[0] !== a && padMap[x[0]] === i; })[0];
-    if (had && i !== null) padMap[had[0]] = padMap[a];
-    padMap[a] = i; padWait = null;
-    savePadMap(); drawPad();
-    if (had && i !== null) toast(had[1] + ' moved to ' + padBtn(padMap[had[0]]) + '.', true);
-  }
-  function drawPad(g) {
-    if (g === undefined) g = padId >= 0 ? thePad() : null;
-    $('padState').textContent = !padOn ? 'Controllers are off.' : g ? 'Connected: ' + String(g.id).replace(/\s*\((standard gamepad|vendor|xinput).*$/i, '').slice(0, 60)
-      : 'None yet. Plug one in (or connect it by Bluetooth), then press any button on it.';
-    $('padToggle').checked = padOn;
-    $('padPic').querySelectorAll('[data-t]').forEach(function (x) { x.textContent = PAD_MARKS[padKind][x.dataset.t]; });
-    showBtn(padWait);
-    var list = $('padList'); list.textContent = '';
-    PAD_DO.forEach(function (a) {
-      var b = document.createElement('button'), k = document.createElement('span'), w = document.createElement('span');
-      b.type = 'button'; b.dataset.pad = a[0]; b.className = 'kbtn' + (padWait === a[0] ? ' wait' : '');
-      b.textContent = padWait === a[0] ? 'Press a button…' : padBtn(padMap[a[0]]);
-      k.className = 'k'; k.appendChild(b); w.textContent = a[1];
-      list.appendChild(k); list.appendChild(w);
-    });
-  }
-  // Shows on the drawing which button does what (a: the thing it does, or nothing).
-  function showBtn(a) { $('padPic').querySelectorAll('[data-b]').forEach(function (x) { x.classList.toggle('want', !!a && +x.dataset.b === padMap[a]); }); }
-  function lightPad(down) {
-    $('padPic').querySelectorAll('[data-b]').forEach(function (x) { x.classList.toggle('lit', down.indexOf(+x.dataset.b) >= 0); });
-    $('padList').querySelectorAll('.kbtn').forEach(function (b) { b.classList.toggle('lit', down.indexOf(padMap[b.dataset.pad]) >= 0); });
-  }
-  $('padList').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-pad]'); if (!b) return;
-    if (padId < 0) { toast('Press any button on your controller first, so this page can see it.'); return; }
-    padWait = padWait === b.dataset.pad ? null : b.dataset.pad; padFree = false; drawPad();
-  });
-  ['mouseover', 'focusin'].forEach(function (n) { $('padList').addEventListener(n, function (e) { var b = e.target.closest('[data-pad]'); if (b) showBtn(b.dataset.pad); }); });
-  $('padList').addEventListener('mouseleave', function () { showBtn(padWait); });
-  document.addEventListener('keydown', function (e) {
-    if (!padWait) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    if (e.key === 'Backspace' || e.key === 'Delete') givePad(padWait, null); else { padWait = null; drawPad(); }
-  }, true);
-  $('padToggle').addEventListener('change', function () {
-    padOn = this.checked; store(KEY_PAD, padOn ? null : '0');
-    if (!padOn) { padStop(); padId = -1; $('padPtr').hidden = true; }
-    gameSend('padon', { on: padOn }); drawPad(); padLook();
-  });
-  $('padReset').addEventListener('click', function () { PAD_DO.forEach(function (a) { padMap[a[0]] = a[3]; }); padWait = null; savePadMap(); drawPad(); toast('Controller buttons are back to the defaults.'); });
 
   /* the buttons */
   $('gq').addEventListener('click', function (e) {
@@ -350,6 +287,7 @@
     gameKeyboard();
   });
   $('credSug').addEventListener('click', openSuggest);
+  $('credNews').addEventListener('click', function (e) { e.preventDefault(); openSettings('news'); });
   $('again').addEventListener('click', function () { location.reload(); });
   $('setQuality').addEventListener('click', function (e) { var q = e.target && e.target.dataset && e.target.dataset.q; if (q) setQuality(q); });
   $('setAuto').addEventListener('change', function () { setAuto(this.checked); });
@@ -364,4 +302,3 @@
   }
   // The game's page is up (or was opened again): tell it what's on.
   function gameUp() { recording = false; clearInterval(recTimer); drawRec(); fpsNow = 0; auto.reset(); padSaid = ''; padWas = {}; meterOn(); drawQuality(); padLook(); }
-  drawPad(null);

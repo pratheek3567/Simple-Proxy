@@ -109,7 +109,7 @@ swap('<div class="toast" id="toast" hidden></div>',
   part('page.html') +
   '<div id="credit">Unofficial launcher. ' + (G.by ? NAME + ' is from ' + G.by + ', based on Madalin Games. ' : NAME + ' is made by Madalin Games. ') +
   '<a href="https://www.madalingames.com/" target="_blank" rel="noopener">madalingames.com</a>' +
-  ' · Got an idea? <a href="#" id="credSug">Suggest a new feature or map</a></div>');
+  ' · <a href="#" id="credSug">Suggest a new feature or map</a> · <a href="#" id="credNews">What\'s new</a></div>');
 swap("full: 'simpleProxyCurl.full', history: 'simpleProxyCurl.history'",
      "full: 'simpleProxyCurl." + G.keys + "Full', history: 'simpleProxyCurl." + G.keys + "History'");
 swap('Full screen. Press Alt+F to show the tabs again.', 'Full screen. Press Esc to leave it.', true);
@@ -133,12 +133,22 @@ swap('if (!tabs.length && !restoreTabs()) newTab(); else render();',
 /* ---- only the game: home screen, settings, new tabs and the address bar do nothing ---- */
 swap('  function showHome(t) {\n', '  function showHome(t) {\n    if (gameOnly) return;\n');
 // Settings (Alt+S): graphics, shortcuts and the hide screen, suggestions, and updates.
-swap('\n</style>', '\n#snav [data-pane=general], #snav [data-pane=tech], #snav [data-pane=exp], #snav [data-pane=privacy], #snav [data-pane=files] { display:none!important }\n' +
+swap('\n</style>', '\n#snav [data-pane=general], #snav [data-pane=tech], #snav [data-pane=exp], #snav [data-pane=privacy], #snav [data-pane=files], #setFind { display:none!important }\n' +
   'body.only #settingsPage { z-index:50 }\n#appleCard { display:none!important }\n' +
   '.qrow { display:flex; gap:6px; flex-wrap:wrap }\n.qrow button.on { background:var(--accent); border-color:var(--accent); color:#fff }\n</style>');
 swap('<button type="button" data-pane="general" class="on">General</button>',
-  '<button type="button" data-pane="graphics" class="on">Game</button>\n        <button type="button" data-pane="pad">Controller</button>\n        <button type="button" data-pane="general">General</button>');
+  '<button type="button" data-pane="graphics" class="on">Game</button>\n        <button type="button" data-pane="general">General</button>');
 swap('        <section class="spane" data-pane="general">', part('settings.html') + '        <section class="spane" data-pane="general" hidden>');
+// What's new: the game page's own list (tools/game/news.js).
+swap('What was added to Simple Proxy, newest first.', 'What was added to this page, newest first.');
+{
+  const a = s.indexOf('  // Newest first. n goes up by one with each new entry'), b = s.indexOf('  var KEY_NEWS = ', a);
+  if (a < 0 || b < 0) throw new Error('no news list');
+  s = s.slice(0, a) + part('news.js') + s.slice(b);
+}
+swap("'simpleProxyCurl.newsSeen'", "'simpleProxyCurl." + G.keys + "NewsSeen'");
+swap("    if (bookmarks.length || loadJson(KEY.history).length) return NEWS[0].n - 1;\n    store(KEY_NEWS, String(NEWS[0].n)); return NEWS[0].n;", "    return NEWS[0].n - 1;");
+swap("  $('newsText').textContent = NEWS[0].line;\n", '');
 swap("  var currentPane = 'general';", "  var currentPane = 'graphics';");
 // Done (or Alt+S again) goes back to the game, with the keyboard.
 swap('  function closeSettings() {\n', '  function closeSettings() {\n' +
@@ -237,7 +247,7 @@ swap('  // What each shortcut does. A copy of this file made for one game adds i
 swap('    hide: function () { hideScreen(); },\n  };',
      "    hide: function () { hideScreen(); },\n    graphics: function () { setQuality(QORDER[(QORDER.indexOf(quality) + 1) % QORDER.length]); },\n" +
      "    fps: function () { setFps(!fpsOn); },\n    snap: function () { snap(); },\n    record: function () { record(); },\n  };");
-swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0, lite: LOW_DEVICE ? 1 : 0, pad: padOn ? 1 : 0,');
+swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0, lite: LOW_DEVICE ? 1 : 0, pad: 1,');
 swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
   "else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');\n" +
   "      else if (d.op === 'dpr') { spDpr = +d.v || 0; try { W.dispatchEvent(new Event('resize')); } catch (e) {} }\n" +
@@ -457,6 +467,9 @@ if (process.env.TEST_FILES) {
   s = s.slice(0, i) + 'var GAME_FILES = { test: function (u) { return String(u).indexOf(' + JSON.stringify(process.env.TEST_FILES) + ') === 0; } };' + s.slice(j);
 }
 // Never write a page with a blank left in it, or with code that doesn't even start.
+swap('its graphics, controller, shortcut and page settings', 'its graphics, shortcut and page settings');
+// The Christmas look is only for Simple Proxy.
+swap("  function snowOn() {\n", "  function snowOn() {\n    return false;\n");
 const blank = s.match(/__(PREFIX|AUTO|NAME|PADKEYS|FPSLEFT)__|\{\{fa:/);
 if (blank) throw new Error('not filled in: ' + blank[0]);
 for (const m of s.matchAll(/<script>([\s\S]*?)<\/script>/g)) new (require('vm').Script)(m[1], { filename: 'game page' });
