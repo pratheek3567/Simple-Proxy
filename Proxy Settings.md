@@ -170,7 +170,7 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 | **Server** | Fastest (automatic) | Which of your own servers is used. |
 | **Private-mode relay** | Your server's | The connection Private mode goes through. |
 | **Backup relay** | On | Uses a public one when your server is asleep or down. |
-| **VPN** | Off | Set from the VPN button in the toolbar. Sites see an address in another place. |
+| **VPN** | Off | Set from the VPN button in the toolbar. Sites see an address in another place. The button says **VPN on** once your own VPN is tested and works, or **VPN not working**. |
 
 ### How pages are fetched
 

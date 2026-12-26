@@ -332,6 +332,8 @@ var spNewer = (function (APP, MINE) {
   .vpnbtn.on { color:var(--ok); border-color:#2d5a45; background:rgba(76,195,138,.08); }
   .vpnbtn.on .d { background:var(--ok); box-shadow:0 0 6px var(--ok); }
   .vpnbtn.wait .d { background:var(--warn); }
+  .vpnbtn.bad { color:var(--bad); border-color:currentColor; }
+  .vpnbtn.bad .d { background:currentColor; }
   .vpnpanel { position:fixed; z-index:55; width:340px; max-width:calc(100vw - 16px); background:var(--card); border:1px solid var(--line);
               border-radius:14px; padding:14px; box-shadow:0 14px 40px rgba(0,0,0,.5); font-size:14px; }
   .vpnpanel .vh { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
@@ -3145,7 +3147,7 @@ var spReset = (function (GAME) {
       else curlReady = startMain();
       if (several && !rankFresh) { rankFresh = true; rankRelays(); }
     }
-    curlReady.catch(function () { curlReady = null; });
+    curlReady.then(function () { if (!vpnTest) checkVpn(); }, function () { curlReady = null; });
     return curlReady;
   }
 
@@ -3959,6 +3961,7 @@ var spReset = (function (GAME) {
       if (!/^(GET|HEAD)$/i.test(opts.method || 'GET') && !neverSent(why)) throw err;
       // A free proxy that stopped working: change to another one.
       if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
+      if (proxy && vpn.type === 'socks' && Date.now() - vpnTested > 30000) checkVpn();       // is it the site, or the VPN?
       if (proxy && vpn.type === 'socks') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
       if (st.s.u !== 'main') throw err;                 // other servers have been asked already
       // The relay's connection was cut while this was on it (it had one): again, on a new one.
@@ -4515,6 +4518,43 @@ var spReset = (function (GAME) {
     drawVpn();
   }
 
+  // Is your VPN's server really answering? Asked when it's turned on or changed, when the app
+  // starts with it on, and when a page fails through it. vpnTest: what the last answer was.
+  var vpnTest = null, vpnTested = 0;
+  function whyNot(e) {
+    var m = String(e && (e.from || e.message) || e), c = +(/error code (\d+)/.exec(m) || [])[1];
+    if (/auth|407|user was rejected|password/i.test(m)) return 'It said no to the username or password.';
+    if (c === 28 || /No answer/.test(m)) return "It didn't answer in time.";
+    return "It couldn't be used. Check the address, port, username and password.";
+  }
+  function checkVpn() {
+    var p = vpn.on && vpn.type === 'socks' ? socksUrl() : null;
+    if (!p) { vpnTest = vpn.on && vpn.type === 'socks' ? { p: '', why: "That isn't a server address. Use host:port, like nl.socks.example.com:1080." } : null; return Promise.resolve(); }
+    if (vpnTest && vpnTest.p === p && vpnTest.busy) return vpnTest.busy;
+    var mine = vpnTest = { p: p, busy: null, info: null, why: '' };
+    vpnTested = Date.now();
+    function ask(url) { return rawCurl(url, p, 12000).then(function (t) { var i = traceInfo(t); if (!i) throw new Error('No answer'); return i; }); }
+    // The second address has no name to look up: some VPNs can't look up every name.
+    mine.busy = ask('https://www.cloudflare.com/cdn-cgi/trace').catch(function (e) {
+      return ask('https://1.1.1.1/cdn-cgi/trace').catch(function () { throw e; });
+    }).then(function (i) { mine.info = i; }, function (e) {
+      if (DEBUG) console.log('[simple-proxy] VPN test: ' + (e && (e.from || e.message) || e));
+      mine.why = whyNot(e);
+      if (/error code (5|7|97)\b/.test(String(e && (e.from || e.message) || e)) || /no to the user/.test(mine.why)) return;       // the VPN's own answer
+      // Is it the VPN, or is nothing getting through at all?
+      return rawCurl('https://www.cloudflare.com/cdn-cgi/trace', null, 10000).then(function () {},
+        function () { mine.why = "The app itself can't connect right now, so the VPN couldn't be tested."; mine.unsure = true; });
+    }).then(function () { mine.busy = null; if (vpnTest === mine) drawVpn(); });
+    drawVpn();
+    return mine.busy;
+  }
+  function vpnSays() {
+    var t = vpnTest, at = vpnHost();
+    if (!t || t.busy) return 'Testing ' + at + '\u2026';
+    if (t.info) return 'Working. Sites see ' + t.info.ip + (t.info.loc ? ' (' + t.info.loc + ')' : '') + '.';
+    return (t.unsure ? '' : 'Not working' + (at ? ': ' + at : '') + '. ') + t.why + " Private mode pages won't open until it works or you turn it off.";
+  }
+
   // Pages open in Private mode load again, through the VPN or without it.
   function reloadPrivateTabs() {
     tabs.forEach(function (t) { if (t.frame && t.mode !== 'server' && t.pos >= 0) reload(t); });
@@ -4530,20 +4570,23 @@ var spReset = (function (GAME) {
       return;
     }
     vpn.on = !!on;
-    exitInfo = null;
+    exitInfo = null; vpnTest = null;
     freshSession();
     store(KEY.vpn, JSON.stringify(vpn));
     if (vpn.on && vpn.type === 'public') pickFree().catch(function () {});
     drawVpn();
+    checkVpn();
     reloadPrivateTabs();
   }
   function drawVpn(keepNote) {
-    var waiting = vpn.on && vpn.type === 'public' && !freeProxy;
+    var own = vpn.on && vpn.type === 'socks', bad = own && vpnTest && !vpnTest.busy && !vpnTest.info;
+    var waiting = own ? !bad && !(vpnTest && vpnTest.info) : vpn.on && !freeProxy;
     ['vpnBtn'].forEach(function (id) {
       var b = $(id);
-      b.classList.toggle('on', vpn.on && !waiting);
+      b.classList.toggle('on', vpn.on && !waiting && !bad);
+      b.classList.toggle('bad', !!bad);
       b.classList.toggle('wait', waiting);
-      b.lastChild.textContent = vpn.on ? 'VPN on' : 'VPN';
+      b.lastChild.textContent = bad ? (vpnTest.unsure ? 'VPN not tested' : 'VPN not working') : own && waiting ? 'VPN testing' : vpn.on ? 'VPN on' : 'VPN';
       b.setAttribute('aria-pressed', vpn.on ? 'true' : 'false');
     });
     $('vpnOn').checked = vpn.on;
@@ -4555,7 +4598,7 @@ var spReset = (function (GAME) {
     if (document.activeElement !== $('vpnPass')) $('vpnPass').value = vpn.pass;
     if (keepNote) return;
     $('vpnState').textContent = !vpn.on ? "Off. Sites see the relay's address, never yours."
-      : vpn.type === 'socks' ? 'On. Private mode goes through your VPN at ' + vpnHost() + '.'
+      : vpn.type === 'socks' ? vpnSays()
       : picking || waiting ? 'On. Finding a working free proxy… Pages wait for it.'
       : 'On. Private mode goes through the free proxy ' + vpnHost() + '.';
   }
@@ -4572,6 +4615,7 @@ var spReset = (function (GAME) {
     placePanel(btn);
     $('vpnPanel').hidden = false;
     drawVpn();
+    if (vpn.on && (!vpnTest || (!vpnTest.info && Date.now() - vpnTested > 10000))) checkVpn();
   }
   function closeVpnPanel() { $('vpnPanel').hidden = true; panelFrom = null; }
   ['vpnBtn'].forEach(function (id) {
@@ -4597,6 +4641,7 @@ var spReset = (function (GAME) {
     $(id).addEventListener('change', function () {
       vpn.addr = $('vpnAddr').value.trim(); vpn.user = $('vpnUser').value; vpn.pass = $('vpnPass').value;
       store(KEY.vpn, JSON.stringify(vpn));
+      if (vpn.on && !socksUrl()) { checkVpn(); drawVpn(); reloadPrivateTabs(); return; }     // stays on: nothing goes out without it
       if (vpn.addr && !socksUrl()) { $('vpnState').textContent = "That doesn't look like a server address. Use host:port, like nl.socks.example.com:1080."; return; }
       if (vpn.on) setVpnOn(true); else drawVpn();
     });
@@ -19480,6 +19525,8 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 6, day: '2026-12-26', line: 'New: the VPN button says if your VPN really works.', what: [
+      ['VPN test', "Turn on your own VPN and it's tested right away: working, with the address sites see, or not working."]] },
     { n: 5, day: '2026-12-25', line: 'New: a Christmas look, search in Settings, and this list of what changed.', what: [
       ['Christmas and snow', 'Snow and lights in December. Settings, General, Look can keep them all year or turn them off.'],
       ["What's new", 'This page. The home screen tells you once when something is added.'],
