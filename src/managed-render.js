@@ -6,7 +6,7 @@
                         put there; otherwise it's sent { "url": ... } as JSON with POST. {key} stands for the key.
               key       sent as "Authorization: Bearer ..." unless the address has {key}
               body      more for the JSON (what the service itself understands)
-              timeout   for each try, in ms (45000)       retries  after trouble that passes (2)
+              timeout   for each try, in ms (45000)       retries  after trouble that passes (1)
               signal    to stop it                        fetch    what asks (the browser's own fetch)
      Gives { html, url, status, tries }. An error has .code: setup, stopped, timeout, network, key, limit, service, empty. */
   function renderEndpoint(text) {
@@ -17,7 +17,7 @@
     return u.protocol === 'https:' ? 'far' : u.protocol === 'http:' && near ? 'near' : '';            // (a key never travels unencrypted)
   }
   async function fetchViaManagedRender(url, options) {
-    var o = options || {}, ask = o.fetch || function (u, x) { return window.fetch(u, x); }, limit = o.timeout || 45000, more = o.retries === undefined ? 2 : o.retries;
+    var o = options || {}, ask = o.fetch || function (u, x) { return window.fetch(u, x); }, limit = o.timeout || 45000, more = o.retries === undefined ? 1 : o.retries;
     function fault(code, text, again, wait) { var e = new Error(text); e.name = 'RenderError'; e.code = code; e.again = !!again; e.wait = wait || 0; return e; }
     function stopped() { return fault('stopped', 'Stopped'); }
     if (!renderEndpoint(o.endpoint)) throw fault('setup', "The page renderer's address isn't right. It has to start with https:// (or http:// on your own network)");

@@ -3696,6 +3696,16 @@ var spReset = (function (GAME) {
 })(/*RESET_GAME*/{});
 (function () {
   'use strict';
+  // What happens when a site says "slow down" (429) or "sign in again" (401), and after a connection drops.
+  var REQUESTS = {
+    queue: true,              // false: nothing waits and nothing is sent again; the page gets every answer at once
+    maxRetries: 1,            // how often one request is sent again by itself
+    cooldown: 10,             // seconds to wait after a 429 that doesn't say how long (Retry-After)
+    longestWait: 120,         // seconds: told to wait longer than this, the page gets the 429 instead of hanging
+    signInWait: 600,          // seconds a request waits for you to sign in again
+    logErrors: true           // 403s and failed requests in the browser's console
+  };
+
   // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-production-d7b6cc76.up.railway.app';
   // Your servers, in order. Same password on each: when one doesn't answer, the next is used.
@@ -6353,7 +6363,7 @@ var spReset = (function (GAME) {
       catch (e) {
         var o = opts || {}, stop = o.signal || o.stop, over = function () { return (stop && stop.aborted) || Date.now() - from > 20000; };
         var dropped = server && relayOnServer() && netWay !== 'bare' && (serverDown ? Date.now() - downAt < 45000 : !lives(relayConn(mainEngine())));
-        if (n > 2 || !dropped || over() || o.proxy !== undefined || !(/^(GET|HEAD)$/i.test(o.method || 'GET') || neverSent(String(e && (e.from || e.message) || e)))) throw e;
+        if (n >= REQUESTS.maxRetries || !dropped || over() || o.proxy !== undefined || !(/^(GET|HEAD)$/i.test(o.method || 'GET') || neverSent(String(e && (e.from || e.message) || e)))) throw e;
         while (!(await serverAnswers(4000))) { if (over()) throw e; await sleep(1000); if (over()) throw e; }
         if (serverDown) serverIsBack(); else await refreshTicket();
         if (refreshing) await refreshing.catch(function () {});
@@ -9272,7 +9282,7 @@ var spReset = (function (GAME) {
                         put there; otherwise it's sent { "url": ... } as JSON with POST. {key} stands for the key.
               key       sent as "Authorization: Bearer ..." unless the address has {key}
               body      more for the JSON (what the service itself understands)
-              timeout   for each try, in ms (45000)       retries  after trouble that passes (2)
+              timeout   for each try, in ms (45000)       retries  after trouble that passes (1)
               signal    to stop it                        fetch    what asks (the browser's own fetch)
      Gives { html, url, status, tries }. An error has .code: setup, stopped, timeout, network, key, limit, service, empty. */
   function renderEndpoint(text) {
@@ -9283,7 +9293,7 @@ var spReset = (function (GAME) {
     return u.protocol === 'https:' ? 'far' : u.protocol === 'http:' && near ? 'near' : '';            // (a key never travels unencrypted)
   }
   async function fetchViaManagedRender(url, options) {
-    var o = options || {}, ask = o.fetch || function (u, x) { return window.fetch(u, x); }, limit = o.timeout || 45000, more = o.retries === undefined ? 2 : o.retries;
+    var o = options || {}, ask = o.fetch || function (u, x) { return window.fetch(u, x); }, limit = o.timeout || 45000, more = o.retries === undefined ? 1 : o.retries;
     function fault(code, text, again, wait) { var e = new Error(text); e.name = 'RenderError'; e.code = code; e.again = !!again; e.wait = wait || 0; return e; }
     function stopped() { return fault('stopped', 'Stopped'); }
     if (!renderEndpoint(o.endpoint)) throw fault('setup', "The page renderer's address isn't right. It has to start with https:// (or http:// on your own network)");
@@ -9367,7 +9377,7 @@ var spReset = (function (GAME) {
   async function renderedPage(t, my, req) {
     var ctrl = new AbortController(), watch = setInterval(function () { if (my !== t.navId || tabs.indexOf(t) < 0) ctrl.abort(); }, 300);
     try {
-      var got = await fetchViaManagedRender(req.url, { endpoint: renderer.url, key: renderer.key, fetch: renderAsk, signal: ctrl.signal });
+      var got = await fetchViaManagedRender(req.url, { endpoint: renderer.url, key: renderer.key, fetch: renderAsk, signal: ctrl.signal, retries: REQUESTS.maxRetries });
       var doc = new DOMParser().parseFromString(got.html, 'text/html');
       doc.querySelectorAll('script:not([type="application/ld+json"]), link[rel~="modulepreload"], link[rel~="preload"][as="script"]').forEach(function (e) { e.remove(); });
       var r = new Response('<!DOCTYPE html>' + doc.documentElement.outerHTML, { status: got.status === 204 || got.status === 205 || got.status === 304 ? 200 : got.status, headers: { 'content-type': 'text/html; charset=utf-8' } });
@@ -10039,6 +10049,12 @@ var spReset = (function (GAME) {
     }
     if (d.type === 'simple-proxy:words' && e.origin === server) { var wt = tabForWindow(e.source); if (wt && !wt.exp) trAsked(wt, null, d); return; }
     if (d.type === 'simple-proxy:rest' && e.origin === server) { if (tabForWindow(e.source)) restAnswer(d.id, d.v); return; }
+    if (d.type === 'simple-proxy:status' && e.origin === server) {
+      var st = tabForWindow(e.source); if (!st || st.exp) return;
+      if (d.status === 429) sayBusy(st, Math.min(+d.after || 0, 86400), false);
+      else if (d.status === 401 && st.outSaid !== st.navId) { st.outSaid = st.navId; showNote(st, 'You may be signed out of ' + siteLabel(st) + '.', 'The site says you need to sign in again. It opens in a new tab, so this page stays as it is.', [['Sign in', function () { newTab(st.url, 'server'); }]]); }
+      return;
+    }
     if (d.type === 'simple-proxy:note' && e.origin === server) { toast(String(d.text || '').slice(0, 200)); return; }
     if (d.type === 'simple-proxy:found' && e.origin === server) { var ft = tabForWindow(e.source); if (ft && ft.id === activeId) drawFound(d.r); return; }
     if (e.origin !== server || d.type !== 'simple-proxy:location') return;
@@ -12837,8 +12853,9 @@ var spReset = (function (GAME) {
       var readable = !cross || d.asset || mode === 'cors' || kind === 'script', checked = cross && !d.asset && mode === 'cors';
       if (d.body instanceof Blob) d.body = await d.body.arrayBuffer();
       var ff0 = Date.now();
-      var r = await curlFetch(d.url, { method: d.method, headers: headers, body: d.body || undefined, credentials: credentials, cors: checked ? page.origin : '',
-        redirect: /^(manual|error)$/.test(d.redirect || '') ? d.redirect : '', cache: /^(no-store|reload|no-cache|force-cache|only-if-cached)$/.test(d.cache || '') ? d.cache : '', stop: ctrl.signal, tab: t, ask: { kind: kind, page: page.href, around: pagesAround(doc.parent), ref: d.ref && (d.asset || pageAt(doc, d.ref).href === d.ref) ? d.ref : '', mode: mode, policy: policy } });
+      var send = function () { return curlFetch(d.url, { method: d.method, headers: headers, body: d.body || undefined, credentials: credentials, cors: checked ? page.origin : '',
+        redirect: /^(manual|error)$/.test(d.redirect || '') ? d.redirect : '', cache: /^(no-store|reload|no-cache|force-cache|only-if-cached)$/.test(d.cache || '') ? d.cache : '', stop: ctrl.signal, tab: t, ask: { kind: kind, page: page.href, around: pagesAround(doc.parent), ref: d.ref && (d.asset || pageAt(doc, d.ref).href === d.ref) ? d.ref : '', mode: mode, policy: policy } }); };
+      var r = kind === 'empty' ? await askWaiting(t, doc, d, ctrl, headers, credentials, send) : await send();
       if (DEBUG) (window.__spFF = window.__spFF || []).push([Date.now() - (t.navAt || 0), Date.now() - ff0, r.status, d.asset ? 'a' : 'f', String(d.url).slice(0, 110)]);
       if (!doc.alive || ctrl.signal.aborted) { if (r.body) try { r.body.cancel(); } catch (e) {} return; }
       if (d.redirect === 'manual' && /^30[12378]$/.test(String(r.status))) { reply(doc, d.id, { opaque: 'opaqueredirect', status: 0, url: d.url, headers: [], cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }); return; }
@@ -12903,9 +12920,126 @@ var spReset = (function (GAME) {
       reply(doc, d.id, Object.assign({ body: buf, cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }, head), [buf]);
     } catch (err) {
       if (ctrl.signal.aborted) return;
+      logAsk(d, 'failed: ' + String(err && err.message || err).slice(0, 160));
       if (DEBUG) console.log('[simple-proxy] FAILED', d.method, d.url.slice(0, 200), err && err.message);
       reply(doc, d.id, { error: 'Failed to fetch' });
     } finally { clearTimeout(timer); if (doc.asks.get(d.id) === ctrl) doc.asks.delete(d.id); }
+  }
+
+  // For finding out why something on a site doesn't work. Without what's after the ?, which can hold a sign-in.
+  function logAsk(d, what) {
+    if (REQUESTS.logErrors && !d.asset) console.warn('[Simple Proxy] ' + d.method + ' ' + String(d.url).split(/[?#]/)[0].slice(0, 200) + ' ' + what);
+  }
+  /* What a page's script asks for, when its own site says "slow down" (429) or "you're signed out" (401).
+     The request waits, with all that was typed, and is sent again once: the site refused it, so nothing
+     happens twice. The page just sees an answer that took longer. */
+  var resting = new Map(), worked = new Set();      // site's address + tab kind -> until when, how many wait; addresses that gave you something
+  var SIGNS_IN = /log-?(in|on|out)|sign-?(in|up|out)|auth|session|token|passw|otp|verif|refresh|register/i;
+  function askHost(t, url) { return hostOf(url) + ' ' + (t.box || 0); }
+  function askPlace(t, d) { return askHost(t, d.url) + ' ' + d.method + ' ' + new URL(d.url).pathname.replace(/[^/]*\d[^/]*/g, '#'); }
+  function sessionOf(t, url) {
+    var s = siteName(hostOf(url).replace(/:\d+$/, '')), out = [];
+    jarOf(t.box).forEach(function (c) { if (siteName(c.d) === s) out.push(c.n + '=' + c.v); });
+    return out.sort().join(';');
+  }
+  function siteLabel(t) { return hostOf(t.url).replace(/^www\./, ''); }
+  function inTime(s) { return s < 90 ? s + ' second' + (s === 1 ? '' : 's') : Math.round(s / 60) + ' minutes'; }
+  // Waits until ready() says so. false: the page is gone, or it called the request off.
+  async function waitFor(doc, ctrl, ready) {
+    for (;;) {
+      if (!doc.alive || ctrl.signal.aborted) return false;
+      if (ready()) return true;
+      await sleep(250);
+    }
+  }
+  async function askWaiting(t, doc, d, ctrl, headers, credentials, send) {
+    var own = siteName(hostOf(doc.url).replace(/:\d+$/, '')) === siteName(hostOf(d.url).replace(/:\d+$/, '')), host = askHost(t, d.url), place = askPlace(t, d), r, left = REQUESTS.maxRetries, was, gone = new DOMException('Stopped', 'AbortError');
+    var key = own && REQUESTS.queue;
+    // The site asked for a break: this one hasn't been sent yet.
+    if (key && resting.has(host) && !(await restOver(doc, ctrl, host))) throw gone;
+    for (;;) {
+      was = sessionOf(t, d.url);
+      r = await send();
+      if (r.status === 403) logAsk(d, 'refused (403)');
+      if (!own || ctrl.signal.aborted || !doc.alive) return r;
+      if (r.ok && credentials === 'include' && was) { if (worked.size > 2000) worked.clear(); worked.add(place); }
+      if (r.status === 429) {
+        var said = Math.ceil(retryAfter([['retry-after', r.headers.get('retry-after') || '']]) / 1000), secs = said || REQUESTS.cooldown;
+        if (!REQUESTS.queue || left < 1 || secs > REQUESTS.longestWait) { sayBusy(t, said, false); return r; }
+        left--;
+        if (r.body) r.body.cancel().catch(function () {});
+        var x = resting.get(host) || { until: 0, n: 0 };
+        x.until = Math.max(x.until, Date.now() + secs * 1000); resting.set(host, x);
+        sayBusy(t, secs, true, x);
+        if (!(await restOver(doc, ctrl, host))) throw gone;
+        continue;
+      }
+      // Signed out: only where it worked before, and never a sign-in itself (a wrong password is a 401 too).
+      if (r.status === 401 && worked.has(place) && !SIGNS_IN.test(new URL(d.url).pathname) && !headers.Authorization && !headers.authorization) {
+        // Something you sent waits for you. A page that only wanted to read gets its answer: many sites renew their session by themselves then.
+        if (!REQUESTS.queue || left < 1 || /^(GET|HEAD)$/.test(d.method)) { saySignedOut(t, doc, place); return r; }
+        left--;
+        if (!(await signedInAgain(t, doc, d, ctrl, was))) { if (!doc.alive || ctrl.signal.aborted) throw gone; return r; }
+        if (r.body) r.body.cancel().catch(function () {});
+        continue;
+      }
+      return r;
+    }
+  }
+  // After a break they go one by one, not all at once.
+  async function restOver(doc, ctrl, host) {
+    var x = resting.get(host), n = x.n++;
+    var ok = await waitFor(doc, ctrl, function () { return Date.now() >= x.until; });
+    if (ok && n) await sleep(Math.min(n, 40) * 150);
+    if (--x.n < 1 && Date.now() >= x.until && resting.get(host) === x) resting.delete(host);
+    return ok && doc.alive && !ctrl.signal.aborted;
+  }
+  function sayBusy(t, secs, waits, x) {
+    if (!waits) {
+      if (Date.now() - (t.busySaid || 0) < 60000) return;
+      t.busySaid = Date.now();
+      showNote(t, siteLabel(t) + ' says there were too many requests.', (secs ? 'It asks to wait ' + inTime(secs) + '. ' : 'Wait a little, then try again. ') + 'What you typed is still on the page.', []);
+      return;
+    }
+    if (x.note) return;
+    x.note = true;
+    (function draw() {
+      var s = Math.ceil((x.until - Date.now()) / 1000), mine = tryFor && tryFor.busy === x;
+      if (s <= 0 || tabs.indexOf(t) < 0) { if (mine) hideTry(); x.note = false; return; }
+      if (t.id === activeId && !x.shut && ($('tryBar').hidden || mine)) {
+        if (mine) $('tryText').textContent = 'It goes on by itself in ' + inTime(s) + '. Nothing you typed is lost.';
+        else { showNote(t, siteLabel(t) + ' says there were too many requests.', 'It goes on by itself in ' + inTime(s) + '. Nothing you typed is lost.', []); if (tryFor) tryFor.busy = x; x.was = true; }
+      } else if (x.was && $('tryBar').hidden && t.id === activeId) x.shut = true;
+      setTimeout(draw, 1000);
+    })();
+  }
+  function saySignedOut(t, doc, place) {
+    if (t.outSaid === t.navId) return;
+    // A moment for the page to renew its session by itself.
+    var nav = t.navId; worked.delete(place);
+    setTimeout(function () {
+      if (t.navId !== nav || !doc.alive || worked.has(place) || t.outSaid === nav) return;
+      t.outSaid = nav;
+      showNote(t, 'You may be signed out of ' + siteLabel(t) + '.', 'The site says you need to sign in again. It opens in a new tab, so this page stays as it is.', [['Sign in', function () { newTab({ url: t.url, box: t.box }); }]]);
+    }, 5000);
+  }
+  // Asks you to sign in, in another tab, and says when you have: you came back, and the site's cookies are new.
+  async function signedInAgain(t, doc, d, ctrl, was) {
+    var end = Date.now() + REQUESTS.signInWait * 1000, left = false, go = 0, shown = 0;
+    function ask() {
+      shown = 1;
+      showNote(t, 'You\u2019ve been signed out of ' + siteLabel(t) + '.', 'Sign in again in a new tab, then come back here. What you just sent is kept and goes out by itself. If you use another account there, it goes out from that one.',
+        [['Sign in', function () { left = true; newTab({ url: t.url, box: t.box }); }], ['Send it now', function () { go = 1; }], ['Don\u2019t send it', function () { go = 2; }]]);
+    }
+    await waitFor(doc, ctrl, function () {
+      if (go || Date.now() > end) return true;
+      if (t.id !== activeId) { left = true; shown = 0; return false; }
+      if (left && sessionOf(t, d.url) !== was) { go = 1; return true; }
+      if (!shown) ask(); else if ($('tryBar').hidden) go = 2;                 // closed: the page gets the site's answer
+      return false;
+    });
+    if (tryFor && tryFor.t === t && go) hideTry();
+    return go === 1 && doc.alive && !ctrl.signal.aborted;
   }
 
   // Bare v3 alone makes no live connections. Said once for each page that wants one.

@@ -112,6 +112,26 @@
 
   /* ---- network requests made by scripts ---- */
 
+  // "Slow down" (429) and "sign in again" (401, where it worked before): the app shows it above the page.
+  var workedAt = {}, SIGNS = /log-?(in|on|out)|sign-?(in|up|out)|auth|session|token|passw|otp|verif|refresh|register/i;
+  function answered(method, url, status, after) {
+    try {
+      var u = new URL(unwrap(url)), at = String(method || 'GET').toUpperCase() + ' ' + u.host + u.pathname.replace(/[^/]*\d[^/]*/g, '#');
+      if (u.origin !== siteOrigin) return;
+      if (status >= 200 && status < 300) workedAt[at] = 1;
+      else if (status === 403) console.warn('[Simple Proxy] ' + at + ' refused (403)');
+      else if (status === 429) tell({ type: 'simple-proxy:status', status: 429, after: /^\d+$/.test(after || '') ? +after : 0 });
+      else if (status === 401 && workedAt[at] && !SIGNS.test(u.pathname)) {
+        delete workedAt[at];
+        setTimeout(function () { if (!workedAt[at]) tell({ type: 'simple-proxy:status', status: 401 }); }, 5000);      // (unless the page renews its session by itself)
+      }
+    } catch (e) { /* not an address of ours */ }
+  }
+  function heard(p, method) {
+    p.then(function (r) { answered(method, r.url, r.status, r.headers.get('retry-after')); }, function () {});
+    return p;
+  }
+
   var oFetch = window.fetch;
   if (oFetch) {
     window.fetch = function fetch(input, init) {
@@ -122,10 +142,10 @@
         var how = init && init.credentials || (input && input.credentials), mode = init && init.mode || (input && input.mode);
         if (how === 'omit' && mode !== 'no-cors' && mode !== 'navigate') {
           var q = new OldRequest(input, init), h = new Headers(q.headers); h.set('x-sp-omit', '1');
-          return oFetch.call(this, new OldRequest(q, { credentials: 'same-origin', headers: h }));
+          return heard(oFetch.call(this, new OldRequest(q, { credentials: 'same-origin', headers: h })), q.method);
         }
       } catch (e) { /* leave it alone */ }
-      return oFetch.call(this, input, init);
+      return heard(oFetch.call(this, input, init), init && init.method || (input && input.method));
     };
   }
 
@@ -144,9 +164,11 @@
     Object.defineProperty(window, 'Request', { value: NewRequest, writable: true, configurable: true });
   }
 
-  var oOpen = XMLHttpRequest.prototype.open;
+  var oOpen = XMLHttpRequest.prototype.open, spAsks = new WeakMap();
   XMLHttpRequest.prototype.open = function open(method, url) {
     arguments[1] = wrap(url);
+    if (!spAsks.has(this)) this.addEventListener('loadend', function () { if (this.status) answered(spAsks.get(this), this.responseURL, this.status, this.status === 429 ? this.getResponseHeader('retry-after') : ''); });
+    spAsks.set(this, method);
     return oOpen.apply(this, arguments);
   };
 
