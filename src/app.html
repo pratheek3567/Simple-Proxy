@@ -1306,7 +1306,7 @@ var spNewer = (function (APP, MINE) {
     <div id="zoomNote" hidden></div>
     <div class="progress" id="progress" style="width:0"></div>
     <!-- One frame per tab is added here.
-         Private mode frames have no allow-scripts: page scripts never run, so nothing can bypass curl.
+         Private mode frames are sealed: page scripts never run, so nothing can bypass curl.
          allow-forms lets this page catch form submissions and send them through curl.
          Full mode frames show the server's rewritten pages. No allow-top-navigation, so sites can't take over the tab. -->
     <div class="loading" id="loading" hidden><div class="spinner"></div><div id="loadingText">Loading…</div>
@@ -9951,7 +9951,7 @@ var spReset = (function (GAME) {
       var own = null;                      // onclick="..." as the page wrote it
       for (var i = el.attributes.length - 1; i >= 0; i--) {
         var at = el.attributes[i], n = at.name.toLowerCase();
-        if (n === 'integrity' || n === 'nonce' || n === 'ping') el.removeAttribute(at.name);
+        if (n === 'integrity' || n === 'ping') el.removeAttribute(at.name);          // (nonce stays: pages' scripts copy it to the ones they add)
         else if (n[0] === 'o' && n[1] === 'n') {
           if (docInfo.quiet) { el.removeAttribute(at.name); continue; }
           var said = at.value, code = spRewrite(said, { base: rbase, handler: true });
@@ -10157,7 +10157,7 @@ var spReset = (function (GAME) {
                 storage: (!docInfo.lone && siteStore[keepOf(docInfo)]) || {}, session: (!docInfo.lone && t.session && t.session[docInfo.origin]) || {}, sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
                 charset: docInfo.charset && docInfo.charset !== 'utf-8' ? docInfo.charset : '', hist: [Math.max(0, t.pos), Math.max(1, t.hist.length)], st: docInfo.st || '', scroll: docInfo.at || null, navs: par ? null : nearIn(t, base),
                 frags: frags, pics: frags.from, written: written, shadow: trees.length > 1 ? 1 : 0, site: siteName(hostOf(base)), at: filesAtOnce(), ahead: atOnce.ahead,
-                name: (par ? docInfo.fname : t.winName) || '', opener: by ? { url: by.origin === docInfo.origin ? by.url : null } : null,
+                name: (par ? docInfo.fname : t.winName) || '', opener: by ? { url: by.origin === docInfo.origin ? by.url : null, can: by.origin === docInfo.origin ? t.openedBy.can : [] } : null,
                 depth: docInfo.depth, srcdoc: docInfo.srcdoc ? 1 : 0, quiet: docInfo.quiet ? 1 : 0, lone: docInfo.lone ? 1 : 0, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
                 topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, rtc: rtcOk ? 1 : 0, keys: boundKeys(), boot: bootKind === 'url' ? BOOT_URL : '', built: BUILT_IN,
                 dark: darkFor(t) ? { known: darkKnown[siteOf(base)] || '', inside: !!par && top.darkState === 'inv' } : null,
@@ -10602,7 +10602,7 @@ var spReset = (function (GAME) {
     if (nt === t) { if (d.wid) doc.send({ sp: doc.token, op: 'win', wid: d.wid, do: 'closed' }); return; }        // no more tabs allowed
     nt.byPage = true;
     if (!d.wid) return;
-    nt.openedBy = { t: t, doc: doc, wid: d.wid };
+    nt.openedBy = { t: t, doc: doc, wid: d.wid, can: (Array.isArray(d.can) ? d.can : []).slice(0, 400).map(String) };
     nt.winName = String(d.name || '');
     if (t.session) nt.session = JSON.parse(JSON.stringify(t.session));          // sessionStorage: a copy, as in a browser
     (doc.pops || (doc.pops = new Map())).set(d.wid, nt);
@@ -10618,6 +10618,7 @@ var spReset = (function (GAME) {
       if (!ok) try { ok = new URL(want).origin === to.origin; } catch (e) {}
       if (ok) to.send({ sp: to.token, op: 'win', wid: up ? t.openedBy.wid : 0, do: 'msg', data: d.data, from: doc.origin }, Array.from(ports || []));
     }
+    else if (d.do === 'call') { if (up && to && to.alive && to.origin === doc.origin) to.send({ sp: to.token, op: 'win', wid: t.openedBy.wid, do: 'call', name: String(d.name), args: d.args }); }
     else if (d.do === 'focus') { if (t.id === activeId) switchTo(nt); }
     else if (d.do === 'close') { if (!up) closeTab(nt); }
     else if (nt.mode === 'server') return;
@@ -11434,7 +11435,8 @@ var spReset = (function (GAME) {
       }
       // A name: the frame called that, in this page or (the app knows) somewhere around it.
       if (o.target && o.target[0] !== '_') {
-        var named = Array.prototype.find.call(D.querySelectorAll('iframe[name]'), function (x) { return getAttr.call(x, 'name') === o.target; });
+        var named = Array.prototype.find.call(D.querySelectorAll('iframe[name]'), function (x) { return getAttr.call(x, 'name') === o.target; }), root = !named && o.el && o.el.getRootNode();
+        if (root && root !== D && root.querySelectorAll) named = Array.prototype.find.call(root.querySelectorAll('iframe[name]'), function (x) { return getAttr.call(x, 'name') === o.target; });
         if (named) { requestFrame(named, { url: a.href, method: o.method, body: o.body, headers: o.headers, user: clicked() }); return; }
       }
       bagL.tell(); bagS.tell(); tellAt();      // what the page just stored goes first
@@ -11468,16 +11470,17 @@ var spReset = (function (GAME) {
     defProp(AO, 'contains', { value: function (o) { return around.indexOf(String(o)) >= 0; } });
     defProp(AO, Symbol.iterator, { value: function () { return around[Symbol.iterator](); } });
     // As in a browser: its own, in the same order and under the same names, and a page can't put others in their place.
+    function realUrl(u, what) { try { new URL(String(u), docBase()); } catch (e) { throw new DOMException('Failed to ' + what + " on 'Location': '" + u + "' is not a valid URL.", 'SyntaxError'); } }
     var doL = { get ancestorOrigins() { return AO; } };
     ['href', 'origin', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'].forEach(function (k) {
       var g = Object.getOwnPropertyDescriptors({
         get [k]() { return (asSrcdoc || cur)[k]; },
-        set [k](v) { if (k === 'href') { nav(v); return; } var a = new URL(cur.href); a[k] = v; if (k === 'hash' && a.hash === cur.hash) return; nav(a.href); }
+        set [k](v) { if (k === 'href') { realUrl(v, "set the 'href' property"); nav(v); return; } var a = new URL(cur.href); a[k] = v; if (k === 'hash' && a.hash === cur.hash) return; nav(a.href); }
       })[k];
       if (k === 'origin') g.set = undefined;
       defProp(doL, k, g);
     });
-    Object.defineProperties(doL, Object.getOwnPropertyDescriptors({ assign(url) { nav(url); }, reload() { nav(cur.href, { replace: true, reload: true }); }, replace(url) { nav(url, { replace: true }); }, toString() { return L.href; } }));
+    Object.defineProperties(doL, Object.getOwnPropertyDescriptors({ assign(url) { realUrl(url, "execute 'assign'"); nav(url); }, reload() { nav(cur.href, { replace: true, reload: true }); }, replace(url) { realUrl(url, "execute 'replace'"); nav(url, { replace: true }); }, toString() { return L.href; } }));
     Object.keys(doL).forEach(function (k) { var g = Object.getOwnPropertyDescriptor(doL, k); g.configurable = false; if ('value' in g) g.writable = false; defProp(L, k, g); });
     defProp(L, 'valueOf', { value: function valueOf() { return L; } });
     defProp(L, Symbol.toPrimitive, { value: undefined });
@@ -11596,12 +11599,14 @@ var spReset = (function (GAME) {
     /* -------- cookies (curl keeps the real ones; this is the page's view of them) */
     // [{ n, v, p, d: domain ('' = only this host), e: expires, s: https only, ss: SameSite }] for this site, without HttpOnly ones (its own frames see the same list at once); how many this page set
     var jar = kin && kin.origin === cur.origin ? kin.jar : { list: CFG.cookies || [] }, cookieN = 0, cookieNews = null, saidNow = [];      // saidNow: cookies set a moment ago
+    likeNative(DP, 'cookie', function () {
+      var now = Date.now() / 1000;
+      return jar.list.filter(function (c) { return !(c.e && c.e <= now) && (cur.pathname === c.p || (cur.pathname.indexOf(c.p) === 0 && (c.p.slice(-1) === '/' || cur.pathname.charAt(c.p.length) === '/'))); })
+        .map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; ');
+    });
     defProp(DP, 'cookie', {
-      configurable: true,
-      get: function () {
-        return jar.list.filter(function (c) { return cur.pathname.indexOf(c.p) === 0; })
-          .map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; ');
-      },
+      configurable: true, enumerable: true,
+      get: Object.getOwnPropertyDescriptor(DP, 'cookie').get,
       set: function (v) {
         v = String(v);
         var parts = v.split(';'), nv = parts.shift(), eq = nv.indexOf('=');
@@ -12772,6 +12777,7 @@ var spReset = (function (GAME) {
       });
     }
     var realFetch = W.fetch.bind(W);
+    try { defProp(spFetch, 'name', { value: 'fetch', configurable: true }); defProp(spFetch, 'length', { value: 1, configurable: true }); } catch (e) {}
     W.fetch = spFetch;
     var ES = streamFor(W, { url: function (u) { return absU(u); }, fetch: spFetch }, handlers);
     if (W.EventSource) W.EventSource = ES;
@@ -12926,7 +12932,7 @@ var spReset = (function (GAME) {
         if (!this._async) return atOnce(this, body);
         this._sent = true;
         var init = { method: this._m, headers: this._h, credentials: this.withCredentials ? 'include' : 'same-origin' };
-        if (body != null && this._m !== 'GET' && this._m !== 'HEAD') init.body = G.Document && Object.prototype.toString.call(body).slice(-9) === 'Document]' ? new G.XMLSerializer().serializeToString(body) : body;
+        if (body != null && this._m !== 'GET' && this._m !== 'HEAD') init.body = G.Document && Object.prototype.toString.call(body).slice(-9) === 'Document]' ? new Blob([new G.XMLSerializer().serializeToString(body)], { type: (body.contentType === 'text/html' ? 'text/html' : 'application/xml') + ';charset=UTF-8' }) : body;
         var stop = this._stop = new AbortController(), size0 = init.body == null ? -1 : typeof init.body === 'string' ? init.body.length : init.body.byteLength || init.body.size || 0;
         init.signal = stop.signal;
         fire(x, 'loadstart');
@@ -13228,9 +13234,9 @@ var spReset = (function (GAME) {
       })();
     }
     function changeState(state, url, push) {
-      var u = url == null || url === '' ? cur : new URL(String(url), docBase());
-      if (u.origin !== cur.origin) {
-        throw new DOMException("A history state object with URL '" + u.href + "' cannot be created in a document with origin '" + cur.origin + "'.", 'SecurityError');
+      var u = null; try { u = url == null || url === '' ? cur : new URL(String(url), docBase()); } catch (e) {}
+      if (!u || u.origin !== cur.origin) {
+        throw new DOMException("A history state object with URL '" + (u ? u.href : url) + "' cannot be created in a document with origin '" + cur.origin + "'.", 'SecurityError');
       }
       var copy = state === undefined ? null : structuredClone(state);          // (a function or an element in it: DataCloneError, as in a browser)
       var r = navi && navi.ask(push ? 'push' : 'replace', u.href, { same: true });
@@ -13247,7 +13253,11 @@ var spReset = (function (GAME) {
       }
       if (r) navi.before(r, put, u.href); else put(u.href);
     }
-    HP.pushState = function (s, t, u) { changeState(s, u, true); };
+    var doHist = {
+      pushState(data, unused) { changeState(data, arguments[2], true); },
+      replaceState(data, unused) { changeState(data, arguments[2], false); }
+    };
+    Object.keys(doHist).forEach(function (k) { defProp(HP, k, { value: doHist[k], writable: true, enumerable: true, configurable: true }); });
     // The page's new address, for the tab's history (and window.navigation). r: what it said to that.
     function placed(push, r) {
       var m = { op: 'state', url: cur.href, push: push, key: curKey, st: stateText() };
@@ -13472,7 +13482,6 @@ var spReset = (function (GAME) {
         }
       };
     })();
-    HP.replaceState = function (s, t, u) { changeState(s, u, false); };
     // Back and forward. The tab's history has the top page's places; a frame goes back through its own first.
     var own = depth ? [{ url: cur.href, key: 0 }] : null, ownAt = 0;
     function step(n) {
@@ -13576,8 +13585,8 @@ var spReset = (function (GAME) {
     }
     // An empty window the page writes into (a page to print, a receipt): shown once it's written.
     function farDoc(w, info) {
-      var d = null, text = [], timer = 0, done = false;
-      function show() { clearTimeout(timer); timer = 0; read(); info.send({ do: 'write', html: (text.length && !/^\s*<!doctype/i.test(text[0]) ? '' : '<!DOCTYPE html>') + d.documentElement.outerHTML }); }
+      var d = null, text = [], timer = 0, done = false, eyes = null;
+      function show() { clearTimeout(timer); timer = 0; read(); if (eyes) eyes.takeRecords(); info.send({ do: 'write', html: (text.length && !/^\s*<!doctype/i.test(text[0]) ? '' : '<!DOCTYPE html>') + d.documentElement.outerHTML }); }
       function soon(ms) { clearTimeout(timer); timer = setTimeout(show, ms); }
       // What was written is there to read and change right away, as in a window of the browser's own.
       var seen = 0;
@@ -13603,9 +13612,25 @@ var spReset = (function (GAME) {
         own('close', function () { if (text.length) show(); done = true; });
         defProp(d, '__sp$location', { configurable: true, get: function () { return w.location; }, set: function (v) { w.location = v; } });       // (document.location, as the page's code says it here)
         own('defaultView', w);
-        new MutationObserver(function () { soon(300); }).observe(d, { childList: true, subtree: true, attributes: true, characterData: true });
+        eyes = new MutationObserver(function () { soon(300); });
+        eyes.observe(d, { childList: true, subtree: true, attributes: true, characterData: true });
         return d;
       } });
+    }
+    // The page's own functions, and those one step down ("App.signedIn"): a window it opens may call them.
+    var bornWith = new Set(Object.getOwnPropertyNames(W));
+    function ownWays() {
+      var out = [];
+      function look(o, pre) {
+        Object.getOwnPropertyNames(o).forEach(function (k) {
+          if (out.length >= 400 || (!pre && (bornWith.has(k) || /^__sp/.test(k))) || k === 'constructor') return;
+          var d = Object.getOwnPropertyDescriptor(o, k), v = d && d.value;
+          if (typeof v === 'function') out.push(pre + k);
+          else if (!pre && v && typeof v === 'object') try { if (Object.getPrototypeOf(v) === OP) look(v, k + '.'); } catch (e) { /* leave it */ }
+        });
+      }
+      try { look(W, ''); } catch (e) { /* none */ }
+      return out;
     }
     W.open = function (u, name, how) {
       name = name == null ? '' : String(name); how = String(how || '');
@@ -13624,7 +13649,7 @@ var spReset = (function (GAME) {
       openedFor = pressedAt;
       var bare = /(^|[\s,])(noopener|noreferrer)(\s*=\s*(1|yes|true))?\s*(,|$)/i.test(how), id = ++popN;
       var info = { id: id, name: aim === '_blank' ? '' : name, url: a === 'about:blank' || originOf(a) === cur.origin ? a : null, send: function (m, tr) { m.op = 'win'; m.wid = id; post(m, tr); } };
-      post({ op: 'open', url: isHttp(a) ? a : '', wid: bare ? 0 : id, name: info.name, policy: /(^|[\s,])noreferrer/i.test(how) ? 'no-referrer' : '', user: true });
+      post({ op: 'open', url: isHttp(a) ? a : '', wid: bare ? 0 : id, can: bare ? [] : ownWays(), name: info.name, policy: /(^|[\s,])noreferrer/i.test(how) ? 'no-referrer' : '', user: true });
       if (bare) return null;
       info.w = farWin(info);
       info.w.opener = W;
@@ -13634,6 +13659,14 @@ var spReset = (function (GAME) {
     };
     // The window that opened this one.
     var openerWin = CFG.opener ? farWin({ url: CFG.opener.url, send: function (m, tr) { m.op = 'win'; m.wid = 0; post(m, tr); } }) : null;
+    if (openerWin) {
+      (CFG.opener.can || []).forEach(function (n) {
+        var p = n.split('.'), on = p[1] ? openerWin[p[0]] || (openerWin[p[0]] = {}) : openerWin, k = p[1] || p[0];
+        if (!(k in on)) on[k] = function () { post({ op: 'win', wid: 0, do: 'call', name: n, args: Array.from(arguments) }); };
+      });
+      // Another site's page can't be looked into.
+      if (!CFG.opener.url) defProp(openerWin, 'document', { configurable: true, get: function () { throw noEntry('document'); } });
+    }
     defProp(W, 'opener', { configurable: true, get: function () { return openerWin; }, set: function (v) { if (v === null) openerWin = null; } });
     var winMsgs = new WeakMap();           // messages from other windows -> { from, w }
     // News of those windows, and their messages: { wid: 0 for the opener, do: 'msg' | 'closed' | 'at' }
@@ -13646,6 +13679,12 @@ var spReset = (function (GAME) {
         return;
       }
       if (!w) return;
+      if (d.do === 'call') {
+        if (ownWays().indexOf(d.name) < 0) return;
+        var way = String(d.name).split('.'), on = way[1] ? W[way[0]] : W;
+        on[way[1] || way[0]].apply(on, Array.isArray(d.args) ? d.args : []);
+        return;
+      }
       if (d.do === 'closed') w.closed = true;
       if (d.do === 'at') {
         if (p) p.url = d.url;
@@ -15449,7 +15488,7 @@ var spReset = (function (GAME) {
     if (RealWorker) {
       SpWorker.prototype = RealWorker.prototype;
       defProp(SpWorker.prototype, 'constructor', { value: SpWorker, writable: true, configurable: true });
-      defProp(SpWorker, 'name', { value: 'Worker', configurable: true });
+      defProp(SpWorker, 'name', { value: 'Worker', configurable: true }); defProp(SpWorker, 'length', { value: 1, configurable: true });
       defProp(SpWorker.prototype, 'postMessage', { configurable: true, enumerable: true, writable: true, value: function postMessage(m, t) {
         var st = workerOf.get(this);
         if (!arguments.length) throw new TypeError("Failed to execute 'postMessage' on 'Worker': 1 argument required, but only 0 present.");
@@ -15844,10 +15883,10 @@ var spReset = (function (GAME) {
     function typeOf(s) { return (getAttr.call(s, 'type') || '').trim().toLowerCase(); }
     function rewriteFor(s, code) {
       var type = typeOf(s);
-      if (type === 'module') return spRewrite(code, { base: cur.href, module: true, imports: CFG.imports });
+      if (type === 'module') { var deps = []; code = spRewrite(code, { base: cur.href, module: true, imports: CFG.imports, deps: deps }); modDeps.set(s, deps); return code; }
       return isJsType(type) ? spRewrite(code, { base: cur.href }) : code;
     }
-    var scriptText = new Map(), chain = Promise.resolve();
+    var scriptText = new Map(), chain = Promise.resolve(), modDeps = new WeakMap();      // (modDeps: what an added module imports)
     function getScript(u, el) {
       if (!scriptText.has(u)) {
         // A script the page made itself (blob: or data:) is read here, not fetched from the web.
@@ -15879,7 +15918,14 @@ var spReset = (function (GAME) {
         if (src) {
           setAttr.call(s, 'type', 'text/sp-wait'); setAttr.call(s, 'data-sp-type', 'module');
           W.__sp$import(cur.href, src).then(function () { fire(s, 'load'); }, function (e) { console.error(e); fire(s, 'error'); }).then(hold());
-        } else if (!textHooked.has(s)) setText(s, rewriteFor(s, getText(s)));
+        } else {
+          var code = textHooked.has(s) ? getText(s) : rewriteFor(s, getText(s)), need = (modDeps.get(s) || []).filter(function (u) { return isHttp(u) && !modules.has(u); });
+          if (!need.length) { if (!textHooked.has(s)) setText(s, code); return; }
+          // What it imports has to be here first.
+          setAttr.call(s, 'type', 'text/sp-wait'); setAttr.call(s, 'data-sp-type', 'module');
+          var go = function () { textHooked.add(s); setAttr.call(s, 'type', 'module'); removeAttr.call(s, 'data-sp-type'); setText(s, code); };
+          Promise.all(need.map(getModule)).then(go, function (e) { console.error(e); fire(s, 'error'); }).then(hold());
+        }
         return;
       }
       if (!isJsType(type)) return;
@@ -16011,17 +16057,23 @@ var spReset = (function (GAME) {
       if (Object.prototype.hasOwnProperty.call(map, spec)) return map[spec];
       for (var k in map) if (k.slice(-1) === '/' && spec.indexOf(k) === 0 && k.length > best.length) best = k;
       if (best) return map[best] + spec.slice(best.length);
+      if (!/^(\/|\.{1,2}\/|[a-z][\w+.-]*:)/i.test(spec)) return '';          // a bare name nobody explained: the browser says so
       return absU(spec, base);
     }
     hide(W, '__sp$import', function (base, spec) {
       var u = resolveSpec(String(spec), base);
       if (!u || !isHttp(u)) return import(spec);
       if (modules.has(u)) return import(u);
-      if (!importing.has(u)) {
-        importing.set(u, call('modules', { url: u, known: Array.from(modules.keys()), imports: CFG.imports || {} }).then(function (d) { addModules(d.modules); }));
-      }
-      return importing.get(u).then(function () { return import(u); });
+      return getModule(u).then(function () { return import(u); });
     });
+    function getModule(u) {
+      if (!importing.has(u)) importing.set(u, call('modules', { url: u, known: Array.from(modules.keys()), imports: CFG.imports || {} }).then(function (d) { addModules(d.modules); }));
+      return importing.get(u).then(function () {
+        if (modules.has(u)) return;
+        importing.delete(u);                           // the page may ask again
+        throw new TypeError('Failed to fetch dynamically imported module: ' + u);
+      });
+    }
     var ready = CFG.modules || {};
     seek.call(D.documentElement, 'script[type="text/sp-mod"]').forEach(function (s) { ready[getAttr.call(s, 'data-sp-u')] = getText(s); s.remove(); });
     addModules(ready);
@@ -16175,6 +16227,10 @@ var spReset = (function (GAME) {
       watched.add(root);
       watcher.observe(root, WATCH);
       root.addEventListener('load', frameLoad, true);
+      // From outside, a click in here seems to be on the element that holds this, and a form's "submit" doesn't get out at all.
+      root.addEventListener('click', onClick, true);
+      root.addEventListener('auxclick', onClick, true);
+      root.addEventListener('submit', function () { root.removeEventListener('submit', onSubmit); root.addEventListener('submit', onSubmit); }, true);      // (after the page's own)
       Array.from(root.childNodes).forEach(scan);
     }
 

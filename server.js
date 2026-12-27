@@ -302,13 +302,15 @@ class EgressHttps extends https.Agent {
 const egressHttp = EGRESS && new EgressHttp({ keepAlive: true }), egressHttps = EGRESS && new EgressHttps({ keepAlive: true });
 /** The agent for an address: undefined (Node's own) when there's no fixed exit. */
 const agentFor = (u) => EGRESS ? (/^(https|wss):/.test(String(u)) ? egressHttps : egressHttp) : undefined;
-let egressDispatcher = null;
-/** fetch, through the exit. Node's fetch takes no agent, only a dispatcher of its own kind. */
+let egressDispatcher = null, plainDispatcher = null;
+/** fetch, through the exit if there is one. Node's fetch takes no agent, only a dispatcher of its own kind. */
 async function outFetch(url, o) {
-  if (!EGRESS) return fetch(url, o);
-  if (!egressDispatcher) {
+  if (!plainDispatcher) {
     await fetch('data:,');                            // (makes Node load it)
-    const now = globalThis[Symbol.for('undici.globalDispatcher.2')] || globalThis[Symbol.for('undici.globalDispatcher.1')];
+    plainDispatcher = globalThis[Symbol.for('undici.globalDispatcher.2')] || globalThis[Symbol.for('undici.globalDispatcher.1')];
+  }
+  const now = plainDispatcher;
+  if (EGRESS && !egressDispatcher) {
     egressDispatcher = new now.constructor({ connect(c, done) {
       const safe = c.protocol === 'https:';
       egressTo(c.hostname, c.port || (safe ? 443 : 80)).then((sock) => {
@@ -318,7 +320,16 @@ async function outFetch(url, o) {
       }, done);
     } });
   }
-  return fetch(url, { ...o, dispatcher: egressDispatcher });
+  // Node's fetch says "cors" for everything; the site should hear what the browser said (a form or a link: "navigate").
+  const base = egressDispatcher || now, mode = o && o.headers && o.headers['sec-fetch-mode'];
+  if (!base) return fetch(url, o);
+  const dispatcher = Object.create(base, { dispatch: { value(opts, handler) {
+    let h = opts.headers;
+    if (Array.isArray(h)) { h = h.slice(); for (let i = h.length - 2; i >= 0; i -= 2) if (/^sec-fetch-mode$/i.test(String(h[i]))) { if (mode) h[i + 1] = mode; else h.splice(i, 2); } }
+    else if (h) { h = { ...h }; if (mode) h['sec-fetch-mode'] = mode; else delete h['sec-fetch-mode']; }
+    return base.dispatch({ ...opts, headers: h }, handler);
+  } } });
+  return fetch(url, { ...o, dispatcher });
 }
 
 /* ---------------------------------------------------------- encrypted DNS */
@@ -454,6 +465,8 @@ function decodeTarget(reqUrl) {
 }
 
 /** Turns any link found in a page into a link that goes through the proxy. */
+/** A link like "page?x=1": the browser itself finds it from the page's address here, or from its <base>. */
+const PLAIN = /^(?![a-z][\w+.-]*:)[^\/\\#?\s](?!.*\.\.)/i;
 function toProxy(link, base) {
   if (link == null) return link;
   const t = String(link).trim();
@@ -495,16 +508,16 @@ function tagEnd(html, from) {
   return -1;
 }
 
-function rewriteTag(name, tag, base) {
+function rewriteTag(name, tag, base, plain) {
   if (name === 'meta' && /\shttp-equiv\s*=\s*["']?\s*content-security-policy/i.test(tag)) return '';
   const start = name.length + 1;
   return tag.slice(0, start) + tag.slice(start).replace(ATTR, (m, attr, eq, d, one, bare) => {
     const key = attr.toLowerCase();
-    if (key === 'integrity' || key === 'nonce') return '';
+    if (key === 'integrity') return '';
     if (!eq) return m;
     const v = d ?? one ?? bare, q = one != null ? "'" : '"';
     let to = v;
-    if (URL_ATTRS.has(key) || (key === 'data' && name === 'object')) to = toProxy(v, base);
+    if (URL_ATTRS.has(key) || (key === 'data' && name === 'object')) to = plain && name !== 'base' && PLAIN.test(v) ? v : toProxy(v, base);
     else if (key === 'srcset' || key === 'data-srcset') to = rewriteSrcset(v, base);
     else if (key === 'style' && /url\(/i.test(v)) to = rewriteCss(unescape(v), base).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     else if (key === 'content' && name === 'meta') to = v.replace(/^(\s*\d+\s*[;,]\s*url\s*=\s*)(["']?)([^"']+)/i, (x, pre, quote, u) => pre + quote + toProxy(u, base));
@@ -512,9 +525,23 @@ function rewriteTag(name, tag, base) {
   });
 }
 
+/** Where a page's modules find "/x.js": at the site, so one file is never loaded as two. Kept with the page's own list, if it has one. */
+function importMap(text, base, html) {
+  // (An address that already goes through here stays: every site the page names is listed.)
+  const own = { '/': PREFIX + base.origin + '/', '/__proxy/': '/__proxy/' };
+  for (const o of [base.origin, ...new Set((html.match(/https?:\/\/[\w.-]+(:\d+)?(?=[\/"'])/gi) || []).slice(0, 2000).map((x) => x.toLowerCase()))].slice(0, 200)) own[PREFIX + o + '/'] = PREFIX + o + '/';
+  let map = {};
+  try { map = JSON.parse(text || '{}'); } catch { return text; }
+  const to = (list) => Object.fromEntries(Object.entries(list || {}).map(([k, v]) => [/^(\/|\.{1,2}\/|https?:)/i.test(k) ? toProxy(k, base) : k, typeof v === 'string' ? toProxy(v, base) : v]));
+  map.imports = { ...own, ...to(map.imports) };
+  if (map.scopes) map.scopes = Object.fromEntries(Object.entries(map.scopes).map(([k, v]) => [toProxy(k, base), to(v)]));
+  return JSON.stringify(map).replace(/</g, '\\u003c');
+}
+
 /** A page's own text is read tag by tag, so what its scripts say stays as it is. */
-function rewriteHtml(html, base) {
+function rewriteHtml(html, base, plain = false) {
   const out = [];
+  const mapped = /<script\b[^>]*\btype\s*=\s*["']?importmap/i.test(html), first = INJECT + (mapped ? '' : '<script type="importmap">' + importMap('', base, html) + '</script>');
   let at = 0, i = 0, injected = false, based = false;
   while ((i = html.indexOf('<', i)) >= 0) {
     if (html.startsWith('<!--', i)) {
@@ -530,10 +557,10 @@ function rewriteHtml(html, base) {
     if (end < 0) break;
     out.push(html.slice(at, i));
     // The helper that catches links made by JavaScript goes first in the page.
-    if (!injected && name !== 'html' && name !== 'head') { out.push(INJECT); injected = true; }
+    if (!injected && name !== 'html' && name !== 'head') { out.push(first); injected = true; }
     const tag = html.slice(i, end + 1);
-    out.push(rewriteTag(name, tag, base));
-    if (!injected && name === 'head') { out.push(INJECT); injected = true; }
+    out.push(rewriteTag(name, tag, base, plain));
+    if (!injected && name === 'head') { out.push(first); injected = true; }
     if (name === 'base' && !based) {
       const href = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
       if (href) { based = true; try { base = new URL(unescape(href[1] ?? href[2] ?? href[3]).trim(), base); } catch { /* not an address */ } }
@@ -545,13 +572,13 @@ function rewriteHtml(html, base) {
       close.lastIndex = i;
       const c = close.exec(html), to = c ? c.index : html.length;
       const text = html.slice(at, to);
-      out.push(name === 'style' ? rewriteCss(text, base) : text);
+      out.push(name === 'style' ? rewriteCss(text, base) : name === 'script' && /\stype\s*=\s*["']?importmap/i.test(tag) ? importMap(text, base, html) : text);
       at = i = to;
       if (c) i++;
     }
   }
   out.push(html.slice(at));
-  return (injected ? '' : INJECT) + out.join('');
+  return (injected ? '' : first) + out.join('');
 }
 
 /** A page's or stylesheet's text, in the encoding it says it's in. */
@@ -564,17 +591,46 @@ function decodeText(bytes, type) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
+const WIDE_COOKIE = '__sd';
+/** Whether a page of this host may have cookies for this whole domain: its own or one above it, but not "com". */
+function domainOk(host, domain) {
+  const h = host.toLowerCase(), site = siteName(h);
+  return (h === domain || h.endsWith('.' + domain)) && !/^[\d.]+$|:/.test(h) && site.includes('.') && (domain === site || domain.endsWith('.' + site));
+}
+/** The cookies the browser sent that are for this address, under their own names. */
+function siteCookies(header, target) {
+  const wide = [], own = [], path = target.pathname, safe = /^(https|wss):$/.test(target.protocol) || /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(target.hostname);
+  for (const c of String(header || '').split(/;\s*/)) {
+    if (!c || c.startsWith('__proxy_')) continue;
+    if (!c.startsWith(WIDE_COOKIE + '~')) { own.push(c); continue; }
+    const p = c.split('~');
+    let at = '/'; try { at = decodeURIComponent(p[3] || '/'); } catch { continue; }
+    if (p.length < 5 || (p[2] && !safe) || !domainOk(target.hostname, p[1])) continue;
+    if (path === at || (path.startsWith(at) && (at.endsWith('/') || path[at.length] === '/'))) wide.push(p.slice(4).join('~'));
+  }
+  return own.concat(wide).join('; ');
+}
+
 function rewriteSetCookie(cookie, target, attrs) {
   const parts = cookie.split(';').map((p) => p.trim()).filter(Boolean);
   const out = [parts[0]];
-  let cookiePath = '/';
+  let cookiePath = '/', domain = '', secure = false;
   for (const p of parts.slice(1)) {
-    const key = p.split('=')[0].toLowerCase();
+    const key = p.split('=')[0].trim().toLowerCase();
+    if (key === 'domain') domain = p.slice(p.indexOf('=') + 1).trim().replace(/^\./, '').toLowerCase();
+    if (key === 'secure') secure = true;
     if (key === 'domain' || key === 'secure' || key === 'samesite' || key === 'partitioned') continue;
     if (key === 'path') { cookiePath = p.slice(p.indexOf('=') + 1) || '/'; continue; }
     out.push(p);
   }
-  out.push(`Path=${PREFIX}${target.origin}${cookiePath.startsWith('/') ? cookiePath : '/' + cookiePath}`);
+  if (!cookiePath.startsWith('/')) cookiePath = '/' + cookiePath;
+  // For a whole site (Domain=example.com, set by login.example.com): kept for every page here under a longer
+  // name, and siteCookies picks out the ones that belong to the site that's asked.
+  if (domain && parts[0].indexOf('=') > 0 && domainOk(target.hostname, domain)) {
+    out[0] = [WIDE_COOKIE, domain, secure ? 's' : '', encodeURIComponent(cookiePath), parts[0]].join('~');
+    out.push(`Path=${PREFIX}`);
+  } else if (domain && domain !== target.hostname) return '';                // not this site's to set
+  else out.push(`Path=${PREFIX}${target.origin}${cookiePath}`);
   return out.join('; ') + attrs;
 }
 
@@ -790,8 +846,8 @@ async function handleWebProxy(req, res, target) {
     headers[key] = Array.isArray(v) ? v.join(', ') : v;
   }
   if (headers.cookie) {
-    const kept = headers.cookie.split(/;\s*/).filter((c) => c && !c.startsWith('__proxy_'));
-    if (kept.length) headers.cookie = kept.join('; '); else delete headers.cookie;
+    const kept = siteCookies(headers.cookie, target);
+    if (kept) headers.cookie = kept; else delete headers.cookie;
   }
   fromHeaders(req, headers, target);
 
@@ -824,7 +880,7 @@ async function handleWebProxy(req, res, target) {
 
   const setCookies = typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [];
   // A site can't set the proxy's own cookies.
-  const cookies = setCookies.filter((c) => !/^\s*__proxy_/i.test(c)).map((c) => rewriteSetCookie(c, target, attrs));
+  const cookies = setCookies.filter((c) => !/^\s*(__proxy_|__sd~)/i.test(c)).map((c) => rewriteSetCookie(c, target, attrs)).filter(Boolean);
   cookies.push(`${LAST_COOKIE}=${encodeURIComponent(target.origin)}; Path=/${attrs}`);
   outHeaders['set-cookie'] = cookies;
 
@@ -843,7 +899,7 @@ async function handleWebProxy(req, res, target) {
 
   if (type.includes('text/html') || type.includes('text/css')) {
     const text = decodeText(await upstream.arrayBuffer(), upstream.headers.get('content-type') || '');
-    const out = type.includes('text/html') ? rewriteHtml(text, target) : rewriteCss(text, target);
+    const out = type.includes('text/html') ? rewriteHtml(text, target, /^\/p\/https?:\/{1,2}[^\/?#]+\//i.test(req.url)) : rewriteCss(text, target);
     outHeaders['content-type'] = type.includes('text/html') ? 'text/html; charset=utf-8' : 'text/css; charset=utf-8';
     res.writeHead(upstream.status, outHeaders);
     return res.end(out);
@@ -907,6 +963,8 @@ async function handleRequest(req, res) {
   if (/^https?:\/\//i.test(req.url)) return isBlocked('sp', req) ? sendText(res, 403, 'Blocked') : handleForwardHttp(req, res);
 
   const pathname = req.url.split('?')[0];
+
+  if (pathname === '/__proxy/blank') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'max-age=86400' }); return res.end('<!DOCTYPE html><title></title>'); }
 
   if (pathname === '/__proxy/client.js') {
     return sendText(res, 200, CLIENT_JS, 'application/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
@@ -2401,7 +2459,7 @@ function proxyWebSocket(req, socket, head) {
   const headers = { origin: from || target.origin.replace(/^ws/, 'http') };
   if (req.headers['user-agent']) headers['user-agent'] = req.headers['user-agent'];
   if (req.headers['accept-language']) headers['accept-language'] = req.headers['accept-language'];
-  const cookie = String(req.headers.cookie || '').split(/;\s*/).filter((c) => c && !c.startsWith('__proxy_')).join('; ');
+  const cookie = siteCookies(req.headers.cookie, target);
   if (cookie) headers.cookie = cookie;
 
   const upstream = new WS.WebSocket(target.href, protocols, { headers, handshakeTimeout: 15000, agent: agentFor(target) });

@@ -29,7 +29,13 @@
   // What relative links start from: the page's <base href> when it has one, else its address.
   function from() {
     var b = document.baseURI || '', o = location.origin + P;
-    return b.indexOf(o) === 0 ? b.slice(o.length).replace(/^(https?):\/*/i, '$1://') : base;
+    if (b.indexOf(o) === 0) return b.slice(o.length).replace(/^(https?):\/*/i, '$1://');
+    // A <base> put in by a script, not changed yet.
+    if (b !== location.href && document.querySelector('base[href]')) try {
+      var u = new URL(b);
+      return u.origin === location.origin ? new URL(u.pathname + u.search, base).href : /^http/.test(u.protocol) ? u.href : base;
+    } catch (e) { /* not an address */ }
+    return base;
   }
 
   function wrap(u) {
@@ -43,6 +49,36 @@
     if (abs.origin === location.origin) abs = new URL(abs.pathname + abs.search + abs.hash, base);
     if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return u;
     return P + abs.href;
+  }
+
+  // For links in the page: one like "page?x=1" stays as it is, since the browser finds it from the page's address.
+  var PLAIN = /^(?![a-z][\w+.-]*:)[^\/\\#?\s](?!.*\.\.)/i, deep = /^\/p\/https?:\/{1,2}[^\/]+\//i.test(location.pathname);
+  function wrapLink(u) {
+    return deep && u != null && PLAIN.test(String(u)) && String(document.baseURI).indexOf(location.origin + P) === 0 ? u : wrap(u);
+  }
+  function wrapCss(css) {
+    return String(css).replace(/(url\(\s*)(["']?)([^"')]+)\2(\s*\))/gi, function (m, a, q, u, z) { return a + q + wrap(u.trim()) + q + z; })
+      .replace(/(@import\s+)(["'])([^"']+)\2/gi, function (m, a, q, u) { return a + q + wrap(u) + q; });
+  }
+  // The links in some HTML, before the browser reads it (it starts to load them at once).
+  var TAGS = /<!--[\s\S]*?-->|(<(script|textarea|title)\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/\2\s*>)|<[a-z](?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+  function wrapHtml(html) {
+    var s = String(html);
+    if (!/\s(src|href|action|poster|formaction|srcset|data)\s*=/i.test(s)) return s;
+    return s.replace(TAGS, function (m, open, kind, inside, end) {
+      if (m.indexOf('<!--') === 0) return m;
+      if (open) return wrapTag(open) + inside + end;
+      return wrapTag(m);
+    });
+  }
+  function wrapTag(tag) {
+    var object = /^<object\b/i.test(tag), isBase = /^<base\b/i.test(tag);
+    return tag.replace(/(\s(src|href|action|poster|formaction|srcset|data)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi, function (m, pre, k, d, o, b) {
+      k = k.toLowerCase();
+      if (k === 'data' && !object) return m;
+      var v = d != null ? d : o != null ? o : b, plain = v.replace(/&amp;/g, '&'), to = k === 'srcset' ? wrapSrcset(plain) : isBase ? wrap(plain) : wrapLink(plain);
+      return to === plain ? m : pre + '"' + String(to).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"';
+    });
   }
 
   // The site's address of something the page has through the proxy.
@@ -78,25 +114,52 @@
 
   var oFetch = window.fetch;
   if (oFetch) {
-    window.fetch = function (input, init) {
+    window.fetch = function fetch(input, init) {
       try {
         if (typeof input === 'string' || input instanceof URL) input = wrap(String(input));
-        else if (input && input.url) input = new Request(wrap(input.url), input);
+        else if (input && input.url && !(reqUrl && reqUrl.get.call(input).indexOf(location.origin + P) === 0)) input = new OldRequest(wrap(input.url), input);
       } catch (e) { /* leave it alone */ }
       return oFetch.call(this, input, init);
     };
   }
 
+  // new Request("/login", { body }): given the address through here at once, since one with a body can't be made again.
+  if (window.Request) {
+    var OldRequest = window.Request, reqUrl = Object.getOwnPropertyDescriptor(OldRequest.prototype, 'url');
+    var NewRequest = function Request(input) {
+      if (!new.target) throw new TypeError("Failed to construct 'Request': Please use the 'new' operator, this DOM object constructor cannot be called as a function.");
+      var args = Array.prototype.slice.call(arguments);
+      if (args.length && !(input instanceof OldRequest)) args[0] = wrap(String(input));
+      return Reflect.construct(OldRequest, args, new.target);
+    };
+    NewRequest.prototype = OldRequest.prototype;
+    Object.defineProperty(OldRequest.prototype, 'constructor', { value: NewRequest, writable: true, configurable: true });
+    if (reqUrl && reqUrl.get) Object.defineProperty(OldRequest.prototype, 'url', { configurable: true, enumerable: true, set: undefined, get: Object.getOwnPropertyDescriptor({ get url() { return unwrap(reqUrl.get.call(this)); } }, 'url').get });
+    Object.defineProperty(window, 'Request', { value: NewRequest, writable: true, configurable: true });
+  }
+
   var oOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (method, url) {
+  XMLHttpRequest.prototype.open = function open(method, url) {
     arguments[1] = wrap(url);
     return oOpen.apply(this, arguments);
   };
 
   var oWinOpen = window.open;
-  window.open = function (url) {
-    if (url) arguments[0] = wrap(url);
-    return oWinOpen.apply(this, arguments);
+  window.open = function open(url) {
+    // An empty one, sent on its way later: it starts as an empty page from here, so where it goes can be seen.
+    var empty = !url || /^about:blank$/i.test(url), args = Array.prototype.slice.call(arguments);
+    if (!empty) args[0] = wrap(url);
+    var w = oWinOpen.apply(this, args);
+    if (w && opened.indexOf(w) < 0) opened.push(w);
+    if (w && empty) try {
+      if (w.location.href === 'about:blank' && !w.document.body.firstChild) {
+        w.location.replace(location.origin + '/__proxy/blank');
+        var tries = 0, wait = setInterval(function () {
+          try { if (w.closed || ++tries > 400) return clearInterval(wait); if (w.location.pathname === '/__proxy/blank') { clearInterval(wait); keepMoves(w); } } catch (e) { clearInterval(wait); }
+        }, 10);
+      }
+    } catch (e) { /* another site's */ }
+    return w;
   };
 
   if (navigator.sendBeacon) {
@@ -109,12 +172,13 @@
   function wrapClass(name, fix) {
     var Orig = window[name];
     if (!Orig) return;
-    var Wrapped = function (url, opts) {
+    var Wrapped = function (url) {
       var args = Array.prototype.slice.call(arguments);
       args[0] = fix(url);
       return new (Function.prototype.bind.apply(Orig, [null].concat(args)))();
     };
     Wrapped.prototype = Orig.prototype;
+    Object.defineProperty(Wrapped, 'name', { value: name, configurable: true });
     Object.getOwnPropertyNames(Orig).forEach(function (k) {
       if (/^[A-Z_]+$/.test(k)) try { Wrapped[k] = Orig[k]; } catch (e) { /* read-only */ }
     });
@@ -122,7 +186,13 @@
   }
   wrapClass('WebSocket', wrapWs);
   wrapClass('EventSource', wrap);
-  wrapClass('Worker', wrap);
+  function wrapWorker(u) {
+    var to = unwrap(wrap(u)), at = '';
+    try { at = new URL(to).origin; } catch (e) { /* the browser says what's wrong with it */ }
+    if (siteOrigin && /^https?:/i.test(to) && at !== siteOrigin) throw new DOMException("Failed to construct 'Worker': Script at '" + to + "' cannot be accessed from origin '" + siteOrigin + "'.", 'SecurityError');
+    return wrap(u);
+  }
+  wrapClass('Worker', wrapWorker);
   wrapClass('SharedWorker', wrap);
 
   /* ---- element properties and attributes set by scripts ---- */
@@ -141,7 +211,8 @@
     ['HTMLEmbedElement', 'src'], ['HTMLTrackElement', 'src'], ['HTMLAnchorElement', 'href'],
     ['HTMLAreaElement', 'href'], ['HTMLFormElement', 'action'], ['HTMLVideoElement', 'poster'],
     ['HTMLInputElement', 'src'], ['HTMLButtonElement', 'formAction'], ['HTMLObjectElement', 'data'],
-  ].forEach(function (p) { hook(window[p[0]], p[1], wrap); });
+  ].forEach(function (p) { hook(window[p[0]], p[1], wrapLink); });
+  hook(window.HTMLBaseElement, 'href', wrap);
   hook(window.HTMLImageElement, 'srcset', wrapSrcset);
   hook(window.HTMLSourceElement, 'srcset', wrapSrcset);
 
@@ -153,10 +224,95 @@
     if (this instanceof HTMLLinkElement && String(name).toLowerCase() === 'integrity') { this.integrity = value; return; }
     var n = String(name).toLowerCase();
     // SVG's <use href="#icon"> and similar keep working because "#..." is skipped.
-    if (URL_ATTRS[n] && !(n === 'data' && this.tagName !== 'OBJECT')) value = wrap(value);
+    if (URL_ATTRS[n] && !(n === 'data' && this.tagName !== 'OBJECT')) value = this.tagName === 'BASE' ? wrap(value) : wrapLink(value);
     else if (n === 'srcset') value = wrapSrcset(value);
     return oSetAttr.call(this, name, value);
   };
+
+  /* ---- HTML and styles put in by scripts ---- */
+
+  [[Element.prototype, 'innerHTML'], [Element.prototype, 'outerHTML'], [window.ShadowRoot && ShadowRoot.prototype, 'innerHTML'], [HTMLIFrameElement.prototype, 'srcdoc']].forEach(function (x) {
+    var d = x[0] && Object.getOwnPropertyDescriptor(x[0], x[1]);
+    if (!d || !d.set) return;
+    Object.defineProperty(x[0], x[1], { configurable: true, enumerable: d.enumerable, get: d.get, set: function (v) {
+      d.set.call(this, v == null || (this.localName === 'style' || this.localName === 'script') ? v : wrapHtml(v));
+    } });
+  });
+  function before(proto, k, at, fix) {
+    var real = proto && proto[k];
+    if (typeof real !== 'function') return;
+    var own = { [k]() { for (var i = at; i < (k.indexOf('write') === 0 ? arguments.length : at + 1); i++) if (arguments[i] != null) arguments[i] = fix(arguments[i]); return real.apply(this, arguments); } };
+    Object.defineProperty(own[k], 'length', { value: real.length, configurable: true });
+    Object.defineProperty(proto, k, { value: own[k], writable: true, enumerable: true, configurable: true });
+  }
+  before(Element.prototype, 'insertAdjacentHTML', 1, wrapHtml);
+  before(Range.prototype, 'createContextualFragment', 0, wrapHtml);
+  before(Document.prototype, 'write', 0, wrapHtml);
+  before(Document.prototype, 'writeln', 0, wrapHtml);
+  before(window.CSSStyleSheet && CSSStyleSheet.prototype, 'insertRule', 0, wrapCss);
+  before(window.CSSStyleSheet && CSSStyleSheet.prototype, 'replaceSync', 0, wrapCss);
+  before(window.CSSStyleSheet && CSSStyleSheet.prototype, 'replace', 0, wrapCss);
+
+  /* ---- a script moves the page (location.href = "https://...") ---- */
+
+  function keepMoves(win) {
+    try {
+      if (!win.navigation || win.__spMoves) return;
+      Object.defineProperty(win, '__spMoves', { value: true });
+      win.navigation.addEventListener('navigate', function (e) {
+        var u = e.destination.url;
+        if (!e.cancelable || e.hashChange || e.formData || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse' || e.navigationType === 'reload') return;
+        if (!/^https?:/i.test(u) || u.indexOf(location.origin + P) === 0 || u.indexOf(location.origin + '/__proxy/') === 0) return;
+        var to = wrap(u);
+        if (to === u) return;
+        e.preventDefault();
+        if (e.navigationType === 'replace') win.location.replace(to); else win.location.assign(to);
+      });
+    } catch (e) { /* another site's window */ }
+  }
+  keepMoves(window);
+
+  /* ---- messages between windows: with the sites' own addresses ---- */
+
+  var said = new WeakMap(), PME = window.MessageEvent && MessageEvent.prototype, opened = [];
+  function siteOf(win) {
+    try { var p = win.location.pathname; return p.indexOf(P) === 0 ? new URL(p.slice(P.length).replace(/^(https?):\/*/i, '$1://')).origin : ''; } catch (e) { return ''; }
+  }
+  // Which window is asking for this one's postMessage: the only one with that address or script, or null when it isn't certain.
+  function caller() {
+    var line = String(new Error().stack).split('\n').filter(function (l) { return /https?:/.test(l) && l.indexOf('/__proxy/client.js') < 0; })[0] || '';
+    var at = (/(https?:\/\/.*?)(:\d+){1,2}\)?$/.exec(line.trim()) || [])[1], all = opened.concat(window), top = window;
+    if (!at) return null;
+    if (window.opener) all.push(window.opener);
+    for (var n = 0; n < 9 && top !== top.parent; n++) { try { top.parent.document; } catch (e) { break; } top = top.parent; }
+    (function down(w, n) { all.push(w); try { for (var i = 0; i < w.length && i < 50; i++) if (n) down(w[i], n - 1); } catch (e) { /* another site's */ } })(top, 4);
+    all = all.filter(function (w, i) {
+      try { return all.indexOf(w) === i && (w.location.href.replace(/#.*/, '') === at.replace(/#.*/, '') || w.performance.getEntriesByName(at).length > 0 || Array.prototype.some.call(w.document.scripts, function (s) { return s.src === at; })); } catch (e) { return false; }
+    });
+    return all.length === 1 ? all[0] : null;
+  }
+  // The browser says a message is from the window whose code sends it, so this runs in that one.
+  window.__simpleProxy.poster = function (target, real, site, own) {
+    return { postMessage(msg, to) {
+      var o = to && typeof to === 'object' && !Array.isArray(to) ? to : null, aim = o ? o.targetOrigin : to, said = '';
+      if (aim != null && aim !== '*' && aim !== '/') try { said = new URL(String(aim)).origin; } catch (e) { /* the browser says what's wrong with it */ }
+      if (said && said === site) arguments[1] = o ? { targetOrigin: own, transfer: o.transfer } : own;
+      return real.apply(target, arguments);
+    } }.postMessage;
+  };
+  if (PME && siteOrigin) {
+    var realPost = window.postMessage, setPost = null;
+    Object.defineProperty(window, 'postMessage', { configurable: true, enumerable: true, set: function (v) { setPost = v; }, get: function () {
+      if (setPost) return setPost;
+      try { var w = caller(), make = w && w.__simpleProxy && w.__simpleProxy.poster; if (make) return make(window, realPost, siteOrigin, location.origin); } catch (e) { /* the browser's own then */ }
+      return realPost;
+    } });
+    var originOf = Object.getOwnPropertyDescriptor(PME, 'origin');
+    window.addEventListener('message', function (e) {
+      if (!said.has(e) && e.source && originOf.get.call(e) === location.origin) { var s = siteOf(e.source); if (s) said.set(e, s); }
+    }, true);
+    Object.defineProperty(PME, 'origin', { configurable: true, enumerable: true, set: undefined, get: Object.getOwnPropertyDescriptor({ get origin() { return said.get(this) || originOf.get.call(this); } }, 'origin').get });
+  }
 
   /* ---- cookies set by scripts ---- */
 
@@ -188,23 +344,37 @@
     var secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     Object.defineProperty(Document.prototype, 'cookie', {
       configurable: true, enumerable: cookieDesc.enumerable,
-      get: function () {
-        return cookieDesc.get.call(this).split(/;\s*/).filter(function (c) {
-          return c && c.indexOf('__proxy_') !== 0;
-        }).join('; ');
-      },
+      get: Object.getOwnPropertyDescriptor({ get cookie() {
+        var at = new URL(unwrap(location.href) || base), wide = [], own = cookieDesc.get.call(this).split(/;\s*/).filter(function (c) {
+          if (c.indexOf('__sd~') !== 0) return c && c.indexOf('__proxy_') !== 0;
+          // One for the whole site (see siteCookies in server.js).
+          var p = c.split('~'), h = at.hostname, way = '/'; try { way = decodeURIComponent(p[3] || '/'); } catch (e) {}
+          if ((h === p[1] || h.slice(-p[1].length - 1) === '.' + p[1]) && (!p[2] || at.protocol === 'https:' || /(^|\.)localhost$/.test(h)) &&
+              (at.pathname === way || (at.pathname.indexOf(way) === 0 && (way.slice(-1) === '/' || at.pathname.charAt(way.length) === '/')))) wide.push(p.slice(4).join('~'));
+          return false;
+        });
+        return own.concat(wide).join('; ');
+      } }, 'cookie').get,
       set: function (v) {
         var parts = String(v).split(';').map(function (s) { return s.trim(); }).filter(Boolean);
-        if (/^__proxy_/i.test(parts[0] || '')) return;       // the proxy's own
+        if (/^(__proxy_|__sd~)/i.test(parts[0] || '')) return;       // the proxy's own
         var out = [parts[0]];
-        var path = '/';
+        var path = '/', domain = '', safe = '', host = new URL(siteOrigin).hostname;
         parts.slice(1).forEach(function (p) {
           var key = p.split('=')[0].toLowerCase();
+          if (key === 'domain') domain = p.slice(p.indexOf('=') + 1).trim().replace(/^\./, '').toLowerCase();
+          if (key === 'secure') safe = 's';
           if (key === 'domain' || key === 'secure' || key === 'samesite' || key === 'partitioned') return;
           if (key === 'path') { path = p.slice(p.indexOf('=') + 1) || '/'; return; }
           out.push(p);
         });
-        out.push('Path=' + P + siteOrigin + (path.charAt(0) === '/' ? path : '/' + path));
+        if (path.charAt(0) !== '/') path = '/' + path;
+        var above = domain && host.slice(-domain.length - 1) === '.' + domain;
+        if (domain && domain !== host && !above) return;
+        if (domain && domain.indexOf('.') > 0 && parts[0].indexOf('=') > 0 && !/^[\d.]+$|:/.test(host)) {
+          out[0] = ['__sd', domain, safe, encodeURIComponent(path), parts[0]].join('~');
+          out.push('Path=' + P);
+        } else out.push('Path=' + P + siteOrigin + path);
         cookieDesc.set.call(this, out.join('; ') + (secure ? '; Secure; SameSite=None; Partitioned' : '; SameSite=Lax'));
       },
     });
@@ -218,6 +388,8 @@
   // index.html shouldn't add a back-button step for it.
   function report(replace) {
     if (window.parent === window) return;
+    // A frame inside another site's page: that page isn't the app, and its scripts shouldn't get this.
+    try { if (window.parent.location.pathname.indexOf(P) === 0) return; } catch (e) { /* the app itself */ }
     try {
       var u = location.pathname.slice(P.length).replace(/^(https?):\/*/i, '$1://') + location.search + location.hash;
       window.parent.postMessage({ type: 'simple-proxy:location', url: u, title: document.title, replace: replace === true }, '*');
@@ -229,13 +401,20 @@
   window.addEventListener('hashchange', function () { report(); });
 
   ['pushState', 'replaceState'].forEach(function (k) {
-    var orig = history[k];
-    history[k] = function (state, title, url) {
+    var orig = History.prototype[k];
+    var own = { [k](state, title) {
+      var url = arguments[2];
+      // Only an address of the same site, as in a browser. (Here every site would be allowed: they share one address.)
+      if (url != null && siteOrigin) {
+        var to = null; try { to = new URL(unwrap(wrap(url))); } catch (e) {}
+        if (!to || to.origin !== siteOrigin) throw new DOMException("Failed to execute '" + k + "' on 'History': A history state object with URL '" + url + "' cannot be created in a document with origin '" + siteOrigin + "'.", 'SecurityError');
+      }
       if (url != null) arguments[2] = wrap(url);
       var result = orig.apply(this, arguments);
       report(k === 'replaceState');
       return result;
-    };
+    } };
+    Object.defineProperty(History.prototype, k, { value: own[k], writable: true, enumerable: true, configurable: true });
   });
 
   // Keyboard shortcuts belong to index.html, even while this page has focus.
@@ -1069,7 +1248,7 @@
     var a = e.target && e.target.closest && e.target.closest('a[href]');
     if (!a) return;
     var h = a.getAttribute('href');
-    var w = wrap(h);
+    var w = wrapLink(h);
     if (w !== h) oSetAttr.call(a, 'href', w);
   }, true);
 
@@ -1077,7 +1256,7 @@
     var f = e.target;
     var act = f.getAttribute('action');
     if (act == null || act === '') return;
-    var w = wrap(act);
+    var w = wrapLink(act);
     if (w !== act) oSetAttr.call(f, 'action', w);
   }, true);
 
@@ -1086,7 +1265,7 @@
     if (!el || el.nodeType !== 1) return;
     ['src', 'href', 'action', 'poster', 'formaction'].forEach(function (attr) {
       var v = el.getAttribute(attr);
-      if (v) { var w = wrap(v); if (w !== v) oSetAttr.call(el, attr, w); }
+      if (v) { var w = el.localName === 'base' ? wrap(v) : wrapLink(v); if (w !== v) oSetAttr.call(el, attr, w); }
     });
     var ss = el.getAttribute('srcset');
     if (ss) { var w2 = wrapSrcset(ss); if (w2 !== ss) oSetAttr.call(el, 'srcset', w2); }
