@@ -94,6 +94,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | Setting | At first | What it does |
 | --- | --- | --- |
 | **Block WebRTC** | On | WebRTC is for video calls and some multiplayer games. It connects straight from your computer, so a site could see your real internet address. |
+| **Hide browser fingerprint** | Off | Sites can recognize your computer by how it draws, its sound, graphics card, screen, processor and memory. On: they get common answers, different on each site and each time you open Simple Proxy. Some sites may ask more often if you're a robot. Your time zone, language and fonts still show. |
 | **Sec-Fetch and Referer headers** | On | Tells a site which page you came from, as every browser does. |
 | **Site icons** | On | The little pictures on tabs and buttons. |
 | **Browser that sites see** | This browser | Lets a site think you use another browser or a phone. |

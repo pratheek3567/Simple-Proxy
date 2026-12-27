@@ -1097,6 +1097,8 @@ var spNewer = (function (APP, MINE) {
           <div class="scard"><h4>Privacy</h4>
             <div class="srow"><div class="what"><b>Block WebRTC</b><span>WebRTC connects straight from this computer, past the relay, so a site could see your real address. Turn this off only for a game or site that needs it. Private and Full mode.</span></div>
               <label class="switch"><input type="checkbox" id="rtcToggle" aria-label="Block WebRTC"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Hide browser fingerprint</b><span>Sites can recognize this computer by how it draws, its sound, graphics card, screen size, processor and memory. With this on they get common answers instead, and different ones on each site and each time you open Simple Proxy. Some sites may ask more often if you're a robot. Private mode only.</span></div>
+              <label class="switch"><input type="checkbox" id="maskToggle" aria-label="Hide browser fingerprint"><span></span></label></div>
             <div class="srow"><div class="what"><b>Sec-Fetch and Referer headers</b><span>Tells each site what kind of request it is and which page it came from, the way a browser does. Many logins check this. Off: sites don't learn where you came from, but some stop working. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="fromToggle" aria-label="Send Sec-Fetch and Referer headers"><span></span></label></div>
             <div class="srow"><div class="what"><b>Site icons</b><span>The little pictures on tabs and site buttons, fetched through your Wisp relay. Off: letters instead.</span></div>
@@ -3230,6 +3232,18 @@ var spReset = (function (GAME) {
   var fromHeaders = load('simpleProxyCurl.fromHeaders') !== 'off';
   // WebRTC (calls, some online games) connects straight from this computer, past the relay, so a
   // site could learn its real address from it. Blocked unless Settings, Privacy and data allows it.
+  // Sites can tell computers apart by small differences (how they draw, their graphics card, screen and so on).
+  // With this on, each site gets common answers, and drawings that differ a little per site and per visit.
+  var KEY_MASK = 'simpleProxyCurl.mask', maskOn = load(KEY_MASK) === '1', maskSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+  function pageMask(site, box) {
+    if (!maskOn) return null;
+    var h = maskSeed, k = site + ' ' + (box || ''), ua = uaText(), phone = /iPhone|iPad|Android|Mobile/.test(ua);
+    for (var i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619) >>> 0;
+    var big = window.innerWidth > 1920 || window.innerHeight > 1040;
+    return { seed: h, screen: phone ? null : big ? [2560, 1440] : [1920, 1080],
+      gpu: phone ? null : /Macintosh/.test(ua) ? ['Google Inc. (Apple)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)'] :
+        /Windows/.test(ua) ? ['Google Inc. (Intel)', 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009BA4) Direct3D11 vs_5_0 ps_5_0, D3D11)'] : ['Google Inc. (Intel)', 'ANGLE (Intel, Mesa Intel(R) UHD Graphics (CML GT2), OpenGL 4.6)'] };
+  }
   var KEY_RTC = 'simpleProxyCurl.webrtc', rtcOk = load(KEY_RTC) === 'allow';
   // Where a site's own name ends: co.uk and the like, and hosts where every name is another site.
   var SHARED_HOSTS = /(^|\.)(github\.io|gitlab\.io|vercel\.app|netlify\.app|pages\.dev|workers\.dev|web\.app|firebaseapp\.com|herokuapp\.com|onrender\.com|up\.railway\.app|fly\.dev|glitch\.me|replit\.app|repl\.co|surge\.sh|neocities\.org|blogspot\.com|appspot\.com|run\.app|cloudfront\.net|azurewebsites\.net|azureedge\.net|s3\.amazonaws\.com|wixsite\.com|weebly\.com|myshopify\.com|streamlit\.app|deno\.dev|k12\.[a-z]{2}\.us)$/;
@@ -10037,7 +10051,7 @@ var spReset = (function (GAME) {
                 topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, rtc: rtcOk ? 1 : 0, keys: boundKeys(), boot: bootKind === 'url' ? BOOT_URL : '', built: BUILT_IN,
                 dark: darkFor(t) ? { known: darkKnown[siteOf(base)] || '', inside: !!par && top.darkState === 'inv' } : null,
                 around: around, ctype: docInfo.ctype || '', shown: docInfo.shown || '', away: docInfo.seen ? 0 : 1,
-                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), still: still && bootKind === 'url' ? 1 : 0 };
+                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), mask: pageMask(top.origin, t.box), still: still && bootKind === 'url' ? 1 : 0 };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -14467,9 +14481,78 @@ var spReset = (function (GAME) {
       });
       Object.defineProperty(NP, 'userAgentData', { configurable: true, enumerable: true, get: function () { return u; } });
     }
+    // Hide browser fingerprint, on a window or a worker. (Also copied into workers.)
+    function maskFor(win, m) {
+      var P = function (n) { return win[n] && win[n].prototype; }, MOST = 300000, done = new WeakSet();
+      function give(p, k, v) { if (p && k in p) try { Object.defineProperty(p, k, { configurable: true, enumerable: true, get: function () { return v; } }); } catch (e) {} }
+      function over(p, k, f) {
+        var real = p && Object.getOwnPropertyDescriptor(p, k); if (!real || typeof real.value !== 'function') return;
+        real.value = new Proxy(real.value, { apply: f }); Object.defineProperty(p, k, real);
+      }
+      var N = P('Navigator') || P('WorkerNavigator'), S = P('Screen'), I = P('NetworkInformation'), G = P('GPUAdapterInfo');
+      give(N, 'hardwareConcurrency', 4); give(N, 'deviceMemory', 4);
+      if (N) delete N.getBattery;
+      if (m.screen) { give(S, 'width', m.screen[0]); give(S, 'height', m.screen[1]); give(S, 'availWidth', m.screen[0]); give(S, 'availHeight', m.screen[1] - 40); ['availLeft', 'availTop'].forEach(function (k) { give(S, k, 0); }); }
+      give(S, 'colorDepth', 24); give(S, 'pixelDepth', 24);
+      give(I, 'effectiveType', '4g'); give(I, 'rtt', 50); give(I, 'downlink', 10); give(I, 'saveData', false);
+      ['vendor', 'architecture', 'device', 'description'].forEach(function (k) { give(G, k, ''); });
+      // One step up or down in some colors, never in flat areas, and always the same way for the same drawing.
+      // Big pictures (photo editors, whole-screen games) are left exactly as they are.
+      function touch(d, w, h, x0, y0) {
+        for (var y = 0; y < h; y++) for (var x = 1; x < w - 1; x++) {
+          var i = (y * w + x) * 4;
+          if (d[i + 3] !== 255) continue;
+          if (d[i] === d[i - 4] && d[i + 1] === d[i - 3] && d[i + 2] === d[i - 2] && d[i - 1] === 255 && d[i] === d[i + 4] && d[i + 1] === d[i + 5] && d[i + 2] === d[i + 6] && d[i + 7] === 255) continue;
+          var r = Math.imul(m.seed ^ Math.imul(x0 + x, 73856093) ^ Math.imul(y0 + y, 19349663), 2654435761); r = (r ^ r >>> 15) >>> 0;
+          if (r & 3) continue;
+          i += (r >>> 4) % 3; d[i] = d[i] & 254 | r >>> 9 & 1;
+        }
+      }
+      function small(w, h) { return w * h >= 64 && w * h <= MOST; }
+      [['CanvasRenderingContext2D', 'HTMLCanvasElement', ['toDataURL', 'toBlob']], ['OffscreenCanvasRenderingContext2D', 'OffscreenCanvas', ['convertToBlob']]].forEach(function (x) {
+        var C = P(x[0]), E = P(x[1]); if (!C || !E) return;
+        var read = C.getImageData, put = C.putImageData, draw = C.drawImage, ctx = E.getContext;
+        over(C, 'getImageData', function (f, t, a) {
+          var r = Reflect.apply(f, t, a);
+          if (small(r.width, r.height) && r.data instanceof win.Uint8ClampedArray) touch(r.data, r.width, r.height, a[0] | 0, a[1] | 0);
+          return r;
+        });
+        // What's saved is a copy, so the drawing itself never changes.
+        function copy(c) {
+          try {
+            if (!small(c.width, c.height)) return c;
+            var n = x[1] === 'OffscreenCanvas' ? new win.OffscreenCanvas(c.width, c.height) : win.document.createElement('canvas');
+            n.width = c.width; n.height = c.height;
+            var g = ctx.call(n, '2d'); draw.call(g, c, 0, 0);
+            var d = read.call(g, 0, 0, c.width, c.height); touch(d.data, c.width, c.height, 0, 0); put.call(g, d, 0, 0);
+            return n;
+          } catch (e) { return c; }
+        }
+        x[2].forEach(function (k) { over(E, k, function (f, t, a) { return Reflect.apply(f, copy(t), a); }); });
+      });
+      ['WebGLRenderingContext', 'WebGL2RenderingContext'].forEach(function (n) {
+        over(P(n), 'getParameter', function (f, t, a) { var r = Reflect.apply(f, t, a); return m.gpu && r && (a[0] === 37445 || a[0] === 37446) ? m.gpu[a[0] - 37445] : r; });
+        over(P(n), 'readPixels', function (f, t, a) {
+          var r = Reflect.apply(f, t, a), d = a[6];
+          if (a[4] === 6408 && a[5] === 5121 && d && d.length >= a[2] * a[3] * 4 && !a[7] && small(a[2], a[3])) touch(d, a[2], a[3], a[0] | 0, a[1] | 0);
+          return r;
+        });
+      });
+      // Sound that's worked out without being played: louder by less than anyone can hear.
+      function sound(b) {
+        if (!b || done.has(b)) return b;
+        done.add(b);
+        for (var c = 0, by = 1 + (1 + m.seed % 97) / 1e7 * 2; c < b.numberOfChannels; c++) for (var d = b.getChannelData(c), i = 0; i < d.length; i++) d[i] *= by;
+        return b;
+      }
+      over(P('OfflineAudioContext'), 'startRendering', function (f, t, a) { return Reflect.apply(f, t, a).then(sound); });
+      var O = P('OfflineAudioCompletionEvent'), rb = O && Object.getOwnPropertyDescriptor(O, 'renderedBuffer');
+      if (rb) Object.defineProperty(O, 'renderedBuffer', { configurable: true, enumerable: true, get: function () { return sound(rb.get.call(this)); } });
+    }
     var navSafe = /^(https:|http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:\/])/.test(CFG.url);      // (only pages with a safe connection have all of it)
     if (CFG.nav) navFor(W.Navigator.prototype, CFG.nav, navSafe);
-    function workerBoot(rewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor) {
+    if (CFG.mask) maskFor(W, CFG.mask);
+    function workerBoot(rewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor, maskFor) {
       'use strict';
       var S = self, defProp = Object.defineProperty, port = null, nextId = 1, waits = new Map();
       var scripts = {}, wanted = [], main = false, timer = 0, cur = null, L = Object.create(S.WorkerLocation ? S.WorkerLocation.prototype : Object.prototype);
@@ -14804,6 +14887,7 @@ var spReset = (function (GAME) {
         if (NP) {
           defProp(NP, 'locks', { configurable: true, enumerable: true, get: function () { return locks; } });
           if (d.nav) navFor(NP, d.nav, d.navSafe);
+          if (d.mask) maskFor(S, d.mask);
         }
         // .wasm files served with the wrong type still load.
         var WA = S.WebAssembly;
@@ -15097,7 +15181,7 @@ var spReset = (function (GAME) {
     // The browser's worker behind it, with a channel for what it asks. (The first one is what the site
     // has in hand; when it had to start again, that one passes on what the new one says.)
     function launch(st) {
-      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(function(' + CFG.built + '){(' + workerBoot + ')(' + [spRewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor].join(',\n') + ')})(' + CFG.built + ')'], { type: 'text/javascript' }));
+      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(function(' + CFG.built + '){(' + workerBoot + ')(' + [spRewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor, maskFor].join(',\n') + ')})(' + CFG.built + ')'], { type: 'text/javascript' }));
       var w = st.now = new RealWorker(workerUrl, { name: st.name }), ch = new MessageChannel();
       if (!st.w) st.w = w;
       workerSay.call(w, { __spWorker: 1 }, [ch.port2]);
@@ -15118,7 +15202,7 @@ var spReset = (function (GAME) {
     }
     function hand(st) {
       if (mayWait(st)) st.line = newLine();
-      st.port.postMessage({ op: 'code', url: st.base, shown: st.from ? '' : st.u.replace(/^blob:null\//, 'blob:' + cur.origin + '/'), line: st.line, shared: st.shared, code: st.code, scripts: st.files, entry: st.isMod ? st.linked[st.u] : '', mods: st.linked, safe: W.isSecureContext, keys: keys.used(), nav: CFG.nav, navSafe: navSafe, sw: st.sw ? st.sw.info() : null });
+      st.port.postMessage({ op: 'code', url: st.base, shown: st.from ? '' : st.u.replace(/^blob:null\//, 'blob:' + cur.origin + '/'), line: st.line, shared: st.shared, code: st.code, scripts: st.files, entry: st.isMod ? st.linked[st.u] : '', mods: st.linked, safe: W.isSecureContext, keys: keys.used(), nav: CFG.nav, navSafe: navSafe, mask: CFG.mask, sw: st.sw ? st.sw.info() : null });
     }
     function endWorker(st, again) {
       workerEnd.call(st.now);
@@ -15335,6 +15419,7 @@ var spReset = (function (GAME) {
         if (!win || win === W || win.__sp$patched || win.__sp$kin) return;
         hide(win, '__sp$patched', true);
         noRtc(win);
+        if (CFG.mask) maskFor(win, CFG.mask);
         var bl = blankLoc(win), BD = win.Document.prototype;
         names(win, bl[0], bl[1]);
         hide(win, '__sp$import', W.__sp$import);
@@ -19664,6 +19749,8 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 8, day: '2026-12-26', line: 'New: you can hide your browser fingerprint.', what: [
+      ['Hide browser fingerprint', 'Settings, Privacy and data. Sites get common answers about your computer instead of the real ones, so they have a harder time recognizing you. It starts off.']] },
     { n: 7, day: '2026-12-26', line: 'New: thousands of games to play, and temporary tabs.', what: [
       ['More games', 'Thousands of free games on the Games page (Alt+A), under the owner games: in rows by kind, with a search, picks from the owner and Surprise me.'],
       ['Temporary tabs', 'Alt+Q, or right-click the + button. The tab starts signed out of everything, and its logins and site data are gone when you close it.']] },
@@ -20558,6 +20645,11 @@ var spReset = (function (GAME) {
   });
   $('onceReset').addEventListener('click', function () { setOnce(null); });
 
+  $('maskToggle').checked = maskOn;
+  $('maskToggle').addEventListener('change', function () {
+    maskOn = this.checked; store(KEY_MASK, maskOn ? '1' : null);
+    toast((maskOn ? 'Your browser fingerprint is hidden.' : 'Sites see your real browser fingerprint.') + ' Reload open pages for it to count.');
+  });
   $('rtcToggle').checked = !rtcOk;
   $('rtcToggle').addEventListener('change', function () {
     rtcOk = !this.checked; store(KEY_RTC, rtcOk ? 'allow' : null);
@@ -21915,7 +22007,7 @@ var spReset = (function (GAME) {
   var ALSO = { skins: 'theme color colour background dark light mode appearance', darkToggle: 'dark mode night theme black', lettersPick: 'font text typeface',
     engine: 'google bing duckduckgo default', adToggle: 'adblock adblocker ublock popups', menuToggle: 'context', spellToggle: 'spelling spellcheck autocorrect', trSet: 'language',
     keepTabsToggle: 'restore session startup', lightToggle: 'fast faster lag laggy performance battery memory ram', tabCacheToggle: 'performance memory ram sleep',
-    autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
+    autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
     logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', forgetData: 'clear delete cookies cache history log out logout',
     ocrToggle: 'ocr scan', backupSave: 'export import', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
     hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',
