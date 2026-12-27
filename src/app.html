@@ -1223,6 +1223,8 @@ var spNewer = (function (APP, MINE) {
             <p class="note" id="wayNote" aria-live="polite"></p>
             <div class="srow" id="severalRow"><div class="what"><b>Several relays at once</b><span>Uses the ten public relays that do best here instead of one, and gives each as much as it can take. One that's slow gets less, and one that says "too many requests" gets a rest. A site you're signed in to stays with its relay.</span></div>
               <label class="switch"><input type="checkbox" id="severalToggle" aria-label="Several relays at once"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Keep the same address</b><span>Sites see one address for as long as you keep using Simple Proxy, and for this long after, also when you reload it. Helps sites that sign you out when your address changes. It only changes sooner if the server stops working. Slower with several relays, because everything goes through one of them.</span></div>
+              <select id="stickPick" aria-label="Keep the same address"><option value="0">Off</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option></select></div>
           </div>
           <div class="scard" id="srvCard"><h4>Servers</h4>
             <p class="note" id="srvNote"></p>
@@ -1635,6 +1637,8 @@ var spReset = (function (GAME) {
   // through Bare servers (version 3), which open the sites themselves and are asked with ordinary HTTPS
   // requests; 'both' at once. several: many public relays at once instead of one (serverPool).
   var KEY_WAY = 'simpleProxyCurl.way', KEY_SEVERAL = 'simpleProxyCurl.several', KEY_AT_ONCE = 'simpleProxyCurl.atOnce', KEY_SERVERS = 'simpleProxyCurl.servers';
+  var KEY_STICK = 'simpleProxyCurl.stick', KEY_PIN = 'simpleProxyCurl.pinnedServer', STICKS = [0, 10, 30, 60, 240];
+  var stickMins = STICKS.indexOf(+load(KEY_STICK)) > 0 ? +load(KEY_STICK) : 0;
   var netWay = !PREFER_ALL_PORTS && /^(both|bare)$/.test(load(KEY_WAY)) ? load(KEY_WAY) : 'wisp', several = !PREFER_ALL_PORTS && load(KEY_SEVERAL) === '1';
   // How much at once: requests, those of tabs in the background, idle connections kept (curl only),
   // threads that rewrite scripts (0: what suits this computer), and pictures below the screen ahead of time.
@@ -2505,7 +2509,7 @@ var spReset = (function (GAME) {
   //        trust() may anything go through Bare servers that aren't yours?,
   //        alive(lease, since) -> promise: has its server been heard from since then?, lost(lease)
   function serverPool(env) {
-    var all = [], line = [], busy = 0, behind = 0, homes = new Map(), wake = null, wakeAt = Infinity, due = false;
+    var all = [], line = [], busy = 0, behind = 0, homes = new Map(), pins = new Map(), wake = null, wakeAt = Infinity, due = false;
     var MIN = 60000, LONGEST = 15 * MIN;
 
     // list: [{ u: address, kind: 'wisp' or 'bare', own: yours, spare: only when no other is left,
@@ -2548,6 +2552,18 @@ var spReset = (function (GAME) {
       }
       return at;
     }
+    // Keep the same address: everything goes through one server until it hasn't been used for that long.
+    // Another one takes its place only when it's gone or keeps failing. (box: a temporary tab has its own)
+    function pinOf(box, t) {
+      var long = env.stick ? env.stick() : 0, p = long ? pins.get(box) || (box ? null : env.pinned()) : null;
+      if (!p || !(p.until > t) || p.until > t + long) return null;
+      return all.find(function (s) { return s.u === p.u && s.fails < 3; }) || null;
+    }
+    function pinTo(q, s, t) {
+      var long = env.stick ? env.stick() : 0, box = q.box || 0; if (!long || q.on || s.held) return;
+      var now = pinOf(box, t); if (now && now !== s) return;
+      var p = { u: s.u, until: t + long }; pins.set(box, p); if (!box) env.pinned(p);
+    }
     function room(s) { return s.single || s.busy < Math.max(1, Math.floor(s.lim)); }
     // The time a request of this size would take there, about: lower is better. One that hasn't been used
     // yet is judged by its test, on the scale the others show, or else as if it were as good as the best.
@@ -2568,6 +2584,12 @@ var spReset = (function (GAME) {
       if (busy >= env.most() || (q.back && behind >= env.behind() && q.back())) return null;
       var can = all.filter(function (s) { return fits(s, q); });
       if (!can.length) return undefined;
+      var pin = q.on ? null : pinOf(q.box || 0, t);
+      if (pin && can.indexOf(pin) >= 0) { var px = pin.sites.get(q.site); if (!px || !(px.no > t)) can = [pin]; }
+      else if (!q.on && env.stick && env.stick()) {
+        // The one to keep is a relay when there is one: live connections can't go through the others.
+        var live = can.filter(function (s) { return s.kind === 'wisp'; }); if (live.length) can = live;
+      }
       // One that couldn't reach this site a while ago comes after the others.
       var no = can.filter(function (s) { var x = s.sites.get(q.site); return !s.single && x && x.no > t; });
       if (no.length === can.length) return no.reduce(function (a, b) { return b.sites.get(q.site).no < a.sites.get(q.site).no ? b : a; });
@@ -2630,7 +2652,7 @@ var spReset = (function (GAME) {
       });
     }
     // The server a live socket goes through. It takes no place.
-    function choose(q) { q.at = env.now(); var s = pick(q, q.at + 1e6); if (s) { if (homes.get(q.key) !== s) home(q.key, s); s.at = env.now(); } return s || null; }
+    function choose(q) { q.at = env.now(); var s = pick(q, q.at + 1e6); if (s) { pinTo(q, s, q.at); if (homes.get(q.key) !== s) home(q.key, s); s.at = env.now(); } return s || null; }
 
     // Halved once for what went wrong together: only requests made since the last time count.
     function slower(s, t0) { if (t0 < s.cut) return; s.top = s.lim; s.topAt = s.cut = env.now(); s.lim = Math.max(1, s.lim / 2); }
@@ -2645,6 +2667,7 @@ var spReset = (function (GAME) {
       busy++; if (back) behind++;
       s.busy++; s.n++; s.at = t0;
       x.hits.push(t0); while (x.hits.length > 600 || t0 - x.hits[0] > MIN) x.hits.shift();
+      pinTo(q, s, t0);
       if (homes.get(q.key) !== s) home(q.key, s);
       if (q.tied && q.host && !homes.has('h:' + q.host)) home('h:' + q.host, s);
       // Answers that go on and on (live updates, long downloads) don't keep a place.
@@ -2730,8 +2753,9 @@ var spReset = (function (GAME) {
     // A site turns this server's address away: another one is asked from now on.
     function avoid(u, site) { all.forEach(function (s) { if (s.u === u) siteOf(s, site).no = env.now() + 30 * MIN; }); homes.forEach(function (s, k) { if (s.u === u && k === 's:' + site) homes.delete(k); }); }
     // Its server for a site is no longer the one that was used (another one was picked in Settings).
-    function forget() { homes.clear(); }
-    return { set: set, take: take, choose: choose, avoid: avoid, forget: forget, home: function (key) { return homes.get(key) || null; }, list: function () { return all; }, waiting: function () { return line.length; },
+    function forget() { homes.clear(); pins.clear(); if (env.pinned) env.pinned(null); }
+    function unpin(box) { pins.delete(box); }
+    return { set: set, take: take, choose: choose, avoid: avoid, forget: forget, unpin: unpin, pin: function (box) { return pinOf(box || 0, env.now()); }, home: function (key) { return homes.get(key) || null; }, list: function () { return all; }, waiting: function () { return line.length; },
              rests: function (s) { return Math.max(0, s.rest - env.now()); }, count: function () { return busy; }, again: soon };
   }
 
@@ -2745,8 +2769,16 @@ var spReset = (function (GAME) {
     most: function () { return atOnce.most; }, behind: function () { return atOnce.behind; },
     trust: function () { return netWay === 'bare'; },
     alive: serverAlive,
+    stick: function () { return stickMins * 60000; }, pinned: pinKept,
     lost: function (l) { if (l.s.kind === 'wisp') kickRelay(l.eng, l.s.u === 'main' ? '' : l.s.u); }
   });
+  // The server that's kept, also after a reload. Bare servers don't come here with a login, so their address is fine to store.
+  var pinWas = loadJson(KEY_PIN), pinSaved = 0;
+  function pinKept(p) {
+    if (p === undefined) return pinWas && typeof pinWas.u === 'string' && pinWas.until ? pinWas : null;
+    var other = !p || !pinWas || pinWas.u !== p.u; pinWas = p;
+    if (other || Date.now() - pinSaved > 15000) { pinSaved = Date.now(); store(KEY_PIN, p ? JSON.stringify(p) : null); }
+  }
   function oneRelay() { return netWay === 'wisp' && !several; }
   // Your servers' Bare addresses: the one in use first.
   function bareOwn() { return (server ? [server] : []).concat(token && SERVERS.indexOf(server) >= 0 ? SERVERS : []).filter(function (o, i, a) { return a.indexOf(o) === i; }).map(function (o) { return o + '/bare/'; }); }
@@ -2759,7 +2791,9 @@ var spReset = (function (GAME) {
   function fillPool() {
     var list = [], now = Date.now(), fine = function (s) { return !(benched[s.u] > now); };
     if (netWay !== 'bare') {
-      if (several) relaysHere().filter(fine).slice(0, POOL_RELAYS).forEach(function (s) { list.push({ u: s.u, kind: 'wisp', ms: s.ms, web: WEB_PORTS_ONLY.indexOf(s.u) >= 0 }); });
+      var few = several ? relaysHere().filter(fine) : [], keep = stickMins && pinWas && pinWas.until > now && few.find(function (s, i) { return i >= POOL_RELAYS && s.u === pinWas.u; });
+      few = few.slice(0, POOL_RELAYS); if (keep) few[POOL_RELAYS - 1] = keep;       // (the one that's kept stays, also when others do better)
+      few.forEach(function (s) { list.push({ u: s.u, kind: 'wisp', ms: s.ms, web: WEB_PORTS_ONLY.indexOf(s.u) >= 0 }); });
       // (your server's own relay only stands in for the others: its host counts every gigabyte)
       list.push({ u: 'main', kind: 'wisp', own: true, spare: list.length > 0 && !relayCustom, web: several && WEB_PORTS_ONLY.indexOf(relayCustom) >= 0, single: oneRelay() });
       mendRelays.concat((tabs || []).map(function (t) { return t.auto && t.auto.fix.relay; })).forEach(function (u) {
@@ -3358,7 +3392,7 @@ var spReset = (function (GAME) {
   function keepOf(doc) { return doc.origin + (doc.box ? ' ' + doc.box : ''); }
   function dropBox(n) {
     if (!n || tabs.some(function (x) { return x.box === n; })) return;
-    boxes.delete(n);
+    boxes.delete(n); pool.unpin(n);
     [siteStore, idbSites, csSites, swSites].forEach(function (all) { Object.keys(all).forEach(function (o) { if (boxOf(o) === n) delete all[o]; }); });
   }
   function wsKey(u) { try { return new URL(String(u).replace(/^ws/i, 'http')).href; } catch (e) { return String(u); } }
@@ -3950,7 +3984,7 @@ var spReset = (function (GAME) {
     var plain = /^(GET|HEAD)$/.test(p.method) && !h.Cookie && !h.Authorization && !h.authorization, tied = !plain || !(MEDIA.test(kind) || CODE.test(kind));
     if (ask.page) try { from = siteName(new URL(ask.page).hostname); } catch (e) {}
     var tab = opts.tab || (ask.page && kind !== 'document' ? tabs.find(function (t) { return t.url && t.url.split('#')[0] === ask.page.split('#')[0]; }) : null);
-    return { on: opts.mend && opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, tied: tied, code: CODE.test(kind),
+    return { on: opts.mend && opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, box: ask.box || opts.tab && opts.tab.box || 0, tied: tied, code: CODE.test(kind),
              odd: oddPort(u), size: MEDIA.test(kind) ? (RANKS[kind] === 3 ? 3e6 : 40000) : 80000, rank: kind in RANKS ? RANKS[kind] : 1, signal: p.signal,
              back: tab ? function () { return tabs.indexOf(tab) >= 0 && !shown(tab); } : null };
   }
@@ -4563,9 +4597,20 @@ var spReset = (function (GAME) {
     var ip = /^ip=(.*)$/m.exec(text), loc = /^loc=(.*)$/m.exec(text);
     return ip ? { ip: ip[1].trim(), loc: loc ? loc[1].trim() : '' } : null;
   }
+  // Keep the same address: the free proxy in use is still the one after a reload.
+  var KEY_FREE = 'simpleProxyCurl.freeProxy', freeKept = 0;
+  function keepFree() {
+    if (!stickMins || Date.now() - freeKept < 15000) return;
+    freeKept = Date.now(); store(KEY_FREE, JSON.stringify({ p: freeProxy, until: Date.now() + stickMins * 60000 }));
+  }
   function pickFree(again) {
-    if (freeProxy && !again) return Promise.resolve(freeProxy);
+    if (freeProxy && !again) { keepFree(); return Promise.resolve(freeProxy); }
     if (picking) return picking;
+    if (again) store(KEY_FREE, null);
+    else if (stickMins) {
+      var kept = loadJson(KEY_FREE);
+      if (kept && /^socks5h:\/\/[\d.]+:\d+$/.test(kept.p) && kept.until > Date.now() && !freeBad[kept.p]) { freeProxy = kept.p; drawVpn(); return Promise.resolve(freeProxy); }
+    }
     if (again && freeProxy) { freeBad[freeProxy] = 1; freeProxy = null; }
     while (!freeProxy && freeSpare.length) { var sp = freeSpare.shift(); if (!freeBad[sp]) freeProxy = sp; }
     if (freeProxy) { drawVpn(); return Promise.resolve(freeProxy); }
@@ -4734,7 +4779,7 @@ var spReset = (function (GAME) {
     $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); if (!vpn.on && socksUrl()) setVpnOn(true); } });
   });
   $('vpnNew').addEventListener('click', function () {
-    exitInfo = null;
+    exitInfo = null; pool.forget();
     $('vpnIp').textContent = 'Changing route…';
     var steps = [curlReady ? refreshTicket() : Promise.resolve()];
     if (vpn.on && vpn.type === 'public') steps.push(pickFree(true));
@@ -5003,7 +5048,7 @@ var spReset = (function (GAME) {
   }
 
   // Settings backup: everything this file keeps, except the password and what's only about this computer.
-  var NOT_BACKED_UP = /\.(token|pwVerify|relayRank2?|updateCheck|resetAt|ResetAt|granted|clientId|limits|kicked|newer|\w*Newer|sync\w*)$/;
+  var NOT_BACKED_UP = /\.(token|pwVerify|relayRank2?|updateCheck|pinnedServer|freeProxy|resetAt|ResetAt|granted|clientId|limits|kicked|newer|\w*Newer|sync\w*)$/;
   $('backupSave').addEventListener('click', saveBackup);
   async function saveBackup() {
     var data = {}, file = { app: 'simple-proxy-backup', saved: new Date().toISOString(), data: data }, logins = $('backupLogins').checked;
@@ -10429,7 +10474,7 @@ var spReset = (function (GAME) {
       if (netWay === 'bare') { noLive(t, d.url); failed(); return; }
       await startCurl();
       var proxy = await vpnProxy(), u = new URL(d.url), site = siteName(u.hostname), srv = null;
-      var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
+      var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, box: doc.box || 0, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
       var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box); if (ck) headers.Cookie = ck;
       var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
       // true: it opened (and has closed by now). false: it never opened.
@@ -19749,6 +19794,9 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 9, day: '2026-12-26', line: 'New: keep the same address, so sites sign you out less.', what: [
+      ['Keep the same address', 'Settings, Technical. Sites see one address for as long as you choose, also after a reload. It starts off.'],
+      ['Downloads on slow connections', 'The end of a download could go missing when your internet was slow. Fixed.']] },
     { n: 8, day: '2026-12-26', line: 'New: you can hide your browser fingerprint.', what: [
       ['Hide browser fingerprint', 'Settings, Privacy and data. Sites get common answers about your computer instead of the real ones, so they have a harder time recognizing you. It starts off.']] },
     { n: 7, day: '2026-12-26', line: 'New: thousands of games to play, and temporary tabs.', what: [
@@ -20408,6 +20456,12 @@ var spReset = (function (GAME) {
     netWay = b.dataset.way; store(KEY_WAY, netWay === 'wisp' ? null : netWay);
     wayChanged();
     toast(netWay === 'wisp' ? 'Pages come through Wisp.' : netWay === 'both' ? 'Pages come through Wisp and Bare v3 together.' : 'Pages come through Bare v3 only. Live chats and online games stop working until you pick another way.');
+  });
+  $('stickPick').value = String(stickMins);
+  $('stickPick').addEventListener('change', function () {
+    stickMins = +this.value; store(KEY_STICK, stickMins ? String(stickMins) : null);
+    pool.forget(); store(KEY_FREE, null); freeKept = 0; fillPool();
+    toast(stickMins ? 'Sites see the same address from now on.' : 'Your address can change again.');
   });
   $('severalToggle').addEventListener('change', function () {
     several = this.checked; store(KEY_SEVERAL, several ? '1' : null);

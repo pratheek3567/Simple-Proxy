@@ -16,6 +16,7 @@ const http = require('http');
 const net = require('net');
 const dns = require('dns');
 const https = require('https');
+const tls = require('tls');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -203,7 +204,120 @@ setInterval(() => {
   }
 }, 60 * 1000).unref();
 
-/* ------------------------------------------- relay tickets (Private mode) */
+/* --------------------------------------------------- one fixed way out */
+
+// EGRESS_PROXY=socks5://name:password@host:port (or http://...): everything this server asks of other
+// sites leaves through that one machine, so they always see the same address. When it's down,
+// requests fail: they never go out another way.
+const EGRESS = (() => {
+  const v = String(process.env.EGRESS_PROXY || '').trim();
+  if (!v) return null;
+  try {
+    const u = new URL(v), kind = { 'socks5:': 'socks', 'socks5h:': 'socks', 'http:': 'http' }[u.protocol];
+    if (!kind || !u.hostname) throw new Error('kind');
+    return { kind, host: u.hostname.replace(/^\[|\]$/g, ''), port: Number(u.port) || (kind === 'socks' ? 1080 : 80), user: decodeURIComponent(u.username), pass: decodeURIComponent(u.password) };
+  } catch {
+    console.error('EGRESS_PROXY is not an address like socks5://name:password@host:port. Not starting without it.');
+    process.exit(1);
+  }
+})();
+let egressState = EGRESS ? 'not tried yet' : 'off';
+
+/** Reads from a socket until enough() says how many bytes the answer has; the rest stays for later. */
+function readAnswer(sock, enough) {
+  return new Promise((ok, no) => {
+    let got = Buffer.alloc(0);
+    const done = (e, b) => { sock.off('readable', more); sock.off('error', fail); sock.off('close', gone); if (e) no(e); else ok(b); };
+    const fail = (e) => done(e), gone = () => done(new Error('the exit closed the connection'));
+    const more = () => {
+      for (let c; (c = sock.read()) !== null;) {
+        got = Buffer.concat([got, c]);
+        const n = enough(got);
+        if (n > 0 && got.length >= n) { if (got.length > n) sock.unshift(got.subarray(n)); return done(null, got.subarray(0, n)); }
+        if (got.length > 16384) return done(new Error('not a proxy answer'));
+      }
+    };
+    sock.on('readable', more); sock.on('error', fail); sock.on('close', gone);
+    more();
+  });
+}
+function ip6Bytes(ip) {
+  const [a, b] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split('::').map((x) => x ? x.split(':') : []);
+  const all = b ? [...a, ...Array(8 - a.length - b.length).fill('0'), ...b] : a;
+  return Buffer.from(all.map((x) => x.padStart(4, '0')).join(''), 'hex');
+}
+async function egressOnce(ip, port) {
+  const sock = net.connect({ host: EGRESS.host, port: EGRESS.port, lookup: plainLookup });
+  const limit = setTimeout(() => sock.destroy(new Error('the exit did not answer in time')), 10000);
+  try {
+    await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); });
+    sock.setNoDelay(true); sock.setKeepAlive(true, 30000);
+    if (EGRESS.kind === 'http') {
+      const to = (net.isIPv6(ip) ? `[${ip}]` : ip) + ':' + port;
+      const auth = EGRESS.user ? 'Proxy-Authorization: Basic ' + Buffer.from(EGRESS.user + ':' + EGRESS.pass).toString('base64') + '\r\n' : '';
+      sock.write(`CONNECT ${to} HTTP/1.1\r\nHost: ${to}\r\n${auth}\r\n`);
+      const said = await readAnswer(sock, (b) => b.indexOf('\r\n\r\n') + 4 > 3 ? b.indexOf('\r\n\r\n') + 4 : 0);
+      const code = Number((/^HTTP\/1\.\d (\d+)/.exec(said.toString('latin1')) || [])[1]);
+      if (code !== 200) throw Object.assign(new Error(code === 407 ? 'the exit refused the login' : 'the exit answered ' + code), { said: true, code: code === 407 ? 'EACCES' : 'ECONNREFUSED' });
+    } else {
+      sock.write(Buffer.from(EGRESS.user ? [5, 1, 2] : [5, 1, 0]));
+      const way = await readAnswer(sock, () => 2);
+      if (way[0] !== 5 || way[1] === 255) throw Object.assign(new Error('the exit refused the login'), { said: true, code: 'EACCES' });
+      if (way[1] === 2) {
+        const u = Buffer.from(EGRESS.user), p = Buffer.from(EGRESS.pass);
+        sock.write(Buffer.concat([Buffer.from([1, u.length]), u, Buffer.from([p.length]), p]));
+        if ((await readAnswer(sock, () => 2))[1] !== 0) throw Object.assign(new Error('the exit refused the login'), { said: true, code: 'EACCES' });
+      }
+      const six = net.isIPv6(ip), p2 = Buffer.alloc(2); p2.writeUInt16BE(port);
+      const at = six ? ip6Bytes(ip) : Buffer.from(ip.split('.').map(Number));
+      sock.write(Buffer.concat([Buffer.from([5, 1, 0, six ? 4 : 1]), at, p2]));
+      const r = await readAnswer(sock, (b) => b.length < 5 ? 0 : b[3] === 1 ? 10 : b[3] === 4 ? 22 : 7 + b[4]);
+      if (r[1] !== 0) throw Object.assign(new Error('the exit could not reach it (' + r[1] + ')'), { said: true, code: r[1] === 5 ? 'ECONNREFUSED' : 'EHOSTUNREACH' });
+    }
+    return sock;
+  } catch (e) { sock.destroy(); throw e; } finally { clearTimeout(limit); }
+}
+/** A connection to host:port through the exit. Names are looked up here, so the private address checks still count. */
+async function egressTo(host, port) {
+  const h = String(host).replace(/^\[|\]$/g, '');
+  const ip = net.isIP(h) ? h : await new Promise((ok, no) => dns.lookup(h, (e, x) => e ? no(e) : ok(x)));
+  if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
+  for (let n = 0; ; n++) {
+    try { const sock = await egressOnce(ip, Number(port)); egressState = 'ok'; return sock; } catch (e) {
+      if (!e.said || e.code === 'EACCES') egressState = 'failing';
+      if (e.said || n) throw e;                       // once more when the exit itself didn't answer
+      await new Promise((ok) => setTimeout(ok, 300));
+    }
+  }
+}
+function overTls(sock, o) { return tls.connect({ ...o, host: undefined, port: undefined, path: undefined, socket: sock, servername: o.servername || (net.isIP(o.host || '') ? '' : o.host) }); }
+class EgressHttp extends http.Agent {
+  createConnection(o, done) { egressTo(o.host, o.port).then((sock) => done(null, sock), done); }
+}
+class EgressHttps extends https.Agent {
+  createConnection(o, done) { egressTo(o.host, o.port).then((sock) => done(null, overTls(sock, o)), done); }
+}
+const egressHttp = EGRESS && new EgressHttp({ keepAlive: true }), egressHttps = EGRESS && new EgressHttps({ keepAlive: true });
+/** The agent for an address: undefined (Node's own) when there's no fixed exit. */
+const agentFor = (u) => EGRESS ? (/^(https|wss):/.test(String(u)) ? egressHttps : egressHttp) : undefined;
+let egressDispatcher = null;
+/** fetch, through the exit. Node's fetch takes no agent, only a dispatcher of its own kind. */
+async function outFetch(url, o) {
+  if (!EGRESS) return fetch(url, o);
+  if (!egressDispatcher) {
+    await fetch('data:,');                            // (makes Node load it)
+    const now = globalThis[Symbol.for('undici.globalDispatcher.2')] || globalThis[Symbol.for('undici.globalDispatcher.1')];
+    egressDispatcher = new now.constructor({ connect(c, done) {
+      const safe = c.protocol === 'https:';
+      egressTo(c.hostname, c.port || (safe ? 443 : 80)).then((sock) => {
+        if (!safe) return done(null, sock);
+        const t = overTls(sock, { host: c.hostname, servername: c.servername || (net.isIP(c.hostname) ? '' : c.hostname), ALPNProtocols: ['http/1.1'] });
+        t.once('secureConnect', () => { t.off('error', done); done(null, t); }); t.once('error', done);
+      }, done);
+    } });
+  }
+  return fetch(url, { ...o, dispatcher: egressDispatcher });
+}
 
 /* ---------------------------------------------------------- encrypted DNS */
 
@@ -212,7 +326,7 @@ setInterval(() => {
 // up the ordinary way for a minute, so sites keep working (ENCRYPTED_DNS=only: they fail instead).
 const DNS_WAY = /^(off|only)$/i.test(process.env.ENCRYPTED_DNS || '') ? process.env.ENCRYPTED_DNS.toLowerCase() : 'on';
 const DOH = [['1.1.1.1', '/dns-query'], ['1.0.0.1', '/dns-query'], ['8.8.8.8', '/resolve']];
-const dohAgent = new https.Agent({ keepAlive: true, maxSockets: 6, timeout: 60000 });
+const dohAgent = new (EGRESS ? EgressHttps : https.Agent)({ keepAlive: true, maxSockets: 6, timeout: 60000 });
 const dohKept = new Map(); // "type name" -> { until, list } or a lookup under way
 const plainLookup = dns.lookup;
 let dohFirst = 0, dohRest = 0, dohLast = '';
@@ -678,11 +792,7 @@ async function handleWebProxy(req, res, target) {
     const kept = headers.cookie.split(/;\s*/).filter((c) => c && !c.startsWith('__proxy_'));
     if (kept.length) headers.cookie = kept.join('; '); else delete headers.cookie;
   }
-  if (headers.origin) headers.origin = target.origin;
-  if (headers.referer) {
-    const r = refererTarget(headers.referer);
-    if (r) headers.referer = r.href; else delete headers.referer;
-  }
+  fromHeaders(req, headers, target);
 
   const dest = req.headers['sec-fetch-dest'];
   if (dest === 'document' || dest === 'iframe' || (!dest && /text\/html/.test(req.headers.accept || ''))) noteSite(userOf(req), target.hostname);
@@ -693,7 +803,7 @@ async function handleWebProxy(req, res, target) {
   let upstream;
   try {
     for (let n = 0; ; n++) {
-      upstream = await fetch(target, { method, headers, body, redirect: 'manual' });
+      upstream = await outFetch(target, { method, headers, body, redirect: 'manual' });
       // "Too busy, come back in a moment" (502-504): a page is asked for again before that's shown.
       const h = upstream.headers, after = h.get('retry-after');
       if (method !== 'GET' || !/^(document|iframe|script|style)$/.test(dest || '') || n > 2 || upstream.status < 502 || upstream.status > 504 ||
@@ -739,6 +849,34 @@ async function handleWebProxy(req, res, target) {
   Readable.fromWeb(upstream.body).on('error', () => res.destroy()).pipe(res);
 }
 
+// Where a site's own name ends: co.uk and the like, and hosts where every name is another site. (As in src/app.html.)
+const SHARED_HOSTS = /(^|\.)(github\.io|gitlab\.io|vercel\.app|netlify\.app|pages\.dev|workers\.dev|web\.app|firebaseapp\.com|herokuapp\.com|onrender\.com|up\.railway\.app|fly\.dev|glitch\.me|replit\.app|repl\.co|surge\.sh|neocities\.org|blogspot\.com|appspot\.com|run\.app|cloudfront\.net|azurewebsites\.net|azureedge\.net|s3\.amazonaws\.com|wixsite\.com|weebly\.com|myshopify\.com|streamlit\.app|deno\.dev|k12\.[a-z]{2}\.us)$/;
+function siteName(host) {
+  const h = String(host).toLowerCase().replace(/\.$/, ''), p = h.split('.'), n = p.length, m = SHARED_HOSTS.exec(h);
+  if (/^[\d.]+$|:/.test(h)) return h;
+  const end = m ? m[2].split('.').length : n > 1 && /^[a-z]{2}$/.test(p[n - 1]) && /^(com?|net|org|gov|govt|gob|gouv|edu|ac|or|ne|go|nom|mil|sch|school|ltd|plc|nhs|gc)$/.test(p[n - 2]) ? 2 : 1;
+  return p.slice(-end - 1).join('.');
+}
+/**
+ * Origin, Referer and Sec-Fetch-Site for the real site. To the browser every page here is one site,
+ * so what it sends is about this server: they are worked out again from the page that asked.
+ */
+function fromHeaders(req, headers, target) {
+  const page = headers.referer ? refererTarget(headers.referer) : null, mode = req.headers['sec-fetch-mode'] || '', nav = mode === 'navigate';
+  const own = !!page && page.origin === target.origin, plain = !!page && page.protocol === 'https:' && target.protocol !== 'https:';
+  const get = /^(GET|HEAD)$/i.test(req.method);
+  // Asked for across sites, a script's own request always says who asks. A post always does.
+  if (page && !own && mode === 'cors') headers.origin = page.origin;
+  else if (get) delete headers.origin;
+  else if (headers.origin) headers.origin = page && !(plain && nav) ? page.origin : 'null';
+  // The whole address stays on the page's own site; others only get the site's name.
+  if (own) headers.referer = page.href.replace(/#.*$/, ''); else if (page && !plain) headers.referer = page.origin + '/'; else delete headers.referer;
+  if (headers['sec-fetch-site']) {
+    headers['sec-fetch-site'] = !page ? (nav && get ? 'none' : 'cross-site') : own ? 'same-origin'
+      : page.protocol === target.protocol && siteName(page.hostname) === siteName(target.hostname) ? 'same-site' : 'cross-site';
+  }
+}
+
 /** Works out which proxied site a page came from, using its Referer. */
 function refererTarget(referer) {
   try {
@@ -769,7 +907,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/client.js') {
     return sendText(res, 200, CLIENT_JS, 'application/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
   }
-  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet' });
+  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet', 'x-exit': egressState });
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
@@ -1516,7 +1654,7 @@ const mscTimes = new Map();
 async function getMsc() {
   for (const u of MSC_FROM) {
     try {
-      const r = await fetch(u, { signal: AbortSignal.timeout(20000) });
+      const r = await outFetch(u, { signal: AbortSignal.timeout(20000) });
       const file = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
       if (file && file.length > 100000 && /<html/i.test(file.subarray(0, 5000).toString('latin1'))) { mscPage = { file, packed: zlib.gzipSync(file), at: Date.now() }; return; }
     } catch {}
@@ -1860,6 +1998,7 @@ function handleForwardHttp(req, res) {
     path: target.pathname + target.search,
     method: req.method,
     headers,
+    agent: agentFor(target),
   }, (up) => {
     const out = {};
     for (const [k, v] of Object.entries(up.headers)) if (!HOP_HEADERS.has(k)) out[k] = v;
@@ -1882,14 +2021,20 @@ function handleConnect(req, clientSocket, head) {
   const [, host, port] = m;
   if (isBlockedHost(host)) return clientSocket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
 
-  const upstream = net.connect(Number(port), host, () => {
+  const go = (upstream) => {
     clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if (head && head.length) upstream.write(head);
     upstream.pipe(clientSocket);
     clientSocket.pipe(upstream);
-  });
-  upstream.on('error', () => clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'));
-  clientSocket.on('close', () => upstream.destroy());
+  };
+  const watch = (upstream) => {
+    upstream.on('error', () => clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'));
+    clientSocket.on('close', () => upstream.destroy());
+    if (clientSocket.destroyed) upstream.destroy();
+    return upstream;
+  };
+  if (EGRESS) egressTo(host, port).then((up) => go(watch(up)), () => clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'));
+  else { const up = watch(net.connect(Number(port), host, () => go(up))); }
 }
 
 /* ------------------------------------------------------ wisp (libcurl.js) */
@@ -2027,6 +2172,7 @@ function passOn(res, enc, url, ws, say) {
 
 function getGameFile(url, hops, ws, say, keepPacked) {
   const r = (url.startsWith('http:') ? http : require('https')).get(url, {
+    agent: agentFor(url),
     headers: {
       'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
       // No extra compression on top: the game's files are already compressed.
@@ -2124,6 +2270,40 @@ try {
   });
   require('@mercuryworkshop/wisp-js/server').logging.set_level(
     require('@mercuryworkshop/wisp-js/server').logging.WARN);
+  // The relay's connections. The package's own drop what hasn't been passed on yet when a site closes the
+  // connection right after its answer, so ends of files went missing: these pass on everything first.
+  class RelaySocket {
+    constructor(hostname, port) { this.hostname = hostname; this.port = port; this.sock = null; this.list = []; this.over = false; this.wake = null; }
+    async connect(ip) {
+      const to = ip || this.hostname;
+      const sock = this.sock = EGRESS ? await egressTo(to, this.port) : net.connect({ host: to, port: this.port });
+      sock.on('error', () => {});
+      if (!EGRESS) await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); });
+      sock.setNoDelay(true);
+      const tell = () => { const w = this.wake; this.wake = null; if (w) w(); };
+      const end = () => { this.over = true; tell(); };
+      sock.on('data', (d) => { this.list.push(d); if (this.list.length >= 128) sock.pause(); tell(); });
+      sock.on('end', end); sock.on('close', end);
+      if (sock.destroyed) end();
+    }
+    /** The next piece, or null when the site is done and everything has been passed on. */
+    async recv() {
+      while (!this.list.length && !this.over) await new Promise((ok) => { this.wake = ok; });
+      const d = this.list.shift();
+      if (this.list.length < 64 && this.sock.isPaused()) this.sock.resume();
+      return d || null;
+    }
+    async send(data) {
+      if (this.sock && this.sock.writable) await new Promise((ok) => this.sock.write(data, () => ok()));
+    }
+    async close() {
+      this.over = true; this.list = [];
+      if (this.sock) { this.sock.resume(); this.sock.end(); }
+      if (this.wake) { this.wake(); this.wake = null; }
+    }
+    pause() {}
+    resume() {}
+  }
   // Note each site a relay user connects to, for the admin page.
   const create = wisp.ServerConnection.prototype.create_stream;
   wisp.ServerConnection.prototype.create_stream = function (id, type, hostname) {
@@ -2138,6 +2318,7 @@ try {
         w.on('message', () => { const n = Date.now(); if (n - tick > 20000) { tick = n; u.last = n; } });
       }
     } catch { /* not counted */ }
+    this.TCPSocket = RelaySocket;
     const made = create.apply(this, arguments);
     // The public game relay only goes to the game's own sites.
     if (tagSockets.has(sock) && !tagHostOk(hostname)) {
@@ -2160,7 +2341,7 @@ try {
 let bare = null;
 try {
   bare = require('@tomphttp/bare-server-node').createBareServer('/bare/', {
-    blockLocal: !ALLOW_PRIVATE, logErrors: false,
+    blockLocal: !ALLOW_PRIVATE, logErrors: false, ...(EGRESS ? { httpAgent: egressHttp, httpsAgent: egressHttps } : {}),
     // Its own limit (10 per minute per address) is far too low: one page makes dozens of requests,
     // and behind Railway everyone shares one address. Only people with the password get here.
     connectionLimiter: { maxConnectionsPerIP: 100000, windowDuration: 60, blockDuration: 1 },
@@ -2204,14 +2385,22 @@ function proxyWebSocket(req, socket, head) {
   if (target.protocol === 'https:') target.protocol = 'wss:';
   if (target.protocol === 'http:') target.protocol = 'ws:';
 
+  // Which page opened it: a browser doesn't say that here, so our script on the page adds it to the address.
+  let from = '';
+  const said = /[?&]__sp_from=([^&]*)$/.exec(target.search);
+  if (said) {
+    target.search = target.search.slice(0, said.index);
+    try { const u = new URL(decodeURIComponent(said[1])); if (/^https?:$/.test(u.protocol)) from = u.origin; } catch { /* not an address */ }
+  }
+
   const protocols = String(req.headers['sec-websocket-protocol'] || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const headers = { origin: target.origin.replace(/^ws/, 'http') };
+  const headers = { origin: from || target.origin.replace(/^ws/, 'http') };
   if (req.headers['user-agent']) headers['user-agent'] = req.headers['user-agent'];
   if (req.headers['accept-language']) headers['accept-language'] = req.headers['accept-language'];
   const cookie = String(req.headers.cookie || '').split(/;\s*/).filter((c) => c && !c.startsWith('__proxy_')).join('; ');
   if (cookie) headers.cookie = cookie;
 
-  const upstream = new WS.WebSocket(target.href, protocols, { headers, handshakeTimeout: 15000 });
+  const upstream = new WS.WebSocket(target.href, protocols, { headers, handshakeTimeout: 15000, agent: agentFor(target) });
   const early = [];
   const onEarly = (data, isBinary) => early.push([data, isBinary]);
   upstream.on('message', onEarly);
@@ -2322,6 +2511,10 @@ server.listen(PORT, HOST, () => {
   console.log(`Simple Proxy is running.`);
   console.log(`  Web proxy:     http://${shown}:${PORT}`);
   console.log(`  Forward proxy: ${shown}:${PORT}  (use as your HTTP and HTTPS proxy)`);
+  if (EGRESS) {
+    console.log('  Fixed exit: ' + EGRESS.kind + ' proxy at ' + EGRESS.host + ':' + EGRESS.port);
+    egressTo('1.1.1.1', 443).then((k) => { k.destroy(); console.log('  Fixed exit: it answers'); }, (e) => console.log('  Fixed exit: NOT WORKING, sites can\'t be opened: ' + e.message));
+  }
   console.log(wisp ? '  Private-mode relay: on (/wisp/)' : '  Private-mode relay: off (run "npm install" to turn it on)');
   console.log(WS ? '  WebSockets in Full mode: on' : '  WebSockets in Full mode: off (run "npm install" to turn them on)');
   console.log('  Encrypted DNS: ' + DNS_WAY);

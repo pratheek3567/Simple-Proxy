@@ -69,7 +69,9 @@
     if (abs.protocol === 'http:') abs.protocol = 'ws:';
     if (abs.protocol === 'https:') abs.protocol = 'wss:';
     if (abs.protocol !== 'ws:' && abs.protocol !== 'wss:') return u;
-    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + P + abs.href;
+    abs.hash = '';
+    // (the server takes the last part off again: it's how it knows which page this is, for the Origin)
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + P + abs.href + (siteOrigin ? (abs.search ? '&' : '?') + '__sp_from=' + encodeURIComponent(siteOrigin) : '');
   }
 
   /* ---- network requests made by scripts ---- */

@@ -184,6 +184,7 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 | **Hybrid** | Pictures and videos can come from extra servers. Experimental. |
 | **Bare v3 only** | No steady connection at all. Live chats and online games don't work. |
 | **Several relays at once (off)** | Spreads the work over ten public relays. |
+| **Keep the same address (off)** | Sites see one address while you use Simple Proxy and for 10 minutes, 30 minutes, 1 hour or 4 hours after. Helps with sites that keep signing you out. It only changes sooner if the server stops working. |
 
 Servers is the list those two experimental choices use. You can add your own, import a list, or test them again.
 
