@@ -292,8 +292,13 @@
     if (window.opener) all.push(window.opener);
     for (var n = 0; n < 9 && top !== top.parent; n++) { try { top.parent.document; } catch (e) { break; } top = top.parent; }
     (function down(w, n) { all.push(w); try { for (var i = 0; i < w.length && i < 50; i++) if (n) down(w[i], n - 1); } catch (e) { /* another site's */ } })(top, 4);
-    all = all.filter(function (w, i) {
-      try { return all.indexOf(w) === i && (w.location.href.replace(/#.*/, '') === at.replace(/#.*/, '') || w.performance.getEntriesByName(at).length > 0 || Array.prototype.some.call(w.document.scripts, function (s) { return s.src === at; })); } catch (e) { return false; }
+    all = all.filter(function (w, i) { return all.indexOf(w) === i; });
+    // The page's own code first (a page also lists its frames among what it loaded); of several alike, the one busy with an event.
+    var here = all.filter(function (w) { try { return w.location.href.replace(/#.*/, '') === at.replace(/#.*/, ''); } catch (e) { return false; } });
+    if (here.length > 1) here = here.filter(function (w) { return w.event; });
+    if (here.length === 1) return here[0];
+    all = all.filter(function (w) {
+      try { return (w.location.href.replace(/#.*/, '') === at.replace(/#.*/, '') || w.performance.getEntriesByName(at).length > 0 || Array.prototype.some.call(w.document.scripts, function (s) { return s.src === at; })); } catch (e) { return false; }
     });
     return all.length === 1 ? all[0] : null;
   }
@@ -319,6 +324,60 @@
     }, true);
     Object.defineProperty(PME, 'origin', { configurable: true, enumerable: true, set: undefined, get: Object.getOwnPropertyDescriptor({ get origin() { return said.get(this) || originOf.get.call(this); } }, 'origin').get });
   }
+
+  /* ---- localStorage and sessionStorage: each site its own ---- */
+
+  // To the browser every site here is this server, so they'd all share one. Each site's keys start with its address.
+  if (siteOrigin && window.Storage && window.Proxy) (function () {
+    var SP = Storage.prototype, pre = '__sp~' + siteOrigin + '~', reals = new WeakMap(), old = {}, len = Object.getOwnPropertyDescriptor(SP, 'length').get;
+    ['getItem', 'setItem', 'removeItem', 'clear', 'key'].forEach(function (k) { old[k] = SP[k]; });
+    function names(s) {
+      var out = [];
+      for (var i = 0, n = len.call(s); i < n; i++) { var k = old.key.call(s, i); if (k !== null && k.indexOf(pre) === 0) out.push(k.slice(pre.length)); }
+      return out;
+    }
+    function method(k, n, own) {
+      var f = { [k]() {
+        var s = reals.get(this);
+        if (!s || arguments.length < n) return old[k].apply(s || this, arguments);
+        return own.apply(s, arguments);
+      } }[k];
+      Object.defineProperty(f, 'length', { value: n, configurable: true });
+      Object.defineProperty(SP, k, { value: f, writable: true, enumerable: true, configurable: true });
+    }
+    method('getItem', 1, function (k) { return old.getItem.call(this, pre + k); });
+    method('setItem', 2, function (k, v) { old.setItem.call(this, pre + k, v); });
+    method('removeItem', 1, function (k) { old.removeItem.call(this, pre + k); });
+    method('clear', 0, function () { var s = this; names(s).forEach(function (k) { old.removeItem.call(s, pre + k); }); });
+    method('key', 1, function (i) { var k = names(this)[i >>> 0]; return k === undefined ? null : k; });
+    Object.defineProperty(SP, 'length', { configurable: true, enumerable: true, set: undefined, get: Object.getOwnPropertyDescriptor({ get length() { var s = reals.get(this); return s ? names(s).length : len.call(this); } }, 'length').get });
+    var kept = [];
+    ['localStorage', 'sessionStorage'].forEach(function (name) {
+      var d = Object.getOwnPropertyDescriptor(window, name), s, mine;
+      try { s = d.get.call(window); } catch (e) { return; }           // (not allowed here: the browser says so itself)
+      if (!s) return;
+      function item(k) { return typeof k === 'string' && !(k in SP) ? old.getItem.call(s, pre + k) : null; }
+      mine = new Proxy(Object.create(SP), {
+        get: function (t, k, me) { var v = item(k); return v !== null ? v : Reflect.get(t, k, me); },
+        set: function (t, k, v) { if (typeof k !== 'string') return Reflect.set(t, k, v); old.setItem.call(s, pre + k, v); return true; },
+        has: function (t, k) { return item(k) !== null || Reflect.has(t, k); },
+        deleteProperty: function (t, k) { if (typeof k !== 'string') return Reflect.deleteProperty(t, k); old.removeItem.call(s, pre + k); return true; },
+        ownKeys: function (t) { return names(s).concat(Object.getOwnPropertySymbols(t)); },
+        getOwnPropertyDescriptor: function (t, k) { var v = item(k); return v !== null ? { value: v, writable: true, enumerable: true, configurable: true } : Reflect.getOwnPropertyDescriptor(t, k); },
+        defineProperty: function (t, k, x) { if (typeof k !== 'string') return Reflect.defineProperty(t, k, x); old.setItem.call(s, pre + k, x.value); return true; }
+      });
+      reals.set(mine, s); kept.push([s, mine]);
+      Object.defineProperty(window, name, { configurable: true, enumerable: true, set: d.set, get: Object.getOwnPropertyDescriptor({ get [name]() { return mine; } }, name).get });
+    });
+    // Another tab changed something: only this site's own is told, under its own name.
+    window.addEventListener('storage', function (e) {
+      if (!e.isTrusted) return;
+      if (e.key !== null && e.key.indexOf(pre) !== 0) { e.stopImmediatePropagation(); return; }
+      var area = kept.filter(function (x) { return x[0] === e.storageArea; })[0], key = e.key;
+      if (key !== null) Object.defineProperty(e, 'key', { configurable: true, value: key.slice(pre.length) });
+      if (area) Object.defineProperty(e, 'storageArea', { configurable: true, value: area[1] });
+    }, true);
+  })();
 
   /* ---- cookies set by scripts ---- */
 

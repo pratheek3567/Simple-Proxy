@@ -175,6 +175,8 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 | **Private-mode relay** | Your server's | The connection Private mode goes through. |
 | **Backup relay** | On | Uses a public one when your server is asleep or down. |
 | **VPN** | Off | Set from the VPN button in the toolbar. Sites see an address in another place. The button says **VPN on** once your own VPN is tested and works, or **VPN not working**. |
+| **Page renderer** | None | Your own rendering service: its address and key. A browser on that server opens the page and sends back the finished one. You aren't signed in there and buttons made by scripts don't work. The key stays on this computer and isn't in backups. |
+| **Use it for every page** | Off | On: every page goes through your page renderer. Off: only sites where you chose it with Tools, Fix this site. |
 
 ### How pages are fetched
 

@@ -1258,6 +1258,15 @@ var spNewer = (function (APP, MINE) {
             <div class="srow"><div class="what"><b>Work on a thread of its own</b><span>Downloads and encryption don't slow down the page you're using. If this browser doesn't allow it, the transport runs in the page by itself.</span></div>
               <label class="switch"><input type="checkbox" id="netToggle" aria-label="Transport on a thread of its own"><span></span></label></div>
           </div>
+          <div class="scard" id="renderCard"><h4>Page renderer</h4>
+            <p class="note">Optional. A rendering service of your own, self-hosted or rented: a browser on a server opens the page and sends back the finished one. The service gets the address of each page it opens. It doesn't get your cookies, so you aren't signed in there, and the page's own scripts don't run here.</p>
+            <form class="srow" id="renderForm"><div class="what"><b>Its address and key</b><span>{url} and {key} in the address are filled in. Without {url}, it's sent as JSON.</span></div>
+              <input type="text" id="renderUrl" placeholder="https://example.com/content" autocomplete="off" spellcheck="false" aria-label="The page renderer's address">
+              <input type="password" id="renderKey" placeholder="Key (if it needs one)" autocomplete="off" aria-label="The page renderer's key"><button type="submit">Save</button></form>
+            <div class="srow" id="renderAllRow" hidden><div class="what"><b>Use it for every page</b><span>Off: only for sites where you chose it with Tools → Fix this site.</span></div>
+              <label class="switch"><input type="checkbox" id="renderAll" aria-label="Use the page renderer for every page"><span></span></label></div>
+            <p class="note"><span id="renderSay" aria-live="polite"></span> <button type="button" class="linkbtn" id="renderTest" hidden>Test it</button> <button type="button" class="linkbtn" id="renderForget" hidden>Remove it</button></p>
+          </div>
         </section>
 
         <section class="spane" data-pane="exp" hidden>
@@ -3543,7 +3552,7 @@ var spReset = (function (GAME) {
     if (byPage) {
       if (c.h) return;
       var old = jarOf(box).get(jarKey(c));
-      if (old && old.h) return;
+      if (old && old.h) { tellCookies(c.d, box); return; }     // (not a script's to change: the page is told what is there)
     }
     if (age !== null) c.e = age <= 0 ? 1 : Math.floor(Date.now() / 1000) + Math.min(age, 400 * 86400); else c.e = until;
     jarPut(c, box);
@@ -5136,7 +5145,7 @@ var spReset = (function (GAME) {
   }
 
   // Settings backup: everything this file keeps, except the password and what's only about this computer.
-  var NOT_BACKED_UP = /\.(token|pwVerify|relayRank2?|updateCheck|pinnedServer|freeProxy|resetAt|ResetAt|granted|clientId|limits|kicked|newer|\w*Newer|sync\w*)$/;
+  var NOT_BACKED_UP = /\.(token|render|pwVerify|relayRank2?|updateCheck|pinnedServer|freeProxy|resetAt|ResetAt|granted|clientId|limits|kicked|newer|\w*Newer|sync\w*)$/;
   $('backupSave').addEventListener('click', saveBackup);
   async function saveBackup() {
     var data = {}, file = { app: 'simple-proxy-backup', saved: new Date().toISOString(), data: data }, logins = $('backupLogins').checked;
@@ -6967,6 +6976,7 @@ var spReset = (function (GAME) {
       if (adblockOn && !(LIMITS && LIMITS.adblock) && !adsPausedOn(t.url)) l.push(['ads', 'without the ad blocker']);
       if (both) l.push(['eng', 'with the other transport']);
       if (!relayCustom && !vpn.on) l.push(['relay', 'through another relay']);
+      if (renderReady() && !t.box) l.push(['render', 'with your page renderer']);
     } else l.push(['curl', 'in Private mode']);
     return l;
   }
@@ -7001,6 +7011,7 @@ var spReset = (function (GAME) {
     fixNote('Trying ' + f.site + ' ' + s[1] + '\u2026', 'Step ' + (f.at + 1) + ' of ' + f.steps.length + '.', [['Stop', function () { endFix(true); }]]);
     if (s[0] === 'ads') setAdPause(f.site, true);
     else if (s[0] === 'eng') { delete hostEngine[hostOf(f.url)]; siteFix[f.site] = { eng: f.eng === 'epoxy' ? 'openssl' : 'epoxy' }; }
+    else if (s[0] === 'render') siteFix[f.site] = { render: 1 };
     else if (s[0] === 'relay' && !(await otherRelay(f.url))) { if (fixing === f && f.run === my) nextFix(); return; }
     if (fixing !== f || f.run !== my) return;
     openIn(t, f.url, s[0] === 'server' || s[0] === 'uv' ? s[0] : 'curl');
@@ -7017,6 +7028,7 @@ var spReset = (function (GAME) {
     var f = fixing, s = f.steps[f.at][0];
     if (s === 'eng') siteFix[f.site] = { eng: f.eng === 'epoxy' ? 'openssl' : 'epoxy' };
     else if (s === 'relay') { siteFix[f.site] = { relay: 1 }; relayMoved[f.site] = 1; }
+    else if (s === 'render') siteFix[f.site] = { render: 1 };
     else if (s === 'server' || s === 'uv') { siteFix[f.site] = { way: s }; f.t.fixed = f.site; }
     else delete siteFix[f.site];
     fixing = null; hideTry(); saveFixes();
@@ -7040,6 +7052,67 @@ var spReset = (function (GAME) {
     l.forEach(function (h) { listBtn(box, h, 'Open ' + h + ' the normal way again', function () { delete siteFix[h]; delete relayMoved[h]; saveFixes(); }); });
   }
   setTimeout(drawFixes);
+
+/*MANAGED_RENDER*/
+  /* ---- the page renderer in Settings, Technical ---- */
+  // { url, key, all: for every page }. The key stays in this browser: it isn't in backups or in sync.
+  var KEY_RENDER = 'simpleProxyCurl.render', renderer = asObject(loadJson(KEY_RENDER));
+  function renderReady() { return !!renderEndpoint(renderer.url); }
+  // Only pages you open; nothing you typed into a form, and nothing from a temporary tab.
+  function rendersPage(t, req) {
+    if (!renderReady() || t.box || req.method && !/^GET$/i.test(req.method)) return false;
+    var f = fixOf(req.url);
+    return !!(f && f.render) || (!!renderer.all && !fixing);
+  }
+  // A service of your own network is asked straight; others the way everything else goes.
+  function renderAsk(u, x) {
+    return renderEndpoint(renderer.url) === 'near' ? window.fetch(u, x) : curlFetch(u, { method: x.method, headers: x.headers, body: x.body, signal: x.signal, credentials: 'omit', helper: true });
+  }
+  // The finished page, as an answer like any other: from here on it's treated like every page. Its scripts
+  // have run already, so they're left out.
+  async function renderedPage(t, my, req) {
+    var ctrl = new AbortController(), watch = setInterval(function () { if (my !== t.navId || tabs.indexOf(t) < 0) ctrl.abort(); }, 300);
+    try {
+      var got = await fetchViaManagedRender(req.url, { endpoint: renderer.url, key: renderer.key, fetch: renderAsk, signal: ctrl.signal });
+      var doc = new DOMParser().parseFromString(got.html, 'text/html');
+      doc.querySelectorAll('script:not([type="application/ld+json"]), link[rel~="modulepreload"], link[rel~="preload"][as="script"]').forEach(function (e) { e.remove(); });
+      var r = new Response('<!DOCTYPE html>' + doc.documentElement.outerHTML, { status: got.status === 204 || got.status === 205 || got.status === 304 ? 200 : got.status, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      Object.defineProperty(r, 'url', { value: got.url });
+      return r;
+    } catch (e) {
+      if (my !== t.navId) return null;
+      if (fixing) throw e;
+      toast(e.message + '. The page was opened the normal way.');
+      return undefined;
+    } finally { clearInterval(watch); }
+  }
+  function drawRender() {
+    $('renderUrl').value = renderer.url || ''; $('renderKey').value = ''; $('renderAll').checked = !!renderer.all;
+    $('renderKey').placeholder = renderer.key ? 'Saved. Type a new one to change it' : 'Key (if it needs one)';
+    $('renderAllRow').hidden = $('renderForget').hidden = $('renderTest').hidden = !renderReady();
+  }
+  function saveRender() { store(KEY_RENDER, renderer.url ? JSON.stringify(renderer) : null); drawRender(); }
+  $('renderForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var u = $('renderUrl').value.trim(), k = $('renderKey').value.trim();
+    if (!renderEndpoint(u)) { $('renderSay').textContent = 'That address isn\u2019t right. It has to start with https:// (or http:// on your own network).'; return; }
+    // A key belongs to its service: it isn't sent to another one.
+    var same = renderer.url && new URL(renderer.url).origin === new URL(u).origin;
+    renderer = { url: u, key: k || (same ? renderer.key : '') || '', all: !!renderer.all };
+    saveRender(); $('renderSay').textContent = 'Saved on this computer.';
+  });
+  $('renderForget').addEventListener('click', function () {
+    renderer = {}; Object.keys(siteFix).forEach(function (h) { if (siteFix[h].render) delete siteFix[h]; });
+    saveFixes(); saveRender(); $('renderSay').textContent = 'Removed.';
+  });
+  $('renderAll').addEventListener('change', function () { renderer.all = this.checked; saveRender(); });
+  $('renderTest').addEventListener('click', function () {
+    var say = $('renderSay'), t0 = Date.now(), b = this; b.disabled = true; say.textContent = 'Asking for example.com\u2026';
+    fetchViaManagedRender('https://example.com/', { endpoint: renderer.url, key: renderer.key, fetch: renderAsk, retries: 0 })
+      .then(function (r) { say.textContent = 'It works: ' + r.html.length + ' letters in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' seconds.'; }, function (e) { say.textContent = e.message + '.'; })
+      .then(function () { b.disabled = false; });
+  });
+  setTimeout(drawRender);
 
   /* ------------------------------------------------- sites that fix themselves */
   // A site that doesn't open is tried with other settings, one after the other. What works is kept
@@ -7814,7 +7887,8 @@ var spReset = (function (GAME) {
     try {
       var nav = { method: req.method, body: req.body, headers: req.headers, cache: how === 'reload' ? 'no-cache' : how === 'traverse' ? 'force-cache' : '', tab: t, ask: { kind: 'document', page: referrer, policy: req.policy, user: req.user !== false } };
       if (referrer && req.method && !/^(GET|HEAD)$/i.test(req.method)) nav.headers = withHeaders({ Origin: originFor(referrer, req.url, req.policy) }, req.headers);
-      var r = await pageFetch(t, my, req, nav);
+      var r = rendersPage(t, req) ? await renderedPage(t, my, req) : undefined;
+      if (r === undefined) r = await pageFetch(t, my, req, nav);
       if (!r) return;                    // moved on to another search engine
       t.came = my;
       if (my !== t.navId) return;
