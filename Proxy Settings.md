@@ -147,7 +147,7 @@ To change a key, click it and press the new one. Reset to default puts them all 
 | **Close tab** | Alt+W | **Find in page** | Alt+K | **Downloads** | Alt+J |
 | **New temporary tab** | Alt+Q |  |  |  |  |
 | **Reopen closed tab** | Alt+U | **Zoom in** | Alt+= | **Does it work? list** | Alt+Y |
-| **Tab 1 to 9** | Alt+1 to 9 | **Zoom out** | Alt+- | **Owner games** | Alt+A |
+| **Tab 1 to 9** | Alt+1 to 9 | **Zoom out** | Alt+- | **Games** | Alt+A |
 | **Split view** | Alt+H | **Normal size** | Alt+0 | **VPN** | Alt+V |
 | **Home** | Alt+R | **Full screen** | Alt+F | **Inspect the page** | Alt+I |
 | **Back to the page** | Alt+P | **Mute the tab** | Alt+M | **Hide screen** | Alt+B |

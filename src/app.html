@@ -499,6 +499,21 @@ var spNewer = (function (APP, MINE) {
   .gcard h3 { margin:4px 0 0; font-size:17px; }
   .gcard .by { color:var(--muted); font-size:12px; margin:0; }
   .gcard p { margin:0; font-size:13.5px; line-height:1.45; }
+  #moreTop { margin-top:34px; } #moreForm { margin-top:12px; }
+  .mkinds { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
+  .mkinds .on { color:var(--text); border-color:var(--accent); }
+  .mgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
+  .mgame { min-width:0; }
+  .mgame button { display:block; width:100%; padding:0; background:transparent; color:var(--text); font-size:13px; font-weight:500; text-align:left; border-radius:8px; }
+  .mgame .pic { display:block; aspect-ratio:4/3; margin-bottom:6px; border-radius:8px; border:1px solid var(--line); background:var(--card) center / cover no-repeat; }
+  .mgame button:hover .pic { border-color:var(--muted); }
+  .mgame .n { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .mgame small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--muted); font-size:12px; }
+  .mrow { margin-top:20px; }
+  .mtop { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; } .mtop h3 { margin:0; font-size:17px; }
+  .mline { display:flex; gap:12px; overflow-x:auto; padding-bottom:8px; min-height:165px; } .mline .mgame { flex:0 0 150px; }
+  .mgame .pic { display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:700; color:var(--accent); }
+  #moreGo { display:block; margin:16px auto 0; } #moreGo[hidden] { display:none; }
   .gcard .gbtns { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:6px; }
 
   /* settings */
@@ -704,7 +719,7 @@ var spNewer = (function (APP, MINE) {
   <div class="tabs" id="tabs"><button type="button" id="newTab" title="New tab (Alt+T)">+</button></div>
   <div class="bar">
     <button type="button" class="icon" id="homeBtn" title="Home (Alt+R). Alt+P goes back to the page." aria-label="Home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 11.2 12 2.8l9.5 8.4"/><path d="M5.2 11.6 12 5.6l6.8 6V21H5.2z"/><path d="M10 21v-5.2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21"/><circle cx="12" cy="18.4" r=".75" fill="currentColor" stroke="none"/></svg></button>
-    <button type="button" class="icon" id="gamesBtn" title="Owner games" aria-label="Owner games"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="13.5" r="1" fill="currentColor"/></svg></button>
+    <button type="button" class="icon" id="gamesBtn" title="Games" aria-label="Games"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="13.5" r="1" fill="currentColor"/></svg></button>
     <button type="button" class="icon" id="setBtn" title="Settings (Alt+S)" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z"/></svg></button>
     <button type="button" class="icon" id="backBtn" title="Back (Alt+&#8592;)" aria-label="Back"><svg class="ico" viewBox="0 0 474 474" aria-hidden="true"><path fill="currentColor" d="M232 171C345 186 466 255 474 374c1 17-16 20-21 7C420 318 340 297 232 297v77c0 14-10 19-21 12L5 246c-7-5-7-13 0-18L211 88c11-7 21-2 21 12z"/></svg></button>
     <button type="button" class="icon" id="fwdBtn" title="Forward (Alt+&#8594;)" aria-label="Forward"><svg class="ico" viewBox="0 0 474 474" aria-hidden="true" style="transform:scaleX(-1)"><path fill="currentColor" d="M232 171C345 186 466 255 474 374c1 17-16 20-21 7C420 318 340 297 232 297v77c0 14-10 19-21 12L5 246c-7-5-7-13 0-18L211 88c11-7 21-2 21 12z"/></svg></button>
@@ -936,7 +951,7 @@ var spNewer = (function (APP, MINE) {
       </div>
       <div class="row">
         <div class="status"><span class="dot" id="dot"></span><span id="statusText">Starting…</span></div>
-        <span class="homebtns"><button type="button" class="ghost" id="homeCustom" title="Background, clock and site buttons">Customize</button><button type="button" class="ghost" id="gamesOpenHome" title="Games you can play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="13.5" r="1" fill="currentColor"/></svg> Owner games</button><button type="button" class="ghost" id="setOpenHome" title="Mode, search engine, shortcuts and more (Alt+S)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z"/></svg> Settings</button></span>
+        <span class="homebtns"><button type="button" class="ghost" id="homeCustom" title="Background, clock and site buttons">Customize</button><button type="button" class="ghost" id="gamesOpenHome" title="Games you can play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="13.5" r="1" fill="currentColor"/></svg> Games</button><button type="button" class="ghost" id="setOpenHome" title="Mode, search engine, shortcuts and more (Alt+S)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12.00 0.40L12.45 0.49L12.89 0.74L13.29 1.14L13.64 1.63L13.95 2.19L14.22 2.76L14.46 3.28L14.69 3.72L14.93 4.05L15.21 4.24L15.55 4.30L15.95 4.24L16.43 4.10L16.97 3.90L17.56 3.69L18.17 3.51L18.77 3.41L19.34 3.41L19.82 3.54L20.20 3.80L20.46 4.18L20.59 4.66L20.59 5.23L20.49 5.83L20.31 6.44L20.10 7.03L19.90 7.57L19.76 8.05L19.70 8.45L19.76 8.79L19.95 9.07L20.28 9.31L20.72 9.54L21.24 9.78L21.81 10.05L22.37 10.36L22.86 10.71L23.26 11.11L23.51 11.55L23.60 12.00L23.51 12.45L23.26 12.89L22.86 13.29L22.37 13.64L21.81 13.95L21.24 14.22L20.72 14.46L20.28 14.69L19.95 14.93L19.76 15.21L19.70 15.55L19.76 15.95L19.90 16.43L20.10 16.97L20.31 17.56L20.49 18.17L20.59 18.77L20.59 19.34L20.46 19.82L20.20 20.20L19.82 20.46L19.34 20.59L18.77 20.59L18.17 20.49L17.56 20.31L16.97 20.10L16.43 19.90L15.95 19.76L15.55 19.70L15.21 19.76L14.93 19.95L14.69 20.28L14.46 20.72L14.22 21.24L13.95 21.81L13.64 22.37L13.29 22.86L12.89 23.26L12.45 23.51L12.00 23.60L11.55 23.51L11.11 23.26L10.71 22.86L10.36 22.37L10.05 21.81L9.78 21.24L9.54 20.72L9.31 20.28L9.07 19.95L8.79 19.76L8.45 19.70L8.05 19.76L7.57 19.90L7.03 20.10L6.44 20.31L5.83 20.49L5.23 20.59L4.66 20.59L4.18 20.46L3.80 20.20L3.54 19.82L3.41 19.34L3.41 18.77L3.51 18.17L3.69 17.56L3.90 16.97L4.10 16.43L4.24 15.95L4.30 15.55L4.24 15.21L4.05 14.93L3.72 14.69L3.28 14.46L2.76 14.22L2.19 13.95L1.63 13.64L1.14 13.29L0.74 12.89L0.49 12.45L0.40 12.00L0.49 11.55L0.74 11.11L1.14 10.71L1.63 10.36L2.19 10.05L2.76 9.78L3.28 9.54L3.72 9.31L4.05 9.07L4.24 8.79L4.30 8.45L4.24 8.05L4.10 7.57L3.90 7.03L3.69 6.44L3.51 5.83L3.41 5.23L3.41 4.66L3.54 4.18L3.80 3.80L4.18 3.54L4.66 3.41L5.23 3.41L5.83 3.51L6.44 3.69L7.03 3.90L7.57 4.10L8.05 4.24L8.45 4.30L8.79 4.24L9.07 4.05L9.31 3.72L9.54 3.28L9.78 2.76L10.05 2.19L10.36 1.63L10.71 1.14L11.11 0.74L11.55 0.49L12.00 0.40Z M12 8.3a3.7 3.7 0 1 0 0.001 0Z"/></svg> Settings</button></span>
       </div>
 
       <p class="note" id="newsLine" hidden><span id="newsText"></span><button type="button" class="linkbtn" id="newsOpen">See what's new</button><button type="button" class="linkbtn" id="newsHide">Hide</button></p>
@@ -980,12 +995,20 @@ var spNewer = (function (APP, MINE) {
   </div>
   </div>
 
-  <div id="gamesPage" hidden role="region" aria-label="Owner games">
+  <div id="gamesPage" hidden role="region" aria-label="Games">
   <div class="wrap">
     <div class="top"><h2>Owner games</h2><button type="button" id="gamesDone">Done</button></div>
     <p class="note"><b>Link</b> opens the game in a new browser tab. <b>File</b> saves a copy you open from your computer.
        <b>Play here</b> opens it through this proxy.</p>
     <div class="ggrid" id="gamesList"></div>
+    <div class="top" id="moreTop"><h2>More games</h2></div>
+    <p class="note">Thousands of free games from Scratch and js13kGames, made by people who share them there, without ads.
+       The owner's picks are on other sites, and some of those have ads. Each game opens in a tab on its own site.</p>
+    <form class="hrow" id="moreForm"><input type="text" id="moreFind" placeholder="Search games" aria-label="Search games" autocomplete="off" spellcheck="false" maxlength="60"><button type="submit">Search</button><button type="button" class="ghost" id="moreAny">Surprise me</button></form>
+    <div class="mkinds" id="moreKinds"></div>
+    <div class="mgrid" id="moreList"></div>
+    <p class="note" id="moreSays" role="status"></p>
+    <button type="button" class="ghost" id="moreGo" hidden>Show more</button>
   </div>
   </div>
 
@@ -7084,6 +7107,7 @@ var spReset = (function (GAME) {
   function needCoi(t, sure) {
     if (COI_ON || !t || HERE_APP !== 'sp') return;   // the game and joke pages' own games don't need it
     var h = siteOf(t.url);
+    if (h === 'scratch.mit.edu' && !sure) return;                       // it asks, but plays the same without
     if (!coiPossible()) {
       if (coiOffered[h] || t.id !== activeId) return;
       coiOffered[h] = 1;
@@ -16611,8 +16635,8 @@ var spReset = (function (GAME) {
     ['zoomOut', '-', 'Zoom out'],
     ['zoomReset', '0', 'Page back to normal size'],
     ['home', 'r', 'Home'],
-    ['page', 'p', 'Back to the page (from Home, Settings or Owner games)'],
-    ['games', 'a', 'Owner games'],
+    ['page', 'p', 'Back to the page (from Home, Settings or Games)'],
+    ['games', 'a', 'Games'],
     ['apple', 'c', 'Play Apple Catcher (while a page loads)'],
     ['settings', 's', 'Settings'],
     ['vpn', 'v', 'VPN on or off'],
@@ -16710,7 +16734,7 @@ var spReset = (function (GAME) {
       list.appendChild(k1); list.appendChild(w1);
     }
     var k2 = document.createElement('span'); k2.className = 'k kfix'; k2.textContent = 'Esc';
-    var w2 = document.createElement('span'); w2.textContent = 'Close Settings, Owner games or Apple Catcher';
+    var w2 = document.createElement('span'); w2.textContent = 'Close Settings, Games or Apple Catcher';
     list.appendChild(k2); list.appendChild(w2);
     $('keysToggle').checked = keysOn;
     if (settingsOpen && $('setFind').value.trim()) findSettings();
@@ -19640,8 +19664,10 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 7, day: '2026-12-26', line: 'New: thousands of games to play, and temporary tabs.', what: [
+      ['More games', 'Thousands of free games on the Games page (Alt+A), under the owner games: in rows by kind, with a search, picks from the owner and Surprise me.'],
+      ['Temporary tabs', 'Alt+Q, or right-click the + button. The tab starts signed out of everything, and its logins and site data are gone when you close it.']] },
     { n: 6, day: '2026-12-26', line: 'New: the VPN button says if your VPN really works.', what: [
-      ['Temporary tabs', 'Alt+Q, or right-click the + button. The tab starts signed out of everything, and its logins and site data are gone when you close it.'],
       ['VPN test', "Turn on your own VPN and it's tested right away: working, with the address sites see, or not working. A password with any symbols in it works too."],
       ['Cookies', "Sites' own rules for when a cookie is sent are followed, like in other browsers."]] },
     { n: 5, day: '2026-12-25', line: 'New: a Christmas look, search in Settings, and this list of what changed.', what: [
@@ -20895,6 +20921,173 @@ var spReset = (function (GAME) {
       list.appendChild(card);
     });
   }
+
+  /* More games: Scratch's own search, and the list of js13kGames entries (src/games/js13k.txt). Nothing of
+     the games is kept here: they open on their own sites, Scratch's in its player for other sites. */
+  var JS13K = '/*JS13K_LIST*/', js13k = null, KEY_PLAYED = 'simpleProxyCurl.played', SCRATCH = 'https://scratch.mit.edu/';
+  // The page's rows, and what each one looks for on Scratch.
+  var KINDS = [['All', 'all'], ['Popular', ''], ["Owner's picks", 'picks'], ['Played', 'played'], ['Action', 'action game'], ['Platform', 'platformer'], ['Parkour', 'parkour'], ['Racing', 'racing game'], ['Driving', 'driving simulator'],
+    ['Shooting', 'shooter game'], ['Fighting', 'fighting game'], ['Zombies', 'zombie'], ['2 players', '2 player'], ['Multiplayer', 'multiplayer'], ['Sports', 'sports game'], ['Football', 'football'],
+    ['Basketball', 'basketball'], ['Soccer', 'soccer'], ['Golf', 'minigolf'], ['Puzzle', 'puzzle game'], ['Maze', 'maze'], ['Escape room', 'escape room'], ['Quiz', 'quiz'], ['Card games', 'card game'], ['Board games', 'board game'],
+    ['Clicker', 'clicker'], ['Tycoon', 'tycoon'], ['Simulator', 'simulator'], ['Tower defense', 'tower defense'], ['Adventure', 'adventure game'], ['RPG', 'rpg'], ['3D', '3d game'], ['Tiny games', 'js13k']];
+  // Picked by the owner: each opens at its own maker's page, or at a site that has it from them.
+  var PICKS = [['w', 'https://www.kodub.com/apps/polytrack', 'PolyTrack', 'Kodub'], ['w', 'https://poki.com/en/g/subway-surfers', 'Subway Surfers', 'SYBO'], ['w', 'https://poki.com/en/g/retro-bowl', 'Retro Bowl', 'New Star Games'],
+    ['w', 'https://poki.com/en/g/crossy-road', 'Crossy Road', 'Hipster Whale'], ['w', 'https://www.mathplayground.com/pg_drift_boss.html', 'Drift Boss', 'MarketJS'], ['w', 'https://www.linerider.com/', 'Line Rider', 'Bo\u0161tjan \u010cade\u017e'],
+    ['s', '388987572', 'Geometry Wave Dash', 'nzi900', 'https://cdn2.scratch.mit.edu/get_image/project/388987572_216x163.png'], ['s', '926888419', 'GD WAVE', 'kpannell', 'https://cdn2.scratch.mit.edu/get_image/project/926888419_216x163.png'],
+    ['w', 'https://www.geoguessr.com/', 'GeoGuessr', 'GeoGuessr'], ['w', 'https://www.nitrotype.com/', 'Nitro Type', 'Nitro Type'], ['w', 'https://www.echalk.co.uk/amusements/Games/asteroidsClassic/ateroids.html', 'Asteroids', 'eChalk'],
+    ['w', 'https://monkeytype.com/', 'Monkeytype', 'Monkeytype'], ['w', 'https://10fastfingers.com/', '10FastFingers', '10FastFingers'], ['w', 'https://www.keybr.com/', 'Keybr', 'Keybr'], ['w', 'https://www.typing.com/', 'Typing.com', 'Typing.com'],
+    ['w', 'https://www.rapidtables.com/tools/click-test.html', 'Click speed test', 'RapidTables'], ['w', 'https://blog.codeninjas.com/black-belt-ninjas/', 'Black and Gold Belt Ninjas', 'Code Ninjas']];
+  var more = { kind: 'all', q: '', at: 0, run: 0, seen: new Set(), search: false, list: null, end: false, busy: false }, morePics = null, moreRows = null;
+  // A game is [s (Scratch), j (js13kGames) or w (a page of its own), its number or address there, name, who made it, picture].
+  function tinyGames() {
+    if (js13k) return js13k;
+    js13k = [];
+    if (JS13K.length < 100) return js13k;           // (the unbuilt source file)
+    var year = '';
+    JS13K.split('\n').forEach(function (l) {
+      if (/^20\d\d$/.test(l)) { year = l; return; }
+      if (!l) return;
+      var p = l.split('|'), slug = p[2] || p[0].toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      js13k.push(['j', year + '/games/' + slug, p[0], p[1] || '', 'https://play.js13kgames.com/' + slug + '/.c.' + (p[3] === 'j' ? 'jpg' : p[3] || 'png')]);
+    });
+    return js13k;
+  }
+  function playedGames() { var l = loadJson(KEY_PLAYED); return Array.isArray(l) ? l.filter(function (g) { return Array.isArray(g) && (g[0] === 's' ? /^\d+$/.test(g[1]) : g[0] === 'w' ? PICKS.some(function (p) { return p[1] === g[1]; }) : /^20\d\d\/games\/[\w.-]+$/.test(g[1])); }) : []; }
+  function playMore(g) {
+    var l = playedGames().filter(function (x) { return x[1] !== g[1]; });
+    l.unshift(g.slice(0, 5)); store(KEY_PLAYED, JSON.stringify(l.slice(0, 40)));
+    var u = g[0] === 's' ? SCRATCH + 'projects/' + g[1] + '/embed' : g[0] === 'w' ? g[1] : 'https://js13kgames.com/' + g[1], t = active();
+    closeGames();
+    if (t && !t.frame && !t.loading) open(u); else newTab(u);
+  }
+  function drawMore(list, into) {
+    if (!morePics) morePics = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        var el = e.target, u = el.dataset.u; morePics.unobserve(el);
+        curlFetch(u, Object.assign(fileAsk('image', new URL(u).origin + '/', u), { credentials: 'omit' })).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
+          if (!el.isConnected) return;
+          var at = URL.createObjectURL(b), im = new Image();
+          im.onload = im.onerror = function () { el.style.backgroundImage = 'url("' + at + '")'; setTimeout(function () { URL.revokeObjectURL(at); }, 4000); };
+          im.src = at;
+        }).catch(function () {});
+      });
+    }, { root: $('gamesPage'), rootMargin: '200px' });
+    list.forEach(function (g) {
+      var d = document.createElement('div'), b = document.createElement('button'), p = document.createElement('span'), n = document.createElement('span'), s = document.createElement('small');
+      d.className = 'mgame'; b.type = 'button'; p.className = 'pic'; n.className = 'n'; n.textContent = g[2]; b.title = g[2];
+      s.textContent = 'By ' + (g[3] || 'someone') + (g[0] === 's' ? ' on Scratch' : g[0] === 'j' ? ', ' + g[1].slice(0, 4) : '');
+      if (g[0] === 'w') p.textContent = g[2][0];
+      b.appendChild(p); b.appendChild(n); d.appendChild(b); d.appendChild(s);
+      b.addEventListener('click', function () { playMore(g); });
+      (into || $('moreList')).appendChild(d);
+      if (/^https:/.test(g[4])) { p.dataset.u = g[4]; morePics.observe(p); }
+    });
+  }
+  async function askScratch(q, at) {
+    var u = 'https://api.scratch.mit.edu/' + (q === null ? 'explore' : 'search') + '/projects?q=' + encodeURIComponent(q === null ? 'games' : q) + '&mode=popular&language=en&limit=40&offset=' + at;
+    var r = await curlFetch(u, { credentials: 'omit', headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error('error ' + r.status);
+    var l = await r.json();
+    return (Array.isArray(l) ? l : []).map(function (x) {
+      return ['s', String(+x.id), String(x.title || 'Game').replace(/#[\w-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Game', String(x.author && x.author.username || '').slice(0, 40), 'https://cdn2.scratch.mit.edu/get_image/project/' + +x.id + '_216x163.png'];
+    });
+  }
+  // Everything: a row of each kind, filled in when you get to it.
+  function drawRows() {
+    if (moreRows) moreRows.disconnect();
+    moreRows = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { moreRows.unobserve(e.target); fillRow(e.target); } }); }, { root: $('gamesPage'), rootMargin: '250px' });
+    KINDS.slice(1).forEach(function (k) {
+      if (k[1] === 'played' && !playedGames().length) return;
+      var r = document.createElement('section'), top = document.createElement('div'), h = document.createElement('h3'), all = document.createElement('button'), l = document.createElement('div');
+      r.className = 'mrow'; top.className = 'mtop'; h.textContent = k[0]; l.className = 'mline'; r.kind = k[1];
+      all.type = 'button'; all.className = 'ghost'; all.textContent = 'See all'; all.setAttribute('aria-label', 'See all: ' + k[0]);
+      all.addEventListener('click', function () { startMore(k[1], ''); $('moreTop').scrollIntoView(); });
+      top.appendChild(h); top.appendChild(all); r.appendChild(top); r.appendChild(l); $('moreList').appendChild(r);
+      moreRows.observe(r);
+    });
+  }
+  async function fillRow(r) {
+    var l = r.lastChild, k = r.kind, got = fixedGames(k);
+    try {
+      if (!got) {
+        if (!configured) throw new Error('no server');
+        got = rowKept[k] || (rowKept[k] = await askScratch(k || null, 0));
+        // (the popular ones can be few)
+        if (!k && got.length < 12) { var ids = got.map(function (g) { return g[1]; }); got = rowKept[k] = got.concat((await askScratch('game', 0)).filter(function (g) { return ids.indexOf(g[1]) < 0; })); }
+      }
+      l.textContent = '';
+      if (r.isConnected) drawMore(got.slice(0, 14), l);
+    } catch (e) {
+      l.textContent = '';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost';
+      b.textContent = configured ? "Couldn't load these. Try again" : 'Connect to your server first, then try again';
+      b.addEventListener('click', function () { fillRow(r); }); l.appendChild(b);
+    }
+  }
+  var rowKept = {};
+  function fixedGames(k) { return k === 'js13k' ? tinyGames() : k === 'played' ? playedGames() : k === 'picks' ? PICKS : null; }
+  function startMore(kind, q) {
+    more = { kind: kind, q: q, at: 0, run: more.run + 1, seen: new Set(), search: !!(q || kind), list: null, end: false, busy: false };
+    if (morePics) morePics.disconnect();
+    if (moreRows) moreRows.disconnect();
+    var rows = kind === 'all' && !q;
+    $('moreList').textContent = ''; $('moreList').className = rows ? '' : 'mgrid';
+    $('moreKinds').querySelectorAll('button').forEach(function (b, i) { var on = !q && KINDS[i][1] === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    if (q) { var w = q.toLowerCase(); drawMore(PICKS.concat(tinyGames()).filter(function (g) { return g[2].toLowerCase().indexOf(w) >= 0; }).slice(0, 24)); }
+    else if (rows) { more.end = true; $('moreSays').textContent = ''; $('moreGo').hidden = true; drawRows(); return; }
+    else more.list = fixedGames(kind);
+    return nextMore();
+  }
+  async function nextMore() {
+    var m = more, says = $('moreSays'), go = $('moreGo');
+    if (m.busy || m.end) return;
+    m.busy = true; go.hidden = true; says.textContent = 'Loading\u2026';
+    try {
+      var got = [];
+      if (m.list) { got = m.list.slice(m.at, m.at + 40); m.at += 40; m.end = m.at >= m.list.length; }
+      else {
+        if (!configured) throw new Error('no server');
+        for (var tries = 0; tries < 4 && got.length < 20 && !m.end; tries++) {
+          var l = await askScratch(m.search ? m.q || m.kind || 'game' : null, m.at);
+          if (m !== more) return;
+          m.at += 40;
+          // The popular ones have an end: after them, whatever a search for games finds.
+          if (!l.length) { if (m.search) m.end = true; else { m.search = true; m.at = 0; } }
+          got = got.concat(l.filter(function (g) { if (m.seen.has(g[1])) return false; m.seen.add(g[1]); return true; }));
+        }
+      }
+      drawMore(got);
+      var any = $('moreList').childNodes.length;
+      says.textContent = any ? '' : m.kind === 'played' ? 'The games you play are listed here.' : 'No games found. Try another word.';
+      go.hidden = m.end || !any; go.textContent = 'Show more';
+    } catch (e) {
+      if (m !== more) return;
+      says.textContent = !configured ? 'Connect to your server first. The tiny games are listed without it.' : "Couldn't get the list from Scratch. Try again in a moment.";
+      go.hidden = !configured; go.textContent = 'Try again';
+    } finally { m.busy = false; }
+  }
+  function openMore() {
+    var k = $('moreKinds');
+    if (!k.childNodes.length) KINDS.forEach(function (x) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = x[0];
+      b.addEventListener('click', function () { $('moreFind').value = ''; startMore(x[1], ''); });
+      k.appendChild(b);
+    });
+    if (!$('moreList').childNodes.length || more.kind === 'played' || (more.kind === 'all' && !more.q)) startMore(more.kind, more.q);
+  }
+  $('moreForm').addEventListener('submit', function (e) { e.preventDefault(); var q = $('moreFind').value.trim(); startMore(q ? '' : 'all', q); });
+  $('moreGo').addEventListener('click', function () { nextMore(); });
+  $('moreAny').addEventListener('click', async function () {
+    var l = tinyGames(), b = this;
+    b.disabled = true;
+    try {
+      // Half the time one of the tiny games, otherwise one that many people like on Scratch.
+      if (configured && Math.random() < 0.5) { var k = KINDS[4 + Math.floor(Math.random() * (KINDS.length - 5))][1], s = await askScratch(k, 40 * Math.floor(Math.random() * 5)).catch(function () { return []; }); if (s.length) l = s; }
+    } finally { b.disabled = false; }
+    if (l.length && gamesOpen) playMore(l[Math.floor(Math.random() * l.length)]);
+  });
+
   // The file comes straight from GitHub, or through the relay when the network blocks that.
   async function downloadGame(g, btn) {
     var was = btn.textContent;
@@ -21499,13 +21692,14 @@ var spReset = (function (GAME) {
 
   var gamesOpen = false;
   function openGames() {
-    if (LIMITS && LIMITS.games === false) { toast('The owner turned off Owner games for you.'); return; }
+    if (LIMITS && LIMITS.games === false) { toast('The owner turned off the games for you.'); return; }
     closeSettings();
     closeGame(false);
     hideSuggest();
     drawGames();
     gamesOpen = true;
     $('gamesPage').hidden = false;
+    openMore();
     $('gamesBtn').classList.add('on');
     $('gamesPage').scrollTop = 0;
   }
