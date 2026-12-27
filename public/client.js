@@ -118,6 +118,12 @@
       try {
         if (typeof input === 'string' || input instanceof URL) input = wrap(String(input));
         else if (input && input.url && !(reqUrl && reqUrl.get.call(input).indexOf(location.origin + P) === 0)) input = new OldRequest(wrap(input.url), input);
+        // Without cookies: this server still needs its own, so it's told to leave the site's out.
+        var how = init && init.credentials || (input && input.credentials), mode = init && init.mode || (input && input.mode);
+        if (how === 'omit' && mode !== 'no-cors' && mode !== 'navigate') {
+          var q = new OldRequest(input, init), h = new Headers(q.headers); h.set('x-sp-omit', '1');
+          return oFetch.call(this, new OldRequest(q, { credentials: 'same-origin', headers: h }));
+        }
       } catch (e) { /* leave it alone */ }
       return oFetch.call(this, input, init);
     };

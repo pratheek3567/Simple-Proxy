@@ -1667,6 +1667,7 @@ var spReset = (function (GAME) {
   var pwGate = null;   // set while a saved password is being confirmed
   // Your server stopped answering (asleep too long, suspended by its host, blocked):
   // Private mode goes through the public relays until it answers again.
+  var downAt = 0;                                  // when it stopped answering
   var serverDown = false, downChecking = false, serverProbed = false;
   if (!server) serverDown = true;                  // no server at all: always the public relays
   var OFFLINE = '\u0000offline', REFUSED = '\u0000refused';
@@ -3030,13 +3031,13 @@ var spReset = (function (GAME) {
   function relayOnServer() { return server ? (!relayCustom || hostOf(relayCustom) === hostOf(server)) : !relayCustom; }
   function markServerDown(why) {
     if (!server || serverDown) return;
-    serverDown = true;
+    serverDown = true; downAt = Date.now(); downTries = 0;
     if (DEBUG) console.log('[simple-proxy] the server is not answering:', why);
     if (mode === 'server') mode = 'curl';            // Full mode needs the server
     toast(netWay === 'bare' ? "The main server isn't answering. Pages wait for another Bare server; you can add one in Settings (Alt+S)." : !oneRelay() ? "The main server isn't answering. The other servers go on without it."
       : backupOn ? "The main server isn't answering, so pages go through a public relay for now. It switches back by itself."
                    : "The main server isn't answering. Turn on the backup relay in Settings (Alt+S) to keep browsing.");
-    setTimeout(checkServerBack, 5 * 60 * 1000);
+    setTimeout(checkServerBack, 4000);
     tryOtherServer();
     // A relay picked before this (the server's own) won't connect: change it now.
     if (!rankFresh) { rankFresh = true; rankRelays().then(function () { if (usingBackup() && PUBLIC_RELAYS.indexOf(relay) < 0) { refreshing = null; refreshTicket().catch(function () {}); } }); }
@@ -3165,9 +3166,14 @@ var spReset = (function (GAME) {
     var ok = await serverAnswers(60000);
     downChecking = false;
     if (!serverDown) return;
-    if (!ok) { setTimeout(checkServerBack, 5 * 60 * 1000); return; }
+    if (!ok) { setTimeout(checkServerBack, [10000, 30000, 60000][downTries++] || 5 * 60 * 1000); return; }
+    serverIsBack();
+  }
+  var downTries = 0;
+  function serverIsBack() {
     serverDown = false;
     toast('Your server is back.');
+    refreshing = null;
     if (usingBackup() || relay) refreshTicket().catch(function () {});
   }
   // The backup relay failed: try the other one, and after both, wait for your server.
@@ -3386,9 +3392,10 @@ var spReset = (function (GAME) {
     } catch (e) { return ''; }
   }
   // kind: [what it's for, how it asks, what it takes]
+  var PAGE_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7';
   var ASKS = {
-    document: ['document', 'navigate', 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8'],
-    iframe: ['iframe', 'navigate', 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8'],
+    document: ['document', 'navigate', PAGE_ACCEPT],
+    iframe: ['iframe', 'navigate', PAGE_ACCEPT],
     script: ['script', 'no-cors'], module: ['script', 'cors'], worker: ['worker', 'same-origin'],
     style: ['style', 'no-cors', 'text/css,*/*;q=0.1'], font: ['font', 'cors'],
     image: ['image', 'no-cors', 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8'],
@@ -3430,7 +3437,7 @@ var spReset = (function (GAME) {
     if (mode === 'cors' && cross) {
       out.headers = { Origin: originFor(page, page) };
       if (o.credentials !== 'include') out.credentials = 'omit';
-    }
+    } else if (kind === 'font' || kind === 'module') out.headers = { Origin: originFor(page, page) };       // (a browser says it for these on their own site too)
     return out;
   }
 
@@ -3929,7 +3936,7 @@ var spReset = (function (GAME) {
     }
     var at = new URL(url).href;
     for (var hop = 0; ; hop++) {
-      var h = withHeaders(BROWSER_HEADERS, hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, own);
+      var h = withHeaders(BROWSER_HEADERS, ask && ask.kind === 'worker' ? null : hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, own);
       was = h['Sec-Fetch-Site'] || '';
       if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box, partOf(ask, at)); if (ck) h.Cookie = ck; }
       var here = at.split('#')[0], r = await step(here, h);
@@ -4118,7 +4125,22 @@ var spReset = (function (GAME) {
     }
   }
 
-  async function curlFetch(url, opts, retried) {
+  // A request, and again once the server is back when it dropped out for a moment (it restarted, the
+  // Wi-Fi changed). Something that may have reached the site already isn't sent twice.
+  async function curlFetch(url, opts) {
+    for (var from = Date.now(), n = 0; ; n++) {
+      try { return await fetchOnce(url, opts); }
+      catch (e) {
+        var o = opts || {}, stop = o.signal || o.stop, over = function () { return (stop && stop.aborted) || Date.now() - from > 20000; };
+        var dropped = server && relayOnServer() && netWay !== 'bare' && (serverDown ? Date.now() - downAt < 45000 : !lives(relayConn(mainEngine())));
+        if (n > 2 || !dropped || over() || o.proxy !== undefined || !(/^(GET|HEAD)$/i.test(o.method || 'GET') || neverSent(String(e && (e.from || e.message) || e)))) throw e;
+        while (!(await serverAnswers(4000))) { if (over()) throw e; await sleep(1000); if (over()) throw e; }
+        if (serverDown) serverIsBack(); else await refreshTicket();
+        if (refreshing) await refreshing.catch(function () {});
+      }
+    }
+  }
+  async function fetchOnce(url, opts, retried) {
     // Pages put small scripts and styles in the address itself (Instagram does): nothing to fetch.
     if (/^data:/i.test(url)) return window.fetch(url);
     await siteDataReady;
@@ -4133,26 +4155,26 @@ var spReset = (function (GAME) {
       var stopped = opts.signal || opts.stop, eng = st.eng, proxy = st.proxy;
       var why = String(err && err.message || err);
       if ((stopped && stopped.aborted) || !eng) throw /no server for this/.test(why) ? plainError(err, hostOf(st.here)) : err;
-      if (/the engine (stopped|is starting)/.test(why) && !retried && netDeaths < 20 && /^(GET|HEAD)$/i.test(opts.method || 'GET')) return curlFetch(url, opts, 1);
+      if (/the engine (stopped|is starting)/.test(why) && !retried && netDeaths < 20 && /^(GET|HEAD)$/i.test(opts.method || 'GET')) return fetchOnce(url, opts, 1);
       var relayFine = !!(relayConn(eng) || {}).connected;
       err = plainError(err, hostOf(st.here));
       if (opts.proxy !== undefined) throw err;
       // Something that may have reached the site already (a form, an order) isn't sent twice.
       if (!/^(GET|HEAD)$/i.test(opts.method || 'GET') && !neverSent(why)) throw err;
       // A free proxy that stopped working: change to another one.
-      if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return curlFetch(url, opts, (retried || 0) + 1); }
+      if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return fetchOnce(url, opts, (retried || 0) + 1); }
       if (proxy && vpn.type === 'socks' && Date.now() - vpnTested > 30000) checkVpn();       // is it the site, or the VPN?
       if (proxy && vpn.type === 'socks') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
       if (st.s.u !== 'main') throw err;                 // other servers have been asked already
       // The relay's connection was cut while this was on it (it had one): again, on a new one.
       var refused = !!relayNot[routeOf(relay)];
-      if (!relayFine && !refused && !retried) { await refreshTicket(); return curlFetch(url, opts, 1); }
+      if (!relayFine && !refused && !retried) { await refreshTicket(); return fetchOnce(url, opts, 1); }
       // A public relay you picked that is busy turns connections away for a moment: a few more tries.
       if (!relayFine && refused) {
         if (relayCustom && !relayOnServer() && (+retried || 0) < 3) {
           await sleep([800, 2000, 4000][+retried || 0]);
           if (stopped && stopped.aborted) throw err;
-          return curlFetch(url, opts, (+retried || 0) + 1);
+          return fetchOnce(url, opts, (+retried || 0) + 1);
         }
         err = new Error('The relay at ' + hostOf(relay) + " isn't taking connections right now");
       }
@@ -4160,17 +4182,17 @@ var spReset = (function (GAME) {
       // refuses this page): use a public relay, like when the server is down.
       if (!serverDown && backupOn && server && relayOnServer() && !usingBackup() && refused && (retried || Date.now() - ticketAt < 30000) && (retried || 0) < 2) {
         markServerDown('its relay would not connect');
-        refreshing = null; await refreshTicket(); return curlFetch(url, opts, 1);
+        refreshing = null; await refreshTicket(); return fetchOnce(url, opts, 1);
       }
       // Your server stopped answering after this relay was picked: change to a public relay.
-      if (serverDown && backupOn && relayOnServer() && !usingBackup() && !retried) { refreshing = null; await refreshTicket(); return curlFetch(url, opts, 1); }
+      if (serverDown && backupOn && relayOnServer() && !usingBackup() && !retried) { refreshing = null; await refreshTicket(); return fetchOnce(url, opts, 1); }
       // The backup relay failed: try the other one, or your server.
-      if (usingBackup() && (retried || 0) < 2) { nextBackup(); await refreshTicket(); return curlFetch(url, opts, (retried || 0) + 1); }
+      if (usingBackup() && (retried || 0) < 2) { nextBackup(); await refreshTicket(); return fetchOnce(url, opts, (retried || 0) + 1); }
       // The server may have restarted (it forgets tickets when it sleeps). Try once more with a new ticket.
       if (retried || Date.now() - ticketAt < 30000) throw err;
       awake = null;
       await refreshTicket();
-      return curlFetch(url, opts, true);
+      return fetchOnce(url, opts, true);
     }
   }
 
@@ -9549,6 +9571,7 @@ var spReset = (function (GAME) {
         if (rank > top && abs(x)) { top = rank; best = abs(x); }
       }
       if (!best) return b;
+      pics.push(best);
       return b.replace(/(^|[;{])\s*src\s*:(?:[^;"'(]|"[^"]*"|'[^']*'|\((?:"[^"]*"|'[^']*'|[^)"'])*\))*/gi, '$1') +
         ';src:' + own.concat('local("sp:' + encodeURIComponent(best).replace(/['()]/g, escape) + '")').join(',');   // (a font this computer doesn't have; with a url() here, long lists of fonts took seconds)
     }
@@ -10439,6 +10462,7 @@ var spReset = (function (GAME) {
       Object.keys(d.headers || {}).forEach(function (k) { if (!OWN_HEADERS.test(k)) headers[k] = d.headers[k]; });
       if (cross && mode === 'cors') headers.Origin = page.origin;
       else if (!/^(GET|HEAD)$/.test(d.method)) headers.Origin = originFor(page.href, d.url, policy);
+      else if (d.asset && d.kind === 'font') headers.Origin = originFor(page.href, page.href);
       // Like a browser: requests to other sites carry their cookies only when the page asks.
       var credentials = d.credentials || (mode === 'cors' ? 'same-origin' : 'include');
       credentials = credentials === 'omit' || (cross && credentials !== 'include') ? 'omit' : 'include';
@@ -14206,7 +14230,7 @@ var spReset = (function (GAME) {
     function track(p) { facesOn.add(p); var end = function () { facesOn.delete(p); }; p.then(end, end); return p; }
     function faceFrom(u, family, style) {
       family = String(family).replace(/^(['"])(.*)\1$/, '$2');
-      return track(blobFor(u, 'font').then(function (b) { var g = new RealFace(family, 'url("' + b + '")', style); return g.load(); }).then(function (g) { facesAdded.push(g); return g; }));
+      return track(blobFor(u, 'font', { ref: picFrom.get(u) }).then(function (b) { var g = new RealFace(family, 'url("' + b + '")', style); return g.load(); }).then(function (g) { facesAdded.push(g); return g; }));
     }
     function wantFace(f, rules) {
       var hit = rules[[bare(f.family)].concat(FACE_KEYS.map(function (k) { return bare(f[k[1]] || k[2]); })).join('|')];

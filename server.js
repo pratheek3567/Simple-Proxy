@@ -850,6 +850,14 @@ async function handleWebProxy(req, res, target) {
     if (kept) headers.cookie = kept; else delete headers.cookie;
   }
   fromHeaders(req, headers, target);
+  // Asked for without cookies (client.js says so; the browser has to send this server's own).
+  const bare = headers['x-sp-omit'] === '1';
+  delete headers['x-sp-omit'];
+  if (bare) delete headers.cookie;
+  // A redirect took this from one site to another: browsers leave the Authorization behind.
+  const auth = headers.authorization, left = auth && leftBehind.delete(moveKey(req, target, auth));
+  if (left) delete headers.authorization;
+  if (target.protocol === 'https:') headers['accept-encoding'] = 'gzip, deflate, br';
 
   const dest = req.headers['sec-fetch-dest'];
   if (dest === 'document' || dest === 'iframe' || (!dest && /text\/html/.test(req.headers.accept || ''))) noteSite(userOf(req), target.hostname);
@@ -880,13 +888,13 @@ async function handleWebProxy(req, res, target) {
 
   const setCookies = typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [];
   // A site can't set the proxy's own cookies.
-  const cookies = setCookies.filter((c) => !/^\s*(__proxy_|__sd~)/i.test(c)).map((c) => rewriteSetCookie(c, target, attrs)).filter(Boolean);
+  const cookies = (bare ? [] : setCookies).filter((c) => !/^\s*(__proxy_|__sd~)/i.test(c)).map((c) => rewriteSetCookie(c, target, attrs)).filter(Boolean);
   cookies.push(`${LAST_COOKIE}=${encodeURIComponent(target.origin)}; Path=/${attrs}`);
   outHeaders['set-cookie'] = cookies;
 
   // A header isn't HTML (no &amp; to undo), and a path of the site's own can start with /p/ too.
   if (outHeaders.location) {
-    try { const to = new URL(outHeaders.location, target); if (/^https?:$/.test(to.protocol)) outHeaders.location = PREFIX + to.href; } catch { /* as the site said it */ }
+    try { const to = new URL(outHeaders.location, target); if (/^https?:$/.test(to.protocol)) { outHeaders.location = PREFIX + to.href; if (auth && (left || to.origin !== target.origin)) leaveBehind(moveKey(req, to, auth)); } } catch { /* as the site said it */ }
   }
 
   const type = (upstream.headers.get('content-type') || '').toLowerCase();
@@ -927,6 +935,7 @@ function fromHeaders(req, headers, target) {
   const get = /^(GET|HEAD)$/i.test(req.method);
   // Asked for across sites, a script's own request always says who asks. A post always does.
   if (page && !own && mode === 'cors') headers.origin = page.origin;
+  else if (get && page && headers.origin && mode === 'cors') headers.origin = page.origin;        // a font or a module
   else if (get) delete headers.origin;
   else if (headers.origin) headers.origin = page && !(plain && nav) ? page.origin : 'null';
   // The whole address stays on the page's own site; others only get the site's name.
@@ -935,6 +944,14 @@ function fromHeaders(req, headers, target) {
     headers['sec-fetch-site'] = !page ? (nav && get ? 'none' : 'cross-site') : own ? 'same-origin'
       : page.protocol === target.protocol && siteName(page.hostname) === siteName(target.hostname) ? 'same-site' : 'cross-site';
   }
+}
+
+const leftBehind = new Map();
+const moveKey = (req, to, auth) => crypto.createHash('sha256').update([clientAddress(req), String(to.href).split('#')[0], auth].join('\n')).digest('base64');
+function leaveBehind(key) {
+  const now = Date.now();
+  for (const [k, t] of leftBehind) { if (now - t < 15000 && leftBehind.size < 2000) break; leftBehind.delete(k); }
+  leftBehind.set(key, now);
 }
 
 /** Works out which proxied site a page came from, using its Referer. */
