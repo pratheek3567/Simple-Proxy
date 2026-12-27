@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"5f92622435f6","date":"2026-12-27","time":"2026-12-27T06:53Z"});
+})('', {"id":"c13f5c6754ea","date":"2026-12-27","time":"2026-12-27T17:39Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -5017,10 +5017,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"5f92622435f6","date":"2026-12-27","time":"2026-12-27T06:53Z"};
+  var BUILD = {"id":"c13f5c6754ea","date":"2026-12-27","time":"2026-12-27T17:39Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
+  var UPDATE_API = 'https://api.github.com/repos/pratheek3567/Simple-Proxy/contents/';   // the same files, always up to date
   var GIT_COPY = 'https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/';            // the same files, when that one is busy
 
   var KEY = {
@@ -24420,22 +24421,77 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------------------- updates */
 
   // Newer versions come from the GitHub repository: dist/version.json says which one is the newest, and
-  // index.html is that version. When GitHub can't be reached, your own servers are asked: each one hands
-  // out the version it runs, but only to copies that have the password. GitHub is asked directly
-  // or through the relay; your own servers only directly, so that a relay of someone else's never hears
-  // of them. Only an answer that looks right is trusted.
-  async function gitFile(name, ok) {
-    var at = (DEBUG && load('simpleProxyCurl.updateGit') || UPDATE_GIT) + name + '?t=' + Math.floor(Date.now() / 60000);
-    // GitHub's file host is busy at times: asked twice, then the copy at jsDelivr.
-    var from = at.indexOf(UPDATE_GIT) === 0 && UPDATE_GIT ? [at, at, GIT_COPY + name] : [at], b;
-    for (var i = 0; i < from.length; i++) {
-      if (i === 1) { if (!isBusy(gitSaid, function () { return ''; })) continue; await sleep(1500); }
-      var gitSaid = 0;
-      try { var r = await fetch(from[i], { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }); gitSaid = r.status; if (r.ok) { b = await r.arrayBuffer(); if (await ok(b)) return b; } } catch (e) {}
+  // index.html is that version. GitHub's file host is often busy or some minutes behind, so its other
+  // address and your own servers are asked at the same time, and the newest answer counts. The copy at
+  // jsDelivr can be half a day old: it may say that there is something newer, never that there isn't.
+  // Your own servers hand out the version they run, only to copies that have the password, and are only
+  // asked directly, so that a relay of someone else's never hears of them.
+  function gitFrom() {
+    var test = DEBUG && load('simpleProxyCurl.updateGit'), now = '?t=' + Date.now();
+    return {
+      file: function (n) { return (test || UPDATE_GIT) + n + now; },
+      api: function (n) { return (test ? test + 'api/' : UPDATE_API) + n + now; },
+      copy: function (n) { return (test ? test + 'copy/' : GIT_COPY) + n; }
+    };
+  }
+  // One file from one address, or null. ok(bytes) says whether it's the right one.
+  async function gitAsk(at, ok, ms, relayed) {
+    for (var i = 0; i < 2; i++) {
+      var ctrl = new AbortController(), lim = setTimeout(function () { ctrl.abort(); }, ms), said = 0;
+      try {
+        var o = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctrl.signal, headers: { Accept: 'application/vnd.github.raw+json' } };
+        var r = await (relayed ? curlFetch(at, { credentials: 'omit', headers: o.headers }) : fetch(at, o)), b;
+        said = r.status;
+        if (r.ok) { b = await r.arrayBuffer(); return await ok(b) ? b : null; }
+      } catch (e) {} finally { clearTimeout(lim); }
+      if (relayed || !isBusy(said, function () { return ''; })) return null;
+      await sleep(1200);
     }
-    if (!configured || !curlReady) return null;
-    try { var c = await curlFetch(at, { credentials: 'omit' }); if (c.ok) { b = await c.arrayBuffer(); if (await ok(b)) return b; } } catch (e) {}
     return null;
+  }
+  // The newest version anyone knows of: { v, o: the server that said it }, { wrong: true } when a server refused
+  // the password, or null.
+  function newestVersion() {
+    var g = gitFrom(), okV = function (b) { return isVersion(asText(b)); }, git = UPDATE_GIT && !/^https?:$/.test(location.protocol);
+    var list = SERVERS.indexOf(server) >= 0 || !server ? SERVERS.slice() : [server].concat(SERVERS), best = null, sure = false, wrong = false;
+    function heard(v, o, weak) {
+      if (!weak) sure = true;
+      if (!best || newerThan(v, best.v)) best = { v: v, o: o };
+    }
+    function isNew() { return best && best.v.build !== BUILD.id && newerThan(best.v, BUILD); }
+    function gitSays(at, weak, relayed) { return gitAsk(at, okV, relayed ? 20000 : 8000, relayed).then(function (b) { if (b) heard(JSON.parse(asText(b)), '', weak); }); }
+    var asks = git ? [gitSays(g.file('dist/version.json')), gitSays(g.api('dist/version.json')), gitSays(g.copy('dist/version.json'), true)] : [];
+    if (!git || token) list.forEach(function (o) {
+      asks.push(askServer(o, 'version', isVersion, 15000).then(function (a) { if (a && a.wrong) wrong = true; else if (a) heard(JSON.parse(a.text), o); }));
+    });
+    // A server that is asleep isn't waited for once the others have answered.
+    return new Promise(function (done) {
+      var t0 = Date.now(), left = asks.length, at = 0, timer = setInterval(look, 100);
+      function look() {
+        if (isNew() && !at) at = Date.now();
+        if (left && !(at && Date.now() - at > 800) && !(sure && Date.now() - t0 > 5000)) return;
+        clearInterval(timer); done();
+      }
+      asks.forEach(function (p) { p.catch(function () {}).then(function () { left--; }); });
+    }).then(function () {
+      if (sure || isNew() || !git || !configured || !curlReady) return;
+      return Promise.all([gitSays(g.file('dist/version.json'), false, true), gitSays(g.api('dist/version.json'), false, true)]).catch(function () {});
+    }).then(function () { return sure || isNew() ? best : wrong ? { wrong: true } : null; });
+  }
+  // That version's file, from whoever has it.
+  async function versionFile(best) {
+    var v = best.v, g = gitFrom(), mark = '{"id":"' + v.build + '"', git = UPDATE_GIT && !/^https?:$/.test(location.protocol), b = null;
+    async function right(b) {
+      if (v.size && b.byteLength !== v.size) return false;
+      if (v.sha256 && window.crypto && crypto.subtle && Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b))).map(function (x) { return (x + 256).toString(16).slice(1); }).join('') !== v.sha256) return false;
+      return asText(b).indexOf(mark) >= 0;
+    }
+    if (git) b = await gitAsk(g.file('index.html'), right, 90000) || await gitAsk(g.api('index.html'), right, 90000);
+    if (b) return asText(b);
+    if (best.o) { var f = await askServer(best.o, 'file', function (x) { return x.indexOf(mark) >= 0; }, 90000); if (f && f.text) return f.text; }
+    if (git) b = await gitAsk(g.copy('index.html'), right, 90000);
+    if (!b && git && configured && curlReady) b = await gitAsk(g.file('index.html'), right, 90000, true) || await gitAsk(g.api('index.html'), right, 90000, true);
+    return b ? asText(b) : null;
   }
   function isVersion(x) { try { return !!JSON.parse(x).build; } catch (e) { return false; } }
   function asText(b) { return new TextDecoder().decode(b); }
@@ -24484,42 +24540,16 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         drawVersion('The version from ' + nv.date + ' is ready');
         return true;
       }
-      var gv = UPDATE_GIT && !/^https?:$/.test(location.protocol) ? await gitFile('dist/version.json', function (b) { return isVersion(asText(b)); }) : null;
-      if (gv) {
-        gv = JSON.parse(asText(gv));
-        store(KEY.updated, String(Date.now()));
-        if (gv.build === BUILD.id || !newerThan(gv, BUILD)) { newer = update = null; drawVersion('You have the newest version'); return false; }
-        newer = { build: gv.build, date: gv.date };
-        if (!get) return found(gv, quiet);
-        var page = await gitFile('index.html', async function (b) {
-          if (gv.size && b.byteLength !== gv.size) return false;
-          if (gv.sha256 && window.crypto && crypto.subtle && Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b))).map(function (x) { return (x + 256).toString(16).slice(1); }).join('') !== gv.sha256) return false;
-          return asText(b).indexOf('{"id":"' + gv.build + '"') >= 0;
-        });
-        if (!page) throw new Error("Couldn't download it (it may still be on its way to GitHub). Try again in a few minutes");
-        update = { build: gv.build, date: gv.date, time: gv.time, html: asText(page) };
-        drawVersion('The version from ' + gv.date + ' is ready');
-        return true;
-      }
-      var list = SERVERS.indexOf(server) >= 0 || !server ? SERVERS.slice() : [server].concat(SERVERS);
-      var got = await Promise.all(list.map(function (o) { return askServer(o, 'version', isVersion, 15000).then(function (a) { return a && { o: o, a: a }; }); }));
-      var best = null, wrong = false;
-      got.forEach(function (g) {
-        if (!g) return;
-        if (g.a.wrong) { wrong = true; return; }
-        var v = JSON.parse(g.a.text);
-        if (!best || newerThan(v, best.v)) best = { o: g.o, v: v };
-      });
-      if (!best) throw new Error(wrong ? "Your servers didn't accept this file's password. Enter it again with \"Change server\"" : "Couldn't reach GitHub or your servers. Try again later");
+      var best = await newestVersion();
+      if (!best || best.wrong) throw new Error(best ? "Your servers didn't accept this file's password. Enter it again with \"Change server\"" : "Couldn't reach GitHub or your servers. Try again later");
       var v = best.v;
       store(KEY.updated, String(Date.now()));
       if (v.build === BUILD.id || !newerThan(v, BUILD)) { newer = update = null; drawVersion('You have the newest version'); return false; }
-      newer = { build: v.build, date: v.date, from: best.o };
+      newer = { build: v.build, date: v.date };
       if (!get) return found(v, quiet);
       drawVersion('Downloading the version from ' + v.date + '…');
-      var file = await askServer(best.o, 'file', function (x) { return x.indexOf('{"id":"' + v.build + '"') >= 0; }, 90000);
-      if (!file || !file.text) throw new Error("Couldn't download it. Try again soon");
-      var html = file.text;
+      var html = await versionFile(best);
+      if (!html) throw new Error("Couldn't download it (it may still be on its way to GitHub). Try again in a few minutes");
       update = { build: v.build, date: v.date, time: v.time, html: html };
       drawVersion('The version from ' + v.date + ' is ready');
       return true;
@@ -24601,7 +24631,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       fileName: 'Madalin Stunt Cars 2.html',
       old: 'This one is older and doesn\u2019t get updates. Use Madalin Stunt Cars 3 instead.',
       text: 'The older Madalin game, alone or online.' },
-    { name: 'Madalin Cars Multiplayer', by: 'pratheek3567 (the owner), from a friend\u2019s copy', repo: 'https://github.com/pratheek3567/Madalin-Cars',
+    { name: 'Madalin Cars Multiplayer', by: 'pratheek3567 (the owner)', repo: 'https://github.com/pratheek3567/Madalin-Cars',
       site: 'https://madalin-cars.vercel.app/mcm', proxy: false,
       file: 'https://raw.githubusercontent.com/pratheek3567/Madalin-Cars/main/Madalin%20Cars%20multiplayer.html',
       fileName: 'Madalin Cars Multiplayer.html',
