@@ -150,6 +150,7 @@ var spNewer = (function (APP, MINE) {
   .tab .fav { width:16px; height:16px; flex:none; border-radius:3px; object-fit:contain; }
   .tab .let { width:16px; height:16px; flex:none; border-radius:4px; background:var(--line); color:var(--text); font-size:10px; font-weight:700;
               line-height:16px; text-align:center; text-transform:uppercase; }
+  .tab.temp { border-style:dashed; border-color:var(--muted); }
   .tab.pin { flex:0 0 40px; width:40px; padding:6px 0; justify-content:center; position:relative; }
   .tab.pin .t, .tab.pin .x { display:none; }
   .tab.pin .snd { position:absolute; right:0; top:0; font-size:9px; line-height:12px; padding:0 1px; }
@@ -885,7 +886,7 @@ var spNewer = (function (APP, MINE) {
     <div class="titlerow"><h1>Simple Proxy</h1>
       <a class="gh" id="ghHome" href="https://github.com/pratheek3567/Simple-Proxy" target="_blank" rel="noopener noreferrer"
          title="Simple Proxy on GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a></div>
-    <p class="sub">Enter a web address or a search. Sites open right here in this file.</p>
+    <p class="sub" id="homeSub">Enter a web address or a search. Sites open right here in this file.</p>
 
     <section class="setup" id="setup" hidden>
       <h2 id="setupTitle">Connect to your relay server</h2>
@@ -2364,7 +2365,7 @@ var spReset = (function (GAME) {
       if (m.connected) delete relayNot[routeOf(m.url)];
       else if (!m.connecting && !m.ms) relayNot[routeOf(m.url)] = (relayNot[routeOf(m.url)] || 0) + 1;
     }
-    else if (m.op === 'cookie') setCookie(m.url, m.value);
+    else if (m.op === 'cookie') wsCookie(m.url, m.value);
     else if (m.op === 'probed') { if ((st = netProbes.get(m.id))) { netProbes.delete(m.id); st(m.yes); } }
     else if (m.op === 'started') { if ((st = netStarts[m.name])) { delete netStarts[m.name]; if (m.error) st.no(new Error(m.error)); else st.ok(); } }
     else if (m.op === 'say') console.log('[simple-proxy] ' + m.text);
@@ -3297,7 +3298,7 @@ var spReset = (function (GAME) {
   // How a page's own file (a script, a font, a picture) is asked for. o: { ref, mode, policy, credentials }
   function fileAsk(kind, page, url, o) {
     o = o || {};
-    var mode = o.mode || (ASKS[kind] || ASKS.empty)[1], out = { ask: { kind: kind, page: page, ref: o.ref, policy: o.policy, mode: mode } }, cross = true;
+    var mode = o.mode || (ASKS[kind] || ASKS.empty)[1], out = { ask: { kind: kind, page: page, ref: o.ref, policy: o.policy, mode: mode, box: o.box } }, cross = true;
     try { cross = new URL(page).origin !== new URL(url).origin; } catch (e) {}
     if (mode === 'cors' && cross) {
       out.headers = { Origin: originFor(page, page) };
@@ -3309,12 +3310,30 @@ var spReset = (function (GAME) {
   /* Cookies: one jar for both engines. This file reads every answer's Set-Cookie (also those of
      redirects) and adds the right ones to each request, by the same rules as a browser. */
   var jar = new Map(), jarChanged = false;     // domain + path + name -> { d: domain, sub: also its subdomains, p: path, s: https only, e: expires, n, v, h: hidden from scripts, ss: its SameSite, '' when the site didn't say }
-  function jarPut(c) {
-    var k = (c.sub ? '.' : '') + c.d + '\t' + c.p + '\t' + c.n, old = jar.get(k);
-    if (c.e && c.e <= Date.now() / 1000) { if (old) { jar.delete(k); jarChanged = true; if (!old.h) tellCookies(c.d); } return; }
+
+  /* Temporary tabs: such a tab (t.box, a number) has cookies and site data of its own. They're only in memory,
+     no other tab sees them, and they go when the last tab with that number closes. Site data is kept by
+     origin; that of such a tab by "origin number" (keepOf), which is never written to this computer. */
+  var boxes = new Map(), boxN = 0, wsWho = new Map();        // number -> its cookies; a WebSocket's address -> whose it is
+  function newBox() { boxes.set(++boxN, new Map()); return boxN; }
+  function jarOf(box) { return box ? boxes.get(box) || new Map() : jar; }
+  function boxOf(o) { return +(String(o).split(' ')[1] || 0); }
+  function keepOf(doc) { return doc.origin + (doc.box ? ' ' + doc.box : ''); }
+  function dropBox(n) {
+    if (!n || tabs.some(function (x) { return x.box === n; })) return;
+    boxes.delete(n);
+    [siteStore, idbSites, csSites, swSites].forEach(function (all) { Object.keys(all).forEach(function (o) { if (boxOf(o) === n) delete all[o]; }); });
+  }
+  function wsKey(u) { try { return new URL(String(u).replace(/^ws/i, 'http')).href; } catch (e) { return String(u); } }
+  function wsFrom(u, box) { var k = wsKey(u), who = wsWho.get(k); if (!who && !box) return; if (!who) wsWho.set(k, who = new Set()); who.add(box || 0); }
+  // A cookie from a WebSocket's answer. When it could be a temporary tab's or another's, it's nobody's.
+  function wsCookie(u, v) { var who = wsWho.get(wsKey(u)); if (!who) setCookie(u, v); else if (who.size === 1) setCookie(u, v, false, undefined, Array.from(who)[0]); }
+  function jarPut(c, box) {
+    var jar = jarOf(box), k = (c.sub ? '.' : '') + c.d + '\t' + c.p + '\t' + c.n, old = jar.get(k);
+    if (c.e && c.e <= Date.now() / 1000) { if (old) { jar.delete(k); if (!box) jarChanged = true; if (!old.h) tellCookies(c.d, box); } return; }
     if (old && old.v === c.v && old.e === c.e && old.s === c.s && old.h === c.h && old.ss === c.ss) return;
-    jar.set(k, c); jarChanged = true;
-    if (!c.h && !(old && old.v === c.v && old.s === c.s && old.ss === c.ss)) tellCookies(c.d);
+    jar.set(k, c); if (!box) jarChanged = true;
+    if (!c.h && !(old && old.v === c.v && old.s === c.s && old.ss === c.ss)) tellCookies(c.d, box);
     if (jar.size > 4000) { var n = 400; jar.forEach(function (x, key) { if (n-- > 0) jar.delete(key); }); }
   }
   // Kept as a Netscape cookie file, the format curl uses too. It has no place for SameSite, so that
@@ -3350,7 +3369,7 @@ var spReset = (function (GAME) {
   // The addresses of a page and of the pages it's in.
   function pagesAround(doc) { var out = []; for (; doc; doc = doc.parent) out.push(doc.url); return out; }
   // One Set-Cookie, or (byPage) what a page's script wrote to document.cookie.
-  function setCookie(url, str, byPage, reach) {
+  function setCookie(url, str, byPage, reach, box) {
     var u; try { u = new URL(url); } catch (e) { return; }
     var parts = String(str).split(';'), nv = parts.shift(), eq = nv.indexOf('='), host = u.hostname.toLowerCase();
     var c = { d: host, sub: false, p: u.pathname.replace(/\/[^/]*$/, '') || '/', s: false, e: 0, h: false, ss: '',
@@ -3379,17 +3398,17 @@ var spReset = (function (GAME) {
     if (/^__host-/i.test(c.n) && (domain || c.p !== '/')) return;
     if (byPage) {
       if (c.h) return;
-      var old = jar.get((c.sub ? '.' : '') + c.d + '\t' + c.p + '\t' + c.n);
+      var old = jarOf(box).get((c.sub ? '.' : '') + c.d + '\t' + c.p + '\t' + c.n);
       if (old && old.h) return;
     }
     if (age !== null) c.e = age <= 0 ? 1 : Math.floor(Date.now() / 1000) + Math.min(age, 400 * 86400); else c.e = until;
-    jarPut(c);
+    jarPut(c, box);
   }
-  function cookiesFor(url, anyPath) {
-    var u, out = [], now = Date.now() / 1000; try { u = new URL(url); } catch (e) { return out; }
+  function cookiesFor(url, anyPath, box) {
+    var jar = jarOf(box), u, out = [], now = Date.now() / 1000; try { u = new URL(url); } catch (e) { return out; }
     var host = u.hostname.toLowerCase(), sec = secureUrl(u), path = u.pathname;
     jar.forEach(function (c, k) {
-      if (c.e && c.e <= now) { jar.delete(k); jarChanged = true; return; }
+      if (c.e && c.e <= now) { jar.delete(k); if (!box) jarChanged = true; return; }
       if (c.d !== host && !(c.sub && host.slice(-c.d.length - 1) === '.' + c.d)) return;
       if (c.s && !sec) return;
       if (!anyPath && path !== c.p && !(path.indexOf(c.p) === 0 && (c.p.slice(-1) === '/' || path.charAt(c.p.length) === '/'))) return;
@@ -3399,22 +3418,24 @@ var spReset = (function (GAME) {
   }
   // Pages and frames of the same site see each other's cookies at once, as in a browser.
   var cookieNews = null;
-  function tellCookies(domain) {
+  function tellCookies(domain, box) {
+    domain += ' ' + (box || 0);
     if (cookieNews) { cookieNews.add(domain); return; }
     cookieNews = new Set([domain]);
     setTimeout(function () {
-      var ds = Array.from(cookieNews); cookieNews = null;
+      var all = Array.from(cookieNews); cookieNews = null;
       tabs.forEach(function (t) {
+        var ds = all.filter(function (d) { return +d.split(' ')[1] === (t.box || 0); }).map(function (d) { return d.split(' ')[0]; });
         (function each(x) {
           if (!x || !x.alive) return;
           var h = hostOf(x.url).split(':')[0];
-          if (x.up && ds.some(function (d) { return h === d || h.slice(-d.length - 1) === '.' + d; })) x.send({ sp: x.token, op: 'cookies', cookies: pageCookies(x.url), n: x.cookieN || 0 });
+          if (x.up && ds.some(function (d) { return h === d || h.slice(-d.length - 1) === '.' + d; })) x.send({ sp: x.token, op: 'cookies', cookies: pageCookies(x.url, x.box), n: x.cookieN || 0 });
           x.children.forEach(each);
         })(t.doc);
       });
     }, 60);
   }
-  function cookieHeader(url, reach) { return cookiesFor(url).filter(function (c) { return c.ss === 'strict' ? reach === 2 : c.ss === 'lax' ? reach > 0 : true; }).map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; '); }
+  function cookieHeader(url, reach, box) { return cookiesFor(url, false, box).filter(function (c) { return c.ss === 'strict' ? reach === 2 : c.ss === 'lax' ? reach > 0 : true; }).map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; '); }
 
   /* Sites' data in Private mode: cookies, localStorage and IndexedDB. Kept in this file's own
      storage on this computer (Settings → Browsing → Keep sites' data), so logins and game saves
@@ -3484,7 +3505,7 @@ var spReset = (function (GAME) {
   }
   function idbSite(o) {
     return idbSites[o] || (idbSites[o] = dbWorks().then(function (ok) {
-      var site = { dbs: {}, mem: !ok || !keepData };
+      var site = { dbs: {}, mem: !ok || !keepData || !!boxOf(o) };
       site.save = function () { if (!site.mem) dataOps.push(['put', site.dbs, 'idb:' + o]); };
       return site.mem ? site : kvGet('idb:' + o).then(function (v) {
         var old = false;
@@ -3596,7 +3617,7 @@ var spReset = (function (GAME) {
   var csSites = {}, CS_MOST = 300 * 1048576;
   function csSite(o) {
     return csSites[o] || (csSites[o] = dbWorks().then(function (ok) {
-      var site = { names: {}, next: 1, size: 0, mem: !ok || !keepData ? new Map() : null };
+      var site = { names: {}, next: 1, size: 0, mem: !ok || !keepData || boxOf(o) ? new Map() : null };
       site.save = function () { if (!site.mem) dataOps.push(['put', { names: site.names, next: site.next, size: site.size }, 'cs:' + o]); };
       return site.mem ? site : kvGet('cs:' + o).then(function (v) { if (v && v.names) { site.names = v.names; site.next = v.next || 1; site.size = v.size || 0; } return site; });
     }));
@@ -3653,14 +3674,14 @@ var spReset = (function (GAME) {
 
   /* Each site's service workers, with their code ('sw:<site>'): the next page starts out with them. */
   var KEY_SW = 'simpleProxyCurl.sw', swOn = load(KEY_SW) !== '0', swSites = {};
-  function swSite(o) { return swSites[o] || (swSites[o] = !o || !swOn || !keepData ? Promise.resolve([]) : kvGet('sw:' + o).then(function (v) { return Array.isArray(v) ? v : []; })); }
+  function swSite(o) { return swSites[o] || (swSites[o] = !o || !swOn || !keepData || boxOf(o) ? Promise.resolve([]) : kvGet('sw:' + o).then(function (v) { return Array.isArray(v) ? v : []; })); }
   function swList(o) { return swSite(o).then(function (l) { return { on: swOn ? 1 : 0, regs: swOn ? l.map(function (r) { return { scope: r.scope, url: r.url, type: r.type, heard: r.heard, at: r.at, due: r.due }; }) : [] }; }); }
   function swKeep(o, scope, reg) {
     swSite(o).then(function (l) {
       l = l.filter(function (r) { return r.scope !== scope; });
       if (reg) l.push(Object.assign({}, reg, { scope: scope }));
       swSites[o] = Promise.resolve(l);
-      kvSet('sw:' + o, l.length ? l : null);
+      if (!boxOf(o)) kvSet('sw:' + o, l.length ? l : null);
     });
   }
   // "Keep sites' data" switched: what's in use moves into memory, or out of it.
@@ -3669,7 +3690,7 @@ var spReset = (function (GAME) {
     if (keepData) {
       for (o in idbSites) {
         site = await idbSites[o];
-        if (!site.mem || !(await dbWorks())) continue;
+        if (!site.mem || boxOf(o) || !(await dbWorks())) continue;
         site.mem = false;
         Object.keys(site.dbs).forEach(function (n) {
           var x = site.dbs[n];
@@ -3681,8 +3702,8 @@ var spReset = (function (GAME) {
         });
         dataDirty.add(site.save);
       }
-      for (o in csSites) { site = await csSites[o]; if (!site.mem || !(await dbWorks())) continue; site.mem.forEach(function (b, id) { dataOps.push(['put', b, ['b', o, id]]); }); site.mem = null; dataDirty.add(site.save); }
-      for (o in swSites) { site = await swSites[o]; if (site.length) kvSet('sw:' + o, site); }
+      for (o in csSites) { site = await csSites[o]; if (!site.mem || boxOf(o) || !(await dbWorks())) continue; site.mem.forEach(function (b, id) { dataOps.push(['put', b, ['b', o, id]]); }); site.mem = null; dataDirty.add(site.save); }
+      for (o in swSites) { site = await swSites[o]; if (site.length && !boxOf(o)) kvSet('sw:' + o, site); }
       return dataFlush();
     }
     keepData = true;                       // (reading still counts until it's all here)
@@ -3726,7 +3747,7 @@ var spReset = (function (GAME) {
     jarChanged = false; kvSet('cookies', jarText());
   }
   function saveLocalSoon(origin) {
-    if (!keepData) return;
+    if (!keepData || boxOf(origin)) return;
     localNew.add(origin);
     if (!saveLocalTimer) saveLocalTimer = setTimeout(saveLocalNow, 1000);
   }
@@ -3739,7 +3760,7 @@ var spReset = (function (GAME) {
   document.addEventListener('visibilitychange', function () { if (document.hidden) { saveSiteData(); saveLocalNow(); dataFlush(); } });
   window.addEventListener('pagehide', function () { saveSiteData(); saveLocalNow(); dataFlush(); });
   function forgetSiteData() {
-    jar.clear(); jarChanged = false;
+    jar.clear(); jarChanged = false; boxes.forEach(function (b) { b.clear(); });
     Object.keys(siteStore).forEach(function (k) { delete siteStore[k]; });
     clearTimeout(dataTimer); dataTimer = 0; dataOps = []; dataDirty.clear();
     idbSites = {}; csSites = {}; swSites = {};
@@ -3760,7 +3781,8 @@ var spReset = (function (GAME) {
   // send(address, { method, headers, body, signal }): asks for one address (sendOne). Not needed when a saved copy will do.
   async function askSite(send, url, opts) {
     var method = String(opts.method || 'GET').toUpperCase(), body = null, own = opts.headers || {}, signal = opts.signal || opts.stop, withCookies = opts.credentials !== 'omit', ask = opts.ask, was = '';
-    var site = copies && ask && !opts.helper && opts.proxy === undefined ? copySite(ask, url) : '', readable = !opts.cors ? null : function (list) { var h = copies.names(list); return corsOk({ headers: { get: function (k) { return k in h ? h[k] : null; } } }, { origin: opts.cors }, opts.credentials); };
+    var box = ask && ask.box || opts.tab && opts.tab.box || 0;         // (a temporary tab's files aren't kept either)
+    var site = copies && !box && ask && !opts.helper && opts.proxy === undefined ? copySite(ask, url) : '', readable = !opts.cors ? null : function (list) { var h = copies.names(list); return corsOk({ headers: { get: function (k) { return k in h ? h[k] : null; } } }, { origin: opts.cors }, opts.credentials); };
     if (signal && signal.aborted) throw signal.reason || new DOMException('The operation was aborted.', 'AbortError');
     if (opts.body != null && !/^(GET|HEAD)$/.test(method)) {
       var q = new Request('https://x.invalid/', { method: 'POST', body: opts.body }), type = q.headers.get('content-type');
@@ -3772,7 +3794,7 @@ var spReset = (function (GAME) {
     for (var hop = 0; ; hop++) {
       var h = withHeaders(BROWSER_HEADERS, { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, own);
       was = h['Sec-Fetch-Site'] || '';
-      if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method)); if (ck) h.Cookie = ck; }
+      if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box); if (ck) h.Cookie = ck; }
       var here = at.split('#')[0], r = await step(here, h);
       var to = '', hs = new Headers();
       r.headers.forEach(function (x) {
@@ -3827,7 +3849,7 @@ var spReset = (function (GAME) {
         if (hit && !(signal && signal.aborted) && copies.standIn(hit.e) && (r = await copies.answer(hit.e))) return r;
         throw e;
       }
-      if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method)); });
+      if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method), box); });
       if (hit && r.status === 304) {
         if (r.body && r.body.cancel) try { r.body.cancel(); } catch (e) {}
         copies.renew(hit.e, r.headers, t0, Date.now());
@@ -4951,7 +4973,7 @@ var spReset = (function (GAME) {
     saveTabsNow();
     try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^simpleProxyCurl\./.test(k) && !NOT_BACKED_UP.test(k)) data[k] = localStorage.getItem(k); } }
     catch (e) { toast("This copy can't read its saved settings (it can't save anything here)."); return; }
-    if (logins) { await siteDataReady; file.cookies = jarText(); file.sites = siteStore; }
+    if (logins) { await siteDataReady; file.cookies = jarText(); file.sites = {}; Object.keys(siteStore).forEach(function (o) { if (!boxOf(o)) file.sites[o] = siteStore[o]; }); }
     var blob = new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'simple-proxy-backup-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -5168,13 +5190,14 @@ var spReset = (function (GAME) {
   function tabCopy(t) {
     var p = t.parked;
     return { url: t.pending || t.url || (p && p.url) || '', title: t.title || (p && p.title) || '', mode: t.auto ? t.auto.home.mode : t.mode, exp: (t.auto ? t.auto.home.exp : t.exp) || null, pin: t.pin, g: t.g, muted: !!t.muted, at: tabs.indexOf(t), pos: t.pos,
-      session: t.session ? JSON.parse(JSON.stringify(t.session)) : null,
+      box: t.box || 0, session: t.session ? JSON.parse(JSON.stringify(t.session)) : null,
       hist: t.hist.map(function (e) { return { url: e.url, referrer: e.referrer, policy: e.policy, st: e.st, at: e.at, page: e.page, nk: e.nk, ni: e.ni, ns: e.ns }; }) };
   }
   function openCopy(c, at) {
     if (tabsFull()) return null;
     var t = makeTab(c.mode);
     t.exp = c.exp; t.title = c.title; t.pin = c.pin; t.muted = c.muted; t.hist = c.hist; t.pos = c.pos; t.pending = c.url;
+    if (c.box) { t.box = boxes.has(c.box) ? c.box : newBox(); t.mode = 'curl'; t.exp = null; }
     if (c.session) t.session = c.session;
     t.g = groups.some(function (g) { return g.id === c.g; }) ? c.g : 0;
     tabs.splice(tabs.indexOf(t), 1); tabs.splice(Math.max(0, Math.min(at, tabs.length)), 0, t);
@@ -5356,11 +5379,12 @@ var spReset = (function (GAME) {
     ].concat(others.slice(0, 6).map(function (o) {
       return ['Add to ' + (o.name ? '"' + o.name + '"' : 'the group with ' + (tabName(groupTabs(o)[0]).slice(0, 24))), '', false, function () { toGroup(t, o); }];
     }), [null,
+      ['New temporary tab', 'Alt+Q', false, tempTab],
       ['Reopen closed tab', 'Alt+U', !closedTabs.length, reopenTab],
       ['Open in Private mode', '', !t.url || wayOf(t) === 'curl', function () { openIn(t, t.url, 'curl'); }],
-      ['Open in Full mode', '', !t.url || !server || wayOf(t) === 'server' || (LIMITS && LIMITS.full === false), function () { openIn(t, t.url, 'server'); }],
-      ['Open in Ultraviolet', '', !t.url || !server || wayOf(t) === 'uv' || limitOff('exp'), function () { openIn(t, t.url, 'uv'); }],
-      ['Open in Scramjet', '', !t.url || !server || wayOf(t) === 'scramjet' || limitOff('exp'), function () { openIn(t, t.url, 'scramjet'); }],
+      ['Open in Full mode', '', !t.url || t.box || !server || wayOf(t) === 'server' || (LIMITS && LIMITS.full === false), function () { openIn(t, t.url, 'server'); }],
+      ['Open in Ultraviolet', '', !t.url || t.box || !server || wayOf(t) === 'uv' || limitOff('exp'), function () { openIn(t, t.url, 'uv'); }],
+      ['Open in Scramjet', '', !t.url || t.box || !server || wayOf(t) === 'scramjet' || limitOff('exp'), function () { openIn(t, t.url, 'scramjet'); }],
       [adsPausedOn(t.url) ? 'Turn ad blocking back on for this site' : 'Pause ad blocking on this site', '', !t.url || !adblockOn, function () { toggleAdPause(t); }],
     ]);
     popMenu(items, x, y);
@@ -5439,10 +5463,12 @@ var spReset = (function (GAME) {
     }, function () { delete iconWait[host + !!net]; return ''; });
   }
   async function fetchIcon(host) {
+    function on(x) { return siteOf(x.url) === host; }
+    var bt = tabs.some(function (x) { return !x.box && on(x); }) ? null : tabs.find(function (x) { return x.box && on(x); });
     var list = (iconHints[host] || []).concat(/^[\d.]+$|^localhost$/.test(host) ? [] : ['https://' + host + '/favicon.ico', 'https://' + host + '/apple-touch-icon.png']);
     for (var i = 0; i < list.length && i < 4; i++) {
       try {
-        var r = /^data:/i.test(list[i]) ? await fetch(list[i]) : await curlFetch(list[i], fileAsk('image', 'https://' + host + '/', list[i]));
+        var r = /^data:/i.test(list[i]) ? await fetch(list[i]) : await curlFetch(list[i], fileAsk('image', 'https://' + host + '/', list[i], { box: bt ? bt.box : 0 }));
         if (!r.ok) continue;
         var b = await r.blob();
         if (!b.size || b.size > 600000 || /html/.test(r.headers.get('content-type') || '')) continue;
@@ -5694,6 +5720,9 @@ var spReset = (function (GAME) {
     if (tabsFull()) return active();
     var previous = active();
     var t = makeTab(tabMode);
+    // What a page (or a link) opens from a temporary tab shares its data.
+    if (input) t.box = input.box !== undefined ? input.box : previous && previous.box || 0;
+    if (t.box) t.mode = 'curl';
     if (!input) $('urlInput').value = '';
     // A page opened from a grouped tab stays in its group.
     var g = input && previous && groupOf(previous);
@@ -5711,6 +5740,14 @@ var spReset = (function (GAME) {
     else focusAddress();
     if (background && previous) { switchTo(previous); t.looked = false; }
     return t;
+  }
+  // An empty tab with cookies and site data of its own (see newBox). Private mode only: in the others the browser keeps them.
+  function tempTab() {
+    if (LIMITS && LIMITS.private === false) { toast('Temporary tabs need Private mode, and the owner turned that off for you.'); return; }
+    if (tabsFull()) return;
+    var t = newTab('', 'curl');
+    t.exp = null; t.box = newBox();
+    render();
   }
   var dropped = false;             // a dragged tab was dropped on a group's label
   function makeTab(tabMode) {
@@ -5771,6 +5808,7 @@ var spReset = (function (GAME) {
     closeReader(t);
     tellOpener(t, { do: 'closed' });
     var copy = tabCopy(t);
+    if (t.box) { copy.session = null; copy.hist = copy.hist.map(function (e) { return { url: e.url }; }); }
     if (isHttp(copy.url)) { closedTabs.push(copy); if (closedTabs.length > 20) closedTabs.shift(); }
     freeBlobs(t);
     closeDoc(t);
@@ -5778,6 +5816,7 @@ var spReset = (function (GAME) {
     if (t.frame) t.frame.remove();
     t.el.remove();
     tabs.splice(i, 1);
+    dropBox(t.box);
     var mate = split && (split.a === t ? split.b : split.b === t ? split.a : null);
     if (mate) split = null;
     if (!tabs.length) { groups = []; arrangeTabs(); newTab(); return; }
@@ -5803,6 +5842,7 @@ var spReset = (function (GAME) {
       at[x.id] = list.length;
       var o = { u: u, t: (x.title || (x.parked && x.parked.title) || '').slice(0, 120), m: x.auto ? wayOf(x.auto.home) : wayOf(x) };
       if (x.pin) o.p = 1;
+      if (x.box) o.b = x.box;
       if (x.g) o.g = x.g;
       if (x.hist.length > 1) { var from = Math.max(0, x.pos - 9); o.h = x.hist.slice(from, x.pos + 6).map(function (e) { return e.url.slice(0, 2000); }); o.i = x.pos - from; }
       list.push(o);
@@ -5833,7 +5873,7 @@ var spReset = (function (GAME) {
     if (!saved || !Array.isArray(saved.tabs) || !saved.tabs.length) return false;
     var max = LIMITS && LIMITS.tabs ? LIMITS.tabs : 30, made = [];
     // With "keep tabs" off, only the pinned ones were saved.
-    var list = keepTabs || carried ? saved.tabs : saved.tabs.filter(function (s) { return s && s.p; }), byAt = {};
+    var list = keepTabs || carried ? saved.tabs : saved.tabs.filter(function (s) { return s && s.p; }), byAt = {}, boxNow = {};
     (Array.isArray(saved.groups) ? saved.groups : []).forEach(function (g) {
       if (!g || !(g.id > 0)) return;
       groups.push({ id: +g.id, name: String(g.name || '').slice(0, 40), color: GROUP_COLORS.indexOf(g.color) >= 0 ? g.color : GROUP_COLORS[0], folded: !!g.folded });
@@ -5843,7 +5883,8 @@ var spReset = (function (GAME) {
       if (!s || !/^https?:\/\//i.test(s.u || '')) return;
       var t = makeTab();
       t.pending = s.u; t.title = s.t || ''; t.pin = !!s.p; t.g = +s.g || 0;
-      if (s.m && s.m !== 'curl' && server) { t.mode = 'server'; t.exp = s.m === 'server' ? null : s.m; }
+      if (s.b) { t.box = boxNow[s.b] || (boxNow[s.b] = newBox()); t.mode = 'curl'; }      // a temporary tab comes back empty: signed out everywhere
+      else if (s.m && s.m !== 'curl' && server) { t.mode = 'server'; t.exp = s.m === 'server' ? null : s.m; }
       if (Array.isArray(s.h) && s.h[s.i] === s.u && s.h.every(isHttp)) { t.hist = s.h.map(function (u) { return { url: String(u) }; }); t.pos = +s.i; }
       made.push(t); byAt[i] = t;
     });
@@ -6038,13 +6079,15 @@ var spReset = (function (GAME) {
       if (x.id === activeId && x.doc && !x.loading) emptySoon(x);
       if (x.frame) applyDark(x);
       x.el.querySelector('.t').textContent = tabName(x);
-      x.el.title = (x.title || x.url || x.pending || 'New tab') + (x.pending ? '\nLoads when you open it' : '');
+      x.el.classList.toggle('temp', !!x.box);
+      x.el.title = (x.box ? 'Temporary tab: ' : '') + (x.title || x.url || x.pending || 'New tab') + (x.pending ? '\nLoads when you open it' : '');
       drawTabIcon(x);
       x.el.querySelector('.busy').hidden = !x.loading;
       x.el.querySelector('.snd').hidden = !x.muted;
     });
     if (!t) return;
     var onHome = !t.frame;
+    $('homeSub').textContent = t.box ? 'Temporary tab. Logins and site data here are its own, and they are gone when you close it.' : 'Enter a web address or a search. Sites open right here in this file.';
     if ($('home').hidden === onHome) { $('home').hidden = !onHome; if (onHome) setTimeout(drawClock); }
     $('frames').hidden = onHome && !splitOn();
     $('loading').hidden = !t.loading;
@@ -6182,7 +6225,7 @@ var spReset = (function (GAME) {
       mode = this.value;
       store(KEY.mode, mode);
       var t = active();
-      if (t && !t.frame) t.mode = mode;
+      if (t && !t.frame && !t.box) t.mode = mode;
       updateStatus();
       updateBar();
       if (!settingsOpen) $('urlInput').focus();
@@ -6536,8 +6579,8 @@ var spReset = (function (GAME) {
     if (autoLeave(t, t.frame ? url : '')) was = '';
     if (!t.frame || (was && was !== partSite(url))) {                  // from the home screen: use the chosen mode (or engine)
       t.fixed = '';
-      t.exp = expEngine && server && !limitOff('exp') ? expEngine : null;
-      t.mode = t.exp ? 'server' : mode;
+      t.exp = expEngine && server && !limitOff('exp') && !t.box ? expEngine : null;
+      t.mode = t.box ? 'curl' : t.exp ? 'server' : mode;
     }
     fixedWay(t, url);
     frameFor(t);
@@ -6646,7 +6689,7 @@ var spReset = (function (GAME) {
   function openServer(t, url) {
     $('fullBlocked').hidden = true;
     // The owner turned off Full mode for this computer: the page opens in Private mode.
-    if (LIMITS && LIMITS.full === false) { t.mode = 'curl'; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }
+    if (t.box || LIMITS && LIMITS.full === false) { t.mode = 'curl'; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }
     if (!server) return noServer(t, url);
     if (t.exp) { pushHistory(t, { url: url }); return openExp(t, url); }
     var my = ++t.navId;
@@ -6745,7 +6788,7 @@ var spReset = (function (GAME) {
   function fixedWay(t, url) {
     var f = fixOf(url); if (!f || fixing) return;
     if (f.relay && !relayMoved[partSite(url)]) { relayMoved[partSite(url)] = 1; otherRelay(url); }
-    if (!f.way || !server || (f.way === 'server' ? LIMITS && LIMITS.full === false : limitOff('exp')) || wayOf(t) !== 'curl') return;
+    if (!f.way || t.box || !server || (f.way === 'server' ? LIMITS && LIMITS.full === false : limitOff('exp')) || wayOf(t) !== 'curl') return;
     t.fixed = partSite(url); t.mode = 'server'; t.exp = f.way === 'server' ? null : f.way;
   }
   function fixSteps(t) {
@@ -7008,6 +7051,7 @@ var spReset = (function (GAME) {
 
   // Opens the address in this tab the chosen way. (Settings stay as they are: this is just for this tab.)
   function openIn(t, url, way) {
+    if (t.box && way !== 'curl') { toast('Temporary tabs only work in Private mode.'); return; }
     if (t.id !== activeId) switchTo(t);
     autoDrop(t);
     t.transport = '';
@@ -7232,12 +7276,16 @@ var spReset = (function (GAME) {
   /* ---- about this site: how it's connected and what it keeps here ---- */
   var siteFor = '', siteSure = 0, siteDraw = 0;
   function siteWord(t) { return siteName(hostOf(t.url)); }
-  function siteCookies(t) { var s = siteName(siteOf(t.url)), out = []; jar.forEach(function (c, k) { if (siteName(c.d) === s && !(c.e && c.e <= Date.now() / 1000)) out.push([k, c]); }); return out; }
+  function siteCookies(t) { var s = siteName(siteOf(t.url)), out = []; jarOf(t.box).forEach(function (c, k) { if (siteName(c.d) === s && !(c.e && c.e <= Date.now() / 1000)) out.push([k, c]); }); return out; }
   // The site's addresses that keep something, each with what: ls (local storage), idb (databases), cs (its own cache), sw (its background part).
-  function siteKeeps(site) {
+  function siteKeeps(site, box) {
     var out = {};
-    function add(what, o) { if (siteName(hostOf(o)) === site) (out[o] = out[o] || {})[what] = true; }
+    function add(what, o) { if (boxOf(o) === (box || 0) && siteName(hostOf(o.split(' ')[0])) === site) (out[o] = out[o] || {})[what] = true; }
     Object.keys(siteStore).forEach(function (o) { if (Object.keys(siteStore[o] || {}).length) add('ls', o); });
+    if (box) {
+      Object.keys(idbSites).forEach(function (o) { add('idb', o); }); Object.keys(csSites).forEach(function (o) { add('cs', o); });
+      return Promise.resolve(out);
+    }
     return kvDo('readonly', function (st) { return st.getAllKeys(IDBKeyRange.bound('cs:', 'sw:\uffff')); }).then(function (keys) {
       (keys || []).forEach(function (k) { var m = /^(idb|cs|sw|ls):(https?:.*)$/.exec(k); if (m && (m[1] !== 'ls' || siteStore[m[2]] === undefined)) add(m[1], m[2]); });
       return out;
@@ -7269,22 +7317,22 @@ var spReset = (function (GAME) {
       b.textContent = c.n + ' = ' + c.v; b.title = c.v;
       s.textContent = (c.sub ? '*.' : '') + c.d + (c.p === '/' ? '' : c.p) + ' \u00B7 ' + (c.e ? 'until ' + new Date(c.e * 1000).toLocaleDateString() : 'until you close this') + (c.h ? ' \u00B7 hidden from scripts' : '');
       d.type = 'button'; d.className = 'ghost'; d.innerHTML = ICON.x; d.title = 'Delete this cookie'; d.setAttribute('aria-label', 'Delete ' + c.n);
-      d.addEventListener('click', function () { dropCookies([x]); drawSite(); });
+      d.addEventListener('click', function () { dropCookies([x], t.box); drawSite(); });
       w.appendChild(b); w.appendChild(s); li.appendChild(w); li.appendChild(d); ul.appendChild(li);
     });
     ul.scrollTop = top;
     (copies ? copies.ready() : Promise.resolve()).then(function () {
       if (n !== siteDraw) return;
-      var c = copies ? copies.total(site) : null;
-      $('siteCopies').textContent = !c ? 'Turned off in Settings' : c.files ? c.files + (c.files === 1 ? ' file, ' : ' files, ') + fileSize(c.size) : 'None';
+      var c = copies && !t.box ? copies.total(site) : null;
+      $('siteCopies').textContent = t.box ? 'None, this is a temporary tab' : !c ? 'Turned off in Settings' : c.files ? c.files + (c.files === 1 ? ' file, ' : ' files, ') + fileSize(c.size) : 'None';
       $('siteCopiesClear').hidden = !c || !c.files;
     });
-    siteKeeps(site).then(function (o) {
+    siteKeeps(site, t.box).then(function (o) {
       if (n !== siteDraw) return;
       var has = {}; Object.keys(o).forEach(function (k) { Object.keys(o[k]).forEach(function (w) { has[w] = true; }); });
       var l = [has.ls && 'saved settings', has.idb && 'databases', has.cs && 'files of its own', has.sw && 'a background part'].filter(Boolean);
       $('siteData').textContent = l.length ? l.join(', ').replace(/, ([^,]*)$/, ' and $1').replace(/^./, function (c) { return c.toUpperCase(); }) : 'None';
-      $('siteForget').disabled = !l.length && !cks.length && !(copies && copies.total(site).files);
+      $('siteForget').disabled = !l.length && !cks.length && !(copies && !t.box && copies.total(site).files);
     });
   }
   function openSite() {
@@ -7294,24 +7342,25 @@ var spReset = (function (GAME) {
     p.style.left = Math.max(8, Math.min(r.left, innerWidth - p.offsetWidth - 8)) + 'px'; p.style.top = r.bottom + 7 + 'px';
   }
   function closeSite() { $('sitePanel').hidden = true; }
-  function dropCookies(list) {
-    list.forEach(function (x) { jar.delete(x[0]); jarChanged = true; if (!x[1].h) tellCookies(x[1].d); });
+  function dropCookies(list, box) {
+    list.forEach(function (x) { jarOf(box).delete(x[0]); if (!box) jarChanged = true; if (!x[1].h) tellCookies(x[1].d, box); });
     saveSiteData();
   }
   // Cookies, saved copies, storage and databases of one site. Its open pages stop first, so they can't put anything back, and start again after.
   async function forgetSite(t) {
-    var site = siteWord(t), cks = siteCookies(t), mine = function (o) { return siteName(hostOf(o)) === site; };
+    var site = siteWord(t), cks = siteCookies(t), box = t.box || 0, mine = function (o) { return siteName(hostOf(o.split(' ')[0])) === site; };
     var again = tabs.filter(function (x) {
+      if ((x.box || 0) !== box) return false;
       if (!x.frame && x.parked && mine(x.url)) discardParked(x);
       if (x.session) Object.keys(x.session).forEach(function (o) { if (mine(o)) delete x.session[o]; });
       return x.doc && mine(x.url);
     });
     again.forEach(closeDoc);
-    dropCookies(cks);
-    var list = Object.keys(await siteKeeps(site));
+    dropCookies(cks, box);
+    var list = box ? [] : Object.keys(await siteKeeps(site));
     await dataFlush();
-    [siteStore, idbSites, csSites, swSites].forEach(function (all) { Object.keys(all).forEach(function (o) { if (mine(o)) delete all[o]; }); });
-    localNew.forEach(function (o) { if (mine(o)) localNew.delete(o); });
+    [siteStore, idbSites, csSites, swSites].forEach(function (all) { Object.keys(all).forEach(function (o) { if (boxOf(o) === box && mine(o)) delete all[o]; }); });
+    if (!box) localNew.forEach(function (o) { if (mine(o)) localNew.delete(o); });
     if (list.length) await kvDo('readwrite', function (st) {
       var q;
       list.forEach(function (o) {
@@ -7320,13 +7369,13 @@ var spReset = (function (GAME) {
       });
       return q;
     });
-    if (copies) await copies.clear(site);
+    if (copies && !box) await copies.clear(site);
     again.forEach(function (x) { if (x.frame && tabs.indexOf(x) >= 0) goTo(x, x.pos, true); });
   }
   $('siteX').addEventListener('click', closeSite);
   $('siteMore').addEventListener('click', function (e) { e.stopPropagation(); closeSite(); $('speedPanel').hidden = false; measureSpeed(); });
   $('siteCkShow').addEventListener('click', function () { $('siteCkList').hidden = !$('siteCkList').hidden; drawSite(); });
-  $('siteCkClear').addEventListener('click', function () { dropCookies(siteCookies(active())); drawSite(); });
+  $('siteCkClear').addEventListener('click', function () { dropCookies(siteCookies(active()), active().box); drawSite(); });
   $('siteCopiesClear').addEventListener('click', function () { if (copies) copies.clear(siteWord(active())).then(drawSite); });
   $('siteForget').addEventListener('click', function () {
     var b = this, t = active();
@@ -7562,6 +7611,7 @@ var spReset = (function (GAME) {
     else if (t.lastSearch && Date.now() - t.lastSearch.at < 60000 && hostOf(req.url) === t.lastSearch.host) srch = t.lastSearch.search;
     if (srch && !req.search && /^https:\/\/(www\.)?google\.[^/]+\/(sorry\/|httpservice\/retry\/enablejs)/i.test(req.url) && nextSearch(t, srch)) return;
     // The owner turned off Private mode for this computer: pages open in Full mode.
+    if (t.box && LIMITS && LIMITS.private === false) { ++t.navId; setLoading(t, ''); renderMessage(t, 'Temporary tabs are off', 'They need Private mode, and the owner turned that off for you. Open the site in another tab.'); return; }
     if (LIMITS && LIMITS.private === false && LIMITS.full !== false && server && t.mode !== 'server') { t.mode = 'server'; frameFor(t); render(); return openServer(t, req.url); }
     var blocked = siteWhy(req.url);
     if (blocked) { try { noteTried(new URL(req.url).hostname.replace(/^www\./, '')); } catch (e) {} }
@@ -7603,7 +7653,7 @@ var spReset = (function (GAME) {
         var stay = t.hist.length > 0 && cameFrom.url;
         if (stay) { t.url = cameFrom.url; t.title = cameFrom.title; render(); }
         else { t.url = ''; renderMessage(t, 'Downloading a file', 'It shows up in Downloads (the Tools button in the toolbar, or ' + (keymap.downloads ? 'Alt+' + keyLabel(keymap.downloads) : 'Tools') + '). You can close this tab.'); }
-        download(finalUrl, fileName(finalUrl, r.headers.get('content-disposition'), type), cameFrom.url, r);
+        download(finalUrl, fileName(finalUrl, r.headers.get('content-disposition'), type), cameFrom.url, r, t.box);
         return;
       }
 
@@ -8943,7 +8993,7 @@ var spReset = (function (GAME) {
   function fetchAsset(t, url, my, from) {
     if (!isHttp(url)) return Promise.resolve(null);
     if (!t.assetCache.has(url)) {
-      t.assetCache.set(url, curlFetch(url, fileAsk(FONT_FILE.test(url) ? 'font' : 'image', t.url, url, { ref: from }))
+      t.assetCache.set(url, curlFetch(url, fileAsk(FONT_FILE.test(url) ? 'font' : 'image', t.url, url, { ref: from, box: t.box }))
         .then(function (r) { return r.ok ? r.blob() : null; })
         .then(function (b) { return b && my === t.navId ? blobUrl(t, b) : null; })
         .catch(function () { return null; }));
@@ -8981,7 +9031,7 @@ var spReset = (function (GAME) {
 
   async function loadCss(t, url, my, depth, from) {
     try {
-      var r = await curlFetch(url, fileAsk('style', t.url, url, { ref: from }));
+      var r = await curlFetch(url, fileAsk('style', t.url, url, { ref: from, box: t.box }));
       if (!r.ok) return '';
       return await rewriteCss(t, await r.text(), r.url || url, my, depth || 0);
     } catch (e) { return ''; }
@@ -9171,7 +9221,7 @@ var spReset = (function (GAME) {
         return;
       }
       if (!isHttp(href)) return;
-      if (a.hasAttribute('download')) { download(href, cleanName(a.getAttribute('download')), t.url); return; }
+      if (a.hasAttribute('download')) { download(href, cleanName(a.getAttribute('download')), t.url, null, t.box); return; }
       if (e.button === 1 || e.ctrlKey || e.metaKey) { newTab({ url: href, referrer: t.url }, t.mode, true); return; }   // open in a background tab
       var here = t.url.split('#')[0];
       if (href.split('#')[0] === here && href.indexOf('#') > -1) { scrollToHash(doc, '#' + href.split('#')[1]); return; }
@@ -9282,8 +9332,8 @@ var spReset = (function (GAME) {
   function safeJson(o) { return JSON.stringify(o).replace(UNSAFE_JSON, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); }); }
 
   // Cookies scripts on a page can see: this site's, without the HttpOnly ones.
-  function pageCookies(url) {
-    return cookiesFor(url, true).filter(function (c) { return !c.h; }).map(function (c) { return { n: c.n, v: c.v, p: c.p, d: c.sub ? c.d : '', e: c.e, s: c.s, ss: c.ss }; });
+  function pageCookies(url, box) {
+    return cookiesFor(url, true, box).filter(function (c) { return !c.h; }).map(function (c) { return { n: c.n, v: c.v, p: c.p, d: c.sub ? c.d : '', e: c.e, s: c.s, ss: c.ss }; });
   }
 
   // Reads a stylesheet and changes what it loads, so it works inside a page here. This function is also
@@ -9453,7 +9503,7 @@ var spReset = (function (GAME) {
     if (file && frags.from && x.pics.length) frags.from[base] = x.pics;
     if (!x.imports.length || depth > 4) return x.css;
     var parts = await Promise.all(x.imports.map(function (im) {
-      return pageCss(im[0], page, { ref: base }, frags, depth + 1).then(function (c) { return spCss(c, null, im[1]); }, function () { return ''; });
+      return pageCss(im[0], page, { ref: base, box: frags.box }, frags, depth + 1).then(function (c) { return spCss(c, null, im[1]); }, function () { return ''; });
     }));
     return x.css.replace(/\/\*sp-i(\d+)\*\//g, function (m, i) { return parts[i] || ''; });
   }
@@ -9578,12 +9628,12 @@ var spReset = (function (GAME) {
 
   // Fetches a page's JavaScript modules and everything they import, rewritten: up to 12 at a
   // time, each one's own imports starting as soon as it's here.
-  function crawlModules(roots, known, imports, page, policy) {
+  function crawlModules(roots, known, imports, page, policy, box) {
     var out = {}, seen = new Set(known || []), queue = [], count = 0, busy = 0, from = {};
     function want(u, by) { if (!seen.has(u)) { seen.add(u); from[u] = by; queue.push(u); } }
     async function get(u) {
       try {
-        var r = await curlFetch(u, fileAsk('module', page, u, { ref: from[u], policy: from[u] ? '' : policy }));
+        var r = await curlFetch(u, fileAsk('module', page, u, { ref: from[u], policy: from[u] ? '' : policy, box: box }));
         if (!r.ok) return;
         var deps = [], at = r.url || u;
         out[u] = await rewriteBig(await r.text(), { base: at, module: true, imports: imports, deps: deps });
@@ -9610,7 +9660,7 @@ var spReset = (function (GAME) {
   function newDoc(t, url, parent) {
     var origin = '';
     try { origin = new URL(url).origin; } catch (e) {}
-    return { id: ++docCount, token: Math.random().toString(36).slice(2) + Date.now().toString(36), url: url, origin: origin,
+    return { id: ++docCount, token: Math.random().toString(36).slice(2) + Date.now().toString(36), url: url, origin: origin, box: t.box || 0,
              sockets: new Map(), asks: new Map(), children: new Map(), turns: {}, parent: parent || null, depth: parent ? parent.depth + 1 : 0,
              refPolicy: '', cookieN: 0, alive: true, send: function () {} };
   }
@@ -9659,7 +9709,7 @@ var spReset = (function (GAME) {
     doc.querySelectorAll('meta[name="referrer" i]').forEach(function (m) { docInfo.refPolicy = cleanPolicy(m.getAttribute('content')) || docInfo.refPolicy; });
     // What an element says about its request: referrerpolicy="" and crossorigin="".
     function elAsk(el) {
-      var co = el.getAttribute('crossorigin'), o = { policy: cleanPolicy(el.getAttribute('referrerpolicy')) || docInfo.refPolicy };
+      var co = el.getAttribute('crossorigin'), o = { policy: cleanPolicy(el.getAttribute('referrerpolicy')) || docInfo.refPolicy, box: docInfo.box };
       if (co != null) { o.mode = 'cors'; if (/^use-credentials$/i.test(co)) o.credentials = 'include'; }
       return o;
     }
@@ -9799,7 +9849,7 @@ var spReset = (function (GAME) {
       if (!u || !isHttp(u) || written[u] !== undefined || writeN++ > 14) return;
       written[u] = null;
       writeJobs.push(add(function () {
-        return curlFetch(u, fileAsk('script', base, u)).then(function (r) { return r.ok ? codeIn(r).then(function (c) { return rewriteLater(c, { base: r.url || u }); }).then(function (c) { written[u] = pageScript(c); }) : null; });
+        return curlFetch(u, fileAsk('script', base, u, { box: docInfo.box })).then(function (r) { return r.ok ? codeIn(r).then(function (c) { return rewriteLater(c, { base: r.url || u }); }).then(function (c) { written[u] = pageScript(c); }) : null; });
       }));
     }
     var still = 0;                     // its code asks for things and stands still until they're here
@@ -9890,7 +9940,7 @@ var spReset = (function (GAME) {
     // on and off, wait for their load event), waiting at most 2.5 seconds for them. Any still missing
     // are loaded by the page's runtime.
     var cssJobs = [], frags = [], built = false;
-    frags.charset = docInfo.charset; frags.from = {};               // from: stylesheet -> its pictures
+    frags.charset = docInfo.charset; frags.box = docInfo.box; frags.from = {};               // from: stylesheet -> its pictures
     function sheetText(css) { return aside(css.replace(/<\/(style)/gi, '<\\/$1')); }
     function sheetLink(css) {
       return aside('data:text/css;charset=utf-8,' + css.replace(/%/g, '%25').replace(/#/g, '%23').replace(/\n/g, '%0A').replace(/\r/g, '%0D').replace(/\t/g, '%09').replace(/&/g, '&amp;').replace(/"/g, '&quot;'));
@@ -9922,7 +9972,7 @@ var spReset = (function (GAME) {
       put(x.css);
     });
 
-    var modsJob = crawlModules(roots, [], imports, base, docInfo.refPolicy);
+    var modsJob = crawlModules(roots, [], imports, base, docInfo.refPolicy, docInfo.box);
     await Promise.all([Promise.all(jobs), Promise.race([Promise.all(cssJobs), sleep(2500)]), modsJob]);
     var modules = await modsJob;
     await Promise.all(writeJobs);
@@ -9937,7 +9987,7 @@ var spReset = (function (GAME) {
     }
 
     await siteDataReady;
-    var sws = await swList(docInfo.origin);
+    var sws = await swList(keepOf(docInfo));
     built = true;
     var top = rootDoc(docInfo), par = docInfo.parent, by = par ? null : openerOf(t), around = [];
     for (var p = par; p; p = p.parent) around.push(p.lone ? 'null' : p.origin);        // location.ancestorOrigins
@@ -9954,8 +10004,8 @@ var spReset = (function (GAME) {
       modTags.push(s);
     });
     Object.keys(written).forEach(function (u) { if (written[u] === null) delete written[u]; });
-    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: baseTag ? rbase : '', baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base),
-                storage: (!docInfo.lone && siteStore[docInfo.origin]) || {}, session: (!docInfo.lone && t.session && t.session[docInfo.origin]) || {}, sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
+    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: baseTag ? rbase : '', baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base, docInfo.box),
+                storage: (!docInfo.lone && siteStore[keepOf(docInfo)]) || {}, session: (!docInfo.lone && t.session && t.session[docInfo.origin]) || {}, sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
                 charset: docInfo.charset && docInfo.charset !== 'utf-8' ? docInfo.charset : '', hist: [Math.max(0, t.pos), Math.max(1, t.hist.length)], st: docInfo.st || '', scroll: docInfo.at || null, navs: par ? null : nearIn(t, base),
                 frags: frags, pics: frags.from, written: written, shadow: trees.length > 1 ? 1 : 0, site: siteName(hostOf(base)), at: filesAtOnce(), ahead: atOnce.ahead,
                 name: (par ? docInfo.fname : t.winName) || '', opener: by ? { url: by.origin === docInfo.origin ? by.url : null } : null,
@@ -10069,7 +10119,7 @@ var spReset = (function (GAME) {
         var headers = d.headers;
         if (d.method && !/^(GET|HEAD)$/i.test(d.method)) headers = withHeaders({ Origin: originFor(from, d.url, rule) }, headers);
         // (given: its page as the site's service worker made it)
-        var gave = d.given, r = gave ? new Response(gave.body, { status: gave.status >= 200 && gave.status <= 599 ? gave.status : 200, headers: gave.headers }) : await curlFetch(d.url, { method: d.method || 'GET', body: d.body, headers: headers, ask: { kind: 'iframe', page: from, policy: rule, user: d.user, around: pagesAround(parent) } });
+        var gave = d.given, r = gave ? new Response(gave.body, { status: gave.status >= 200 && gave.status <= 599 ? gave.status : 200, headers: gave.headers }) : await curlFetch(d.url, { method: d.method || 'GET', body: d.body, headers: headers, ask: { kind: 'iframe', page: from, policy: rule, user: d.user, around: pagesAround(parent), box: t.box } });
         base = (gave ? gave.url : r.url) || d.url;
         policy = cleanPolicy(r.headers.get('referrer-policy'));
         var type = (r.headers.get('content-type') || '').toLowerCase();
@@ -10077,7 +10127,7 @@ var spReset = (function (GAME) {
         if (r.status === 204 || r.status === 205) { none(); return; }
         if (r.ok && HERE_APP === 'sp' && isDownload(r, type, base)) {
           none();
-          if (d.dl !== 0) download(base, fileName(base, r.headers.get('content-disposition'), type), from, r);
+          if (d.dl !== 0) download(base, fileName(base, r.headers.get('content-disposition'), type), from, r, t.box);
           return;
         }
         if (!type || type.indexOf('html') > -1 || type.indexOf('xml+xhtml') > -1) { said = textIn(await pageBytes(r), type, 'html', '', base); html = said.text; said.refresh = r.headers.get('refresh'); }
@@ -10122,6 +10172,7 @@ var spReset = (function (GAME) {
   async function openMade(from, doc, blob, name) {
     var type = (blob.type || '').split(';')[0], ext = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'image/svg+xml': '.svg', 'text/csv': '.csv', 'text/plain': '.txt' }[type] || '';
     var text = isTextType(type, '') && blob.size < 3000000 ? await blob.text() : undefined, t = newTab('', 'curl'), my = ++t.navId;
+    if (t !== from) t.box = from.box || 0;
     if (type === 'text/html') await renderScripted(t, await blob.text(), doc.url, my, '', '');
     else await renderFile(t, blob, type, (cleanName(name) || 'File') + ext, text);
     if (my === t.navId) setLoading(t, '');
@@ -10247,19 +10298,19 @@ var spReset = (function (GAME) {
         redirect: /^(manual|error)$/.test(d.redirect || '') ? d.redirect : '', cache: /^(no-store|reload|no-cache|force-cache|only-if-cached)$/.test(d.cache || '') ? d.cache : '', stop: ctrl.signal, tab: t, ask: { kind: kind, page: page.href, around: pagesAround(doc.parent), ref: d.ref && (d.asset || pageAt(doc, d.ref).href === d.ref) ? d.ref : '', mode: mode, policy: policy } });
       if (DEBUG) (window.__spFF = window.__spFF || []).push([Date.now() - (t.navAt || 0), Date.now() - ff0, r.status, d.asset ? 'a' : 'f', String(d.url).slice(0, 110)]);
       if (!doc.alive || ctrl.signal.aborted) { if (r.body) try { r.body.cancel(); } catch (e) {} return; }
-      if (d.redirect === 'manual' && /^30[12378]$/.test(String(r.status))) { reply(doc, d.id, { opaque: 'opaqueredirect', status: 0, url: d.url, headers: [], cookies: pageCookies(doc.url), cn: doc.cookieN }); return; }
+      if (d.redirect === 'manual' && /^30[12378]$/.test(String(r.status))) { reply(doc, d.id, { opaque: 'opaqueredirect', status: 0, url: d.url, headers: [], cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }); return; }
       var hs = [];
       r.headers.forEach(function (v, k) { if (!/^set-cookie2?$/i.test(k)) hs.push([k, v]); });
       if (checked && !corsOk(r, page, credentials)) { reply(doc, d.id, { error: 'Failed to fetch' }); return; }
       // mode: 'no-cors' to another site: the page learns that it was sent, and nothing else.
-      if (!readable) { if (r.body) try { r.body.cancel(); } catch (e) {} reply(doc, d.id, { opaque: true, status: 0, url: '', headers: [], cookies: pageCookies(doc.url), cn: doc.cookieN }); return; }
+      if (!readable) { if (r.body) try { r.body.cancel(); } catch (e) {} reply(doc, d.id, { opaque: true, status: 0, url: '', headers: [], cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }); return; }
       var head = { status: r.status, statusText: r.statusText, url: r.url || d.url, redirected: !!r.redirected, headers: hs };
       // A script the page adds: it gets it ready to run.
       if (d.rw && d.asset && r.status < 400 && r.body) {
         var code = await rewriteLater(textIn(await r.arrayBuffer(), r.headers.get('content-type'), 'js', d.said || doc.charset || 'utf-8').text, { base: r.url || d.url });
         if (DEBUG) console.log('[simple-proxy]', d.method, d.url.slice(0, 200), r.status, code.length + ' characters of script');
         if (doc.alive && bootKind === 'url' && STANDS.test(code)) doc.send({ sp: doc.token, op: 'still' });
-        if (doc.alive) reply(doc, d.id, Object.assign({ code: code, cookies: pageCookies(doc.url), cn: doc.cookieN }, head));
+        if (doc.alive) reply(doc, d.id, Object.assign({ code: code, cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }, head));
         return;
       }
       // Big downloads (game data, videos) are handed to the page as they arrive, so
@@ -10273,7 +10324,7 @@ var spReset = (function (GAME) {
         var flush = function () {
           clearTimeout(timer); timer = 0;
           if (!doc.alive || ctrl.signal.aborted) return;
-          if (!streaming) reply(doc, d.id, Object.assign({ stream: true, cookies: pageCookies(doc.url), cn: doc.cookieN }, head));
+          if (!streaming) reply(doc, d.id, Object.assign({ stream: true, cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }, head));
           streaming = true; flushedAt = Date.now();
           if (!parts.length) return;
           var chunk = joinBytes(parts, size);
@@ -10306,7 +10357,7 @@ var spReset = (function (GAME) {
       // back (Brave does this): the search moves on to the next engine.
       if (!d.asset && !doc.parent && t.lastSearch && Date.now() - t.lastSearch.at < 60000 && hostOf(d.url) === t.lastSearch.host &&
           buf.byteLength < 400000 && looksBlocked(new TextDecoder().decode(buf), r.url || d.url) && nextSearch(t, t.lastSearch.search)) return;
-      reply(doc, d.id, Object.assign({ body: buf, cookies: pageCookies(doc.url), cn: doc.cookieN }, head), [buf]);
+      reply(doc, d.id, Object.assign({ body: buf, cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }, head), [buf]);
     } catch (err) {
       if (ctrl.signal.aborted) return;
       if (DEBUG) console.log('[simple-proxy] FAILED', d.method, d.url.slice(0, 200), err && err.message);
@@ -10341,7 +10392,7 @@ var spReset = (function (GAME) {
       await startCurl();
       var proxy = await vpnProxy(), u = new URL(d.url), site = siteName(u.hostname), srv = null;
       var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
-      var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url)); if (ck) headers.Cookie = ck;
+      var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box); if (ck) headers.Cookie = ck;
       var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
       // true: it opened (and has closed by now). false: it never opened.
       // sure: said to be open only when it still is a moment later, or says something (a relay can take one that the site then refuses).
@@ -10350,7 +10401,7 @@ var spReset = (function (GAME) {
         if (s.u === 'main') { if (q.odd) await relayForPort(d.url); await ensureRelay(e); }
         if (gone || !doc.alive) return true;
         return new Promise(function (ok) {
-          var to = relayTo(s.u === 'main' ? '' : s.u), open = false, shut = false, t0 = Date.now(), ws = cur = engineSocket(e, to, d.url, want, headers, proxy);
+          var to = relayTo(s.u === 'main' ? '' : s.u), open = false, shut = false, t0 = Date.now(), ws = cur = (wsFrom(d.url, doc.box), engineSocket)(e, to, d.url, want, headers, proxy);
           if (DEBUG) console.log('[simple-proxy] websocket', d.url.slice(0, 200), 'via', hostOf(to.url), TRANSPORTS[e]);
           var opened = function () { if (open || shut) return; open = true; logNet('WebSocket', d.url, 'open', e, s, proxy, t0); if (DEBUG) console.log('[simple-proxy] websocket open', d.url.slice(0, 120)); send({ type: 'open', protocol: ws.protocol }); };
           ws.onopen = function () { if (sure) setTimeout(opened, 600); else opened(); };
@@ -10398,7 +10449,7 @@ var spReset = (function (GAME) {
     if (o && o.doc.alive) { m.sp = o.doc.token; m.op = 'win'; m.wid = o.wid; o.doc.send(m); }
   }
   function openFrom(t, doc, d) {
-    var nt = newTab(isHttp(d.url) ? { url: String(d.url), referrer: doc.url, policy: cleanPolicy(d.policy) || doc.refPolicy, user: !!d.user } : { blank: hostOf(doc.url) }, 'curl');
+    var nt = newTab(isHttp(d.url) ? { url: String(d.url), referrer: doc.url, policy: cleanPolicy(d.policy) || doc.refPolicy, user: !!d.user, box: t.box || 0 } : { blank: hostOf(doc.url), box: t.box || 0 }, 'curl');
     if (nt === t) { if (d.wid) doc.send({ sp: doc.token, op: 'win', wid: d.wid, do: 'closed' }); return; }        // no more tabs allowed
     nt.byPage = true;
     if (!d.wid) return;
@@ -10432,18 +10483,18 @@ var spReset = (function (GAME) {
   function storeFrom(t, doc, d) {
     if (!doc.origin || doc.origin === 'null') return;
     if (doc.lone) return;
-    var ses = d.kind === 'session', bags = ses ? t.session || (t.session = {}) : siteStore, bag = bags[doc.origin];
-    if (!bag || d.clear) bag = bags[doc.origin] = {};
+    var ses = d.kind === 'session', bags = ses ? t.session || (t.session = {}) : siteStore, at = ses ? doc.origin : keepOf(doc), bag = bags[at];
+    if (!bag || d.clear) bag = bags[at] = {};
     var set = d.set || {};
     Object.keys(set).forEach(function (k) { if (set[k] === null) delete bag[k]; else bag[k] = String(set[k]); });
     (ses ? [t] : tabs).forEach(function (x) {
       (function each(o) {
         if (!o || !o.alive) return;
-        if (o !== doc && o.origin === doc.origin) o.send({ sp: o.token, op: 'store', kind: d.kind, set: set, was: d.was, clear: !!d.clear, one: d.one, url: String(d.url || '') });
+        if (o !== doc && o.origin === doc.origin && o.box === doc.box) o.send({ sp: o.token, op: 'store', kind: d.kind, set: set, was: d.was, clear: !!d.clear, one: d.one, url: String(d.url || '') });
         o.children.forEach(each);
       })(x.doc);
     });
-    if (!ses) saveLocalSoon(doc.origin);
+    if (!ses) saveLocalSoon(at);
   }
 
   // A request from a page (doc.parent is null) or from a frame inside one.
@@ -10451,7 +10502,7 @@ var spReset = (function (GAME) {
   function cookieFrom(doc, d) {
     if (+d.n && +d.n <= doc.cookieN) return;
     doc.cookieN = +d.n || 0;
-    try { if (new URL(d.url).origin === doc.origin && !doc.lone) setCookie(d.url, String(d.str), true); } catch (err) {}
+    try { if (new URL(d.url).origin === doc.origin && !doc.lone) setCookie(d.url, String(d.str), true, undefined, doc.box); } catch (err) {}
   }
   function handleDoc(t, doc, d, ports) {
     if (!d || typeof d !== 'object' || d.sp !== doc.token || !doc.alive) return;
@@ -10469,7 +10520,7 @@ var spReset = (function (GAME) {
       case 'stop': var going = doc.asks.get(d.ask); if (going) going.abort(); break;
       case 'modules':
         // With the page's import map, so modules loaded later find "react" and the like (GitHub).
-        crawlModules([d.url], d.known, cleanImports(d.imports), doc.url, doc.refPolicy).then(function (m) { Object.keys(m).forEach(function (u) { m[u] = keptText(m[u]); }); reply(doc, d.id, { modules: m }); });
+        crawlModules([d.url], d.known, cleanImports(d.imports), doc.url, doc.refPolicy, doc.box).then(function (m) { Object.keys(m).forEach(function (u) { m[u] = keptText(m[u]); }); reply(doc, d.id, { modules: m }); });
         break;
       case 'subtle':        // crypto.subtle for pages, which can't use it themselves
         Promise.resolve().then(function () {
@@ -10496,7 +10547,7 @@ var spReset = (function (GAME) {
       case 'coi': needCoi(t, !!d.sure); break;
       case 'save':
         if (d.blob instanceof Blob) saveFile(d.blob, cleanName(d.name) || fileName('', '', d.blob.type), '');
-        else if (isHttp(d.url)) download(String(d.url), cleanName(d.name), doc.url);
+        else if (isHttp(d.url)) download(String(d.url), cleanName(d.name), doc.url, null, doc.box);
         break;
       case 'tool': { var tw = toolWaits[d.tid]; if (tw && tw.t === t && (tw.doc ? tw.doc === doc : isTop)) tw.end(d); break; }
       case 'menu': docMenu(t, doc, d); break;
@@ -10508,6 +10559,7 @@ var spReset = (function (GAME) {
       case 'nav': {
         var to = { url: String(d.url), method: d.method, body: d.body, headers: d.headers, referrer: doc.url, policy: cleanPolicy(d.policy) || doc.refPolicy, user: !!d.user };
         if (d.reload && isTop && t.hist[t.pos]) { t.hist[t.pos].referrer = doc.url; t.hist[t.pos].policy = doc.refPolicy; reload(t); break; }   // (a reload by the page itself comes from the page)
+        to.box = t.box || 0;
         if (d.target === '_blank') { var bt = newTab(to, 'curl', !!d.behind); if (bt !== t) { bt.byPage = true; if (d.opener) openedFrom(bt); } break; }
         // A name: a frame of the page, a window called that, or (as in any browser) a new one.
         var called = d.target && d.target[0] !== '_' ? String(d.target) : '', aim = called && frameNamed(rootDoc(doc), called);
@@ -10565,31 +10617,31 @@ var spReset = (function (GAME) {
       case 'idb-load':
         if (!doc.origin || doc.lone) { reply(doc, d.id, { db: null }); break; }
         (doc.idb || (doc.idb = new Set())).add(String(d.name));
-        idbLoad(doc.origin, String(d.name)).catch(function () { return null; }).then(function (x) { reply(doc, d.id, { db: x }); });
+        idbLoad(keepOf(doc), String(d.name)).catch(function () { return null; }).then(function (x) { reply(doc, d.id, { db: x }); });
         break;
       case 'idb-list':
         if (!doc.origin || doc.lone) { reply(doc, d.id, { list: [] }); break; }
-        idbSite(doc.origin).then(function (x) { reply(doc, d.id, { list: Object.keys(x.dbs).filter(function (n) { return x.dbs[n].version; }).map(function (n) { return { name: n, version: x.dbs[n].version }; }) }); });
+        idbSite(keepOf(doc)).then(function (x) { reply(doc, d.id, { list: Object.keys(x.dbs).filter(function (n) { return x.dbs[n].version; }).map(function (n) { return { name: n, version: x.dbs[n].version }; }) }); });
         break;
       case 'idb-get':
         if (!doc.origin || doc.lone) { reply(doc, d.id, {}); break; }
-        idbValue(doc.origin, String(d.name), String(d.store), d.key).then(function (v) { reply(doc, d.id, { v: v }); }, function () { reply(doc, d.id, { error: 'not here' }); });
+        idbValue(keepOf(doc), String(d.name), String(d.store), d.key).then(function (v) { reply(doc, d.id, { v: v }); }, function () { reply(doc, d.id, { error: 'not here' }); });
         break;
       case 'cs':
         if (!doc.origin || doc.lone) { reply(doc, d.id, { fault: ['SecurityError', 'An attempt was made to break through the security policy of the user agent.'] }); break; }
-        csAsk(doc.origin, d).then(function (x) { reply(doc, d.id, x); }, function (e) { reply(doc, d.id, { fault: ['UnknownError', String(e && e.message || e)] }); });
+        csAsk(keepOf(doc), d).then(function (x) { reply(doc, d.id, x); }, function (e) { reply(doc, d.id, { fault: ['UnknownError', String(e && e.message || e)] }); });
         break;
       case 'sw-code':
-        swSite(doc.origin).then(function (l) { var r = l.filter(function (x) { return x.scope === d.scope && x.url === d.url; })[0]; reply(doc, d.id, r ? { code: r.code, files: r.files } : {}); });
+        swSite(keepOf(doc)).then(function (l) { var r = l.filter(function (x) { return x.scope === d.scope && x.url === d.url; })[0]; reply(doc, d.id, r ? { code: r.code, files: r.files } : {}); });
         break;
-      case 'sw-keep': if (doc.origin && !doc.lone && String(d.scope).indexOf(doc.origin + '/') === 0) swKeep(doc.origin, String(d.scope), d.reg || null); break;
+      case 'sw-keep': if (doc.origin && !doc.lone && String(d.scope).indexOf(doc.origin + '/') === 0) swKeep(keepOf(doc), String(d.scope), d.reg || null); break;
       case 'bc-join': (doc.bc || (doc.bc = new Set())).add(String(d.name)); break;
       case 'bc-leave': if (doc.bc) doc.bc.delete(String(d.name)); break;
       case 'bc': {
         // To this site's other pages and frames, in every tab, that listen on that name.
         var bcName = String(d.name), each = function (x) {
           if (!x || !x.alive) return;
-          if (x !== doc && x.origin === doc.origin && x.bc && x.bc.has(bcName)) { try { x.send({ sp: x.token, op: 'bc', name: bcName, data: d.data }); } catch (err) {} }
+          if (x !== doc && x.origin === doc.origin && x.box === doc.box && x.bc && x.bc.has(bcName)) { try { x.send({ sp: x.token, op: 'bc', name: bcName, data: d.data }); } catch (err) {} }
           x.children.forEach(each);
         };
         tabs.forEach(function (tt) { each(tt.doc); });
@@ -10598,13 +10650,13 @@ var spReset = (function (GAME) {
       case 'idb': if (doc.origin && !doc.lone && d.c && typeof d.c === 'object') {
         var idbName = String(d.name), news = d.c;
         // Kept, then told to the site's other pages that have it open (of the big values only that they're new).
-        idbChange(doc.origin, idbName, news).then(function () {
+        idbChange(keepOf(doc), idbName, news).then(function () {
           var light = Object.assign({}, news, { stores: {}, bufs: [] });
           Object.keys(news.stores || {}).forEach(function (s) { light.stores[s] = Object.assign({}, news.stores[s], { put: news.stores[s].put.map(function (r) { return r.length > 2 ? [r[0], null, r[2]] : r; }) }); });
           tabs.forEach(function (x) {
             (function each(o) {
               if (!o || !o.alive) return;
-              if (o !== doc && o.origin === doc.origin && !o.lone && o.idb && o.idb.has(idbName)) o.send({ sp: o.token, op: 'idb-news', name: idbName, c: light });
+              if (o !== doc && o.origin === doc.origin && o.box === doc.box && !o.lone && o.idb && o.idb.has(idbName)) o.send({ sp: o.token, op: 'idb-news', name: idbName, c: light });
               o.children.forEach(each);
             })(x.doc);
           });
@@ -16541,6 +16593,7 @@ var spReset = (function (GAME) {
     ['back', 'ArrowLeft', 'Back'],
     ['forward', 'ArrowRight', 'Forward'],
     ['newTab', 't', 'New tab'],
+    ['tempTab', 'q', 'New temporary tab (forgets its logins when you close it)'],
     ['closeTab', 'w', 'Close tab'],
     ['split', 'h', 'Split view: two sites side by side'],
     ['reader', 'e', 'Reader: just the text of the article'],
@@ -17784,7 +17837,8 @@ var spReset = (function (GAME) {
   }
   // A PDF in the browser's own viewer, in a new tab.
   function openPdf(blob, name, url) {
-    var t = newTab('', 'curl');
+    var was = active(), t = newTab('', 'curl');
+    if (t !== was) t.box = was && was.box || 0;
     t.url = /^blob:/.test(url) ? '' : url; t.title = name;
     if (t.url) pushHistory(t, { url: t.url });
     browserPdf(t, blob); printFrame(t); render();
@@ -18076,7 +18130,7 @@ var spReset = (function (GAME) {
       else if ((t.doc && t.doc.alive) || pageKind(t) === 'curl') a = await runInPage(t, spReaderFor, { live: true, base: url });
       if (!t.pdf && (!a || a.words < 60)) {
         if (!a) toast('Getting the text…', true);
-        var b = await readerCopy(url);
+        var b = await readerCopy(url, t.box);
         if (b && (!a || b.words > a.words)) a = b;
       }
     } catch (e) { if (!a) { toast("Couldn't get this page's text: " + (e && e.message || e), true); return; } }
@@ -18085,9 +18139,9 @@ var spReset = (function (GAME) {
     drawReader(t, a);
     if (speakToo) startTalk(t);
   }
-  async function readerCopy(url) {
+  async function readerCopy(url, box) {
     if (siteWhy(url)) return null;
-    var r = await curlFetch(url, { ask: { kind: 'document', page: '' } });
+    var r = await curlFetch(url, { ask: { kind: 'document', page: '', box: box } });
     if (!r.ok || !/html/i.test(r.headers.get('content-type') || 'html')) return null;
     var d = new DOMParser().parseFromString(await r.text(), 'text/html');
     d.querySelectorAll('noscript').forEach(function (n) { n.remove(); });
@@ -18190,7 +18244,7 @@ var spReset = (function (GAME) {
       list.forEach(function (en) {
         if (!en.isIntersecting) return;
         var im = en.target; R.io.unobserve(im);
-        curlFetch(im.dataset.u, fileAsk('image', R.url, im.dataset.u)).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (bl) {
+        curlFetch(im.dataset.u, fileAsk('image', R.url, im.dataset.u, { box: t.box })).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (bl) {
           if (!t.reader || t.reader !== R) return;
           var u = URL.createObjectURL(bl); R.blobs.push(u); im.src = u;
         }).catch(function () { var fg = im.closest('figure'); if (fg) fg.remove(); });
@@ -18383,7 +18437,7 @@ var spReset = (function (GAME) {
     if (isHttp(link)) part([
       ['Open in a new tab', '', false, function () { opens(link, true); }],
       ['Open next to this page', '', false, function () { beside(link); }],
-      ['Save the link as a file', '', false, function () { download(link, '', from.url); }],
+      ['Save the link as a file', '', false, function () { download(link, '', from.url, null, t.box); }],
       ['Copy the link\u2019s address', '', false, inPage(function () { copyText(link); })],
       [isBookmarked(link) ? 'Remove its bookmark' : 'Bookmark the link', '', false, function () {
         if (isBookmarked(link)) bookmarks = bookmarks.filter(function (b) { return b.url !== link; });
@@ -18394,7 +18448,7 @@ var spReset = (function (GAME) {
       var a = link.replace(/^\w+:/, '').split('?')[0]; try { a = decodeURIComponent(a); } catch (e) {} copyText(a);
     })]]);
     if (pic) {
-      var get = isHttp(pic) ? function () { return pictureAt(pic, from.url); } : function () { return from.ask('picture'); };
+      var get = isHttp(pic) ? function () { return pictureAt(pic, from.url, t.box); } : function () { return from.ask('picture'); };
       var no = function () { toast("Couldn't get this picture."); };
       part([
         isHttp(pic) && ['Open the picture in a new tab', '', false, function () { opens(pic, true); }],
@@ -18412,7 +18466,7 @@ var spReset = (function (GAME) {
         ['Show the buttons', '', false, inPage(function () { from.say('controls'); }), { tick: !!m.controls }]]);
       if (isHttp(mu)) part([
         ['Open the ' + what + ' in a new tab', '', false, function () { opens(mu, true); }],
-        ['Save the ' + what, '', false, function () { download(mu, '', from.url); }],
+        ['Save the ' + what, '', false, function () { download(mu, '', from.url, null, t.box); }],
         ['Copy the ' + what + '\u2019s address', '', false, inPage(function () { copyText(mu); })]]);
     }
     if (edit) part([
@@ -18472,8 +18526,8 @@ var spReset = (function (GAME) {
     if (!navigator.clipboard || !navigator.clipboard.readText) { no(); return; }
     navigator.clipboard.readText().then(function (s) { pageFocus(from.t); from.say('paste', { text: s }); }, no);
   }
-  async function pictureAt(u, page) {
-    var r = await curlFetch(u, fileAsk('image', page || new URL(u).origin + '/', u)), type = r.headers.get('content-type') || '';
+  async function pictureAt(u, page, box) {
+    var r = await curlFetch(u, fileAsk('image', page || new URL(u).origin + '/', u, { box: box })), type = r.headers.get('content-type') || '';
     if (!r.ok) throw new Error('status ' + r.status);
     var b = await r.blob();
     return /svg/i.test(type) || (!/^image\//.test(b.type) && /\.svg([?#]|$)/i.test(u)) ? new Blob([b], { type: 'image/svg+xml' }) : b;
@@ -19080,13 +19134,13 @@ var spReset = (function (GAME) {
     return d;
   }
   // Fetches a file through the relay. from: the page it's on. res: the answer, if it's here already.
-  async function download(url, name, from, res) {
+  async function download(url, name, from, res, box) {
     var why = siteWhy(url); if (why) { toast(why); return; }
-    var d = addDl({ name: cleanName(name) || fileName(url), url: url, size: 0, total: 0, got: 0, at: Date.now(), state: 'going' }), rd = null;
+    var d = addDl({ name: cleanName(name) || fileName(url), url: url, size: 0, total: 0, got: 0, at: Date.now(), state: 'going', box: box }), rd = null;
     d.stop = function () { d.state = 'stopped'; d.why = 'Stopped'; if (rd) try { rd.cancel(); } catch (e) {} keepDls(); drawDls(); };
     toast('Downloading ' + d.name + '\u2026', true);
     try {
-      var r = res || await curlFetch(url, { ask: { kind: 'document', page: from || '', user: true } });
+      var r = res || await curlFetch(url, { ask: { kind: 'document', page: from || '', user: true, box: box } });
       if (d.state !== 'going') return;
       if (!r.ok) throw new Error('The site answered ' + r.status);
       var type = r.headers.get('content-type') || '', parts = [], drawn = 0;
@@ -19154,7 +19208,7 @@ var spReset = (function (GAME) {
         li.appendChild(d.bar);
       } else {
         if (d.blob) act('Save again', function () { giveFile(d.blob, d.name); });
-        else if (isHttp(d.url)) act(d.state === 'done' ? 'Download again' : 'Try again', function () { dls.splice(dls.indexOf(d), 1); download(d.url, d.name); });
+        else if (isHttp(d.url)) act(d.state === 'done' ? 'Download again' : 'Try again', function () { dls.splice(dls.indexOf(d), 1); download(d.url, d.name, '', null, d.box); });
         act('', function () { dls.splice(dls.indexOf(d), 1); keepDls(); drawDls(); });
         acts.lastChild.innerHTML = ICON.x; acts.lastChild.title = 'Remove from the list'; acts.lastChild.setAttribute('aria-label', 'Remove from the list');
       }
@@ -19587,6 +19641,7 @@ var spReset = (function (GAME) {
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
     { n: 6, day: '2026-12-26', line: 'New: the VPN button says if your VPN really works.', what: [
+      ['Temporary tabs', 'Alt+Q, or right-click the + button. The tab starts signed out of everything, and its logins and site data are gone when you close it.'],
       ['VPN test', "Turn on your own VPN and it's tested right away: working, with the address sites see, or not working. A password with any symbols in it works too."],
       ['Cookies', "Sites' own rules for when a cookie is sent are followed, like in other browsers."]] },
     { n: 5, day: '2026-12-25', line: 'New: a Christmas look, search in Settings, and this list of what changed.', what: [
@@ -19654,6 +19709,7 @@ var spReset = (function (GAME) {
     back: function () { leaveOverlays(); back(); },
     forward: function () { leaveOverlays(); forward(); },
     newTab: function () { leaveOverlays(); newTab(); },
+    tempTab: function () { leaveOverlays(); tempTab(); },
     closeTab: function () {
       var t = active();
       // A pinned tab closes only on the second press.
@@ -20061,6 +20117,11 @@ var spReset = (function (GAME) {
   });
   window.addEventListener('resize', hideSuggest);
   $('newTab').addEventListener('click', function () { newTab(); });
+  $('newTab').addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    var r = this.getBoundingClientRect();
+    popMenu([['New tab', 'Alt+T', false, function () { newTab(); }], ['New temporary tab', 'Alt+Q', false, tempTab]], e.clientX || r.left, e.clientY || r.bottom);
+  });
   $('homeBtn').addEventListener('click', function () { showHome(); });
 
   /* ------------------------------------------- a game while pages load */
@@ -21049,7 +21110,7 @@ var spReset = (function (GAME) {
     var want = noFull && mode === 'server' ? 'curl' : noPriv && mode === 'curl' ? 'server' : '';
     if (want) {
       mode = want; store(KEY.mode, mode);
-      tabs.forEach(function (t) { if (!t.frame) t.mode = mode; });
+      tabs.forEach(function (t) { if (!t.frame && !t.box) t.mode = mode; });
       syncModeRadios();
       if (!start) { updateStatus(); updateBar(); }
     }

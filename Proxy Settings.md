@@ -108,6 +108,8 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Saved copies of files** | On | Keeps pictures and styles, so the same site opens faster next time. |
 | **Forget all** | Button | Signs you out of every site and removes their data. |
 
+For just one visit, open a temporary tab: Alt+Q, or right-click the + button. It starts signed out, and its logins and site data are gone when you close it. History still lists the pages.
+
 [Back to the top](#proxy-settings)
 
 ## 3. Files and backup
@@ -143,6 +145,7 @@ To change a key, click it and press the new one. Reset to default puts them all 
 | **Forward** | Alt+→ | **Dark websites** | Alt+D | **Screenshot of the page** | Alt+Z |
 | **New tab** | Alt+T | **Translate** | Alt+G | **Text from a picture** | Alt+X |
 | **Close tab** | Alt+W | **Find in page** | Alt+K | **Downloads** | Alt+J |
+| **New temporary tab** | Alt+Q |  |  |  |  |
 | **Reopen closed tab** | Alt+U | **Zoom in** | Alt+= | **Does it work? list** | Alt+Y |
 | **Tab 1 to 9** | Alt+1 to 9 | **Zoom out** | Alt+- | **Owner games** | Alt+A |
 | **Split view** | Alt+H | **Normal size** | Alt+0 | **VPN** | Alt+V |
