@@ -7271,6 +7271,8 @@ var spReset = (function (GAME) {
   var KNOWN_BROKEN = [
     [/^(accounts\.google\.com|appleid\.apple\.com|idmsa\.apple\.com)$/,
       "Signing in here won't work.", 'This sign-in page refuses browsers that go through a proxy. Sign in on the real site instead.'],
+    [/^dashboard\.webshare\.io$/,
+      "Signing in here won't work.", 'Webshare checks for robots when you press Sign In, and that check only passes on the real site. Sign in there instead.'],
     [/(^|\.)(netflix\.com|disneyplus\.com|hulu\.com|max\.com|hbomax\.com|primevideo\.com|peacocktv\.com|paramountplus\.com|crunchyroll\.com|tv\.apple\.com)$/,
       "Videos on this site won't play here.", "They're copy-protected (DRM), which only plays in the real browser. The rest of the site may work."],
     [/^open\.spotify\.com$/, "Music won't play here.", "Spotify's music is copy-protected (DRM), which only plays in the real browser."],

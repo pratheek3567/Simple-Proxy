@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;a8f834b30cd9&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T18:37Z&quot;});
+})('', {&quot;id&quot;:&quot;302e0f6c98c5&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T19:34Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -5017,7 +5017,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;a8f834b30cd9&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T18:37Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;302e0f6c98c5&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T19:34Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -10794,6 +10794,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var KNOWN_BROKEN = [
     [/^(accounts\.google\.com|appleid\.apple\.com|idmsa\.apple\.com)$/,
       &quot;Signing in here won't work.&quot;, 'This sign-in page refuses browsers that go through a proxy. Sign in on the real site instead.'],
+    [/^dashboard\.webshare\.io$/,
+      &quot;Signing in here won't work.&quot;, 'Webshare checks for robots when you press Sign In, and that check only passes on the real site. Sign in there instead.'],
     [/(^|\.)(netflix\.com|disneyplus\.com|hulu\.com|max\.com|hbomax\.com|primevideo\.com|peacocktv\.com|paramountplus\.com|crunchyroll\.com|tv\.apple\.com)$/,
       &quot;Videos on this site won't play here.&quot;, &quot;They're copy-protected (DRM), which only plays in the real browser. The rest of the site may work.&quot;],
     [/^open\.spotify\.com$/, &quot;Music won't play here.&quot;, &quot;Spotify's music is copy-protected (DRM), which only plays in the real browser.&quot;],
