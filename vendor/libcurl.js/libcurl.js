@@ -1105,6 +1105,8 @@ class CurlSession {
     let finish_callback = (error) => {
       if (error === 0) {
         this.connected = true;
+        //Patched: what the site answered (the subprotocol it picked, its cookies).
+        try { this.answer = JSON.parse(c_func_str(_http_get_info, [this.http_handle])).headers || []; } catch { this.answer = []; }
         this.recv_loop = add_poll(() => {
           //Patched: all the messages that have arrived, not one each time.
           for (let i = 0; i < 200 && this.connected; i++) {
@@ -1327,7 +1329,12 @@ class FakeWebSocket extends EventTarget {
     return 0;
   }
   get protocol() {
-    return this.protocols[0] || "";
+    //Patched: the one the site picked, not the first one asked for.
+    let picked = this.answer.find((x) => /^sec-websocket-protocol$/i.test(x[0]));
+    return picked ? picked[1] : "";
+  }
+  get answer() {
+    return (this.socket && this.socket.answer) || [];
   }
   get extensions() {
     return "";
@@ -1338,7 +1345,8 @@ class FakeWebSocket extends EventTarget {
 
     this.hostname = hostname;
     this.port = port;
-    this.url = `https://${hostname}:${port}`;
+    //Patched: without encryption too (options.plain).
+    this.url = `${options.plain ? "http" : "https"}://${hostname}:${port}`;
     this.options = options;
 
     this.onopen = () => {};
@@ -1367,13 +1375,14 @@ class FakeWebSocket extends EventTarget {
       if (error === 0) {
         this.connected = true;
         this.recv_loop = add_poll(() => {
-          let data = this.recv();
-          if (data != null) this.onmessage(data);
+          //Patched: everything that has arrived, not one piece each time.
+          for (let i = 0; i < 200 && this.connected && this.recv(); i++);
         });
         this.onopen();
       }
       else {
-        this.cleanup(error);
+        //Patched: after curl is done with it, not in the middle of its own call.
+        setTimeout(() => this.cleanup(error), 0);
       }
     }
 
@@ -1397,6 +1406,9 @@ class FakeWebSocket extends EventTarget {
       let data_heap = Module.HEAPU8.subarray(data_ptr, data_ptr + data_size);
       let data = new Uint8Array(data_heap);
       this.onmessage(data)
+      _free(data_ptr);
+      _free(result_ptr);
+      return true;
     }
     
     else if (result_code === 0 && result_closed) {
@@ -1415,8 +1427,11 @@ class FakeWebSocket extends EventTarget {
     if (!this.connected) return;
     let data_ptr = allocate_array(data_array);
     let data_len = data_array.length;
-    _send_to_socket(this.http_handle, data_ptr, data_len);
+    //Patched: says how it went (81: not now, send the same again).
+    let sent = _send_to_socket(this.http_handle, data_ptr, data_len);
     _free(data_ptr);
+    wake_polls();
+    return sent;
   }
 
   cleanup(error=false) {

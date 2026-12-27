@@ -3025,6 +3025,8 @@ class CurlSession {
     let finish_callback = (error) => {
       if (error === 0) {
         this.connected = true;
+        //Patched: what the site answered (the subprotocol it picked, its cookies).
+        try { this.answer = JSON.parse(c_func_str(_http_get_info, [this.http_handle])).headers || []; } catch { this.answer = []; }
         this.recv_loop = add_poll(() => {
           //Patched: all the messages that have arrived, not one each time.
           for (let i = 0; i < 200 && this.connected; i++) {
@@ -3247,7 +3249,12 @@ class FakeWebSocket extends EventTarget {
     return 0;
   }
   get protocol() {
-    return this.protocols[0] || "";
+    //Patched: the one the site picked, not the first one asked for.
+    let picked = this.answer.find((x) => /^sec-websocket-protocol$/i.test(x[0]));
+    return picked ? picked[1] : "";
+  }
+  get answer() {
+    return (this.socket && this.socket.answer) || [];
   }
   get extensions() {
     return "";
@@ -3258,7 +3265,8 @@ class FakeWebSocket extends EventTarget {
 
     this.hostname = hostname;
     this.port = port;
-    this.url = `https://${hostname}:${port}`;
+    //Patched: without encryption too (options.plain).
+    this.url = `${options.plain ? "http" : "https"}://${hostname}:${port}`;
     this.options = options;
 
     this.onopen = () => {};
@@ -3287,13 +3295,14 @@ class FakeWebSocket extends EventTarget {
       if (error === 0) {
         this.connected = true;
         this.recv_loop = add_poll(() => {
-          let data = this.recv();
-          if (data != null) this.onmessage(data);
+          //Patched: everything that has arrived, not one piece each time.
+          for (let i = 0; i < 200 && this.connected && this.recv(); i++);
         });
         this.onopen();
       }
       else {
-        this.cleanup(error);
+        //Patched: after curl is done with it, not in the middle of its own call.
+        setTimeout(() => this.cleanup(error), 0);
       }
     }
 
@@ -3317,6 +3326,9 @@ class FakeWebSocket extends EventTarget {
       let data_heap = Module.HEAPU8.subarray(data_ptr, data_ptr + data_size);
       let data = new Uint8Array(data_heap);
       this.onmessage(data)
+      _free(data_ptr);
+      _free(result_ptr);
+      return true;
     }
     
     else if (result_code === 0 && result_closed) {
@@ -3335,8 +3347,11 @@ class FakeWebSocket extends EventTarget {
     if (!this.connected) return;
     let data_ptr = allocate_array(data_array);
     let data_len = data_array.length;
-    _send_to_socket(this.http_handle, data_ptr, data_len);
+    //Patched: says how it went (81: not now, send the same again).
+    let sent = _send_to_socket(this.http_handle, data_ptr, data_len);
     _free(data_ptr);
+    wake_polls();
+    return sent;
   }
 
   cleanup(error=false) {
@@ -4324,14 +4339,18 @@ var spReset = (function (GAME) {
     function socket(eng, to, url, protocols, headers, proxy) {
       var l = linkFor(eng, to), done = hold(l, 'socks'), s = { protocol: '' };
       function over(ev) { if (!done) return; done(); done = null; if (s.onclose) s.onclose(ev); }
-      if (eng === 'epoxy') return epoxySocket(l, s, over, url, protocols, headers);
+      if (eng === 'epoxy' || !(proxy && /^ws:/i.test(url))) return ownSocket(eng, l, s, over, url, protocols, headers, proxy);
       libs.openssl.set_websocket(l.url);
       var o = { headers: withHeaders({ 'User-Agent': l.ua }, headers) };
       if (proxy) o.proxy = proxy;
       var ws;
       try { ws = new libs.openssl.WebSocket(url, protocols.length ? protocols : null, o); } catch (e) { done(); throw e; }
       ws.binaryType = 'arraybuffer';
-      ws.onopen = function () { s.protocol = protocols[0] || ''; if (s.onopen) s.onopen(); };
+      ws.onopen = function () {
+        s.protocol = ws.protocol;
+        ws.answer.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) env.cookie(url.replace(/^ws/i, 'http'), x[1]); });
+        if (s.onopen) s.onopen();
+      };
       ws.onmessage = function (ev) { if (s.onmessage) s.onmessage({ data: ev.data }); };
       ws.onerror = function () { if (s.onerror) s.onerror(); over({ code: 1006, reason: '' }); };   // curl says nothing more after an error
       ws.onclose = function (ev) { over({ code: ev.code || 1000, reason: ev.reason || '' }); };
@@ -4339,10 +4358,48 @@ var spReset = (function (GAME) {
       s.close = function (code, reason) { ws.close(code, reason); };
       return s;
     }
-    // The same over one of Epoxy's encrypted connections. Epoxy has WebSockets of its own, but those put
-    // the whole address where servers expect only the path and leave out the port, which many game
-    // servers refuse.
-    function epoxySocket(l, s, shut, url, protocols, headers) {
+    // One connection of curl's, as the streams Epoxy gives.
+    function curlPipe(l, u, port, proxy) {
+      return new Promise(function (yes, no) {
+        libs.openssl.set_websocket(l.url);
+        var o = { plain: u.protocol === 'ws:' }, c, out = [], ended = false, inn, timer = 0;
+        if (proxy) o.proxy = proxy;
+        var read = new ReadableStream({ start: function (x) { inn = x; }, cancel: function () { stop(); } });
+        function over(e) {
+          if (ended) return;
+          ended = true; clearTimeout(timer);
+          var why = new Error('the connection ended' + (e ? ' (' + e + ')' : ''));
+          no(why); try { if (e) inn.error(why); else inn.close(); } catch (x) {}
+          out.splice(0).forEach(function (x) { x.no(why); });
+        }
+        function stop() { over(); try { c.close(); } catch (e) {} }
+        // In pieces of one TLS record, which go whole or not at all; when the relay is slower they wait here.
+        function push() {
+          timer = 0;
+          while (out.length && !ended) {
+            var x = out[0], r = c.send(x.data.subarray(x.at, x.at + 16384));
+            if (r === 81) { timer = setTimeout(push, 10); return; }
+            if (r) { over(r); return; }
+            x.at += 16384;
+            if (x.at >= x.data.length) { out.shift(); x.yes(); }
+          }
+        }
+        c = new libs.openssl.TLSSocket(u.hostname, port, o);
+        c.onmessage = function (b) { if (!ended) inn.enqueue(b); };
+        c.onerror = function (e) { over(e || 1); };
+        c.onclose = function () { over(); };
+        c.onopen = function () {
+          yes({ read: read, write: { getWriter: function () { return {
+            write: function (b) { return new Promise(function (y, n) { if (ended) { n(new Error('the connection ended')); return; } out.push({ data: b, at: 0, yes: y, no: n }); if (!timer) push(); }); },
+            close: function () { return new Promise(function (y) { (function wait(n) { if (out.length && !ended && n) setTimeout(wait, 20, n - 1); else { stop(); y(); } })(50); }); }
+          }; } } });
+        };
+      });
+    }
+    // WebSockets over one of the engine's encrypted connections. Both engines have WebSockets of their own, but
+    // Epoxy's put the whole address where servers expect only the path and leave out the port, which many game
+    // servers refuse, and curl's don't answer pings or say why a connection was closed.
+    function ownSocket(eng, l, s, shut, url, protocols, headers, proxy) {
       var u = new URL(url), over = false, opened = false, asked = false, reader = null, writer = null;
       var answer = [], hd = new Uint8Array(14), hn = 0, frame = null, msg = null;
       function end(ok, code, reason) {
@@ -4417,7 +4474,7 @@ var spReset = (function (GAME) {
       }
       async function run() {
         var port = u.port || (u.protocol === 'wss:' ? 443 : 80), at = 'https://' + u.hostname + ':' + port;
-        var io = await (u.protocol === 'wss:' ? l.client.connect_tls(at) : l.client.connect_tcp(at));
+        var io = await (eng !== 'epoxy' ? curlPipe(l, u, port, proxy) : u.protocol === 'wss:' ? l.client.connect_tls(at) : l.client.connect_tcp(at));
         reader = io.read.getReader(); writer = io.write.getWriter();
         if (over) { reader.cancel().catch(function () {}); writer.close().catch(function () {}); return; }
         var h = withHeaders({ Host: u.host, Connection: 'Upgrade', Pragma: 'no-cache', 'Cache-Control': 'no-cache', 'User-Agent': l.ua, Upgrade: 'websocket' }, headers,
@@ -5444,10 +5501,23 @@ var spReset = (function (GAME) {
     return { given: { userAgent: ua, appVersion: ua.replace(/^Mozilla\//, ''), platform: x[0], vendor: v ? 'Google Inc.' : /Safari\//.test(ua) ? 'Apple Computer, Inc.' : '', maxTouchPoints: phone || /iPad|Android/.test(ua) ? 5 : 0 },
       hints: v ? { brands: [{ brand: 'Chromium', version: v }, { brand: /Edg\//.test(ua) ? 'Microsoft Edge' : 'Google Chrome', version: v }, { brand: 'Not_A Brand', version: '99' }], mobile: phone, platform: x[1] } : null };
   }
+  // The languages navigator.languages gives, as a browser writes them: en-US,en;q=0.9,fr;q=0.8
+  function langHeader() {
+    var l = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en-US']).slice(0, 10);
+    return l.map(function (x, i) { return i ? x + ';q=' + Math.max(1, 10 - i) / 10 : x; }).join(',');
+  }
   var BROWSER_HEADERS = {
     'User-Agent': uaText(),
-    'Accept-Language': (navigator.languages || [navigator.language]).join(',') + ';q=0.9'
+    'Accept-Language': langHeader()
   };
+
+  // The same browser once more, in the short form Chrome and Edge send to https sites. It has to say what
+  // User-Agent and navigator.userAgentData say. Safari and Firefox have none, so with those nothing is sent.
+  function hintHeaders(url) {
+    var n = pageNav(), h = n && n.hints; if (!h || !secureUrl(new URL(url))) return null;
+    var q = function (v) { return '"' + String(v).replace(/["\\]/g, '\\$&') + '"'; };
+    return { 'sec-ch-ua': h.brands.map(function (b) { return q(b.brand) + ';v=' + q(b.version); }).join(', '), 'sec-ch-ua-mobile': h.mobile ? '?1' : '?0', 'sec-ch-ua-platform': q(h.platform) };
+  }
 
   // Later ones win, however their names are capitalized.
   function withHeaders() {
@@ -5574,7 +5644,7 @@ var spReset = (function (GAME) {
   // How a page's own file (a script, a font, a picture) is asked for. o: { ref, mode, policy, credentials }
   function fileAsk(kind, page, url, o) {
     o = o || {};
-    var mode = o.mode || (ASKS[kind] || ASKS.empty)[1], out = { ask: { kind: kind, page: page, ref: o.ref, policy: o.policy, mode: mode, box: o.box } }, cross = true;
+    var mode = o.mode || (ASKS[kind] || ASKS.empty)[1], out = { ask: { kind: kind, page: page, around: o.around, ref: o.ref, policy: o.policy, mode: mode, box: o.box } }, cross = true;
     try { cross = new URL(page).origin !== new URL(url).origin; } catch (e) {}
     if (mode === 'cors' && cross) {
       out.headers = { Origin: originFor(page, page) };
@@ -5585,7 +5655,7 @@ var spReset = (function (GAME) {
 
   /* Cookies: one jar for both engines. This file reads every answer's Set-Cookie (also those of
      redirects) and adds the right ones to each request, by the same rules as a browser. */
-  var jar = new Map(), jarChanged = false;     // domain + path + name -> { d: domain, sub: also its subdomains, p: path, s: https only, e: expires, n, v, h: hidden from scripts, ss: its SameSite, '' when the site didn't say }
+  var jar = new Map(), jarChanged = false;     // domain + path + name -> { d: domain, sub: also its subdomains, p: path, s: https only, e: expires, n, v, h: hidden from scripts, ss: its SameSite, '' when the site didn't say, k: for a Partitioned one the site in the address bar it belongs to }
 
   /* Temporary tabs: such a tab (t.box, a number) has cookies and site data of its own. They're only in memory,
      no other tab sees them, and they go when the last tab with that number closes. Site data is kept by
@@ -5604,30 +5674,32 @@ var spReset = (function (GAME) {
   function wsFrom(u, box) { var k = wsKey(u), who = wsWho.get(k); if (!who && !box) return; if (!who) wsWho.set(k, who = new Set()); who.add(box || 0); }
   // A cookie from a WebSocket's answer. When it could be a temporary tab's or another's, it's nobody's.
   function wsCookie(u, v) { var who = wsWho.get(wsKey(u)); if (!who) setCookie(u, v); else if (who.size === 1) setCookie(u, v, false, undefined, Array.from(who)[0]); }
+  function jarKey(c) { return (c.sub ? '.' : '') + c.d + '\t' + c.p + '\t' + c.n + (c.k ? '\t' + c.k : ''); }
   function jarPut(c, box) {
-    var jar = jarOf(box), k = (c.sub ? '.' : '') + c.d + '\t' + c.p + '\t' + c.n, old = jar.get(k);
+    var jar = jarOf(box), k = jarKey(c), old = jar.get(k);
     if (c.e && c.e <= Date.now() / 1000) { if (old) { jar.delete(k); if (!box) jarChanged = true; if (!old.h) tellCookies(c.d, box); } return; }
     if (old && old.v === c.v && old.e === c.e && old.s === c.s && old.h === c.h && old.ss === c.ss) return;
     jar.set(k, c); if (!box) jarChanged = true;
     if (!c.h && !(old && old.v === c.v && old.s === c.s && old.ss === c.ss)) tellCookies(c.d, box);
     if (jar.size > 4000) { var n = 400; jar.forEach(function (x, key) { if (n-- > 0) jar.delete(key); }); }
   }
-  // Kept as a Netscape cookie file, the format curl uses too. It has no place for SameSite, so that
-  // is a comment on the line before.
+  // Kept as a Netscape cookie file, the format curl uses too. It has no place for SameSite and Partitioned,
+  // so those are comments on the lines before.
   function jarText() {
     var out = [];
-    jar.forEach(function (c) { if (c.ss) out.push('#SameSite_' + c.ss); out.push([(c.h ? '#HttpOnly_' : '') + (c.sub ? '.' : '') + c.d, c.sub ? 'TRUE' : 'FALSE', c.p, c.s ? 'TRUE' : 'FALSE', c.e || 0, c.n, c.v].join('\t')); });
+    jar.forEach(function (c) { if (c.ss) out.push('#SameSite_' + c.ss); if (c.k) out.push('#Partition_' + c.k); out.push([(c.h ? '#HttpOnly_' : '') + (c.sub ? '.' : '') + c.d, c.sub ? 'TRUE' : 'FALSE', c.p, c.s ? 'TRUE' : 'FALSE', c.e || 0, c.n, c.v].join('\t')); });
     return out.join('\n') + (out.length ? '\n' : '');
   }
   function jarRead(text) {
-    var ss = '';
+    var ss = '', part = '';
     String(text).split('\n').forEach(function (l) {
       var mark = /^#SameSite_(strict|lax|none)\s*$/.exec(l);
       if (mark) { ss = mark[1]; return; }
-      var said = ss; ss = '';
+      if ((mark = /^#Partition_(\S+)\s*$/.exec(l))) { part = mark[1]; return; }
+      var said = ss, k = part; ss = part = '';
       var h = /^#HttpOnly_/.test(l), c = l.replace(/^#HttpOnly_/, '').split('\t');
       if (c.length < 7 || (l[0] === '#' && !h)) return;
-      jarPut({ d: c[0].replace(/^\./, '').toLowerCase(), sub: c[1] === 'TRUE', p: c[2] || '/', s: c[3] === 'TRUE', e: +c[4] || 0, n: c[5], v: c.slice(6).join('\t'), h: h, ss: said });
+      jarPut({ d: c[0].replace(/^\./, '').toLowerCase(), sub: c[1] === 'TRUE', p: c[2] || '/', s: c[3] === 'TRUE', e: +c[4] || 0, n: c[5], v: c.slice(6).join('\t'), h: h, ss: said, k: k });
     });
   }
   // Which cookies a request may carry: 2 all of them, 1 not the SameSite=Strict ones (a link from another
@@ -5642,13 +5714,19 @@ var spReset = (function (GAME) {
     });
     return !other ? 2 : ask.kind === 'document' && /^(GET|HEAD)$/.test(method || 'GET') ? 1 : 0;
   }
+  // The site in the address bar for a request: Partitioned cookies are kept for each one apart, so a sign-in
+  // box inside one site has other ones than the same box inside another.
+  function partOf(ask, url) {
+    var on = ask && ask.kind !== 'document' && ((ask.around || []).slice(-1)[0] || ask.page) || url;
+    try { return siteName(new URL(on).hostname); } catch (e) { return ''; }
+  }
   // The addresses of a page and of the pages it's in.
   function pagesAround(doc) { var out = []; for (; doc; doc = doc.parent) out.push(doc.url); return out; }
   // One Set-Cookie, or (byPage) what a page's script wrote to document.cookie.
-  function setCookie(url, str, byPage, reach, box) {
+  function setCookie(url, str, byPage, reach, box, part) {
     var u; try { u = new URL(url); } catch (e) { return; }
     var parts = String(str).split(';'), nv = parts.shift(), eq = nv.indexOf('='), host = u.hostname.toLowerCase();
-    var c = { d: host, sub: false, p: u.pathname.replace(/\/[^/]*$/, '') || '/', s: false, e: 0, h: false, ss: '',
+    var c = { d: host, sub: false, p: u.pathname.replace(/\/[^/]*$/, '') || '/', s: false, e: 0, h: false, ss: '', k: '',
               n: eq < 0 ? '' : nv.slice(0, eq).trim(), v: (eq < 0 ? nv : nv.slice(eq + 1)).trim() };
     if ((!c.n && !c.v) || c.n.length + c.v.length > 4096 || /[\x00-\x08\x0a-\x1f\x7f]/.test(c.n + c.v)) return;
     var domain = '', age = null, until = 0, path = '';
@@ -5660,6 +5738,7 @@ var spReset = (function (GAME) {
       else if (k === 'expires') { var when = Date.parse(v.replace(/-/g, ' ')); if (isNaN(when)) when = Date.parse(v); if (!isNaN(when)) until = Math.max(1, Math.floor(when / 1000)); }
       else if (k === 'secure') c.s = true;
       else if (k === 'httponly') c.h = true;
+      else if (k === 'partitioned') c.k = part || siteName(host);
       else if (k === 'samesite') c.ss = /^(strict|lax|none)$/i.test(v) ? v.toLowerCase() : '';
     });
     if (reach === 0 && /^(strict|lax)$/.test(c.ss)) return;       // another site's page can't have these set
@@ -5670,23 +5749,24 @@ var spReset = (function (GAME) {
     }
     if (domain && domain.split('.').length > suffixLabels(domain) && !/^[\d.]+$|:/.test(domain)) c.sub = true;
     if (c.s && !secureUrl(u)) return;
+    if (c.k && !c.s) return;
     if (/^__(secure|host)-/i.test(c.n) && !c.s) return;
     if (/^__host-/i.test(c.n) && (domain || c.p !== '/')) return;
     if (byPage) {
       if (c.h) return;
-      var old = jarOf(box).get((c.sub ? '.' : '') + c.d + '\t' + c.p + '\t' + c.n);
+      var old = jarOf(box).get(jarKey(c));
       if (old && old.h) return;
     }
     if (age !== null) c.e = age <= 0 ? 1 : Math.floor(Date.now() / 1000) + Math.min(age, 400 * 86400); else c.e = until;
     jarPut(c, box);
   }
-  function cookiesFor(url, anyPath, box) {
+  function cookiesFor(url, anyPath, box, part) {
     var jar = jarOf(box), u, out = [], now = Date.now() / 1000; try { u = new URL(url); } catch (e) { return out; }
-    var host = u.hostname.toLowerCase(), sec = secureUrl(u), path = u.pathname;
+    var host = u.hostname.toLowerCase(), sec = secureUrl(u), path = u.pathname; part = part || siteName(host);
     jar.forEach(function (c, k) {
       if (c.e && c.e <= now) { jar.delete(k); if (!box) jarChanged = true; return; }
       if (c.d !== host && !(c.sub && host.slice(-c.d.length - 1) === '.' + c.d)) return;
-      if (c.s && !sec) return;
+      if ((c.s && !sec) || (c.k && c.k !== part)) return;
       if (!anyPath && path !== c.p && !(path.indexOf(c.p) === 0 && (c.p.slice(-1) === '/' || path.charAt(c.p.length) === '/'))) return;
       out.push(c);
     });
@@ -5705,13 +5785,13 @@ var spReset = (function (GAME) {
         (function each(x) {
           if (!x || !x.alive) return;
           var h = hostOf(x.url).split(':')[0];
-          if (x.up && ds.some(function (d) { return h === d || h.slice(-d.length - 1) === '.' + d; })) x.send({ sp: x.token, op: 'cookies', cookies: pageCookies(x.url, x.box), n: x.cookieN || 0 });
+          if (x.up && ds.some(function (d) { return h === d || h.slice(-d.length - 1) === '.' + d; })) x.send({ sp: x.token, op: 'cookies', cookies: pageCookies(x.url, x.box, rootDoc(x).url), n: x.cookieN || 0 });
           x.children.forEach(each);
         })(t.doc);
       });
     }, 60);
   }
-  function cookieHeader(url, reach, box) { return cookiesFor(url, false, box).filter(function (c) { return c.ss === 'strict' ? reach === 2 : c.ss === 'lax' ? reach > 0 : true; }).map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; '); }
+  function cookieHeader(url, reach, box, part) { return cookiesFor(url, false, box, part).filter(function (c) { return c.ss === 'strict' ? reach === 2 : c.ss === 'lax' ? reach > 0 : true; }).map(function (c) { return c.n ? c.n + '=' + c.v : c.v; }).join('; '); }
 
   /* Sites' data in Private mode: cookies, localStorage and IndexedDB. Kept in this file's own
      storage on this computer (Settings → Browsing → Keep sites' data), so logins and game saves
@@ -6068,9 +6148,9 @@ var spReset = (function (GAME) {
     }
     var at = new URL(url).href;
     for (var hop = 0; ; hop++) {
-      var h = withHeaders(BROWSER_HEADERS, { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, own);
+      var h = withHeaders(BROWSER_HEADERS, hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, own);
       was = h['Sec-Fetch-Site'] || '';
-      if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box); if (ck) h.Cookie = ck; }
+      if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box, partOf(ask, at)); if (ck) h.Cookie = ck; }
       var here = at.split('#')[0], r = await step(here, h);
       var to = '', hs = new Headers();
       r.headers.forEach(function (x) {
@@ -6125,7 +6205,7 @@ var spReset = (function (GAME) {
         if (hit && !(signal && signal.aborted) && copies.standIn(hit.e) && (r = await copies.answer(hit.e))) return r;
         throw e;
       }
-      if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method), box); });
+      if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method), box, partOf(ask, at)); });
       if (hit && r.status === 304) {
         if (r.body && r.body.cancel) try { r.body.cancel(); } catch (e) {}
         copies.renew(hit.e, r.headers, t0, Date.now());
@@ -11620,8 +11700,8 @@ var spReset = (function (GAME) {
   function safeJson(o) { return JSON.stringify(o).replace(UNSAFE_JSON, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); }); }
 
   // Cookies scripts on a page can see: this site's, without the HttpOnly ones.
-  function pageCookies(url, box) {
-    return cookiesFor(url, true, box).filter(function (c) { return !c.h; }).map(function (c) { return { n: c.n, v: c.v, p: c.p, d: c.sub ? c.d : '', e: c.e, s: c.s, ss: c.ss }; });
+  function pageCookies(url, box, top) {
+    return cookiesFor(url, true, box, partOf(null, top || url)).filter(function (c) { return !c.h; }).map(function (c) { return { n: c.n, v: c.v, p: c.p, d: c.sub ? c.d : '', e: c.e, s: c.s, ss: c.ss }; });
   }
 
   // Reads a stylesheet and changes what it loads, so it works inside a page here. This function is also
@@ -11997,7 +12077,7 @@ var spReset = (function (GAME) {
     doc.querySelectorAll('meta[name="referrer" i]').forEach(function (m) { docInfo.refPolicy = cleanPolicy(m.getAttribute('content')) || docInfo.refPolicy; });
     // What an element says about its request: referrerpolicy="" and crossorigin="".
     function elAsk(el) {
-      var co = el.getAttribute('crossorigin'), o = { policy: cleanPolicy(el.getAttribute('referrerpolicy')) || docInfo.refPolicy, box: docInfo.box };
+      var co = el.getAttribute('crossorigin'), o = { policy: cleanPolicy(el.getAttribute('referrerpolicy')) || docInfo.refPolicy, box: docInfo.box, around: pagesAround(docInfo.parent) };
       if (co != null) { o.mode = 'cors'; if (/^use-credentials$/i.test(co)) o.credentials = 'include'; }
       return o;
     }
@@ -12137,7 +12217,7 @@ var spReset = (function (GAME) {
       if (!u || !isHttp(u) || written[u] !== undefined || writeN++ > 14) return;
       written[u] = null;
       writeJobs.push(add(function () {
-        return curlFetch(u, fileAsk('script', base, u, { box: docInfo.box })).then(function (r) { return r.ok ? codeIn(r).then(function (c) { return rewriteLater(c, { base: r.url || u }); }).then(function (c) { written[u] = pageScript(c); }) : null; });
+        return curlFetch(u, fileAsk('script', base, u, { box: docInfo.box, around: pagesAround(docInfo.parent) })).then(function (r) { return r.ok ? codeIn(r).then(function (c) { return rewriteLater(c, { base: r.url || u }); }).then(function (c) { written[u] = pageScript(c); }) : null; });
       }));
     }
     var still = 0;                     // its code asks for things and stands still until they're here
@@ -12292,7 +12372,7 @@ var spReset = (function (GAME) {
       modTags.push(s);
     });
     Object.keys(written).forEach(function (u) { if (written[u] === null) delete written[u]; });
-    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: baseTag ? rbase : '', baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base, docInfo.box),
+    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: baseTag ? rbase : '', baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base, docInfo.box, docInfo.parent ? rootDoc(docInfo).url : base),
                 storage: (!docInfo.lone && siteStore[keepOf(docInfo)]) || {}, session: (!docInfo.lone && t.session && t.session[docInfo.origin]) || {}, sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
                 charset: docInfo.charset && docInfo.charset !== 'utf-8' ? docInfo.charset : '', hist: [Math.max(0, t.pos), Math.max(1, t.hist.length)], st: docInfo.st || '', scroll: docInfo.at || null, navs: par ? null : nearIn(t, base),
                 frags: frags, pics: frags.from, written: written, shadow: trees.length > 1 ? 1 : 0, site: siteName(hostOf(base)), at: filesAtOnce(), ahead: atOnce.ahead,
@@ -12586,19 +12666,19 @@ var spReset = (function (GAME) {
         redirect: /^(manual|error)$/.test(d.redirect || '') ? d.redirect : '', cache: /^(no-store|reload|no-cache|force-cache|only-if-cached)$/.test(d.cache || '') ? d.cache : '', stop: ctrl.signal, tab: t, ask: { kind: kind, page: page.href, around: pagesAround(doc.parent), ref: d.ref && (d.asset || pageAt(doc, d.ref).href === d.ref) ? d.ref : '', mode: mode, policy: policy } });
       if (DEBUG) (window.__spFF = window.__spFF || []).push([Date.now() - (t.navAt || 0), Date.now() - ff0, r.status, d.asset ? 'a' : 'f', String(d.url).slice(0, 110)]);
       if (!doc.alive || ctrl.signal.aborted) { if (r.body) try { r.body.cancel(); } catch (e) {} return; }
-      if (d.redirect === 'manual' && /^30[12378]$/.test(String(r.status))) { reply(doc, d.id, { opaque: 'opaqueredirect', status: 0, url: d.url, headers: [], cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }); return; }
+      if (d.redirect === 'manual' && /^30[12378]$/.test(String(r.status))) { reply(doc, d.id, { opaque: 'opaqueredirect', status: 0, url: d.url, headers: [], cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }); return; }
       var hs = [];
       r.headers.forEach(function (v, k) { if (!/^set-cookie2?$/i.test(k)) hs.push([k, v]); });
       if (checked && !corsOk(r, page, credentials)) { reply(doc, d.id, { error: 'Failed to fetch' }); return; }
       // mode: 'no-cors' to another site: the page learns that it was sent, and nothing else.
-      if (!readable) { if (r.body) try { r.body.cancel(); } catch (e) {} reply(doc, d.id, { opaque: true, status: 0, url: '', headers: [], cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }); return; }
+      if (!readable) { if (r.body) try { r.body.cancel(); } catch (e) {} reply(doc, d.id, { opaque: true, status: 0, url: '', headers: [], cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }); return; }
       var head = { status: r.status, statusText: r.statusText, url: r.url || d.url, redirected: !!r.redirected, headers: hs };
       // A script the page adds: it gets it ready to run.
       if (d.rw && d.asset && r.status < 400 && r.body) {
         var code = await rewriteLater(textIn(await r.arrayBuffer(), r.headers.get('content-type'), 'js', d.said || doc.charset || 'utf-8').text, { base: r.url || d.url });
         if (DEBUG) console.log('[simple-proxy]', d.method, d.url.slice(0, 200), r.status, code.length + ' characters of script');
         if (doc.alive && bootKind === 'url' && STANDS.test(code)) doc.send({ sp: doc.token, op: 'still' });
-        if (doc.alive) reply(doc, d.id, Object.assign({ code: code, cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }, head));
+        if (doc.alive) reply(doc, d.id, Object.assign({ code: code, cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }, head));
         return;
       }
       // Big downloads (game data, videos) are handed to the page as they arrive, so
@@ -12612,7 +12692,7 @@ var spReset = (function (GAME) {
         var flush = function () {
           clearTimeout(timer); timer = 0;
           if (!doc.alive || ctrl.signal.aborted) return;
-          if (!streaming) reply(doc, d.id, Object.assign({ stream: true, cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }, head));
+          if (!streaming) reply(doc, d.id, Object.assign({ stream: true, cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }, head));
           streaming = true; flushedAt = Date.now();
           if (!parts.length) return;
           var chunk = joinBytes(parts, size);
@@ -12645,7 +12725,7 @@ var spReset = (function (GAME) {
       // back (Brave does this): the search moves on to the next engine.
       if (!d.asset && !doc.parent && t.lastSearch && Date.now() - t.lastSearch.at < 60000 && hostOf(d.url) === t.lastSearch.host &&
           buf.byteLength < 400000 && looksBlocked(new TextDecoder().decode(buf), r.url || d.url) && nextSearch(t, t.lastSearch.search)) return;
-      reply(doc, d.id, Object.assign({ body: buf, cookies: pageCookies(doc.url, doc.box), cn: doc.cookieN }, head), [buf]);
+      reply(doc, d.id, Object.assign({ body: buf, cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }, head), [buf]);
     } catch (err) {
       if (ctrl.signal.aborted) return;
       if (DEBUG) console.log('[simple-proxy] FAILED', d.method, d.url.slice(0, 200), err && err.message);
@@ -12680,7 +12760,7 @@ var spReset = (function (GAME) {
       await startCurl();
       var proxy = await vpnProxy(), u = new URL(d.url), site = siteName(u.hostname), srv = null;
       var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, box: doc.box || 0, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
-      var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box); if (ck) headers.Cookie = ck;
+      var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box, partOf(null, rootDoc(doc).url)); if (ck) headers.Cookie = ck;
       var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
       // true: it opened (and has closed by now). false: it never opened.
       // sure: said to be open only when it still is a moment later, or says something (a relay can take one that the site then refuses).
@@ -12790,7 +12870,7 @@ var spReset = (function (GAME) {
   function cookieFrom(doc, d) {
     if (+d.n && +d.n <= doc.cookieN) return;
     doc.cookieN = +d.n || 0;
-    try { if (new URL(d.url).origin === doc.origin && !doc.lone) setCookie(d.url, String(d.str), true, undefined, doc.box); } catch (err) {}
+    try { if (new URL(d.url).origin === doc.origin && !doc.lone) setCookie(d.url, String(d.str), true, undefined, doc.box, partOf(null, rootDoc(doc).url)); } catch (err) {}
   }
   function handleDoc(t, doc, d, ports) {
     if (!d || typeof d !== 'object' || d.sp !== doc.token || !doc.alive) return;
@@ -13600,27 +13680,26 @@ var spReset = (function (GAME) {
     // <iframe srcdoc>, and pages made by a script (blob:, data:): their address says so.
     var asSrcdoc = CFG.srcdoc || CFG.shown ? new URL(CFG.srcdoc ? 'about:srcdoc' : CFG.shown) : null;
     if (CFG.ctype) defProp(D, 'contentType', { configurable: true, get: function () { return CFG.ctype; } });
-    ['href', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'].forEach(function (k) {
-      defProp(L, k, {
-        enumerable: true,
-        get: function () { return (asSrcdoc || cur)[k]; },
-        set: function (v) { if (k === 'href') { nav(v); return; } var a = new URL(cur.href); a[k] = v; if (k === 'hash' && a.hash === cur.hash) return; nav(a.href); }
-      });
-    });
-    defProp(L, 'origin', { enumerable: true, get: function () { return (asSrcdoc || cur).origin; } });
     var around = CFG.around || [], AO = Object.create(W.DOMStringList ? W.DOMStringList.prototype : OP);
     around.forEach(function (o, i) { defProp(AO, i, { value: o, enumerable: true, configurable: true }); });
     defProp(AO, 'length', { value: around.length });
     defProp(AO, 'item', { value: function (i) { i = i >>> 0; return i < around.length ? around[i] : null; } });
     defProp(AO, 'contains', { value: function (o) { return around.indexOf(String(o)) >= 0; } });
     defProp(AO, Symbol.iterator, { value: function () { return around[Symbol.iterator](); } });
-    defProp(L, 'ancestorOrigins', { get: function () { return AO; } });
-    L.assign = function (u) { nav(u); };
-    L.replace = function (u) { nav(u, { replace: true }); };
-    L.reload = function () { nav(cur.href, { replace: true, reload: true }); };
-    L.toString = function () { return L.href; };
-    L.valueOf = function () { return L; };
-    if (typeof Symbol !== 'undefined') L[Symbol.toPrimitive] = function () { return L.href; };
+    // As in a browser: its own, in the same order and under the same names, and a page can't put others in their place.
+    var doL = { get ancestorOrigins() { return AO; } };
+    ['href', 'origin', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'].forEach(function (k) {
+      var g = Object.getOwnPropertyDescriptors({
+        get [k]() { return (asSrcdoc || cur)[k]; },
+        set [k](v) { if (k === 'href') { nav(v); return; } var a = new URL(cur.href); a[k] = v; if (k === 'hash' && a.hash === cur.hash) return; nav(a.href); }
+      })[k];
+      if (k === 'origin') g.set = undefined;
+      defProp(doL, k, g);
+    });
+    Object.defineProperties(doL, Object.getOwnPropertyDescriptors({ assign(url) { nav(url); }, reload() { nav(cur.href, { replace: true, reload: true }); }, replace(url) { nav(url, { replace: true }); }, toString() { return L.href; } }));
+    Object.keys(doL).forEach(function (k) { var g = Object.getOwnPropertyDescriptor(doL, k); g.configurable = false; if ('value' in g) g.writable = false; defProp(L, k, g); });
+    defProp(L, 'valueOf', { value: function valueOf() { return L; } });
+    defProp(L, Symbol.toPrimitive, { value: undefined });
     // What the rewritten page code says (see spRewrite), in a window: the page's own, and each blank
     // frame it makes (there l is the frame's address and go sends it somewhere).
     function jsText(v) { return typeof v === 'string' ? spRewrite(v, { base: cur.href }) : v; }
@@ -13770,7 +13849,7 @@ var spReset = (function (GAME) {
         post(said);
       }
     });
-    defProp(Navigator.prototype, 'cookieEnabled', { configurable: true, get: function () { return true; } });
+    likeNative(Navigator.prototype, 'cookieEnabled', function () { return true; });
     // Sign-in boxes inside other sites ask whether they may use their cookies before they try. The browser
     // says no, as it knows nothing of the page's cookies; the right answer is yes, except for a sealed
     // frame, which has none (CFG.lone).
@@ -14750,7 +14829,8 @@ var spReset = (function (GAME) {
     var cachesApi = cachesFor(W, { call: function (m) { return call('cs', m); }, abs: function (u) { var a = absU(u); if (!a) throw new TypeError("Failed to parse URL from " + u); return a; }, fetch: function (r) { return spFetch(r); }, dress: dress });
     defProp(W, 'caches', { configurable: true, get: function () { return cachesApi; } });
     var locksApi = locksFor();
-    try { defProp(Navigator.prototype, 'locks', { configurable: true, enumerable: true, get: function () { return locksApi; } }); } catch (e) {}
+    try { defProp(locksApi, Symbol.toStringTag, { value: 'LockManager', configurable: true }); } catch (e) {}
+    try { likeNative(Navigator.prototype, 'locks', function () { return locksApi; }); } catch (e) {}
 
     /* -------- fetch */
     function toResponse(d) {
@@ -14927,7 +15007,7 @@ var spReset = (function (GAME) {
       });
     }
     // Small reports a page sends off, often as it's being closed.
-    navigator.sendBeacon = function sendBeacon(u, data) {
+    var beacon = function sendBeacon(u, data) {
       var T = "Failed to execute 'sendBeacon' on 'Navigator': ", to = arguments.length ? absU(u) : null, body, type = '';
       if (!arguments.length) throw new TypeError(T + '1 argument required, but only 0 present.');
       if (!to) throw new TypeError(T + "The URL argument is ill-formed or unsupported.");
@@ -14943,6 +15023,7 @@ var spReset = (function (GAME) {
       call('fetch', { url: to, method: 'POST', headers: type ? { 'content-type': type } : {}, body: body || null, credentials: 'include', page: cur.href, mode: simple ? 'no-cors' : 'cors', redirect: 'follow', policy: '', ref: '', kind: 'empty' }, body instanceof ArrayBuffer ? [body] : []).catch(function () {});
       return true;
     };
+    defProp(Navigator.prototype, 'sendBeacon', { value: beacon, writable: true, enumerable: true, configurable: true });
     // XMLHttpRequest on top of the page's (or worker's) own fetch. env: url(address), fetch(url, init),
     // now(request): the answer, waited for (null when that can't be done). (Also copied into workers,
     // so nothing from outside is used.)
@@ -16714,8 +16795,14 @@ var spReset = (function (GAME) {
     // names in importScripts. Its requests, databases, caches and sockets go through the page, over a
     // message channel. The makers of those parts are the same ones the page uses.
     // The browser that was picked in the settings, on a window's or worker's navigator. (Also copied into workers.)
+    // One of its answers, in the shape the browser has it: a getter called "get userAgent" on the prototype, that
+    // only works on a navigator. Some sites' code copies or wraps these and breaks on any other shape. (Also in workers.)
+    function likeNative(P, k, f) {
+      var g = { get [k]() { if (!Object.prototype.isPrototypeOf.call(P, this)) throw new TypeError('Illegal invocation'); return f(); } };
+      Object.defineProperty(P, k, { configurable: true, enumerable: true, get: Object.getOwnPropertyDescriptor(g, k).get, set: undefined });
+    }
     function navFor(NP, nav, safe) {
-      function give(k, v) { if (k in NP) Object.defineProperty(NP, k, { configurable: true, enumerable: true, get: function () { return v; } }); }
+      function give(k, v) { if (k in NP) likeNative(NP, k, function () { return v; }); }
       Object.keys(nav.given).forEach(function (k) { give(k, nav.given[k]); });
       if (!nav.hints || !safe) { delete NP.userAgentData; return; }
       var h = nav.hints, C = self.NavigatorUAData, u = Object.create(C ? C.prototype : Object.prototype), list = Object.freeze(h.brands.map(function (b) { return Object.freeze({ brand: b.brand, version: b.version }); }));
@@ -16729,7 +16816,7 @@ var spReset = (function (GAME) {
         Array.from(want || []).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(more, k)) out[k] = more[k]; });
         return Promise.resolve(out);
       });
-      Object.defineProperty(NP, 'userAgentData', { configurable: true, enumerable: true, get: function () { return u; } });
+      likeNative(NP, 'userAgentData', function () { return u; });
     }
     // Hide browser fingerprint, on a window or a worker. (Also copied into workers.)
     function maskFor(win, m) {
@@ -17431,7 +17518,7 @@ var spReset = (function (GAME) {
     // The browser's worker behind it, with a channel for what it asks. (The first one is what the site
     // has in hand; when it had to start again, that one passes on what the new one says.)
     function launch(st) {
-      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(function(' + CFG.built + '){(' + workerBoot + ')(' + [spRewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor, maskFor].join(',\n') + ')})(' + CFG.built + ')'], { type: 'text/javascript' }));
+      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(function(' + CFG.built + '){' + likeNative + '\n(' + workerBoot + ')(' + [spRewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor, maskFor].join(',\n') + ')})(' + CFG.built + ')'], { type: 'text/javascript' }));
       var w = st.now = new RealWorker(workerUrl, { name: st.name }), ch = new MessageChannel();
       if (!st.w) st.w = w;
       workerSay.call(w, { __spWorker: 1 }, [ch.port2]);
@@ -17691,7 +17778,7 @@ var spReset = (function (GAME) {
         defProp(hp, 'state', { configurable: true, get: function () { return curState; } });
         defProp(win, 'localStorage', { configurable: true, get: function () { return ls; } });
         defProp(win, 'sessionStorage', { configurable: true, get: function () { return ss; } });
-        if (win.Navigator) { defProp(win.Navigator.prototype, 'sendBeacon', { configurable: true, value: navigator.sendBeacon }); if (CFG.nav) navFor(win.Navigator.prototype, CFG.nav, navSafe); }
+        if (win.Navigator) { defProp(win.Navigator.prototype, 'sendBeacon', { value: beacon, writable: true, enumerable: true, configurable: true }); if (CFG.nav) navFor(win.Navigator.prototype, CFG.nav, navSafe); }
       } catch (e) {}
     }
     // The empty page a frame shows before it has one, or for good.
@@ -18313,7 +18400,10 @@ var spReset = (function (GAME) {
     /* -------- things a page may ask of the browser that a sealed page doesn't have */
     (function () {
       var NP = W.Navigator.prototype, no = function (name, text) { return function () { return Promise.reject(new DOMException(text, name)); }; };
-      function give(k, v) { try { defProp(NP, k, { configurable: true, enumerable: true, get: function () { return v; } }); } catch (e) {} }
+      function give(k, v) {
+        var tag = { clipboard: 'Clipboard', mediaDevices: 'MediaDevices', storage: 'StorageManager' }[k];
+        try { if (tag) defProp(v, Symbol.toStringTag, { value: tag, configurable: true }); likeNative(NP, k, function () { return v; }); } catch (e) {}
+      }
       // Copying works from a click, as everywhere. What you copied elsewhere stays yours.
       function copy(text) {
         var on = function (e) { e.clipboardData.setData('text/plain', text); e.preventDefault(); e.stopImmediatePropagation(); }, ok = false;
@@ -18670,7 +18760,7 @@ var spReset = (function (GAME) {
       swMe.ready();
       D.addEventListener('DOMContentLoaded', function () { open = true; flush(); });
       W.addEventListener('pagehide', function () { swh.pages = swh.pages.filter(function (p) { return p !== swMe; }); });
-      try { defProp(W.Navigator.prototype, 'serviceWorker', { get: function () { return sw; }, configurable: true, enumerable: true }); } catch (e) {}
+      try { likeNative(W.Navigator.prototype, 'serviceWorker', function () { return sw; }); } catch (e) {}
     })();
 
     /* -------- links, forms and keys */

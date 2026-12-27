@@ -88,6 +88,8 @@ const ICON_SVG = decodeURIComponent((/rel="icon" href="data:image\/svg\+xml,([^"
 const LOGIN_HTML = read('login.html');
 const CLIENT_JS = read('client.js');
 
+// Added by the hosts in front of this server. They hold the visitor's own address, so they stay here.
+const HOST_HEADERS = /^(via|forwarded|x-forwarded(-.*)?|x-real-ip|x-client-ip|x-cluster-client-ip|true-client-ip|fastly-client-ip|x-request-start|x-railway-.*|x-render-.*|rndr-id|x-vercel-.*|x-envoy-.*|fly-.*|cf-.*|cdn-loop)$/i;
 // Headers that belong to a single connection and must not be forwarded.
 const HOP_HEADERS = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
@@ -784,8 +786,7 @@ async function handleWebProxy(req, res, target) {
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     const key = k.toLowerCase();
-    if (HOP_HEADERS.has(key) || key.startsWith('x-forwarded') || key === 'x-real-ip' ||
-        key.startsWith('cf-') || key === 'accept-encoding') continue;
+    if (HOP_HEADERS.has(key) || HOST_HEADERS.test(key) || key === 'accept-encoding') continue;
     headers[key] = Array.isArray(v) ? v.join(', ') : v;
   }
   if (headers.cookie) {
@@ -827,7 +828,10 @@ async function handleWebProxy(req, res, target) {
   cookies.push(`${LAST_COOKIE}=${encodeURIComponent(target.origin)}; Path=/${attrs}`);
   outHeaders['set-cookie'] = cookies;
 
-  if (outHeaders.location) outHeaders.location = toProxy(outHeaders.location, target);
+  // A header isn't HTML (no &amp; to undo), and a path of the site's own can start with /p/ too.
+  if (outHeaders.location) {
+    try { const to = new URL(outHeaders.location, target); if (/^https?:$/.test(to.protocol)) outHeaders.location = PREFIX + to.href; } catch { /* as the site said it */ }
+  }
 
   const type = (upstream.headers.get('content-type') || '').toLowerCase();
   const noBody = method === 'HEAD' || [101, 204, 205, 304].includes(upstream.status) || !upstream.body;
@@ -1987,7 +1991,7 @@ function handleForwardHttp(req, res) {
 
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
-    if (!HOP_HEADERS.has(k.toLowerCase())) headers[k] = v;
+    if (!HOP_HEADERS.has(k.toLowerCase()) && !HOST_HEADERS.test(k)) headers[k] = v;
   }
   headers.host = target.host;
 
@@ -2419,6 +2423,10 @@ function proxyWebSocket(req, socket, head) {
       const closeCode = (c) => (c >= 1000 && c < 5000 && c !== 1005 && c !== 1006 ? c : 1000);
       upstream.on('close', (code, reason) => client.close(closeCode(code), reason));
       client.on('close', (code, reason) => upstream.close(closeCode(code), reason));
+      // Hosts on the way close a connection that has been quiet for a while. (Both sides answer a ping by themselves.)
+      const alive = setInterval(() => { for (const x of [client, upstream]) if (x.readyState === 1) x.ping(); }, 25000);
+      client.on('close', () => clearInterval(alive));
+      upstream.on('close', () => clearInterval(alive));
       upstream.on('error', () => client.terminate());
       client.on('error', () => upstream.terminate());
     });

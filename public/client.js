@@ -146,8 +146,11 @@
   hook(window.HTMLSourceElement, 'srcset', wrapSrcset);
 
   var URL_ATTRS = { src: 1, href: 1, action: 1, poster: 1, formaction: 1, data: 1 };
+  // Stylesheets are changed on the way here, so a check of their text (integrity) would always fail.
+  Object.defineProperty(HTMLLinkElement.prototype, 'integrity', { configurable: true, enumerable: true, get: function () { return this.__spIntegrity || ''; }, set: function (v) { this.__spIntegrity = String(v); } });
   var oSetAttr = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function (name, value) {
+    if (this instanceof HTMLLinkElement && String(name).toLowerCase() === 'integrity') { this.integrity = value; return; }
     var n = String(name).toLowerCase();
     // SVG's <use href="#icon"> and similar keep working because "#..." is skipped.
     if (URL_ATTRS[n] && !(n === 'data' && this.tagName !== 'OBJECT')) value = wrap(value);

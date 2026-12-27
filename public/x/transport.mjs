@@ -256,14 +256,18 @@ function start(eng) {
     function socket(eng, to, url, protocols, headers, proxy) {
       var l = linkFor(eng, to), done = hold(l, 'socks'), s = { protocol: '' };
       function over(ev) { if (!done) return; done(); done = null; if (s.onclose) s.onclose(ev); }
-      if (eng === 'epoxy') return epoxySocket(l, s, over, url, protocols, headers);
+      if (eng === 'epoxy' || !(proxy && /^ws:/i.test(url))) return ownSocket(eng, l, s, over, url, protocols, headers, proxy);
       libs.openssl.set_websocket(l.url);
       var o = { headers: withHeaders({ 'User-Agent': l.ua }, headers) };
       if (proxy) o.proxy = proxy;
       var ws;
       try { ws = new libs.openssl.WebSocket(url, protocols.length ? protocols : null, o); } catch (e) { done(); throw e; }
       ws.binaryType = 'arraybuffer';
-      ws.onopen = function () { s.protocol = protocols[0] || ''; if (s.onopen) s.onopen(); };
+      ws.onopen = function () {
+        s.protocol = ws.protocol;
+        ws.answer.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) env.cookie(url.replace(/^ws/i, 'http'), x[1]); });
+        if (s.onopen) s.onopen();
+      };
       ws.onmessage = function (ev) { if (s.onmessage) s.onmessage({ data: ev.data }); };
       ws.onerror = function () { if (s.onerror) s.onerror(); over({ code: 1006, reason: '' }); };   // curl says nothing more after an error
       ws.onclose = function (ev) { over({ code: ev.code || 1000, reason: ev.reason || '' }); };
@@ -271,10 +275,48 @@ function start(eng) {
       s.close = function (code, reason) { ws.close(code, reason); };
       return s;
     }
-    // The same over one of Epoxy's encrypted connections. Epoxy has WebSockets of its own, but those put
-    // the whole address where servers expect only the path and leave out the port, which many game
-    // servers refuse.
-    function epoxySocket(l, s, shut, url, protocols, headers) {
+    // One connection of curl's, as the streams Epoxy gives.
+    function curlPipe(l, u, port, proxy) {
+      return new Promise(function (yes, no) {
+        libs.openssl.set_websocket(l.url);
+        var o = { plain: u.protocol === 'ws:' }, c, out = [], ended = false, inn, timer = 0;
+        if (proxy) o.proxy = proxy;
+        var read = new ReadableStream({ start: function (x) { inn = x; }, cancel: function () { stop(); } });
+        function over(e) {
+          if (ended) return;
+          ended = true; clearTimeout(timer);
+          var why = new Error('the connection ended' + (e ? ' (' + e + ')' : ''));
+          no(why); try { if (e) inn.error(why); else inn.close(); } catch (x) {}
+          out.splice(0).forEach(function (x) { x.no(why); });
+        }
+        function stop() { over(); try { c.close(); } catch (e) {} }
+        // In pieces of one TLS record, which go whole or not at all; when the relay is slower they wait here.
+        function push() {
+          timer = 0;
+          while (out.length && !ended) {
+            var x = out[0], r = c.send(x.data.subarray(x.at, x.at + 16384));
+            if (r === 81) { timer = setTimeout(push, 10); return; }
+            if (r) { over(r); return; }
+            x.at += 16384;
+            if (x.at >= x.data.length) { out.shift(); x.yes(); }
+          }
+        }
+        c = new libs.openssl.TLSSocket(u.hostname, port, o);
+        c.onmessage = function (b) { if (!ended) inn.enqueue(b); };
+        c.onerror = function (e) { over(e || 1); };
+        c.onclose = function () { over(); };
+        c.onopen = function () {
+          yes({ read: read, write: { getWriter: function () { return {
+            write: function (b) { return new Promise(function (y, n) { if (ended) { n(new Error('the connection ended')); return; } out.push({ data: b, at: 0, yes: y, no: n }); if (!timer) push(); }); },
+            close: function () { return new Promise(function (y) { (function wait(n) { if (out.length && !ended && n) setTimeout(wait, 20, n - 1); else { stop(); y(); } })(50); }); }
+          }; } } });
+        };
+      });
+    }
+    // WebSockets over one of the engine's encrypted connections. Both engines have WebSockets of their own, but
+    // Epoxy's put the whole address where servers expect only the path and leave out the port, which many game
+    // servers refuse, and curl's don't answer pings or say why a connection was closed.
+    function ownSocket(eng, l, s, shut, url, protocols, headers, proxy) {
       var u = new URL(url), over = false, opened = false, asked = false, reader = null, writer = null;
       var answer = [], hd = new Uint8Array(14), hn = 0, frame = null, msg = null;
       function end(ok, code, reason) {
@@ -349,7 +391,7 @@ function start(eng) {
       }
       async function run() {
         var port = u.port || (u.protocol === 'wss:' ? 443 : 80), at = 'https://' + u.hostname + ':' + port;
-        var io = await (u.protocol === 'wss:' ? l.client.connect_tls(at) : l.client.connect_tcp(at));
+        var io = await (eng !== 'epoxy' ? curlPipe(l, u, port, proxy) : u.protocol === 'wss:' ? l.client.connect_tls(at) : l.client.connect_tcp(at));
         reader = io.read.getReader(); writer = io.write.getWriter();
         if (over) { reader.cancel().catch(function () {}); writer.close().catch(function () {}); return; }
         var h = withHeaders({ Host: u.host, Connection: 'Upgrade', Pragma: 'no-cache', 'Cache-Control': 'no-cache', 'User-Agent': l.ua, Upgrade: 'websocket' }, headers,
