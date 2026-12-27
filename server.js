@@ -9,10 +9,13 @@
  *
  * Settings come from environment variables (see README.md):
  *   PORT, HOST, PROXY_PASSWORD, ADMIN_PASSWORD, ALLOW_PRIVATE
+ *   ENCRYPTED_DNS: on (default), only (never the ordinary way), off
  */
 
 const http = require('http');
 const net = require('net');
+const dns = require('dns');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -201,6 +204,88 @@ setInterval(() => {
 }, 60 * 1000).unref();
 
 /* ------------------------------------------- relay tickets (Private mode) */
+
+/* ---------------------------------------------------------- encrypted DNS */
+
+// Names are looked up over HTTPS (DoH), so the network this server is on can't read them. The
+// services are reached by number: finding them needs no lookup. When none answers, names are looked
+// up the ordinary way for a minute, so sites keep working (ENCRYPTED_DNS=only: they fail instead).
+const DNS_WAY = /^(off|only)$/i.test(process.env.ENCRYPTED_DNS || '') ? process.env.ENCRYPTED_DNS.toLowerCase() : 'on';
+const DOH = [['1.1.1.1', '/dns-query'], ['1.0.0.1', '/dns-query'], ['8.8.8.8', '/resolve']];
+const dohAgent = new https.Agent({ keepAlive: true, maxSockets: 6, timeout: 60000 });
+const dohKept = new Map(); // "type name" -> { until, list } or a lookup under way
+const plainLookup = dns.lookup;
+let dohFirst = 0, dohRest = 0, dohLast = '';
+
+function dohAsk([host, where], name, type) {
+  return new Promise((ok, no) => {
+    const req = https.get({ host, path: `${where}?name=${encodeURIComponent(name)}&type=${type}`, headers: { accept: 'application/dns-json' }, agent: dohAgent }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { text += d; if (text.length > 1e5) req.destroy(new Error('too long')); });
+      res.on('error', no);
+      res.on('end', () => {
+        try {
+          const j = JSON.parse(text), family = type === 'A' ? 4 : 6;
+          // 0: here it is (or it has none of this type). 3: no such name.
+          if (res.statusCode !== 200 || (j.Status !== 0 && j.Status !== 3)) throw new Error('no answer');
+          const found = (j.Answer || []).filter((a) => net.isIP(a.data) === family);
+          const ttl = found.length ? Math.min(...found.map((a) => +a.TTL || 0)) : 30;
+          ok({ list: found.map((a) => ({ address: a.data, family })), until: Date.now() + Math.min(Math.max(ttl, 30), 300) * 1000 });
+        } catch (e) { no(e); }
+      });
+    });
+    const late = setTimeout(() => req.destroy(new Error('too slow')), 2500);
+    req.on('close', () => clearTimeout(late));
+    req.on('error', no);
+  });
+}
+
+function dohFind(name, type) {
+  const key = type + ' ' + name, had = dohKept.get(key);
+  if (had && (had.then || had.until > Date.now())) return Promise.resolve(had);
+  const work = (async () => {
+    for (let i = 0; i < DOH.length; i++) {
+      const n = (dohFirst + i) % DOH.length;
+      try { const r = await dohAsk(DOH[n], name, type); dohFirst = n; return r; } catch { /* the next one */ }
+    }
+    throw new Error('no encrypted DNS');
+  })();
+  if (dohKept.size > 4000) dohKept.clear();
+  dohKept.set(key, work);
+  work.then((r) => dohKept.set(key, r), () => dohKept.delete(key));
+  return work;
+}
+
+// Names only this computer or its own network knows.
+const ownName = (h) => !h.includes('.') || /\.(localhost|local|internal|lan|home|arpa)$/.test(h);
+
+/** Like dns.lookup, which everything here that opens a connection uses. */
+function safeLookup(hostname, options, done) {
+  if (typeof options === 'function') { done = options; options = {}; }
+  const o = typeof options === 'number' ? { family: options } : options || {};
+  const h = String(hostname || '').toLowerCase().replace(/\.$/, '');
+  const plain = () => { dohLast = 'plain'; return plainLookup.call(dns, hostname, options, done); };
+  if (!h || net.isIP(h) || ownName(h)) return plainLookup.call(dns, hostname, options, done);
+  if (dohRest > Date.now()) return plain();
+  const family = o.family === 'IPv6' ? 6 : o.family === 'IPv4' ? 4 : Number(o.family) || 0;
+  (async () => {
+    let r = family === 6 ? { list: [] } : await dohFind(h, 'A');
+    if (!r.list.length && family !== 4) r = await dohFind(h, 'AAAA');
+    return r.list;
+  })().then((list) => {
+    dohLast = 'encrypted';
+    if (!list.length) return done(Object.assign(new Error('getaddrinfo ENOTFOUND ' + hostname), { code: 'ENOTFOUND', errno: -3008, syscall: 'getaddrinfo', hostname }));
+    if (o.all) return done(null, list.map((x) => ({ ...x })));
+    done(null, list[0].address, list[0].family);
+  }, () => {
+    if (DNS_WAY === 'only') return done(Object.assign(new Error('getaddrinfo EAI_AGAIN ' + hostname), { code: 'EAI_AGAIN', syscall: 'getaddrinfo', hostname }));
+    dohRest = Date.now() + 60000;
+    console.log('Encrypted DNS is not answering: ordinary lookups for a minute.');
+    plain();
+  });
+}
+if (DNS_WAY !== 'off') dns.lookup = safeLookup;
 
 // Private mode used to put its password-derived key in the relay's web address,
 // where hosting logs can record it. Now the file sends the key in a request body
@@ -684,7 +769,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/client.js') {
     return sendText(res, 200, CLIENT_JS, 'application/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
   }
-  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*' });
+  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet' });
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
@@ -2035,6 +2120,7 @@ try {
     allow_loopback_ips: ALLOW_PRIVATE,
     allow_udp_streams: false,
     stream_limit_total: 200,
+    dns_method: (name) => new Promise((ok, no) => dns.lookup(name, (e, address) => e ? no(e) : ok(address))),
   });
   require('@mercuryworkshop/wisp-js/server').logging.set_level(
     require('@mercuryworkshop/wisp-js/server').logging.WARN);
@@ -2238,6 +2324,7 @@ server.listen(PORT, HOST, () => {
   console.log(`  Forward proxy: ${shown}:${PORT}  (use as your HTTP and HTTPS proxy)`);
   console.log(wisp ? '  Private-mode relay: on (/wisp/)' : '  Private-mode relay: off (run "npm install" to turn it on)');
   console.log(WS ? '  WebSockets in Full mode: on' : '  WebSockets in Full mode: off (run "npm install" to turn them on)');
+  console.log('  Encrypted DNS: ' + DNS_WAY);
   console.log(PASSWORD ? '  Password protection is ON.' : '  No password set. Set PROXY_PASSWORD before putting this online.');
   stayAwake();
 });
