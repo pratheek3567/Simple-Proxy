@@ -82,7 +82,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Keep background tabs loaded** | On | Going back to a tab is instant, but every open tab uses memory. |
 | **Hidden parts of sites** | Empty | The list of things you hid with Tools → Hide parts. Remove one here to see it again. |
 | **Fix sites by itself** | On | When a site doesn't open, SP tries other Private mode settings (likeliest fix first) until it does. If only a part doesn't work, like a picture, a video or a chat, SP gets that part another way. Only for that site. If nothing works, a pop-up says why. |
-| **Fixed sites** | Empty | Sites where Tools → Fix this site found a better way to load them. |
+| **Fixed sites** | Empty | Sites where SP or Tools → Fix this site found a better way to load them. Click one to undo it. |
 | **Ad blocking paused on** | Empty | Sites where you paused ad blocking. |
 
 [Back to the top](#proxy-settings)

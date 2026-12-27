@@ -291,6 +291,8 @@
         var u = e.destination.url;
         if (!e.cancelable || e.hashChange || e.formData || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse' || e.navigationType === 'reload') return;
         if (!/^https?:/i.test(u) || u.indexOf(location.origin + P) === 0 || u.indexOf(location.origin + '/__proxy/') === 0) return;
+        // The app opening another address in this tab (or the home page), not this page's own script.
+        if (u.indexOf(location.origin + '/go?sp=1&') === 0 || u.indexOf(location.origin + '/x/') === 0) return;
         var to = wrap(u);
         if (to === u) return;
         e.preventDefault();
@@ -488,17 +490,21 @@
   // its own script says "not found". The app is told, so it can offer another way to open it.
   (function () {
     var LOST = /\b(page|this page)\b.{0,30}\b(not|n[o\u2019']t|cannot|isn.t)\b.{0,20}\b(found|find|exist)|\b404\b/i;
-    function lost() { var b = document.body, x = b ? (b.innerText || '').trim() : ''; return x.length < 600 && LOST.test(x); }
+    function words() { var b = document.body; return b ? (b.innerText || '').trim() : ''; }
+    function lost() { var x = words(); return x.length < 600 && LOST.test(x); }
+    // Everything it had is gone, and nothing came instead.
+    function wiped() { return !words() && !document.querySelector('canvas, video, iframe, img, svg, input'); }
     if (window.parent === window) return;
     document.addEventListener('DOMContentLoaded', function () {
-      var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0], here = function () { return location.href.replace(/(https?):\/+/g, '$1:/'); }, from = here(), n = 0;
+      var had = words().length > 200, empty = 0, nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0], here = function () { return location.href.replace(/(https?):\/+/g, '$1:/'); }, from = here(), n = 0;
       if (lost() || (nav && nav.responseStatus >= 400)) return;            // the site itself says so
       var look = setInterval(function () {
         if (here() !== from || ++n > 15) return clearInterval(look);
-        if (!lost()) return;
+        empty = had && wiped() ? empty + 1 : 0;
+        if (!lost() && empty < 4) return;
         clearInterval(look);
         try { if (window.parent.location.pathname.indexOf(P) === 0) return; } catch (e) { /* the app itself */ }
-        tell({ type: 'simple-proxy:failed', text: 'This site got lost in Full mode' });
+        tell({ type: 'simple-proxy:failed', lost: had ? 2 : 1, text: 'This site got lost in Full mode' });
       }, 1000);
     });
   })();

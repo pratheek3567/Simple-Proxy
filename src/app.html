@@ -289,10 +289,10 @@ var spNewer = (function (APP, MINE) {
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; }
   #fullBlocked[hidden] { display:none; }
   #tryBar { position:fixed; left:50%; top:62px; transform:translateX(-50%); z-index:61; max-width:600px; width:calc(100% - 32px);
-    background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
+    background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 52px 12px 14px; font-size:13px; line-height:1.45;
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   #tryBar[hidden], #speedPanel[hidden] { display:none; }
-  #tryBar .grow { flex:1 1 300px; min-width:180px; padding-right:34px; }
+  #tryBar .grow { flex:1 1 300px; min-width:180px; }
   #tryBar .btns { display:flex; gap:6px; flex-wrap:wrap; }
   #tryBar button { white-space:nowrap; }
   #tryBar .btns button { padding:8px 13px; font-size:13.5px; line-height:1.3; }
@@ -6887,7 +6887,7 @@ var spReset = (function (GAME) {
     setTimeout(function () {
       if (my === t.navId && t.loading) setLoading(t, slowText(true));
     }, 7000);
-    var next = '/go?url=' + encodeURIComponent(url) + (rtcOk ? '&rtc=1' : '');
+    var next = '/go?sp=1&url=' + encodeURIComponent(url) + (rtcOk ? '&rtc=1' : '');
     // The first time on each server, the frame logs in with the key this file already has,
     // so the server's own password page doesn't ask again.
     if (token && !fullLoggedIn[server] && t.frame.name) {
@@ -6977,8 +6977,25 @@ var spReset = (function (GAME) {
   function fixedWay(t, url) {
     var f = fixOf(url); if (!f || fixing) return;
     if (f.relay && !relayMoved[partSite(url)]) { relayMoved[partSite(url)] = 1; otherRelay(url); }
+    if (f.way === 'curl') {
+      if (wayOf(t) !== 'server' || (LIMITS && LIMITS.private === false)) return;
+      t.fixed = partSite(url); t.mode = 'curl'; t.exp = null; return;
+    }
     if (!f.way || t.box || !server || (f.way === 'server' ? LIMITS && LIMITS.full === false : limitOff('exp')) || wayOf(t) !== 'curl') return;
     t.fixed = partSite(url); t.mode = 'server'; t.exp = f.way === 'server' ? null : f.way;
+  }
+  // Full mode: the site's own script lost its way there (see public/client.js). It opens in Private mode instead,
+  // from now on (Settings \u2192 Fixed sites undoes it). false: you're asked.
+  function lostInFull(t, keep) {
+    var h = partSite(t.url), f = fixOf(t.url);
+    if (!autoOn || !h || !isHttp(t.url) || fixing || (LIMITS && LIMITS.private === false) || (f && f.way) || t.lost === h) return false;
+    if (keep) { siteFix[h] = Object.assign({}, f, { way: 'curl' }); saveFixes(); }
+    t.lost = h; t.fixed = h;
+    autoDrop(t); if (tryFor && tryFor.t === t) hideTry();
+    t.mode = 'curl'; t.exp = null; frameFor(t); render();
+    go(t, { url: t.url }, false);
+    if (t.id === activeId) toast(h + ' doesn\u2019t work in Full mode, so it opens in Private mode.');
+    return true;
   }
   function fixSteps(t) {
     var h = partSite(t.url), l = [], now = wayOf(t), both = hasEngine('epoxy') && hasEngine('openssl') && !vpn.on && netWay !== 'bare';
@@ -7747,7 +7764,7 @@ var spReset = (function (GAME) {
       if (kt && kt.id !== activeId && shown(kt)) switchTo(kt);
       handleKey(d); return;
     }
-    if (d.type === 'simple-proxy:failed' && e.origin === server) { var xt = tabForWindow(e.source); if (xt && !xt.exp) offerOthers(xt, xt.url, 'server', d.text); return; }
+    if (d.type === 'simple-proxy:failed' && e.origin === server) { var xt = tabForWindow(e.source); if (xt && !xt.exp && !(d.lost && lostInFull(xt, d.lost === 2))) offerOthers(xt, xt.url, 'server', d.text); return; }
     if (d.type === 'simple-proxy:dark' && e.origin === server) { var dt = tabForWindow(e.source); if (dt) darkTold(dt, null, d.v); return; }
     if (d.type === 'simple-proxy:menu' && e.origin === server) {
       var mt = tabForWindow(e.source); if (mt && !mt.exp) winMenu(mt, d, function (m) { try { mt.frame.contentWindow.postMessage(Object.assign({ type: 'simple-proxy:do' }, m), server); } catch (x) {} });

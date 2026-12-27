@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;099c80fec71e&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T22:28Z&quot;});
+})('', {&quot;id&quot;:&quot;cbd78498a76d&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T23:18Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -290,10 +290,10 @@ var spNewer = (function (APP, MINE) {
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; }
   #fullBlocked[hidden] { display:none; }
   #tryBar { position:fixed; left:50%; top:62px; transform:translateX(-50%); z-index:61; max-width:600px; width:calc(100% - 32px);
-    background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
+    background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 52px 12px 14px; font-size:13px; line-height:1.45;
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   #tryBar[hidden], #speedPanel[hidden] { display:none; }
-  #tryBar .grow { flex:1 1 300px; min-width:180px; padding-right:34px; }
+  #tryBar .grow { flex:1 1 300px; min-width:180px; }
   #tryBar .btns { display:flex; gap:6px; flex-wrap:wrap; }
   #tryBar button { white-space:nowrap; }
   #tryBar .btns button { padding:8px 13px; font-size:13.5px; line-height:1.3; }
@@ -5036,7 +5036,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;099c80fec71e&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T22:28Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;cbd78498a76d&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T23:18Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -10410,7 +10410,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     setTimeout(function () {
       if (my === t.navId &amp;&amp; t.loading) setLoading(t, slowText(true));
     }, 7000);
-    var next = '/go?url=' + encodeURIComponent(url) + (rtcOk ? '&amp;rtc=1' : '');
+    var next = '/go?sp=1&amp;url=' + encodeURIComponent(url) + (rtcOk ? '&amp;rtc=1' : '');
     // The first time on each server, the frame logs in with the key this file already has,
     // so the server's own password page doesn't ask again.
     if (token &amp;&amp; !fullLoggedIn[server] &amp;&amp; t.frame.name) {
@@ -10500,8 +10500,25 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function fixedWay(t, url) {
     var f = fixOf(url); if (!f || fixing) return;
     if (f.relay &amp;&amp; !relayMoved[partSite(url)]) { relayMoved[partSite(url)] = 1; otherRelay(url); }
+    if (f.way === 'curl') {
+      if (wayOf(t) !== 'server' || (LIMITS &amp;&amp; LIMITS.private === false)) return;
+      t.fixed = partSite(url); t.mode = 'curl'; t.exp = null; return;
+    }
     if (!f.way || t.box || !server || (f.way === 'server' ? LIMITS &amp;&amp; LIMITS.full === false : limitOff('exp')) || wayOf(t) !== 'curl') return;
     t.fixed = partSite(url); t.mode = 'server'; t.exp = f.way === 'server' ? null : f.way;
+  }
+  // Full mode: the site's own script lost its way there (see public/client.js). It opens in Private mode instead,
+  // from now on (Settings \u2192 Fixed sites undoes it). false: you're asked.
+  function lostInFull(t, keep) {
+    var h = partSite(t.url), f = fixOf(t.url);
+    if (!autoOn || !h || !isHttp(t.url) || fixing || (LIMITS &amp;&amp; LIMITS.private === false) || (f &amp;&amp; f.way) || t.lost === h) return false;
+    if (keep) { siteFix[h] = Object.assign({}, f, { way: 'curl' }); saveFixes(); }
+    t.lost = h; t.fixed = h;
+    autoDrop(t); if (tryFor &amp;&amp; tryFor.t === t) hideTry();
+    t.mode = 'curl'; t.exp = null; frameFor(t); render();
+    go(t, { url: t.url }, false);
+    if (t.id === activeId) toast(h + ' doesn\u2019t work in Full mode, so it opens in Private mode.');
+    return true;
   }
   function fixSteps(t) {
     var h = partSite(t.url), l = [], now = wayOf(t), both = hasEngine('epoxy') &amp;&amp; hasEngine('openssl') &amp;&amp; !vpn.on &amp;&amp; netWay !== 'bare';
@@ -11353,7 +11370,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (kt &amp;&amp; kt.id !== activeId &amp;&amp; shown(kt)) switchTo(kt);
       handleKey(d); return;
     }
-    if (d.type === 'simple-proxy:failed' &amp;&amp; e.origin === server) { var xt = tabForWindow(e.source); if (xt &amp;&amp; !xt.exp) offerOthers(xt, xt.url, 'server', d.text); return; }
+    if (d.type === 'simple-proxy:failed' &amp;&amp; e.origin === server) { var xt = tabForWindow(e.source); if (xt &amp;&amp; !xt.exp &amp;&amp; !(d.lost &amp;&amp; lostInFull(xt, d.lost === 2))) offerOthers(xt, xt.url, 'server', d.text); return; }
     if (d.type === 'simple-proxy:dark' &amp;&amp; e.origin === server) { var dt = tabForWindow(e.source); if (dt) darkTold(dt, null, d.v); return; }
     if (d.type === 'simple-proxy:menu' &amp;&amp; e.origin === server) {
       var mt = tabForWindow(e.source); if (mt &amp;&amp; !mt.exp) winMenu(mt, d, function (m) { try { mt.frame.contentWindow.postMessage(Object.assign({ type: 'simple-proxy:do' }, m), server); } catch (x) {} });

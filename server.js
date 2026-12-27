@@ -498,7 +498,8 @@ function rewriteSrcset(value, base) {
 }
 
 const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'poster', 'background', 'data-src', 'data-href', 'xlink:href']);
-const INJECT = '<script src="/__proxy/client.js"></script>';
+// (Its address changes when it does: browsers keep it for an hour.)
+const INJECT = `<script src="/__proxy/client.js?v=${crypto.createHash('sha256').update(CLIENT_JS).digest('hex').slice(0, 10)}"></script>`;
 const TAG_NAME = /<([a-zA-Z][^\s\/>]*)/y;
 const ATTR = /([^\s"'>\/=][^\s=>\/]*)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?/g;
 const unescape = (v) => v.replace(/&quot;|&#34;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
