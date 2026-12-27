@@ -7819,9 +7819,24 @@ var spReset = (function (GAME) {
   if (!zooms || Array.isArray(zooms)) zooms = {};
   var ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
   function siteOf(u) { try { return new URL(u).hostname; } catch (e) { return ''; } }
+  // Sites that hide most of their top bar in a window narrower than this (log in, menus). In a smaller window
+  // or half of the screen they're laid out this wide and made a little smaller to fit, unless you picked a zoom.
+  var WIDE_SITES = [[/(^|\.)webshare\.io$/, 1010]];
+  function fitZoom(t) {
+    var h = siteOf(t.url), need = 0, s = splitOn(), w = $('frames').clientWidth;
+    WIDE_SITES.forEach(function (x) { if (x[0].test(h)) need = x[1]; });
+    if (!need || !w) return 1;
+    if (s && (s.a === t || s.b === t) && !narrow.matches) w = w * (s.a === t ? s.r : 1 - s.r) - DIV / 2;
+    var z = w / need;
+    return z >= 1 || z < 0.58 ? 1 : Math.floor(z * 1000) / 1000;      // (a phone gets the site's small layout)
+  }
+  var fitTimer = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(fitTimer); fitTimer = setTimeout(function () { tabs.forEach(function (x) { if (x.frame && !zooms[siteOf(x.url)] && WIDE_SITES.some(function (s) { return s[0].test(siteOf(x.url)); })) applyZoom(x); }); }, 120);
+  });
   function applyZoom(t) {
     if (!t || !t.frame) return;
-    var z = t.frame.dataset.kind === 'pdfjs' ? 1 : zooms[siteOf(t.url)] || 1, f = t.frame, p = paneOf(t);      // the PDF viewer has a zoom of its own
+    var z = t.frame.dataset.kind === 'pdfjs' ? 1 : zooms[siteOf(t.url)] || fitZoom(t), f = t.frame, p = paneOf(t);      // the PDF viewer has a zoom of its own
     f.style.left = p ? p.l : ''; f.style.top = p ? p.t : '';
     if (z === 1) { f.style.transform = f.style.transformOrigin = ''; f.style.width = p ? len(p.w) : ''; f.style.height = p ? len(p.h) : ''; return; }
     f.style.transformOrigin = '0 0'; f.style.transform = 'scale(' + z + ')';
