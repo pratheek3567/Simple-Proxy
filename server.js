@@ -292,17 +292,25 @@ async function egressTo(host, port) {
     }
   }
 }
-function overTls(sock, o) { return tls.connect({ ...o, host: undefined, port: undefined, path: undefined, socket: sock, servername: o.servername || (net.isIP(o.host || '') ? '' : o.host) }); }
+// Connections to sites: today's encryption, kept open and used again, and no more than this many at once to
+// one site (many at once is what makes sites answer "too many requests"). The rest wait their turn.
+const TLS_NOW = { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.3' };
+const PER_SITE = Math.max(1, parseInt(process.env.MAX_PER_SITE, 10) || 32);
+const POOL = { keepAlive: true, maxSockets: PER_SITE, scheduling: 'lifo', timeout: 5000 };
+function overTls(sock, o) { return tls.connect({ ...o, ...TLS_NOW, host: undefined, port: undefined, path: undefined, socket: sock, servername: o.servername || (net.isIP(o.host || '') ? '' : o.host) }); }
 class EgressHttp extends http.Agent {
   createConnection(o, done) { egressTo(o.host, o.port).then((sock) => done(null, sock), done); }
 }
 class EgressHttps extends https.Agent {
   createConnection(o, done) { egressTo(o.host, o.port).then((sock) => done(null, overTls(sock, o)), done); }
 }
-const egressHttp = EGRESS && new EgressHttp({ keepAlive: true }), egressHttps = EGRESS && new EgressHttps({ keepAlive: true });
-/** The agent for an address: undefined (Node's own) when there's no fixed exit. */
-const agentFor = (u) => EGRESS ? (/^(https|wss):/.test(String(u)) ? egressHttps : egressHttp) : undefined;
-let egressDispatcher = null, plainDispatcher = null;
+const egressHttp = EGRESS && new EgressHttp(POOL), egressHttps = EGRESS && new EgressHttps(POOL);
+const siteHttp = new http.Agent(POOL), siteHttps = new https.Agent({ ...POOL, ...TLS_NOW });
+/** The agent for an address. Live connections (ws) stay open for long, so they don't take a place among the others. */
+const agentFor = (u) => /^https:/.test(String(u)) ? egressHttps || siteHttps : egressHttp || siteHttp;
+const liveHttp = EGRESS && new EgressHttp(), liveHttps = EGRESS && new EgressHttps();
+const liveAgentFor = (u) => EGRESS ? (/^wss:/.test(String(u)) ? liveHttps : liveHttp) : undefined;
+let egressDispatcher = null, plainDispatcher = null, siteDispatcher = null;
 /** fetch, through the exit if there is one. Node's fetch takes no agent, only a dispatcher of its own kind. */
 async function outFetch(url, o) {
   if (!plainDispatcher) {
@@ -311,7 +319,7 @@ async function outFetch(url, o) {
   }
   const now = plainDispatcher;
   if (EGRESS && !egressDispatcher) {
-    egressDispatcher = new now.constructor({ connect(c, done) {
+    egressDispatcher = new now.constructor({ connections: PER_SITE, connect(c, done) {
       const safe = c.protocol === 'https:';
       egressTo(c.hostname, c.port || (safe ? 443 : 80)).then((sock) => {
         if (!safe) return done(null, sock);
@@ -320,8 +328,9 @@ async function outFetch(url, o) {
       }, done);
     } });
   }
+  if (now && !EGRESS && !siteDispatcher) siteDispatcher = new now.constructor({ connections: PER_SITE, connect: { ...TLS_NOW } });
   // Node's fetch says "cors" for everything; the site should hear what the browser said (a form or a link: "navigate").
-  const base = egressDispatcher || now, mode = o && o.headers && o.headers['sec-fetch-mode'];
+  const base = egressDispatcher || siteDispatcher || now, mode = o && o.headers && o.headers['sec-fetch-mode'];
   if (!base) return fetch(url, o);
   const dispatcher = Object.create(base, { dispatch: { value(opts, handler) {
     let h = opts.headers;
@@ -871,10 +880,10 @@ async function handleWebProxy(req, res, target) {
       upstream = await outFetch(target, { method, headers, body, redirect: 'manual' });
       // "Too busy, come back in a moment" (502-504): a page is asked for again before that's shown.
       const h = upstream.headers, after = h.get('retry-after');
-      if (method !== 'GET' || !/^(document|iframe|script|style)$/.test(dest || '') || n > 2 || upstream.status < 502 || upstream.status > 504 ||
+      if (method !== 'GET' || !/^(document|iframe|script|style)$/.test(dest || '') || n > 0 || upstream.status < 502 || upstream.status > 504 ||
           h.get('cf-mitigated') || (after && !(+after <= 5)) || res.destroyed) break;
       if (upstream.body) upstream.body.cancel().catch(() => {});
-      await new Promise((ok) => setTimeout(ok, [600, 1500, 3000][n]));
+      await new Promise((ok) => setTimeout(ok, Math.max(1200, (+after || 0) * 1000)));
     }
   } catch (err) {
     return errorPage(res, 502, `${target.host} could not be reached (${err.cause?.code || err.message}).`);
@@ -2212,7 +2221,7 @@ function gameFile(req, socket, head) {
       try { const m = JSON.parse(String(data)); url = String(m.url); packed = !!m.packed; } catch { url = ''; }
       if (!GAME_FILES_RE.test(url)) { say({ error: 'Not a game file.' }); return ws.close(); }
       if (gameOverLimit()) { say({ error: 'Monthly game limit reached on this server.' }); return ws.close(); }
-      getGameFile(url, 0, ws, say, packed);
+      getGameFile(url, 0, ws, say, packed, req.headers);
     });
   });
 }
@@ -2249,11 +2258,12 @@ function passOn(res, enc, url, ws, say) {
   res.on('error', broke); res.on('aborted', broke);
 }
 
-function getGameFile(url, hops, ws, say, keepPacked) {
+function getGameFile(url, hops, ws, say, keepPacked, from) {
   const r = (url.startsWith('http:') ? http : require('https')).get(url, {
     agent: agentFor(url),
     headers: {
-      'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+      // What your own browser says it is.
+      ...(from && from['user-agent'] ? { 'user-agent': from['user-agent'] } : {}), 'accept-language': from && from['accept-language'] || 'en-US,en;q=0.9',
       // No extra compression on top: the game's files are already compressed.
       accept: '*/*', 'accept-encoding': keepPacked ? 'gzip' : 'identity', referer: url.replace(/[^/]*$/, ''),
     },
@@ -2263,7 +2273,7 @@ function getGameFile(url, hops, ws, say, keepPacked) {
       res.resume();
       const next = new URL(res.headers.location, url).href;
       if (!GAME_FILES_RE.test(next)) { say({ error: 'Redirected away from the game.' }); return ws.close(); }
-      return getGameFile(next, hops + 1, ws, say, keepPacked);
+      return getGameFile(next, hops + 1, ws, say, keepPacked, from);
     }
     // Send the file as the page would see it: decompressed, like a browser does.
     const enc = String(res.headers['content-encoding'] || '').toLowerCase();
@@ -2479,7 +2489,7 @@ function proxyWebSocket(req, socket, head) {
   const cookie = siteCookies(req.headers.cookie, target);
   if (cookie) headers.cookie = cookie;
 
-  const upstream = new WS.WebSocket(target.href, protocols, { headers, handshakeTimeout: 15000, agent: agentFor(target) });
+  const upstream = new WS.WebSocket(target.href, protocols, { headers, handshakeTimeout: 15000, agent: liveAgentFor(target), ...TLS_NOW });
   const early = [];
   const onEarly = (data, isBinary) => early.push([data, isBinary]);
   upstream.on('message', onEarly);
