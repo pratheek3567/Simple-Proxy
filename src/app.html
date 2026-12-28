@@ -1005,7 +1005,7 @@ var spNewer = (function (APP, MINE) {
     <div class="ggrid" id="gamesList"></div>
     <div class="top" id="moreTop"><h2>More games</h2></div>
     <p class="note">Thousands of free games from Scratch, js13kGames, Poki, Coolmath Games, CrazyGames and other sites. Some of the sites have ads. Each game opens in a tab on its own site.</p>
-    <form class="hrow" id="moreForm"><input type="text" id="moreFind" placeholder="Search games" aria-label="Search games" autocomplete="off" spellcheck="false" maxlength="60"><button type="submit">Search</button><button type="button" class="ghost" id="moreAny">Surprise me</button></form>
+    <form class="hrow" id="moreForm"><input type="text" id="moreFind" placeholder="Search games" aria-label="Search games" autocomplete="off" spellcheck="false" maxlength="60"><button type="submit">Search</button></form>
     <div class="mkinds" id="moreKinds"></div>
     <div class="mgrid" id="moreList"></div>
     <p class="note" id="moreSays" role="status"></p>
@@ -20308,7 +20308,7 @@ var spReset = (function (GAME) {
     { n: 8, day: '2026-12-26', line: 'New: you can hide your browser fingerprint.', what: [
       ['Hide browser fingerprint', 'Settings, Privacy and data. Sites get common answers about your computer instead of the real ones, so they have a harder time recognizing you. It starts off.']] },
     { n: 7, day: '2026-12-26', line: 'New: thousands of games to play, and temporary tabs.', what: [
-      ['More games', 'Thousands of free games on the Games page (Alt+A), under the owner games: in rows by kind, with a search, picks from the owner and Surprise me.'],
+      ['More games', 'Thousands of free games on the Games page (Alt+A), under the owner games: in rows by kind, with a search and picks from the owner.'],
       ['Temporary tabs', 'Alt+Q, or right-click the + button. The tab starts signed out of everything, and its logins and site data are gone when you close it.']] },
     { n: 6, day: '2026-12-26', line: 'New: the VPN button says if your VPN really works.', what: [
       ['VPN test', "Turn on your own VPN and it's tested right away: working, with the address sites see, or not working. A password with any symbols in it works too."],
@@ -21803,15 +21803,6 @@ var spReset = (function (GAME) {
   }
   $('moreForm').addEventListener('submit', function (e) { e.preventDefault(); var q = $('moreFind').value.trim(); startMore(q ? '' : 'all', q); });
   $('moreGo').addEventListener('click', function () { nextMore(); });
-  $('moreAny').addEventListener('click', async function () {
-    var l = tinyGames(), b = this;
-    b.disabled = true;
-    try {
-      // Half the time one of the tiny games, otherwise one that many people like on Scratch.
-      if (configured && Math.random() < 0.5) { var k = KINDS[4 + Math.floor(Math.random() * (KINDS.length - 5))][1], s = await askScratch(k, 40 * Math.floor(Math.random() * 5)).catch(function () { return []; }); if (s.length) l = s; }
-    } finally { b.disabled = false; }
-    if (l.length && gamesOpen) playMore(l[Math.floor(Math.random() * l.length)]);
-  });
 
   // The file comes straight from GitHub, or through the relay when the network blocks that.
   async function downloadGame(g, btn) {

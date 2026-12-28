@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;d3d111ad88e7&quot;,&quot;date&quot;:&quot;2026-12-28&quot;,&quot;time&quot;:&quot;2026-12-28T22:26Z&quot;});
+})('', {&quot;id&quot;:&quot;04651c1f4730&quot;,&quot;date&quot;:&quot;2026-12-28&quot;,&quot;time&quot;:&quot;2026-12-28T22:35Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -1006,7 +1006,7 @@ var spNewer = (function (APP, MINE) {
     &lt;div class=&quot;ggrid&quot; id=&quot;gamesList&quot;&gt;&lt;/div&gt;
     &lt;div class=&quot;top&quot; id=&quot;moreTop&quot;&gt;&lt;h2&gt;More games&lt;/h2&gt;&lt;/div&gt;
     &lt;p class=&quot;note&quot;&gt;Thousands of free games from Scratch, js13kGames, Poki, Coolmath Games, CrazyGames and other sites. Some of the sites have ads. Each game opens in a tab on its own site.&lt;/p&gt;
-    &lt;form class=&quot;hrow&quot; id=&quot;moreForm&quot;&gt;&lt;input type=&quot;text&quot; id=&quot;moreFind&quot; placeholder=&quot;Search games&quot; aria-label=&quot;Search games&quot; autocomplete=&quot;off&quot; spellcheck=&quot;false&quot; maxlength=&quot;60&quot;&gt;&lt;button type=&quot;submit&quot;&gt;Search&lt;/button&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;moreAny&quot;&gt;Surprise me&lt;/button&gt;&lt;/form&gt;
+    &lt;form class=&quot;hrow&quot; id=&quot;moreForm&quot;&gt;&lt;input type=&quot;text&quot; id=&quot;moreFind&quot; placeholder=&quot;Search games&quot; aria-label=&quot;Search games&quot; autocomplete=&quot;off&quot; spellcheck=&quot;false&quot; maxlength=&quot;60&quot;&gt;&lt;button type=&quot;submit&quot;&gt;Search&lt;/button&gt;&lt;/form&gt;
     &lt;div class=&quot;mkinds&quot; id=&quot;moreKinds&quot;&gt;&lt;/div&gt;
     &lt;div class=&quot;mgrid&quot; id=&quot;moreList&quot;&gt;&lt;/div&gt;
     &lt;p class=&quot;note&quot; id=&quot;moreSays&quot; role=&quot;status&quot;&gt;&lt;/p&gt;
@@ -5037,7 +5037,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;d3d111ad88e7&quot;,&quot;date&quot;:&quot;2026-12-28&quot;,&quot;time&quot;:&quot;2026-12-28T22:26Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;04651c1f4730&quot;,&quot;date&quot;:&quot;2026-12-28&quot;,&quot;time&quot;:&quot;2026-12-28T22:35Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -23916,7 +23916,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     { n: 8, day: '2026-12-26', line: 'New: you can hide your browser fingerprint.', what: [
       ['Hide browser fingerprint', 'Settings, Privacy and data. Sites get common answers about your computer instead of the real ones, so they have a harder time recognizing you. It starts off.']] },
     { n: 7, day: '2026-12-26', line: 'New: thousands of games to play, and temporary tabs.', what: [
-      ['More games', 'Thousands of free games on the Games page (Alt+A), under the owner games: in rows by kind, with a search, picks from the owner and Surprise me.'],
+      ['More games', 'Thousands of free games on the Games page (Alt+A), under the owner games: in rows by kind, with a search and picks from the owner.'],
       ['Temporary tabs', 'Alt+Q, or right-click the + button. The tab starts signed out of everything, and its logins and site data are gone when you close it.']] },
     { n: 6, day: '2026-12-26', line: 'New: the VPN button says if your VPN really works.', what: [
       ['VPN test', &quot;Turn on your own VPN and it's tested right away: working, with the address sites see, or not working. A password with any symbols in it works too.&quot;],
@@ -25411,15 +25411,6 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   $('moreForm').addEventListener('submit', function (e) { e.preventDefault(); var q = $('moreFind').value.trim(); startMore(q ? '' : 'all', q); });
   $('moreGo').addEventListener('click', function () { nextMore(); });
-  $('moreAny').addEventListener('click', async function () {
-    var l = tinyGames(), b = this;
-    b.disabled = true;
-    try {
-      // Half the time one of the tiny games, otherwise one that many people like on Scratch.
-      if (configured &amp;&amp; Math.random() &lt; 0.5) { var k = KINDS[4 + Math.floor(Math.random() * (KINDS.length - 5))][1], s = await askScratch(k, 40 * Math.floor(Math.random() * 5)).catch(function () { return []; }); if (s.length) l = s; }
-    } finally { b.disabled = false; }
-    if (l.length &amp;&amp; gamesOpen) playMore(l[Math.floor(Math.random() * l.length)]);
-  });
 
   // The file comes straight from GitHub, or through the relay when the network blocks that.
   async function downloadGame(g, btn) {
