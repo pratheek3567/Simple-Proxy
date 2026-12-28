@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"04651c1f4730","date":"2026-12-28","time":"2026-12-28T22:35Z"});
+})('', {"id":"2ef0b6954007","date":"2026-12-28","time":"2026-12-28T23:29Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -5037,7 +5037,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"04651c1f4730","date":"2026-12-28","time":"2026-12-28T22:35Z"};
+  var BUILD = {"id":"2ef0b6954007","date":"2026-12-28","time":"2026-12-28T23:29Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -16808,8 +16808,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (!new.target) throw new TypeError("Failed to construct 'XMLHttpRequest': Please use the 'new' operator, this DOM object constructor cannot be called as a function.");
         var x = new EventTarget();
         Object.setPrototypeOf(x, new.target.prototype);
-        x.readyState = 0; x.status = 0; x.statusText = ''; x.response = ''; x.responseText = '';
-        x.responseURL = ''; x.responseType = ''; x.timeout = 0; x.withCredentials = false; x.upload = up();
+        D(x, '_v', { value: { readyState: 0, status: 0, statusText: '', response: '', responseText: '', responseURL: '', responseType: '', timeout: 0, withCredentials: false, upload: up() } });
         x._h = {}; x._rh = null;
         return x;
       }
@@ -16819,6 +16818,13 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       D(XHR, 'name', { value: 'XMLHttpRequest' });
       ['UNSENT', 'OPENED', 'HEADERS_RECEIVED', 'LOADING', 'DONE'].forEach(function (k, i) { XHR[k] = i; XP[k] = i; });
       handlers(XP, EVENTS.concat('readystatechange'));
+      // Listed on the prototype like the browser's own: older games look for them there.
+      ['readyState', 'status', 'statusText', 'response', 'responseText', 'responseURL', 'upload'].forEach(function (k) {
+        D(XP, k, { configurable: true, enumerable: true, get: function () { return this._v ? this._v[k] : undefined; } });
+      });
+      [['responseType', function (v, was) { v = String(v); return ['', 'arraybuffer', 'blob', 'document', 'json', 'text'].indexOf(v) < 0 ? was : v; }], ['timeout', function (v) { return v >>> 0; }], ['withCredentials', Boolean]].forEach(function (p) {
+        D(XP, p[0], { configurable: true, enumerable: true, get: function () { return this._v ? this._v[p[0]] : undefined; }, set: function (v) { if (this._v) this._v[p[0]] = p[1](v, this._v[p[0]]); } });
+      });
       XP.open = function (m, u, async) {
         if (arguments.length < 2) throw new TypeError("Failed to execute 'open' on 'XMLHttpRequest': 2 arguments required, but only " + arguments.length + ' present.');
         var to = env.url(u);
@@ -16826,21 +16832,21 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (this._stop) this._stop.abort();
         this._m = String(m).toUpperCase(); this._u = to; this._async = async !== false;
         this._h = {}; this._rh = null; this._gen = (this._gen || 0) + 1; this._sent = false;
-        this.status = 0; this.statusText = ''; this.response = ''; this.responseText = ''; this.responseURL = ''; this._xml = undefined;
+        this._v.status = 0; this._v.statusText = ''; this._v.response = ''; this._v.responseText = ''; this._v.responseURL = ''; this._xml = undefined;
         this._set(1);
       };
       // An XML answer as a document (or an HTML one, when that's what was asked for).
       D(XP, 'responseXML', { configurable: true, enumerable: true, get: function () {
-        if (this.readyState !== 4 || !this._rh || !G.DOMParser || (this.responseType && this.responseType !== 'document')) return null;
+        if (this._v.readyState !== 4 || !this._rh || !G.DOMParser || (this._v.responseType && this._v.responseType !== 'document')) return null;
         if (this._xml === undefined) {
           var type = this._mime || this._rh.get('content-type') || 'text/xml', xml = /xml/i.test(type);
-          this._xml = !this.responseText || (!xml && this.responseType !== 'document') ? null : new G.DOMParser().parseFromString(this.responseText, xml ? 'application/xml' : 'text/html');
+          this._xml = !this._v.responseText || (!xml && this._v.responseType !== 'document') ? null : new G.DOMParser().parseFromString(this._v.responseText, xml ? 'application/xml' : 'text/html');
           if (xml && this._xml && this._xml.querySelector('parsererror')) this._xml = null;
         }
         return this._xml;
       } });
       XP.setRequestHeader = function (k, v) {
-        if (this.readyState !== 1 || this._sent) throw new DOMException("Failed to execute 'setRequestHeader' on 'XMLHttpRequest': The object's state must be OPENED.", 'InvalidStateError');
+        if (this._v.readyState !== 1 || this._sent) throw new DOMException("Failed to execute 'setRequestHeader' on 'XMLHttpRequest': The object's state must be OPENED.", 'InvalidStateError');
         k = String(k).toLowerCase(); this._h[k] = this._h[k] ? this._h[k] + ', ' + v : String(v);
       };
       XP.getResponseHeader = function (k) { return this._rh ? this._rh.get(k) : null; };
@@ -16861,12 +16867,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         var m = /charset\s*=\s*["']?([\w-]+)/i.exec(type || '');
         try { return new TextDecoder(m ? m[1] : 'utf-8'); } catch (e) { return new TextDecoder(); }
       }
-      D(XP, '_set', { value: function (s) { this.readyState = s; fire(this, 'readystatechange'); } });
+      D(XP, '_set', { value: function (s) { this._v.readyState = s; fire(this, 'readystatechange'); } });
       XP.abort = function () {
         this._gen++;
         if (this._stop) this._stop.abort();
-        if ((this.readyState === 1 && this._sent) || this.readyState === 2 || this.readyState === 3) { this.status = 0; this.statusText = ''; this._sent = false; this._set(4); fire(this, 'abort'); fire(this, 'loadend'); }
-        this.readyState = 0;
+        if ((this._v.readyState === 1 && this._sent) || this._v.readyState === 2 || this._v.readyState === 3) { this._v.status = 0; this._v.statusText = ''; this._sent = false; this._set(4); fire(this, 'abort'); fire(this, 'loadend'); }
+        this._v.readyState = 0;
       };
       // Synchronous requests, when there's no way to wait for the network: answered from what the page
       // already loaded (old sites often ask again for a file they've had before).
@@ -16882,21 +16888,21 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         kept.set(u, { status: r.status, statusText: r.statusText, headers: r.headers, url: r.url, buf: buf });
       }
       function answer(x, buf, type) {
-        var t = x.responseType, text = !t || t === 'text' || t === 'document' ? textIn(x._mime || type).decode(buf) : t === 'json' ? new TextDecoder().decode(buf) : '';
+        var t = x._v.responseType, text = !t || t === 'text' || t === 'document' ? textIn(x._mime || type).decode(buf) : t === 'json' ? new TextDecoder().decode(buf) : '';
         finish(x, text, buf, type);
       }
       function finish(x, text, buf, type) {
-        var t = x.responseType;
-        x.responseText = !t || t === 'text' || t === 'document' ? text : '';
-        if (!t || t === 'text') x.response = text;
-        else if (t === 'json') { try { x.response = JSON.parse(text); } catch (e) { x.response = null; } }
-        else if (t === 'arraybuffer') x.response = buf;
-        else if (t === 'blob') x.response = new Blob([buf], { type: x._mime || type });
-        else if (t === 'document') { x.readyState = 4; x.response = x.responseXML; }
+        var t = x._v.responseType;
+        x._v.responseText = !t || t === 'text' || t === 'document' ? text : '';
+        if (!t || t === 'text') x._v.response = text;
+        else if (t === 'json') { try { x._v.response = JSON.parse(text); } catch (e) { x._v.response = null; } }
+        else if (t === 'arraybuffer') x._v.response = buf;
+        else if (t === 'blob') x._v.response = new Blob([buf], { type: x._mime || type });
+        else if (t === 'document') { x._v.readyState = 4; x._v.response = x.responseXML; }
       }
       function atOnce(x, body) {
         asked = true;
-        var c = null, u = x._u, got = env.now ? env.now({ url: u, method: x._m, headers: x._h, body: x._m === 'GET' || x._m === 'HEAD' ? null : body == null ? null : body, all: x.withCredentials }) : null;
+        var c = null, u = x._u, got = env.now ? env.now({ url: u, method: x._m, headers: x._h, body: x._m === 'GET' || x._m === 'HEAD' ? null : body == null ? null : body, all: x._v.withCredentials }) : null;
         if (got) c = got.fail ? null : got;
         else if (x._m === 'GET') c = kept.get(u);
         if (!c && got) { x._set(4); fire(x, 'error'); fire(x, 'loadend'); throw new DOMException("Failed to execute 'send' on 'XMLHttpRequest': Failed to load '" + u + "'.", 'NetworkError'); }
@@ -16906,39 +16912,39 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           x._set(4);
           throw new DOMException("Failed to execute 'send' on 'XMLHttpRequest': Failed to load '" + u + "'.", 'NetworkError');
         }
-        x.status = c.status; x.statusText = c.statusText; x.responseURL = c.url; x._rh = c.headers;
+        x._v.status = c.status; x._v.statusText = c.statusText; x._v.responseURL = c.url; x._rh = c.headers;
         answer(x, c.buf.slice(0), c.headers.get('content-type') || '');
         x._set(4); fire(x, 'load', c.buf.byteLength); fire(x, 'loadend', c.buf.byteLength);
       }
       XP.send = function (body) {
         var x = this, gen = this._gen, done = false;
-        if (this.readyState !== 1 || this._sent) throw new DOMException("Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.", 'InvalidStateError');
+        if (this._v.readyState !== 1 || this._sent) throw new DOMException("Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.", 'InvalidStateError');
         if (!this._async) return atOnce(this, body);
         this._sent = true;
-        var init = { method: this._m, headers: this._h, credentials: this.withCredentials ? 'include' : 'same-origin' };
+        var init = { method: this._m, headers: this._h, credentials: this._v.withCredentials ? 'include' : 'same-origin' };
         if (body != null && this._m !== 'GET' && this._m !== 'HEAD') init.body = G.Document && Object.prototype.toString.call(body).slice(-9) === 'Document]' ? new Blob([new G.XMLSerializer().serializeToString(body)], { type: (body.contentType === 'text/html' ? 'text/html' : 'application/xml') + ';charset=UTF-8' }) : body;
         var stop = this._stop = new AbortController(), size0 = init.body == null ? -1 : typeof init.body === 'string' ? init.body.length : init.body.byteLength || init.body.size || 0;
         init.signal = stop.signal;
         fire(x, 'loadstart');
-        if (size0 >= 0) fire(x, 'loadstart', 0, size0, this.upload);
-        var timer = this.timeout ? setTimeout(function () {
+        if (size0 >= 0) fire(x, 'loadstart', 0, size0, this._v.upload);
+        var timer = this._v.timeout ? setTimeout(function () {
           if (done || gen !== x._gen) return; done = true; x._gen++; stop.abort(); x._set(4); fire(x, 'timeout'); fire(x, 'loadend');
-        }, this.timeout) : 0;
+        }, this._v.timeout) : 0;
         env.fetch(this._u, init).then(function (r) {
           if (done || gen !== x._gen) return;
-          if (size0 >= 0) ['progress', 'load', 'loadend'].forEach(function (k) { fire(x, k, size0, size0, x.upload); });
-          x.status = r.status; x.statusText = r.statusText; x.responseURL = (r.url || '').split('#')[0]; x._rh = r.headers;
+          if (size0 >= 0) ['progress', 'load', 'loadend'].forEach(function (k) { fire(x, k, size0, size0, x._v.upload); });
+          x._v.status = r.status; x._v.statusText = r.statusText; x._v.responseURL = (r.url || '').split('#')[0]; x._rh = r.headers;
           x._set(2);
           // A big file arrives in parts: the page hears how far it is, and sees text as it comes.
           var type = r.headers.get('content-type') || '', total = r.headers.get('content-encoding') ? 0 : +r.headers.get('content-length') || 0;
-          var parts = [], size = 0, told = 0, soFar = '', reader = r.body && r.body.getReader(), live = !x.responseType || x.responseType === 'text' ? textIn(x._mime || type) : null;
+          var parts = [], size = 0, told = 0, soFar = '', reader = r.body && r.body.getReader(), live = !x._v.responseType || x._v.responseType === 'text' ? textIn(x._mime || type) : null;
           function pump() {
             return reader.read().then(function (c) {
               if (done || gen !== x._gen || c.done) return;
               parts.push(c.value); size += c.value.byteLength;
               if (Date.now() - told > 60 && (told || !total || size < total)) {
                 told = Date.now();
-                if (live) { soFar += live.decode(join(parts.splice(0)), { stream: true }); x.responseText = x.response = soFar; }
+                if (live) { soFar += live.decode(join(parts.splice(0)), { stream: true }); x._v.responseText = x._v.response = soFar; }
                 x._set(3); fire(x, 'progress', size, total);
               }
               return pump();
@@ -16949,14 +16955,14 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
             done = true; clearTimeout(timer);
             var buf = join(parts).buffer, whole = !live || !soFar;
             if (live) finish(x, soFar + live.decode(buf), buf, type); else answer(x, buf, type);
-            if (x._m === 'GET' && r.ok && whole && !/^(image|video|audio|font)\//i.test(type) && (asked || x.responseType !== 'arraybuffer')) remember(x._u, r, x.responseType === 'arraybuffer' ? buf.slice(0) : buf);
-            if (size && x.readyState !== 3) x._set(3);
+            if (x._m === 'GET' && r.ok && whole && !/^(image|video|audio|font)\//i.test(type) && (asked || x._v.responseType !== 'arraybuffer')) remember(x._u, r, x._v.responseType === 'arraybuffer' ? buf.slice(0) : buf);
+            if (size && x._v.readyState !== 3) x._set(3);
             x._set(4); fire(x, 'progress', size, total || size); fire(x, 'load', size, total || size); fire(x, 'loadend', size, total || size);
           });
         }).catch(function () {
           if (done || gen !== x._gen) return;
           done = true; clearTimeout(timer);
-          x.status = 0; x.statusText = ''; x._rh = null;
+          x._v.status = 0; x._v.statusText = ''; x._rh = null;
           x._set(4); fire(x, 'error'); fire(x, 'loadend');
         });
       };
