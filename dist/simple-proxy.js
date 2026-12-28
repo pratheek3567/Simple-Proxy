@@ -23931,7 +23931,10 @@ var spReset = (function (GAME) {
     ['w', 'https://slither.io/', 'Slither.io', 'Slither.io'], ['w', 'https://littlealchemy.com/', 'Little Alchemy', 'Recloak'], ['w', 'https://littlealchemy2.com/', 'Little Alchemy 2', 'Recloak'],
     ['w', 'https://sandboxels.r74n.com/', 'Sandboxels', 'R74n'], ['w', 'https://landgreen.github.io/n-gon/', 'n-gon', 'Landgreen'], ['w', 'https://ncase.itch.io/wbwwb', 'We Become What We Behold', 'Nicky Case'],
     ['w', 'https://territorial.io/', 'Territorial.io', 'David Tschacher'], ['w', 'https://www.decisionproblem.com/paperclips/index2.html', 'Universal Paperclips', 'Frank Lantz'], ['w', 'https://thirtydollar.website/', 'Thirty Dollar Website', 'GD Colon'],
-    ['w', 'https://www.google.com/logos/2017/cricket17/cricket17.html', 'Cricket', 'Google']];
+    ['w', 'https://www.google.com/logos/2017/cricket17/cricket17.html', 'Cricket', 'Google'],
+    ['w', 'https://ccported.github.io/play?gameID=game_a1a3_7ed8bf533bbdd', 'BallZ', 'CCPorted'], ['w', 'https://ccported.github.io/play?gameID=game_8150_e650ab51a37ae8', 'Reaction Rush', 'CCPorted'],
+    ['w', 'https://nautilusgames.netlify.app/fruit-clicker', 'Fruit Clicker', 'Nautilus Games'], ['w', 'https://nautilusgames.netlify.app/good-driver', 'Are You a Good Driver?', 'Nautilus Games'],
+    ['w', 'https://sites.google.com/view/unblockedhub-plus/', 'Unblocked Hub Plus', 'Unblocked Hub Plus']];
   var more = { kind: 'all', q: '', at: 0, run: 0, seen: new Set(), search: false, list: null, end: false, busy: false }, morePics = null, moreRows = null;
   // A game is [s (Scratch), j (js13kGames) or w (a page of its own), its number or address there, name, who made it, picture].
   function tinyGames() {
