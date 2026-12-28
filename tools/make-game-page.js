@@ -166,7 +166,7 @@ swap("var SUGGEST_FROM = 'proxy';", 'var SUGGEST_FROM = ' + JSON.stringify(G.key
 // next to the FPS counter (Madalin Cars Multiplayer has a button of its own in that corner).
 swap("if (HERE_APP !== 'sp') { el.hidden = false; el.style.top = '8px'; return; }",
   "el.hidden = false; el.style.top = 'auto'; el.style.bottom = '8px'; el.style.left = '" + (gameArg === 'mcm' ? 62 : 8) + "px'; return;");
-// Says it's open, so the owner's Admin View shows who's playing.
+// Says it's open.
 swap("var HERE_APP = 'sp';", "var HERE_APP = 'msc';");
 // The suggestions pane is about the game: new features, maps, problems.
 swap('<h3>Suggestions</h3><p class="note">Ideas, problems, a site that doesn\'t work: write it here and it goes straight to the owner.</p>',

@@ -3,7 +3,8 @@
     pip install -r requirements.txt
     ADAPTER_KEY=<a long random text> python adapter.py
 
-It uses current TLS settings and curl's own HTTP/2 defaults and doesn't pose as a particular browser.
+It uses the library's own TLS and HTTP/2 defaults and doesn't pose as a browser. User-Agent, Accept and
+Accept-Language are passed on as the person's browser sent them.
 Settings: ADAPTER_KEY (required), ADAPTER_HOST, ADAPTER_PORT, ADAPTER_PER_SITE, ADAPTER_CA (extra certificate file).
 Way out: UPSTREAM_PROXY_URL (http://host:port or socks5://host:port), PROXY_AUTH_USER, PROXY_AUTH_PASS. The same as server.js has,
 also PROXY_APPEND_SESSION_ID: true puts the browsing session's id in the user name, false sends the login exactly as it is.
@@ -45,11 +46,8 @@ PORT = int(os.environ.get("ADAPTER_PORT", "8765"))
 PER_SITE = int(os.environ.get("ADAPTER_PER_SITE", "32"))
 CA = os.environ.get("ADAPTER_CA", "")
 MAX_SITES = 128
-# Today's encryption only: TLS 1.2 or 1.3. The TLS 1.3 ciphers aren't listed because this build always
-# offers its three: AES-128-GCM, AES-256-GCM and CHACHA20-POLY1305.
-CIPHERS = ":".join(["ECDHE-ECDSA-AES128-GCM-SHA256", "ECDHE-RSA-AES128-GCM-SHA256", "ECDHE-ECDSA-AES256-GCM-SHA384",
-                    "ECDHE-RSA-AES256-GCM-SHA384", "ECDHE-ECDSA-CHACHA20-POLY1305", "ECDHE-RSA-CHACHA20-POLY1305"])
-CURVES = "X25519:P-256:P-384"
+# The ciphers, curves and HTTP/2 settings are the library's own. Only the oldest version allowed is set here;
+# TLS 1.3 is used wherever the site has it.
 TLS_1_2_OR_NEWER = 6
 MAX_BODY = 64 * 1024 * 1024
 MAX_HEAD = 256 * 1024
@@ -128,8 +126,7 @@ class Pool:
                 # The address server.js looked up and checked: no second lookup that could say something else.
                 CurlOpt.CONNECT_TO: ffi.gc(
                     lib.curl_slist_append(ffi.NULL, f"::{f'[{ip}]' if ':' in ip else ip}:{port}".encode()), lib.curl_slist_free_all),
-                CurlOpt.SSLVERSION: TLS_1_2_OR_NEWER, CurlOpt.SSL_CIPHER_LIST: CIPHERS,
-                CurlOpt.SSL_EC_CURVES: CURVES, CurlOpt.SSL_ENABLE_ALPN: 1,      # h2, then http/1.1
+                CurlOpt.SSLVERSION: TLS_1_2_OR_NEWER,
                 CurlOpt.LOW_SPEED_LIMIT: 1, CurlOpt.LOW_SPEED_TIME: 60,
             }
             proxy = {}
@@ -236,7 +233,7 @@ async def forward(request):
 async def local_page(app, ask):
     if not RENDER_URL:
         raise NoPage(503, "there is no local browser", True)
-    want = {k: ask[k] for k in ("url", "session", "use_vpn", "cookies", "userAgent", "languages", "timezone", "viewport") if k in ask}
+    want = {k: ask[k] for k in ("url", "session", "use_vpn", "cookies", "userAgent", "languages", "timezone", "waitFor") if k in ask}
     want["wait"] = not (BY_ITSELF and SERVICE in app)           # full: wait only when there is nowhere else to go
     try:
         reply = await app[PLAIN].post(RENDER_URL, json=want, headers={"Authorization": f"Bearer {RENDER_KEY}"}, timeout=(3, 44))

@@ -3831,7 +3831,7 @@ var spReset = (function (GAME) {
   try { setOwnEngine(JSON.parse(load(KEY_OWN))); } catch (e) {}
   function searchUrl(k, q) { var u = ENGINES[k][1]; q = encodeURIComponent(q); return u.indexOf('%s') < 0 ? u + q : u.split('%s').join(q); }
   var engine = ENGINES[load(KEY.engine)] ? load(KEY.engine) : 'ddg';
-  // Limits the owner set for this computer in their Admin View ("limit access"); they come with
+  // Limits set for this computer; they come with
   // each check-in. {search: false, engines: [turned off], full: false, private: false, games: false,
   // sites: [blocked], minutes: daily time}.
   var LIMITS = (function () { try { var l = JSON.parse(load('simpleProxyCurl.limits') || 'null'); return l && typeof l === 'object' ? l : null; } catch (e) { return null; } })();
@@ -9502,11 +9502,11 @@ var spReset = (function (GAME) {
   function renderAsk(u, x) {
     return renderEndpoint(renderer.url) === 'near' ? window.fetch(u, x) : curlFetch(u, { method: x.method, headers: x.headers, body: x.body, signal: x.signal, credentials: 'omit', helper: true });
   }
-  // The renderer that comes with SP (renderer/) is also told how this browser is set, so its pages fit here.
+  // The renderer that comes with SP (renderer/) is also told this browser's language and time zone.
   function renderMore(url) {
     if (!ownRender()) return undefined;
     var zone = ''; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
-    return { session: browsing, use_vpn: gatewayOn(), external: (fixOf(url) || {}).render === 2, cookies: cookieHeader(url, 2), userAgent: BROWSER_HEADERS['User-Agent'] || navigator.userAgent, languages: (navigator.languages || ['en-US']).join(','), timezone: zone, viewport: { width: innerWidth, height: innerHeight } };
+    return { session: browsing, use_vpn: gatewayOn(), external: (fixOf(url) || {}).render === 2, cookies: cookieHeader(url, 2), userAgent: BROWSER_HEADERS['User-Agent'] || navigator.userAgent, languages: (navigator.languages || ['en-US']).join(','), timezone: zone };
   }
   // The finished page, as an answer like any other: from here on it's treated like every page. Its scripts
   // have run already, so they're left out.
@@ -23806,7 +23806,7 @@ var spReset = (function (GAME) {
     (update || newer ? updateNow() : checkUpdate(false)).catch(function () {});
   });
   $('verOld').addEventListener('click', function () { spNewer.drop(); reloadWithTabs(); });
-  // The owner asked this file to update itself (from Admin View): get the newest copy.
+  // Asked to update itself: get the newest copy.
   function ownerUpdate() {
     if (ownerUpdate.busy) return; ownerUpdate.busy = true;
     toast('The owner is updating this file to the newest version…');
@@ -24088,7 +24088,7 @@ var spReset = (function (GAME) {
     setTimeout(function () { btn.textContent = was; btn.disabled = false; }, 3000);
   }
   /* ------------------------------------------------- suggestions to the owner */
-  // Sent to every server this file knows (the owner's admin file reads them from there).
+  // Sent to every server this file knows.
   var SUGGEST_FROM = 'proxy';
   function suggestTo(base, body) {
     var url = base.replace(/\/+$/, '');
@@ -24127,14 +24127,14 @@ var spReset = (function (GAME) {
   });
 
   // A copy made for one of the owner's game pages says it's open every 20 seconds (and whether
-  // it's in front), so the owner's Admin View can show who's playing right now.
+  // it's in front), so it's known who's playing right now.
   // The file itself says it's open every 10 seconds, so a help request reaches it quickly.
   var HERE_APP = 'sp';
   // One id per browser, so the owner's help reaches this browser and not everyone on the same network.
   var HERE_ID = load('simpleProxyCurl.clientId') || '';
   if (!/^[a-z0-9]{8,32}$/.test(HERE_ID)) { HERE_ID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store('simpleProxyCurl.clientId', HERE_ID); }
   try { if (HERE_APP === 'sp') document.cookie = 'spdev=' + HERE_ID + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch (e) {}
-  // Check-ins go to Railway first (where the owner's Admin View looks), then the others.
+  // Check-ins go to Railway first, then the others.
   function hereServers() {
     var list = [];
     SERVERS.filter(function (u) { return /railway\.app/.test(u); }).concat([hereAt, server]).concat(typeof SERVERS !== 'undefined' ? SERVERS : []).forEach(function (u) { u = (u || '').replace(/\/+$/, ''); if (u && list.indexOf(u) < 0) list.push(u); });
@@ -24147,7 +24147,7 @@ var spReset = (function (GAME) {
     d.innerHTML = '<div class="box" role="alertdialog" aria-modal="true" aria-labelledby="' + id + 'H"><h3><i>' + icon + '</i><span id="' + id + 'H">' + esc(title) + '</span></h3>' + html + '</div>';
     return d;
   }
-  // The owner blocked this address (from their Admin View): say so over the whole page,
+  // The owner blocked this address: say so over the whole page,
   // with a box to send the owner a message.
   function showBlocked(text) {
     stopHelp();
@@ -24313,7 +24313,7 @@ var spReset = (function (GAME) {
   }
 
   /* ---------------- remote help ----------------
-     The owner (in their Admin View) can offer to help. This file asks first; only if the person
+     The owner can offer to help. This file asks first; only if the person
      agrees, and picks this tab in the browser's own sharing window, does the owner see this tab,
      and click, scroll and type in it only if they allowed that too. A bar says so the whole time,
      with Stop. Nothing else on the computer is shared. */
@@ -24513,7 +24513,7 @@ var spReset = (function (GAME) {
       if (o.update) { if (HERE_APP === 'sp') ownerUpdate(); else if (canReload) location.reload(); }
     } catch (e) {}
   }
-  // A message from the owner (sent from their Admin View): shown once, on top, until OK.
+  // A message from the owner: shown once, on top, until OK.
   var msgQueue = [], msgShown = {};
   function ownerMessages(list) {
     var seen = (load('simpleProxyCurl.seenMsgs') || '').split(',');
@@ -24600,7 +24600,7 @@ var spReset = (function (GAME) {
     if (!HERE_APP) return;
     var list = hereServers();
     // At the password screen the file still says it's open, so the owner can let them in
-    // without the password (Admin View → Control → Grant access).
+    // without the password.
     if (HERE_APP === 'sp' && !(configured && token)) {
       if ($('setup').hidden) return;
       var wbody = JSON.stringify({ app: 'sp', id: HERE_ID, waiting: true, page: SUGGEST_FROM, tz: new Date().getTimezoneOffset() });

@@ -53,7 +53,7 @@ const MAX_BODY = 25 * 1024 * 1024; // 25 MB upload limit through the web proxy
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest();
 const AUTH_TOKEN = PASSWORD ? sha('simple-proxy:' + PASSWORD).toString('hex') : '';
-// Access the owner gives someone without the password (Admin View → Control → Grant access).
+// Access the owner gives someone without the password.
 // The key holds its id, when it ends and how many minutes of use it allows, signed with the
 // password, so every server with the same password accepts it. Each server remembers how much
 // of it was used and whether the owner took it back.
@@ -1264,7 +1264,7 @@ function engineFile(file) {
   return f;
 }
 
-/* ------------------------------------------------------------ admin page */
+/* ----------------------------------------------------------------- page */
 
 // Who uses this server and which sites they open, kept in memory (it starts empty
 // again when the server restarts). Shown at /__proxy/admin to whoever knows
@@ -1363,7 +1363,7 @@ ${users.length ? `<table><tr><th>User</th><th>Status</th><th>Browser</th><th>Con
 
 // Suggestions and problems people send from Settings → Suggestions, for the owner.
 // Kept in memory and, when SUGGEST_FILE (default: data/suggestions.json, if that folder
-// exists) can be written, on disk too. The admin tracker file keeps every one it has seen.
+// exists) can be written, on disk too. The rest is kept elsewhere.
 const MAX_SUGGESTIONS = 500, SUGGEST_MAX_CHARS = 2000;
 // On Railway a storage volume (RAILWAY_VOLUME_MOUNT_PATH) keeps them through restarts and updates.
 const SUGGEST_FILE = process.env.SUGGEST_FILE || (process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'suggestions.json')
@@ -1378,7 +1378,7 @@ if (SUGGEST_FILE) {
     console.log('  Suggestions are saved to ' + SUGGEST_FILE + ' (' + suggestions.length + ' kept).');
   } catch (e) { console.log("  Can't save suggestions to " + SUGGEST_FILE + ': ' + e.code + '. They are kept in memory only.'); }
 } else console.log('  Suggestions are kept in memory only (no data folder or volume).');
-/* ---------------------------------------------- blocked addresses (from Admin View) */
+/* ---------------------------------------------- blocked addresses */
 // The owner can block an address from Simple Proxy, the Madalin pages or the Tag game, and
 // unblock it later. Kept next to the suggestions (on Railway's volume), so a restart keeps them.
 const BLOCK_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'blocked.json') : '';
@@ -1409,7 +1409,7 @@ function activeBlock(app, a) {
 // Blocked by the owner, or out of time for today (a daily limit).
 const isBlocked = (app, req) => { const a = clientAddress(req); return !!activeBlock(app, a) || timeUp(app, a); };
 
-// Limits the owner sets for one address (Admin View → "limit access"). Simple Proxy:
+// Limits for one address:
 // {search: false (no searching), engines: [search engines turned off], full: false, private: false,
 // games: false, sites: [blocked sites], minutes: a daily time limit}. Tag and Madalin: {minutes}.
 const LIMIT_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'limits.json') : '';
@@ -1592,7 +1592,7 @@ function blockText(app, req) {
   return heldText(app, a) || BLOCKED_TEXT[app];
 }
 
-// Messages from the owner (Admin View) to one address, or to everyone using an app. Each open
+// Messages to one address, or to everyone using an app. Each open
 // file or game picks them up on its next check-in and shows them once. Kept for a day.
 const MSG_FILE = SUGGEST_FILE ? path.join(path.dirname(SUGGEST_FILE), 'messages.json') : '';
 const MSG_KEEP = 24 * 60 * 60 * 1000;
@@ -1605,7 +1605,7 @@ function saveMessages() {
 const messagesFor = (app, address) => messages.filter((m) => !m.reply && (m.app === app || m.app === 'all') && (!m.to || m.to === address) && Date.now() - m.t < MSG_KEEP)
   .slice(-5).map((m) => ({ id: m.id, t: m.t, text: m.text, warn: m.warn || undefined }));
 function saveBlocked() { if (BLOCK_FILE) fs.writeFile(BLOCK_FILE, JSON.stringify(blocked), () => {}); }
-// Admin View's changes: {op: 'block' | 'unblock' | 'forget', app, address}.
+// Changes: {op: 'block' | 'unblock' | 'forget', app, address}.
 function adminOp(o) {
   // The "Does it work?" list: the owner's own answer for a site counts over everyone's.
   if (o.op === 'site') {
@@ -1724,7 +1724,7 @@ function adminOp(o) {
   else if (o.op === 'forget') (app === 'sp' ? usage : appUsage[app]).delete(address);
 }
 
-/* ---------------------------------------------- remote help (Admin View <-> a Simple Proxy file) */
+/* ---------------------------------------------- remote help */
 // The owner asks to help someone. Their file asks them; only if they agree does it share its own
 // tab (the browser asks them too), and only then can the owner see it, and click and type in it
 // if they also allowed that. Both sides connect to /wisp/help/ with the room's id; the server
@@ -2020,7 +2020,7 @@ function sitesAnswer(req, o) {
   return { status: 200, text: JSON.stringify({ list: siteList(false) }) };
 }
 
-// The same data for the admin tracker file, which keeps its own history across restarts.
+// The same data, as JSON.
 const STARTED = Date.now();
 const userData = (u) => ({
   address: u.address, browser: browserName(u.agent), first: u.first, last: Math.max(u.last, u.here || 0), connections: u.connections, online: isOnline(u), idle: u.open > 0 && !isOnline(u),
@@ -2059,7 +2059,7 @@ function noteHere(req, raw) {
   // Simple Proxy users only count once they've logged in to this server.
   if (o.app === 'sp' && PASSWORD && !keyOk(o.key)) {
     if (grantOf(o.key)) return { status: 401, text: 'Access ended.' };
-    // At the password screen: the owner sees them, and can let them in from Admin View.
+    // At the password screen: they can be let in from outside.
     if (!o.waiting) return { status: 401, text: 'Log in first.' };
     const w = userOf(req, map);
     w.here = Date.now(); w.page = String(o.page || '').slice(0, 40); w.doing = 'At the password screen (no password)';
@@ -2280,7 +2280,7 @@ function handleConnect(req, clientSocket, head) {
 // the HTTPS encryption itself, so this server only passes encrypted data along.
 // It's optional: without `npm install`, everything else still works.
 let wisp = null;
-const socketUser = new WeakMap();   // relay connection -> user, for the admin page
+const socketUser = new WeakMap();   // relay connection -> user
 const socketSession = new WeakMap(); // the same connection -> its browsing session
 const gameSockets = new WeakSet();  // relay connections from a public game page
 const watched = new WeakSet();      // relay connections whose traffic counts as activity
@@ -2580,7 +2580,7 @@ try {
     pause() {}
     resume() {}
   }
-  // Note each site a relay user connects to, for the admin page.
+  // Note each site a relay user connects to.
   const create = wisp.ServerConnection.prototype.create_stream;
   wisp.ServerConnection.prototype.create_stream = function (id, type, hostname) {
     const sock = this.ws && this.ws.ws && this.ws.ws._socket;
@@ -2709,7 +2709,7 @@ function proxyWebSocket(req, socket, head) {
  * Upgrades: Full-mode WebSockets at /p/..., and the Wisp relay at
  * /wisp/t/<ticket>/ (or /wisp/ when there's no password).
  */
-// The admin tracker file over a WebSocket, for browsers where its ordinary requests don't come through.
+// The same over a WebSocket, for browsers where its ordinary requests don't come through.
 // The first message is the password; after that, any message asks for the data again.
 const adminWs = WS && new WS.WebSocketServer({ noServer: true, maxPayload: 4096 });
 function adminSocket(req, socket, head) {

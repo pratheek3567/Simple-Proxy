@@ -10,7 +10,8 @@ All its traffic goes through server.js (RENDER_PROXY), so it leaves by the same 
 else and private addresses stay blocked. If that isn't running, pages fail: they never go out another way.
 Settings: RENDER_KEY (required), RENDER_HOST, RENDER_PORT, RENDER_PROXY, RENDER_PROXY_PASSWORD, MAX_BROWSER_CONTEXTS (2),
 CONTEXT_TTL (60 seconds), RENDER_CHANNEL (chrome: use the Chrome that is installed already), RENDER_NO_SANDBOX=1
-(for containers that don't allow the browser's own sandbox).
+(for containers that don't allow the browser's own sandbox), RENDER_WAIT_FOR (JSON: what has to be on a site's page
+before it counts as finished, as a CSS selector: {"example.com": "#results li"}; a request can also say it: "waitFor").
 """
 import asyncio
 import hmac
@@ -33,6 +34,7 @@ PROXY, PROXY_PASSWORD = ENV("RENDER_PROXY", "http://127.0.0.1:3000"), ENV("RENDE
 MAX_CONTEXTS = max(1, int(ENV("MAX_BROWSER_CONTEXTS", "2")))
 TTL = float(ENV("CONTEXT_TTL", "60"))
 MAX_WAITING = 8
+WAIT_FOR = json.loads(ENV("RENDER_WAIT_FOR") or "{}")
 FINISH_LIMIT = 15               # seconds, after up to 25 for the page itself; Simple Proxy waits 45
 # The person's own browser gets these. (Pictures are loaded: pages change when one fails.)
 SKIP = {"media", "font"}
@@ -40,22 +42,11 @@ SKIP = {"media", "font"}
 CHECKS = re.compile(r"^(cf_clearance|__cf_bm|_cfuvid|cf_chl_.*|datadome|_abck|bm_.*|ak_bmsc|_px.*|reese84|incap_ses_.*|visid_incap_.*|aws-waf-token)$", re.I)
 
 # Done when nothing in the page has changed, and it has kept its height, for `quiet` ms.
-SETTLE = """([quiet, limit]) => new Promise((done) => {
-  let last = performance.now(), height = -1; const start = last;
-  const seen = new MutationObserver(() => { last = performance.now(); });
-  seen.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  const look = setInterval(() => {
-    const now = performance.now(), h = document.documentElement ? document.documentElement.scrollHeight : 0;
-    if (h !== height) { height = h; last = now; }
-    if (now - last >= quiet || now - start >= limit) { clearInterval(look); seen.disconnect(); done(); }
-  }, 50);
-})"""
-SCROLL = """async () => {
-  const step = Math.max(300, innerHeight * 0.8);
-  for (let n = 0, y = 0; n < 15 && y < document.documentElement.scrollHeight - innerHeight; n++) {
-    y += step; scrollTo({ top: y, behavior: 'instant' });
-    await new Promise((ok) => setTimeout(ok, 150));       // what comes into view starts loading
-  }
+# Two drawn frames: what just came into view has asked for its content by then, and what just arrived is on the page.
+FRAMES = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))"
+FURTHER = """() => {
+  const before = scrollY; scrollBy({ top: Math.max(300, innerHeight * 0.8), behavior: 'instant' });
+  return scrollY > before;
 }"""
 
 
@@ -176,17 +167,12 @@ class Browser:
 
 
 def options_from(ask, headers):
-    """An ordinary desktop browser set the way the person's own is. It doesn't hide that a program runs it."""
-    size = ask.get("viewport") or {}
-    side = lambda name, usual, low, high: min(high, max(low, int(size.get(name) or usual)))
+    """Playwright's own desktop window and Chromium as it comes: size, name, drawing and scripts' view of it are left
+    alone. Only the person's language and time zone are set, with Playwright's options for that, so pages read right."""
     languages = str(ask.get("languages") or headers.get("Accept-Language") or "en-US")[:200]
     locale = re.split(r"[,;]", languages)[0].strip()
-    options = {"viewport": {"width": side("width", 1366, 320, 2560), "height": side("height", 768, 320, 1600)},
-               "locale": locale if re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", locale) else "en-US",
+    options = {"locale": locale if re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", locale) else "en-US",
                "accept_downloads": False, "service_workers": "block"}
-    agent = str(ask.get("userAgent") or headers.get("User-Agent") or "")
-    if agent.startswith("Mozilla/") and len(agent) < 400 and agent.isprintable():
-        options["user_agent"] = agent
     if ask.get("timezone") in available_timezones():
         options["timezone_id"] = ask["timezone"]
     return options
@@ -202,29 +188,69 @@ def cookie_text(c):
     return text + ("; Secure" if c["secure"] else "") + ("; HttpOnly" if c["httpOnly"] else "") + f"; SameSite={c['sameSite']}"
 
 
-async def finish(page):
-    """Waits for the page's scripts, scrolls through it so that late parts load, and waits for those."""
-    async def calm(limit):
+class Loading:
+    """What the page is still asking for. Playwright's networkidle comes once for each page, so what scrolling
+    starts is followed here with its request events."""
+
+    def __init__(self, page):
+        self.page, self.under_way, self.asked = page, set(), 0
+        self.none = asyncio.Event()
+        self.none.set()
+        page.on("request", self.began)
+        page.on("requestfinished", self.ended)
+        page.on("requestfailed", self.ended)
+
+    def began(self, request):
+        if request.resource_type not in ("eventsource", "ping"):    # those stay open, or nothing waits for them
+            self.asked += 1
+            self.under_way.add(request)
+            self.none.clear()
+
+    def ended(self, request):
+        self.under_way.discard(request)
+        if not self.under_way:
+            self.none.set()
+
+    async def over(self):
+        while True:
+            asked = self.asked
+            await self.none.wait()
+            await self.page.evaluate(FRAMES)
+            if self.none.is_set() and self.asked == asked:
+                return
+
+
+async def finish(page, loading, wait_for):
+    """Waits for the page's content, scrolls through it so that late parts load, and waits for those. Nothing here
+    is a fixed pause: each step ends when what it waits for happens. The numbers are only the longest it may take."""
+    async def up_to(seconds, step):
         try:
-            await page.wait_for_load_state("networkidle", timeout=limit)
-        except BrowserError:
+            await asyncio.wait_for(step, seconds)
+        except (asyncio.TimeoutError, BrowserError):
             pass                                # some sites never stop asking
-    await calm(8000)
-    await page.evaluate(SETTLE, [400, 4000])
-    await page.evaluate(SCROLL)
-    await calm(4000)
+
+    await up_to(8, page.wait_for_load_state("networkidle"))
+    if wait_for:
+        await up_to(8, page.wait_for_selector(wait_for, state="visible"))
+    await up_to(3, page.wait_for_selector('[aria-busy="true"]:visible', state="hidden"))    # "still loading", in pages' own words
+    for _ in range(15):
+        if not await page.evaluate(FURTHER):
+            break
+        await up_to(1.5, loading.over())
+    await up_to(4, loading.over())
     await page.evaluate("() => scrollTo({ top: 0, behavior: 'instant' })")
-    await page.evaluate(SETTLE, [300, 2000])
+    await up_to(2, loading.over())
 
 
-async def open_page(context, url, sent):
+async def open_page(context, url, sent, wait_for=""):
     page = await context.new_page()
+    loading = Loading(page)
     try:
         if sent:
             await context.add_cookies([{"name": n, "value": v, "url": url} for n, v in sent.items()])
         answer = await page.goto(url, wait_until="domcontentloaded", timeout=25000)
         try:
-            await asyncio.wait_for(finish(page), FINISH_LIMIT)
+            await asyncio.wait_for(finish(page, loading, wait_for), FINISH_LIMIT)
         except (asyncio.TimeoutError, BrowserError):
             pass                                # what is there by now is given back
         cookies = [cookie_text(c) for c in await context.cookies(page.url) if not CHECKS.match(c["name"]) and sent.get(c["name"]) != c["value"]]
@@ -261,11 +287,12 @@ async def render(request):
         sent = dict(p.strip().split("=", 1) for p in str(ask.get("cookies") or "").split(";") if "=" in p)     # yours, to be signed in
         if isinstance(ask.get("use_vpn"), bool):    # the VPN switch; each way has contexts of its own
             options["proxy"] = way_through(("vpn" if ask["use_vpn"] else "direct") + (f"-{session}" if session else ""))
+        wait_for = str(ask.get("waitFor") or WAIT_FOR.get(where.hostname.removeprefix("www."), ""))[:300]
     except (KeyError, ValueError, TypeError, AttributeError):
         return say(400, {"error": "bad request"})
     try:
         async with request.app[BROWSER].context((session, json.dumps(options, sort_keys=True)), options, ask.get("wait") is not False) as context:
-            return say(200, await open_page(context, url, sent))
+            return say(200, await open_page(context, url, sent, wait_for))
     except Busy:
         return say(429, {"error": "busy"}, **{"Retry-After": "3"})
     except BrowserError as error:
