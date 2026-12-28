@@ -1004,8 +1004,7 @@ var spNewer = (function (APP, MINE) {
        <b>Play here</b> opens it through this proxy.</p>
     <div class="ggrid" id="gamesList"></div>
     <div class="top" id="moreTop"><h2>More games</h2></div>
-    <p class="note">Thousands of free games from Scratch and js13kGames, made by people who share them there, without ads.
-       The owner's picks are on other sites, and some of those have ads. Each game opens in a tab on its own site.</p>
+    <p class="note">Thousands of free games from Scratch, js13kGames, Poki, Coolmath Games, CrazyGames and other sites. Some of the sites have ads. Each game opens in a tab on its own site.</p>
     <form class="hrow" id="moreForm"><input type="text" id="moreFind" placeholder="Search games" aria-label="Search games" autocomplete="off" spellcheck="false" maxlength="60"><button type="submit">Search</button><button type="button" class="ghost" id="moreAny">Surprise me</button></form>
     <div class="mkinds" id="moreKinds"></div>
     <div class="mgrid" id="moreList"></div>
@@ -21608,9 +21607,9 @@ var spReset = (function (GAME) {
 
   /* More games: Scratch's own search, and the list of js13kGames entries (src/games/js13k.txt). Nothing of
      the games is kept here: they open on their own sites, Scratch's in its player for other sites. */
-  var JS13K = '/*JS13K_LIST*/', js13k = null, KEY_PLAYED = 'simpleProxyCurl.played', SCRATCH = 'https://scratch.mit.edu/';
+  var JS13K = '/*JS13K_LIST*/', js13k = null, WEB = '/*WEB_LIST*/', webList = null, KEY_PLAYED = 'simpleProxyCurl.played', SCRATCH = 'https://scratch.mit.edu/';
   // The page's rows, and what each one looks for on Scratch.
-  var KINDS = [['All', 'all'], ['Popular', ''], ["Owner's picks", 'picks'], ['Played', 'played'], ['Action', 'action game'], ['Platform', 'platformer'], ['Parkour', 'parkour'], ['Racing', 'racing game'], ['Driving', 'driving simulator'],
+  var KINDS = [['All', 'all'], ['Popular', ''], ["Owner's picks", 'picks'], ['Played', 'played'], ['Poki', 'P'], ['Coolmath Games', 'C'], ['CrazyGames', 'Z'], ['Action', 'action game'], ['Platform', 'platformer'], ['Parkour', 'parkour'], ['Racing', 'racing game'], ['Driving', 'driving simulator'],
     ['Shooting', 'shooter game'], ['Fighting', 'fighting game'], ['Zombies', 'zombie'], ['2 players', '2 player'], ['Multiplayer', 'multiplayer'], ['Sports', 'sports game'], ['Football', 'football'],
     ['Basketball', 'basketball'], ['Soccer', 'soccer'], ['Golf', 'minigolf'], ['Puzzle', 'puzzle game'], ['Maze', 'maze'], ['Escape room', 'escape room'], ['Quiz', 'quiz'], ['Card games', 'card game'], ['Board games', 'board game'],
     ['Clicker', 'clicker'], ['Tycoon', 'tycoon'], ['Simulator', 'simulator'], ['Tower defense', 'tower defense'], ['Adventure', 'adventure game'], ['RPG', 'rpg'], ['3D', '3d game'], ['Tiny games', 'js13k']];
@@ -21633,7 +21632,11 @@ var spReset = (function (GAME) {
     ['w', 'https://www.coolmathgames.com/0-chess', 'Chess', 'Coolmath Games'], ['w', 'https://www.coolmathgames.com/0-papas-freezeria', 'Papa\u2019s Freezeria', 'Flipline Studios'], ['w', 'https://www.coolmathgames.com/0-papas-pizzeria', 'Papa\u2019s Pizzeria', 'Flipline Studios'],
     ['w', 'https://www.coolmathgames.com/0-papas-scooperia', 'Papa\u2019s Scooperia', 'Flipline Studios'], ['w', 'https://www.coolmathgames.com/0-papas-wingeria', 'Papa\u2019s Wingeria', 'Flipline Studios'], ['w', 'https://www.coolmathgames.com/0-papas-pastaria', 'Papa\u2019s Pastaria', 'Flipline Studios'],
     ['w', 'https://www.coolmathgames.com/0-papas-bakeria', 'Papa\u2019s Bakeria', 'Flipline Studios'], ['w', 'https://www.coolmathgames.com/0-papas-sushiria', 'Papa\u2019s Sushiria', 'Flipline Studios'], ['w', 'https://www.coolmathgames.com/0-papas-taco-mia', 'Papa\u2019s Taco Mia', 'Flipline Studios'],
-    ['w', 'https://www.coolmathgames.com/0-jacksmith', 'Jacksmith', 'Flipline Studios']];
+    ['w', 'https://www.coolmathgames.com/0-jacksmith', 'Jacksmith', 'Flipline Studios'],
+    ['w', 'https://slither.io/', 'Slither.io', 'Slither.io'], ['w', 'https://littlealchemy.com/', 'Little Alchemy', 'Recloak'], ['w', 'https://littlealchemy2.com/', 'Little Alchemy 2', 'Recloak'],
+    ['w', 'https://sandboxels.r74n.com/', 'Sandboxels', 'R74n'], ['w', 'https://landgreen.github.io/n-gon/', 'n-gon', 'Landgreen'], ['w', 'https://ncase.itch.io/wbwwb', 'We Become What We Behold', 'Nicky Case'],
+    ['w', 'https://territorial.io/', 'Territorial.io', 'David Tschacher'], ['w', 'https://www.decisionproblem.com/paperclips/index2.html', 'Universal Paperclips', 'Frank Lantz'], ['w', 'https://thirtydollar.website/', 'Thirty Dollar Website', 'GD Colon'],
+    ['w', 'https://www.google.com/logos/2017/cricket17/cricket17.html', 'Cricket', 'Google']];
   var more = { kind: 'all', q: '', at: 0, run: 0, seen: new Set(), search: false, list: null, end: false, busy: false }, morePics = null, moreRows = null;
   // A game is [s (Scratch), j (js13kGames) or w (a page of its own), its number or address there, name, who made it, picture].
   function tinyGames() {
@@ -21649,7 +21652,29 @@ var spReset = (function (GAME) {
     });
     return js13k;
   }
-  function playedGames() { var l = loadJson(KEY_PLAYED); return Array.isArray(l) ? l.filter(function (g) { return Array.isArray(g) && (g[0] === 's' ? /^\d+$/.test(g[1]) : g[0] === 'w' ? PICKS.some(function (p) { return p[1] === g[1]; }) : /^20\d\d\/games\/[\w.-]+$/.test(g[1])); }) : []; }
+  // Games on Poki, Coolmath Games and CrazyGames, each opened at that site (src/games/web.txt).
+  var SITES = { P: ['https://poki.com/en/g/', 'Poki'], C: ['https://www.coolmathgames.com/0-', 'Coolmath Games'], Z: ['https://www.crazygames.com/game/', 'CrazyGames'] };
+  function webGames(k) {
+    if (!webList) {
+      webList = { P: [], C: [], Z: [] };
+      var at = '';
+      if (WEB.length > 100) WEB.split('\n').forEach(function (l) {
+        if (l[0] === '=') { at = l[1]; return; }
+        if (!l) return;
+        var p = l.split('|');
+        webList[at].push(['w', SITES[at][0] + p[0], (p[1] || p[0]).split('-').map(function (w) { return /^(ii|iii|iv|vi|vii|viii|3d|2d|fps|rpg|bmx|nba|io)$/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1); }).join(' ').replace(/ IO$/, '.io'), SITES[at][1]]);
+      });
+    }
+    return k ? webList[k] : webList.P.concat(webList.C, webList.Z);
+  }
+  // Every game listed here with this in its name, the closest names first.
+  function findGames(q) {
+    var bare = function (x) { return x.toLowerCase().replace(/[^a-z0-9]+/g, ''); }, w = bare(q), got = [[], [], []];
+    if (!w) return [];
+    PICKS.concat(webGames(), tinyGames()).forEach(function (g) { var n = bare(g[2]), i = n.indexOf(w); if (i >= 0) got[n === w ? 0 : i ? 2 : 1].push(g); });
+    return got[0].concat(got[1], got[2]);
+  }
+  function playedGames() { var l = loadJson(KEY_PLAYED); return Array.isArray(l) ? l.filter(function (g) { return Array.isArray(g) && (g[0] === 's' ? /^\d+$/.test(g[1]) : g[0] === 'w' ? PICKS.concat(webGames()).some(function (p) { return p[1] === g[1]; }) : /^20\d\d\/games\/[\w.-]+$/.test(g[1])); }) : []; }
   function playMore(g) {
     var l = playedGames().filter(function (x) { return x[1] !== g[1]; });
     l.unshift(g.slice(0, 5)); store(KEY_PLAYED, JSON.stringify(l.slice(0, 40)));
@@ -21673,7 +21698,7 @@ var spReset = (function (GAME) {
     list.forEach(function (g) {
       var d = document.createElement('div'), b = document.createElement('button'), p = document.createElement('span'), n = document.createElement('span'), s = document.createElement('small');
       d.className = 'mgame'; b.type = 'button'; p.className = 'pic'; n.className = 'n'; n.textContent = g[2]; b.title = g[2];
-      s.textContent = 'By ' + (g[3] || 'someone') + (g[0] === 's' ? ' on Scratch' : g[0] === 'j' ? ', ' + g[1].slice(0, 4) : '');
+      s.textContent = (g[0] === 'w' && /^(Poki|Coolmath Games|CrazyGames)$/.test(g[3]) ? 'On ' : 'By ') + (g[3] || 'someone') + (g[0] === 's' ? ' on Scratch' : g[0] === 'j' ? ', ' + g[1].slice(0, 4) : '');
       if (g[0] === 'w') p.textContent = g[2][0];
       b.appendChild(p); b.appendChild(n); d.appendChild(b); d.appendChild(s);
       b.addEventListener('click', function () { playMore(g); });
@@ -21723,7 +21748,7 @@ var spReset = (function (GAME) {
     }
   }
   var rowKept = {};
-  function fixedGames(k) { return k === 'js13k' ? tinyGames() : k === 'played' ? playedGames() : k === 'picks' ? PICKS : null; }
+  function fixedGames(k) { return k === 'js13k' ? tinyGames() : k === 'played' ? playedGames() : k === 'picks' ? PICKS : SITES[k] ? webGames(k) : null; }
   function startMore(kind, q) {
     more = { kind: kind, q: q, at: 0, run: more.run + 1, seen: new Set(), search: !!(q || kind), list: null, end: false, busy: false };
     if (morePics) morePics.disconnect();
@@ -21731,7 +21756,7 @@ var spReset = (function (GAME) {
     var rows = kind === 'all' && !q;
     $('moreList').textContent = ''; $('moreList').className = rows ? '' : 'mgrid';
     $('moreKinds').querySelectorAll('button').forEach(function (b, i) { var on = !q && KINDS[i][1] === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    if (q) { var bare = function (x) { return x.toLowerCase().replace(/['\u2019]/g, ''); }, w = bare(q); drawMore(PICKS.concat(tinyGames()).filter(function (g) { return bare(g[2]).indexOf(w) >= 0; }).slice(0, 24)); }
+    if (q) drawMore(findGames(q).slice(0, 80));
     else if (rows) { more.end = true; $('moreSays').textContent = ''; $('moreGo').hidden = true; drawRows(); return; }
     else more.list = fixedGames(kind);
     return nextMore();

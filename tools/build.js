@@ -36,6 +36,8 @@ let appSrc = fill(read('src', 'app.html').toString());
 appSrc = once(appSrc, "/*PDF_VIEWER*/''", () => viewer);
 // The names of the js13kGames entries (src/games/js13k.txt).
 appSrc = once(appSrc, "'/*JS13K_LIST*/'", () => JSON.stringify(read('src', 'games', 'js13k.txt').toString().replace(/\r/g, '')).replace(/<(\/?script|!--)/gi, '<\\$1'));
+// The games on Poki, Coolmath Games and CrazyGames (src/games/web.txt).
+appSrc = once(appSrc, "'/*WEB_LIST*/'", () => JSON.stringify(read('src', 'games', 'web.txt').toString().replace(/\r/g, '')));
 // Pages from a rendering service: a file of its own, on purpose (src/managed-render.js).
 appSrc = once(appSrc, '/*MANAGED_RENDER*/', () => read('src', 'managed-render.js').toString().replace(/\r/g, ''));
 appSrc = once(appSrc, '/*OCR_LANGS*/[]', () => read('vendor', 'tessdata', 'languages.json').toString().replace(/\n/g, ''));
