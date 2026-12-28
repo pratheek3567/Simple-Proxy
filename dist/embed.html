@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;fc036c412520&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T23:33Z&quot;});
+})('', {&quot;id&quot;:&quot;ba44c221ed93&quot;,&quot;date&quot;:&quot;2026-12-28&quot;,&quot;time&quot;:&quot;2026-12-28T00:23Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -289,7 +289,7 @@ var spNewer = (function (APP, MINE) {
     background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.45;
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; }
   #fullBlocked[hidden] { display:none; }
-  #tryBar { position:fixed; left:50%; top:62px; transform:translateX(-50%); z-index:61; max-width:600px; width:calc(100% - 32px);
+  #tryBar { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:61; max-width:600px; width:calc(100% - 32px);
     background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 52px 12px 14px; font-size:13px; line-height:1.45;
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   #tryBar[hidden], #speedPanel[hidden] { display:none; }
@@ -5036,7 +5036,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;fc036c412520&quot;,&quot;date&quot;:&quot;2026-12-27&quot;,&quot;time&quot;:&quot;2026-12-27T23:33Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;ba44c221ed93&quot;,&quot;date&quot;:&quot;2026-12-28&quot;,&quot;time&quot;:&quot;2026-12-28T00:23Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -7586,6 +7586,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     else if (/\bConnect\b|Wisp|refused|unreachable/i.test(m) || /^(5|7)$/.test(c)) say = &quot;Couldn't connect to &quot; + site;
     else if (/IncompleteMessage|closed before|connection (closed|reset)/i.test(m) || /^(18|52|55|56|92|95|96)$/.test(c)) say = site + ' ended the connection before the page was complete';
     else if (c === 28) say = site + &quot; didn't answer in time&quot;;
+    else if (/Reset\(StreamId|http2 error|hyper::Error|hyper_util/i.test(m)) say = site + &quot; refused the connection. It may block the relay's address, or think this is a robot&quot;;
     else return err instanceof Error ? err : new Error(m);
     var out = new Error(say); out.code = c || 0; out.from = m;
     return out;
@@ -8148,7 +8149,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Hides the empty boxes ads leave behind.
   var AD_CSS = 'ins.adsbygoogle,.adsbygoogle,[id^=&quot;google_ads_iframe&quot;],[id^=&quot;div-gpt-ad&quot;],[id^=&quot;aswift_&quot;],' +
     'iframe[src*=&quot;doubleclick.net&quot;],iframe[src*=&quot;googlesyndication.com&quot;],iframe[src*=&quot;amazon-adsystem.com&quot;],' +
-    '.trc_related_container,.OUTBRAIN,[data-ad-slot],[data-google-query-id]{display:none!important}';
+    '.trc_related_container,.OUTBRAIN,[data-ad-slot],[data-google-query-id],' +
+    // The boxes that keep the space free, on news sites mostly: the top bar is right under one.
+    'div[data-component=&quot;ad-slot&quot;],div[data-testid=&quot;ad-unit&quot;],div[data-concert],.dotcom-ad,.ad-slot-header__wrapper{display:none!important}' +
+    '.header__wrapper-outer:has(.ad-slot-header__wrapper){min-height:0!important}';
   function addAdCss(doc) {
     if (!adblockOn || adsPausedHere() || !doc.head) return;
     var st = doc.createElement('style');
@@ -9133,10 +9137,18 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function siteOf(u) { try { return new URL(u).hostname; } catch (e) { return ''; } }
   // Sites that hide most of their top bar in a window narrower than this (log in, menus). In a smaller window
   // or half of the screen they're laid out this wide and made a little smaller to fit, unless you picked a zoom.
-  var WIDE_SITES = [[/(^|\.)webshare\.io$/, 1010]];
+  // Where the site is also an app (boards, files, projects), only its front page.
+  var WIDE_SITES = [[/^([\w-]+\.)*webshare\.io\//, 1010], [/^slack\.com\//, 1100], [/^stripe\.com\//, 950], [/^vercel\.com\/((home|pricing)\/?)?$/, 900],
+                    [/^notion\.com\//, 1100], [/^figma\.com\/(pricing\/?)?$/, 1280], [/^trello\.com\/((home|pricing)\/?)?$/, 1000],
+                    [/^nationalgeographic\.com\//, 1025], [/^store\.steampowered\.com\//, 950], [/^theverge\.com\//, 950]];
+  function wideFor(u) {
+    var a = '', need = 0;
+    try { var l = new URL(u); a = l.hostname.replace(/^www\./, '') + l.pathname; } catch (e) {}
+    WIDE_SITES.forEach(function (x) { if (x[0].test(a)) need = x[1]; });
+    return need;
+  }
   function fitZoom(t) {
-    var h = siteOf(t.url), need = 0, s = splitOn(), w = $('frames').clientWidth;
-    WIDE_SITES.forEach(function (x) { if (x[0].test(h)) need = x[1]; });
+    var need = wideFor(t.url), s = splitOn(), w = $('frames').clientWidth;
     if (!need || !w) return 1;
     if (s &amp;&amp; (s.a === t || s.b === t) &amp;&amp; !narrow.matches) w = w * (s.a === t ? s.r : 1 - s.r) - DIV / 2;
     var z = w / need;
@@ -9144,7 +9156,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   var fitTimer = 0;
   window.addEventListener('resize', function () {
-    clearTimeout(fitTimer); fitTimer = setTimeout(function () { tabs.forEach(function (x) { if (x.frame &amp;&amp; !zooms[siteOf(x.url)] &amp;&amp; WIDE_SITES.some(function (s) { return s[0].test(siteOf(x.url)); })) applyZoom(x); }); }, 120);
+    clearTimeout(fitTimer); fitTimer = setTimeout(function () { tabs.forEach(function (x) { if (x.frame &amp;&amp; !zooms[siteOf(x.url)] &amp;&amp; wideFor(x.url)) applyZoom(x); }); }, 120);
   });
   function applyZoom(t) {
     if (!t || !t.frame) return;
@@ -9801,7 +9813,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (t &amp;&amp; t.said) { var said = t.said; t.said = null; if (said.nav === t.navId) setTimeout(function () { autoSay(t, said); }); }
     saveTabsSoon();
     tabs.forEach(function (x) {
-      if (x.frame &amp;&amp; x.zoomFor !== siteOf(x.url)) { x.zoomFor = siteOf(x.url); applyZoom(x); }
+      var zoomKey = siteOf(x.url) + '|' + wideFor(x.url);
+      if (x.frame &amp;&amp; x.zoomFor !== zoomKey) { x.zoomFor = zoomKey; applyZoom(x); }
       if (x.reader) readerCheck(x);
       if (x.id === activeId &amp;&amp; x.doc &amp;&amp; !x.loading) emptySoon(x);
       if (x.frame) applyDark(x);
@@ -25417,6 +25430,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var r = c &amp;&amp; !c.hidden ? c.getBoundingClientRect() : null;
     el.hidden = !r || !r.height || !configured;
     if (!r) return;
+    // Over a site: the bottom corner. At the top it covers the site's own name.
+    var over = el.classList.contains('over');
+    el.style.bottom = over ? '8px' : ''; if (over) { el.style.top = 'auto'; return; }
     // Below the split view's title, the reader's buttons and a PDF's buttons, not on top of them.
     var bar = left &amp;&amp; left.reader ? left.reader.el.firstElementChild : s &amp;&amp; paneEls ? paneEls[0].head : null, low = bar ? bar.getBoundingClientRect().bottom : 0;
     if (left &amp;&amp; left.frame &amp;&amp; !left.reader &amp;&amp; (/^pdf/.test(pageKind(left)) || left.frame.dataset.bar)) low = left.frame.getBoundingClientRect().top + 41;
