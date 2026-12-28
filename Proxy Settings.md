@@ -174,8 +174,8 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 | **Server** | Fastest (automatic) | Which of your own servers is used. |
 | **Private-mode relay** | Your server's | The connection Private mode goes through. |
 | **Backup relay** | On | Uses a public one when your server is asleep or down. |
-| **VPN** | Off | Set from the VPN button in the toolbar. Sites see an address in another place. The button says **VPN on** once your own VPN is tested and works, or **VPN not working**. |
-| **Page renderer** | None | Your own rendering service: its address and key. A browser on that server opens the page and sends back the finished one. You aren't signed in there and buttons made by scripts don't work. The key stays on this computer and isn't in backups. |
+| **VPN** | Off | Set from the VPN button in the toolbar. Sites see an address in another place. Takes a SOCKS5 or HTTP server, or **My server's gateway** if you set one on your own server; write {session} in the username if your gateway keeps one address per session. **New route** gives you a new one and leaves your tabs as they are. The button says **VPN on** once your own VPN is tested and works, or **VPN not working**. |
+| **Page renderer** | None | Your own rendering service: its address and key. A ready-made one is in the `renderer` folder. A browser on that server opens the page and sends back the finished one. You are only signed in there with the ready-made one, and buttons made by scripts don't work. With the VPN on, only the ready-made one is used, and it goes through your server's gateway too. The key stays on this computer and isn't in backups. |
 | **Use it for every page** | Off | On: every page goes through your page renderer. Off: only sites where you chose it with Tools, Fix this site. |
 
 ### How pages are fetched

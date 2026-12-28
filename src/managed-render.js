@@ -8,7 +8,7 @@
               body      more for the JSON (what the service itself understands)
               timeout   for each try, in ms (45000)       retries  after trouble that passes (1)
               signal    to stop it                        fetch    what asks (the browser's own fetch)
-     Gives { html, url, status, tries }. An error has .code: setup, stopped, timeout, network, key, limit, service, empty. */
+     Gives { html, url, status, tries, cookies: what the site set there, as Set-Cookie texts if the service says, fresh: it had your cookies, so its answer is newer than yours }. An error has .code: setup, stopped, timeout, network, key, limit, service, empty. */
   function renderEndpoint(text) {
     var s = String(text || '').trim(), u;
     try { u = new URL(s.replace(/\{(url|key)\}/g, 'x')); } catch (e) { return ''; }
@@ -53,7 +53,7 @@
       if (s === 402) throw fault('limit', "The page renderer's plan has run out (402)");
       if (s === 429) throw fault('limit', 'The page renderer has had too many requests (429)', wait <= 10000, wait);
       if (s < 200 || s > 299) throw fault('service', 'The page renderer answered with an error (' + s + ')', s === 408 || s === 425 || s >= 500, Math.min(wait, 10000));
-      var html = a.text, at = url, was = 200;
+      var html = a.text, at = url, was = 200, set = [], fresh = false;
       if (/json/.test(a.type) || (!/html/.test(a.type) && /^\s*\{/.test(html))) {
         var d; try { d = JSON.parse(html); } catch (e) { throw fault('service', "The page renderer's answer can't be read"); }
         var x = d && [d, d.data, d.result, d.solution].filter(function (y) { return y && typeof y === 'object'; }) || [];
@@ -62,9 +62,11 @@
         var u = pick(['finalUrl', 'final_url', 'url'], 'string'), c = pick(['statusCode', 'status_code', 'status'], 'number');
         if (/^https?:\/\//i.test(u || '')) at = u;
         if (c >= 200 && c <= 599) was = c;
+        if (d && Array.isArray(d.cookies)) set = d.cookies.filter(function (y) { return typeof y === 'string' && y.length < 8192; }).slice(0, 100);
+        fresh = !!(d && d.fresh === true);
       }
       if (!html.trim()) throw fault('empty', 'The page renderer sent an empty page', true);
-      return { html: html, url: at, status: was };
+      return { html: html, url: at, status: was, cookies: set, fresh: fresh };
     }
 
     for (var n = 0; ; n++) {

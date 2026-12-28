@@ -20,6 +20,7 @@ const tls = require('tls');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 const zlib = require('zlib');
 const { Readable } = require('stream');
 
@@ -210,20 +211,93 @@ setInterval(() => {
 
 // EGRESS_PROXY=socks5://name:password@host:port (or http://...): everything this server asks of other
 // sites leaves through that one machine, so they always see the same address. When it's down,
-// requests fail: they never go out another way.
+// requests fail: they never go out another way. UPSTREAM_PROXY_URL is the same setting under another name; the
+// login can also be apart from the address, in PROXY_AUTH_USER and PROXY_AUTH_PASS.
+// Every browsing session has connections of its own: see exitNow. Services with many addresses also pick one by a
+// word in the user name: PROXY_APPEND_SESSION_ID=true puts the session's id there, in place of {session} or else at
+// the end (name-session-id). With false the login is sent exactly as it is. Not set: false for socks5:// and
+// socks5h://, and for http:// true only if the name has {session} in it.
 const EGRESS = (() => {
-  const v = String(process.env.EGRESS_PROXY || '').trim();
+  const env = process.env, v = String(env.UPSTREAM_PROXY_URL || env.EGRESS_PROXY || '').trim();
   if (!v) return null;
   try {
     const u = new URL(v), kind = { 'socks5:': 'socks', 'socks5h:': 'socks', 'http:': 'http' }[u.protocol];
     if (!kind || !u.hostname) throw new Error('kind');
-    return { kind, host: u.hostname.replace(/^\[|\]$/g, ''), port: Number(u.port) || (kind === 'socks' ? 1080 : 80), user: decodeURIComponent(u.username), pass: decodeURIComponent(u.password) };
+    return { kind, host: u.hostname.replace(/^\[|\]$/g, ''), port: Number(u.port) || (kind === 'socks' ? 1080 : 80), user: env.PROXY_AUTH_USER || decodeURIComponent(u.username), pass: env.PROXY_AUTH_USER ? env.PROXY_AUTH_PASS || '' : decodeURIComponent(u.password) };
   } catch {
-    console.error('EGRESS_PROXY is not an address like socks5://name:password@host:port. Not starting without it.');
+    console.error('UPSTREAM_PROXY_URL (or EGRESS_PROXY) is not an address like socks5://name:password@host:port. Not starting without it.');
     process.exit(1);
   }
 })();
+const GATEWAY = 'sp.gateway';              // what a relay stream asks for to go through the exit (see RelaySocket)
 let egressState = EGRESS ? 'not tried yet' : 'off';
+
+// Each browsing session's own way out: its id, and connections that no other session uses.
+const PER_SESSION = !!EGRESS || !!process.env.ADAPTER_URL;
+const APPEND_ID = !!EGRESS && !!EGRESS.user && (process.env.PROXY_APPEND_SESSION_ID ? /^(1|true|yes|on)$/i.test(process.env.PROXY_APPEND_SESSION_ID.trim())
+  : EGRESS.kind === 'http' && EGRESS.user.includes('{session}'));
+const userFor = (id) => !EGRESS ? '' : !APPEND_ID ? EGRESS.user : EGRESS.user.includes('{session}') ? EGRESS.user.split('{session}').join(id) : EGRESS.user + '-session-' + id;
+const SESSION_REST = 30 * 60 * 1000;       // away for this long: a new session
+// Each session has two sets that never mix: one for the gateway and one for going straight ("direct"), which is
+// only used when the person's own VPN switch says off. Whatever asks for the gateway gets it or an error.
+const asking = new AsyncLocalStorage();    // { s, way }: which session the request being handled belongs to, and which way
+const exits = new Map();                   // session -> its exit, least used first
+const people = new Map();                  // for those who bring no session of their own: who -> { s, last }
+function sessionOf(req) {
+  // The page renderer says it in the name it logs in with: vpn-<session> or direct-<session>.
+  const login = /^Basic\s+(.+)$/i.exec(req.headers['proxy-authorization'] || ''), said = login && /^(vpn|direct)(?:-([a-z0-9]{8,40}))?:/.exec(Buffer.from(login[1], 'base64').toString());
+  if (said) return { s: said[2] || 'renderer', way: said[1] };
+  if (!PER_SESSION) return { s: '', way: '' };
+  const m = /^\/(?:wisp|bare)\/t\/([0-9a-f]{48})\//.exec(req.url || ''), t = m && tickets.get(m[1]);
+  if (t && t.s) return t;
+  const who = clientAddress(req) + ' ' + (req.headers['user-agent'] || ''), now = Date.now();
+  let p = people.get(who);
+  if (!p || now - p.last > SESSION_REST) p = { s: crypto.randomBytes(12).toString('hex'), way: '' };
+  p.last = now;
+  people.delete(who); people.set(who, p);
+  if (people.size > 2000) people.delete(people.keys().next().value);
+  return p;
+}
+/** This person starts over as session s: nothing of the last one is used again. */
+function newSession(req, s, way) {
+  if (!PER_SESSION || !s) return;
+  const who = clientAddress(req) + ' ' + (req.headers['user-agent'] || ''), had = people.get(who);
+  people.set(who, { s, way, last: Date.now() });
+  if (!had || had.s === s) return;
+  for (const key of [had.s, had.s + ' direct']) {
+    const x = exits.get(key);
+    exits.delete(key);
+    if (x) adapterForget(x.id);
+  }
+}
+/** The exit of the session being handled. */
+function exitNow(way) {
+  const a = asking.getStore() || {}, direct = !!EGRESS && (way || a.way) === 'direct', s = (a.s || 'server') + (direct ? ' direct' : '');
+  let x = exits.get(s);
+  if (!x) x = { s, direct, n: 0, moved: 0 };
+  if (!x.id) newExit(x);
+  exits.delete(s); exits.set(s, x);
+  if (exits.size > 500) exits.delete(exits.keys().next().value);
+  return x;
+}
+function newExit(x) {
+  if (x.id) adapterForget(x.id);
+  x.id = crypto.createHash('sha256').update(x.s + ' ' + x.n).digest('hex').slice(0, 12);
+  x.user = userFor(x.id);
+  x.fails = 0; x.places = new Set();
+  x.http = new EgressHttp(POOL, x); x.https = new EgressHttps(POOL, x);
+  x.liveHttp = new EgressHttp({}, x); x.liveHttps = new EgressHttps({}, x);
+  x.dispatcher = null;
+}
+// Only for an address that has stopped working: several tries in a row, to more than one site, got nowhere.
+// A site that answers, also with "too many requests", is never a reason: that is waited out.
+function exitFailed(x, id, place) {
+  if (!EGRESS || x.direct || x.id !== id) return;
+  x.fails++; x.places.add(place);
+  if (x.fails < 4 || x.places.size < 2 || Date.now() - x.moved < 60000) return;
+  x.moved = Date.now(); x.n++; newExit(x);
+  console.log('An exit stopped working for a session: it starts over' + (APPEND_ID ? ' with a new address.' : ' with new connections.'));
+}
 
 /** Reads from a socket until enough() says how many bytes the answer has; the rest stays for later. */
 function readAnswer(sock, enough) {
@@ -248,7 +322,7 @@ function ip6Bytes(ip) {
   const all = b ? [...a, ...Array(8 - a.length - b.length).fill('0'), ...b] : a;
   return Buffer.from(all.map((x) => x.padStart(4, '0')).join(''), 'hex');
 }
-async function egressOnce(ip, port) {
+async function egressOnce(ip, port, user) {
   const sock = net.connect({ host: EGRESS.host, port: EGRESS.port, lookup: plainLookup });
   const limit = setTimeout(() => sock.destroy(new Error('the exit did not answer in time')), 10000);
   try {
@@ -256,17 +330,17 @@ async function egressOnce(ip, port) {
     sock.setNoDelay(true); sock.setKeepAlive(true, 30000);
     if (EGRESS.kind === 'http') {
       const to = (net.isIPv6(ip) ? `[${ip}]` : ip) + ':' + port;
-      const auth = EGRESS.user ? 'Proxy-Authorization: Basic ' + Buffer.from(EGRESS.user + ':' + EGRESS.pass).toString('base64') + '\r\n' : '';
+      const auth = user ? 'Proxy-Authorization: Basic ' + Buffer.from(user + ':' + EGRESS.pass).toString('base64') + '\r\n' : '';
       sock.write(`CONNECT ${to} HTTP/1.1\r\nHost: ${to}\r\n${auth}\r\n`);
       const said = await readAnswer(sock, (b) => b.indexOf('\r\n\r\n') + 4 > 3 ? b.indexOf('\r\n\r\n') + 4 : 0);
       const code = Number((/^HTTP\/1\.\d (\d+)/.exec(said.toString('latin1')) || [])[1]);
-      if (code !== 200) throw Object.assign(new Error(code === 407 ? 'the exit refused the login' : 'the exit answered ' + code), { said: true, code: code === 407 ? 'EACCES' : 'ECONNREFUSED' });
+      if (code !== 200) throw Object.assign(new Error(code === 407 ? 'the exit refused the login' : 'the exit answered ' + code), { said: true, down: code >= 502 && code <= 504, code: code === 407 ? 'EACCES' : 'ECONNREFUSED' });
     } else {
-      sock.write(Buffer.from(EGRESS.user ? [5, 1, 2] : [5, 1, 0]));
+      sock.write(Buffer.from(user ? [5, 1, 2] : [5, 1, 0]));
       const way = await readAnswer(sock, () => 2);
       if (way[0] !== 5 || way[1] === 255) throw Object.assign(new Error('the exit refused the login'), { said: true, code: 'EACCES' });
       if (way[1] === 2) {
-        const u = Buffer.from(EGRESS.user), p = Buffer.from(EGRESS.pass);
+        const u = Buffer.from(user), p = Buffer.from(EGRESS.pass);
         sock.write(Buffer.concat([Buffer.from([1, u.length]), u, Buffer.from([p.length]), p]));
         if ((await readAnswer(sock, () => 2))[1] !== 0) throw Object.assign(new Error('the exit refused the login'), { said: true, code: 'EACCES' });
       }
@@ -279,15 +353,29 @@ async function egressOnce(ip, port) {
     return sock;
   } catch (e) { sock.destroy(); throw e; } finally { clearTimeout(limit); }
 }
+async function straightTo(host, port) {
+  const h = String(host).replace(/^\[|\]$/g, '');
+  const ip = net.isIP(h) ? h : await new Promise((ok, no) => dns.lookup(h, (e, x) => e ? no(e) : ok(x)));
+  if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
+  const sock = net.connect({ host: ip, port: Number(port) });
+  try { await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); }); } catch (e) { sock.destroy(); throw e; }
+  sock.setNoDelay(true); sock.setKeepAlive(true, 30000);
+  return sock;
+}
+const NO_GATEWAY = "the VPN gateway isn't working, and nothing goes out without it";
 /** A connection to host:port through the exit. Names are looked up here, so the private address checks still count. */
-async function egressTo(host, port) {
+async function egressTo(host, port, exit) {
+  const x = exit || exitNow();
+  if (!EGRESS || x.direct) return straightTo(host, port);
   const h = String(host).replace(/^\[|\]$/g, '');
   const ip = net.isIP(h) ? h : await new Promise((ok, no) => dns.lookup(h, (e, x) => e ? no(e) : ok(x)));
   if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
   for (let n = 0; ; n++) {
-    try { const sock = await egressOnce(ip, Number(port)); egressState = 'ok'; return sock; } catch (e) {
+    const id = x.id;
+    try { const sock = await egressOnce(ip, Number(port), x.user); egressState = 'ok'; if (x.id === id) { x.fails = 0; x.places.clear(); } return sock; } catch (e) {
+      if (!e.said || e.down) exitFailed(x, id, h);
       if (!e.said || e.code === 'EACCES') egressState = 'failing';
-      if (e.said || n) throw e;                       // once more when the exit itself didn't answer
+      if (e.said || n) { if (!e.said || e.down || e.code === 'EACCES') e.gateway = true; throw e; }                       // once more when the exit itself didn't answer
       await new Promise((ok) => setTimeout(ok, 300));
     }
   }
@@ -298,30 +386,83 @@ const TLS_NOW = { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.3' };
 const PER_SITE = Math.max(1, parseInt(process.env.MAX_PER_SITE, 10) || 32);
 const POOL = { keepAlive: true, maxSockets: PER_SITE, scheduling: 'lifo', timeout: 5000 };
 function overTls(sock, o) { return tls.connect({ ...o, ...TLS_NOW, host: undefined, port: undefined, path: undefined, socket: sock, servername: o.servername || (net.isIP(o.host || '') ? '' : o.host) }); }
+const SERVER = { s: 'server', way: '' };
 class EgressHttp extends http.Agent {
-  createConnection(o, done) { egressTo(o.host, o.port).then((sock) => done(null, sock), done); }
+  constructor(o, exit) { super(o); this.exit = exit; }
+  createConnection(o, done) { egressTo(o.host, o.port, this.exit || asking.run(SERVER, exitNow)).then((sock) => done(null, sock), done); }
 }
 class EgressHttps extends https.Agent {
-  createConnection(o, done) { egressTo(o.host, o.port).then((sock) => done(null, overTls(sock, o)), done); }
+  constructor(o, exit) { super(o); this.exit = exit; }
+  createConnection(o, done) { egressTo(o.host, o.port, this.exit || asking.run(SERVER, exitNow)).then((sock) => done(null, overTls(sock, o)), done); }
 }
-const egressHttp = EGRESS && new EgressHttp(POOL), egressHttps = EGRESS && new EgressHttps(POOL);
+// Stand-ins that hand each request to its own session's agent.
+const handOn = (Kind, o, which) => { const a = new Kind(o); a.addRequest = (req, opts, port, local) => exitNow()[which].addRequest(req, opts, port, local); return a; };
+const egressHttp = EGRESS && handOn(http.Agent, POOL, 'http'), egressHttps = EGRESS && handOn(https.Agent, POOL, 'https');
 const siteHttp = new http.Agent(POOL), siteHttps = new https.Agent({ ...POOL, ...TLS_NOW });
 /** The agent for an address. Live connections (ws) stay open for long, so they don't take a place among the others. */
 const agentFor = (u) => /^https:/.test(String(u)) ? egressHttps || siteHttps : egressHttp || siteHttp;
-const liveHttp = EGRESS && new EgressHttp(), liveHttps = EGRESS && new EgressHttps();
+const liveHttp = EGRESS && handOn(http.Agent, {}, 'liveHttp'), liveHttps = EGRESS && handOn(https.Agent, {}, 'liveHttps');
 const liveAgentFor = (u) => EGRESS ? (/^wss:/.test(String(u)) ? liveHttps : liveHttp) : undefined;
-let egressDispatcher = null, plainDispatcher = null, siteDispatcher = null;
+// The optional adapter (adapter/adapter.py): sites in ADAPTER_HOSTS ("api.example.com cdn.example.net", or *)
+// are asked through it. With an exit, the adapter needs the same one, or it refuses.
+const ADAPTER_URL = process.env.ADAPTER_URL || '', ADAPTER_KEY = process.env.ADAPTER_KEY || '';
+const ADAPTER_HOSTS = (process.env.ADAPTER_HOSTS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+const adapterAgent = new http.Agent({ keepAlive: true, maxSockets: 128 });
+function adapterTakes(url) {
+  if (!ADAPTER_URL || !ADAPTER_KEY) return false;
+  const h = new URL(url).hostname.toLowerCase();
+  return ADAPTER_HOSTS.some((x) => x === '*' || h === x || h.endsWith('.' + x));
+}
+/** A session is over: the adapter closes its connections. */
+function adapterForget(id) {
+  if (!ADAPTER_URL || !ADAPTER_KEY) return;
+  const req = http.request(new URL('/forget', ADAPTER_URL), { method: 'POST', agent: adapterAgent, headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-session': id, 'content-length': 0 } }, (r) => r.resume());
+  req.on('error', () => {}); req.end();
+}
+async function adapterFetch(url, o) {
+  const u = new URL(url), h = u.hostname.replace(/^\[|\]$/g, '');
+  const ip = net.isIP(h) ? h : await new Promise((ok, no) => dns.lookup(h, (e, x) => e ? no(e) : ok(x)));
+  if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
+  u.hash = '';
+  const exit = exitNow(), exitId = exit.id;
+  const pack = (v) => Buffer.from(JSON.stringify(v)).toString('base64'), read = (v) => JSON.parse(Buffer.from(v, 'base64').toString());
+  const headers = Object.fromEntries(new Headers(o.headers || {})), body = o.body == null ? Buffer.alloc(0) : Buffer.from(o.body);
+  const res = await new Promise((ok, no) => {
+    const req = http.request(new URL('/fetch', ADAPTER_URL), { method: 'POST', agent: adapterAgent, maxHeaderSize: 512 * 1024, signal: o.signal,
+      headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-ask': pack({ url: u.href, method: o.method || 'GET', headers, ip, exit: EGRESS ? EGRESS.kind + ' ' + EGRESS.host + ' ' + EGRESS.port + (APPEND_ID ? ' each' : '') : '', session: exitId, use_vpn: !!EGRESS && !exit.direct }), 'content-length': body.length } }, ok);
+    req.on('error', (e) => no(Object.assign(e, { adapterDown: e.code === 'ECONNREFUSED' })));
+    req.end(body);
+  });
+  if (!res.headers['x-adapter-reply']) {
+    res.resume();
+    const said = res.headers['x-adapter-error'];
+    if (EGRESS && res.statusCode === 504) exitFailed(exit, exitId, h);
+    throw Object.assign(new Error(said ? read(said) : 'the adapter answered ' + res.statusCode), { gateway: !!EGRESS && !exit.direct && res.statusCode >= 503 });
+  }
+  if (exit.id === exitId) { exit.fails = 0; exit.places.clear(); }
+  const [status, statusText, list] = read(res.headers['x-adapter-reply']), out = new Headers();
+  for (const [k, v] of list) try { out.append(k, v); } catch { /* not a valid header */ }
+  const none = [204, 205, 304].includes(status) || (o.method || 'GET') === 'HEAD';
+  if (none) res.resume();
+  return new Response(none ? null : Readable.toWeb(res), { status, statusText: statusText.replace(/[^\x20-\x7e]/g, ''), headers: out });
+}
+let plainDispatcher = null, siteDispatcher = null;
 /** fetch, through the exit if there is one. Node's fetch takes no agent, only a dispatcher of its own kind. */
 async function outFetch(url, o) {
+  if (adapterTakes(url)) {
+    try { return await adapterFetch(url, o || {}); }
+    catch (e) { if (!e.adapterDown) throw e; }        // it isn't running: the usual way
+  }
   if (!plainDispatcher) {
     await fetch('data:,');                            // (makes Node load it)
     plainDispatcher = globalThis[Symbol.for('undici.globalDispatcher.2')] || globalThis[Symbol.for('undici.globalDispatcher.1')];
   }
   const now = plainDispatcher;
-  if (EGRESS && !egressDispatcher) {
-    egressDispatcher = new now.constructor({ connections: PER_SITE, connect(c, done) {
+  const exit = EGRESS && exitNow();
+  if (exit && !exit.dispatcher) {
+    exit.dispatcher = new now.constructor({ connections: PER_SITE, connect(c, done) {
       const safe = c.protocol === 'https:';
-      egressTo(c.hostname, c.port || (safe ? 443 : 80)).then((sock) => {
+      egressTo(c.hostname, c.port || (safe ? 443 : 80), exit).then((sock) => {
         if (!safe) return done(null, sock);
         const t = overTls(sock, { host: c.hostname, servername: c.servername || (net.isIP(c.hostname) ? '' : c.hostname), ALPNProtocols: ['http/1.1'] });
         t.once('secureConnect', () => { t.off('error', done); done(null, t); }); t.once('error', done);
@@ -330,7 +471,7 @@ async function outFetch(url, o) {
   }
   if (now && !EGRESS && !siteDispatcher) siteDispatcher = new now.constructor({ connections: PER_SITE, connect: { ...TLS_NOW } });
   // Node's fetch says "cors" for everything; the site should hear what the browser said (a form or a link: "navigate").
-  const base = egressDispatcher || siteDispatcher || now, mode = o && o.headers && o.headers['sec-fetch-mode'];
+  const base = (exit && exit.dispatcher) || siteDispatcher || now, mode = o && o.headers && o.headers['sec-fetch-mode'];
   if (!base) return fetch(url, o);
   const dispatcher = Object.create(base, { dispatch: { value(opts, handler) {
     let h = opts.headers;
@@ -427,24 +568,24 @@ if (DNS_WAY !== 'off') dns.lookup = safeLookup;
 // where hosting logs can record it. Now the file sends the key in a request body
 // (never logged) and gets back a random ticket that only works for TICKET_TIME.
 const TICKET_TIME = 15 * 60 * 1000;
-const tickets = new Map(); // ticket -> expiry time
+const tickets = new Map(); // ticket -> { exp: expiry time, s: the browsing session it's for, way }
 
-function newTicket() {
+function newTicket(s, way) {
   const t = crypto.randomBytes(24).toString('hex');
-  tickets.set(t, Date.now() + TICKET_TIME);
+  tickets.set(t, { exp: Date.now() + TICKET_TIME, s, way });
   return t;
 }
 
 function validTicket(t) {
-  const exp = tickets.get(t);
-  if (!exp) return false;
-  if (exp < Date.now()) { tickets.delete(t); return false; }
+  const had = tickets.get(t);
+  if (!had) return false;
+  if (had.exp < Date.now()) { tickets.delete(t); return false; }
   return true;
 }
 
 setInterval(() => {
   const now = Date.now();
-  for (const [t, exp] of tickets) if (exp < now) tickets.delete(t);
+  for (const [t, had] of tickets) if (had.exp < now) tickets.delete(t);
 }, 60 * 1000).unref();
 
 /** Blocks localhost and private network addresses unless ALLOW_PRIVATE is set. */
@@ -745,6 +886,10 @@ async function handleTicket(req, res) {
   if (req.method !== 'POST') return sendText(res, 405, 'Use POST', undefined, cors);
   if (!wisp) return sendText(res, 503, 'The relay is off on this server.', undefined, cors);
   if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req), undefined, cors);
+  const s = (/[?&]s=([a-z0-9]{16,40})(?:&|$)/.exec(req.url) || [])[1] || '';
+  // vpn=0 or 1: the VPN switch. (A copy that doesn't say gets the gateway, if there is one.)
+  const way = /[?&]vpn=0(?:&|$)/.test(req.url) ? 'direct' : '';
+  if (!PASSWORD) newSession(req, s, way);
   if (!PASSWORD) return sendText(res, 200, 'open', undefined, cors); // no password: use /wisp/
   const locked = lockedMinutes(req);
   if (locked) return sendText(res, 429, lockedText(locked), undefined, cors);
@@ -757,7 +902,8 @@ async function handleTicket(req, res) {
   }
   recordSuccess(req);
   userOf(req);
-  sendText(res, 200, newTicket(), undefined, cors);
+  if (/[?&]new=1(?:&|$)/.test(req.url)) newSession(req, s, way);     // "New route", or the switch
+  sendText(res, 200, newTicket(s, way), undefined, cors);
 }
 
 /**
@@ -887,7 +1033,7 @@ async function handleWebProxy(req, res, target) {
       await new Promise((ok) => setTimeout(ok, Math.max(1200, (+after || 0) * 1000)));
     }
   } catch (err) {
-    return errorPage(res, 502, `${target.host} could not be reached (${err.cause?.code || err.message}).`);
+    return errorPage(res, 502, `${target.host} could not be reached (${err.gateway || err.cause?.gateway ? NO_GATEWAY : err.cause?.code || err.message}).`);
   }
 
   const attrs = cookieAttrs(req);
@@ -2064,6 +2210,7 @@ const PROXY_AUTH_REQUIRED = 'HTTP/1.1 407 Proxy Authentication Required\r\n' +
 const PROXY_LOCKED = 'HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n';
 
 function handleForwardHttp(req, res) {
+  if (!EGRESS && (asking.getStore() || {}).way === 'vpn') { res.writeHead(502); return res.end('This server has no VPN gateway.'); }
   const auth = checkProxyAuth(req);
   if (auth === 'locked') { res.writeHead(429); return res.end('Too many wrong passwords. Try again later.'); }
   if (auth !== 'ok') {
@@ -2110,6 +2257,7 @@ function handleConnect(req, clientSocket, head) {
   const [, host, port] = m;
   if (isBlockedHost(host)) return clientSocket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
 
+  if (!EGRESS && (asking.getStore() || {}).way === 'vpn') return clientSocket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
   const go = (upstream) => {
     clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if (head && head.length) upstream.write(head);
@@ -2133,6 +2281,7 @@ function handleConnect(req, clientSocket, head) {
 // It's optional: without `npm install`, everything else still works.
 let wisp = null;
 const socketUser = new WeakMap();   // relay connection -> user, for the admin page
+const socketSession = new WeakMap(); // the same connection -> its browsing session
 const gameSockets = new WeakSet();  // relay connections from a public game page
 const watched = new WeakSet();      // relay connections whose traffic counts as activity
 
@@ -2356,20 +2505,26 @@ try {
     allow_loopback_ips: ALLOW_PRIVATE,
     allow_udp_streams: false,
     stream_limit_total: 200,
-    dns_method: (name) => new Promise((ok, no) => dns.lookup(name, (e, address) => e ? no(e) : ok(address))),
+    dns_method: (name) => name === GATEWAY ? Promise.resolve('1.1.1.1') : new Promise((ok, no) => dns.lookup(name, (e, address) => e ? no(e) : ok(address))),
   });
   require('@mercuryworkshop/wisp-js/server').logging.set_level(
     require('@mercuryworkshop/wisp-js/server').logging.WARN);
   // The relay's connections. The package's own drop what hasn't been passed on yet when a site closes the
   // connection right after its answer, so ends of files went missing: these pass on everything first.
+  // A stream to GATEWAY is answered here, as a SOCKS5 server whose only way out is the gateway.
   class RelaySocket {
     constructor(hostname, port) { this.hostname = hostname; this.port = port; this.sock = null; this.list = []; this.over = false; this.wake = null; }
     async connect(ip) {
+      if (this.hostname === GATEWAY) { this.exit = EGRESS && exitNow('vpn'); this.person = (asking.getStore() || {}).user; this.asked = Buffer.alloc(0); this.step = 0; return; }
       const to = ip || this.hostname;
-      const sock = this.sock = EGRESS ? await egressTo(to, this.port) : net.connect({ host: to, port: this.port });
+      const straight = !EGRESS || exitNow().direct;
+      const sock = this.sock = !straight ? await egressTo(to, this.port) : net.connect({ host: to, port: this.port });
       sock.on('error', () => {});
-      if (!EGRESS) await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); });
+      if (straight) await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); });
       sock.setNoDelay(true);
+      this.pass(sock);
+    }
+    pass(sock) {
       const tell = () => { const w = this.wake; this.wake = null; if (w) w(); };
       const end = () => { this.over = true; tell(); };
       sock.on('data', (d) => { this.list.push(d); if (this.list.length >= 128) sock.pause(); tell(); });
@@ -2380,10 +2535,41 @@ try {
     async recv() {
       while (!this.list.length && !this.over) await new Promise((ok) => { this.wake = ok; });
       const d = this.list.shift();
-      if (this.list.length < 64 && this.sock.isPaused()) this.sock.resume();
+      if (this.sock && this.list.length < 64 && this.sock.isPaused()) this.sock.resume();
       return d || null;
     }
+    say(bytes, last) { this.list.push(Buffer.from(bytes)); if (last) this.over = true; const w = this.wake; this.wake = null; if (w) w(); }
+    async hear(data) {
+      this.asked = Buffer.concat([this.asked, data]);
+      const b = this.asked;
+      if (this.step === 0) {
+        if (b.length < 2 || b.length < 2 + b[1]) return;
+        this.asked = b.subarray(2 + b[1]); this.step = 1;
+        const fine = b[0] === 5 && b.subarray(2, 2 + b[1]).includes(0);
+        this.say([5, fine ? 0 : 255], !fine);
+        return fine ? this.hear(Buffer.alloc(0)) : undefined;
+      }
+      if (this.step !== 1 || b.length < 5) return;
+      const n = b[3] === 1 ? 4 : b[3] === 4 ? 16 : 1 + b[4], at = b.subarray(4, 4 + n);
+      if (b.length < 6 + n) return;
+      this.step = 2; this.asked = b.subarray(6 + n);
+      const host = b[3] === 1 ? at.join('.') : b[3] === 4 ? at.toString('hex').match(/.{4}/g).join(':') : at.subarray(1).toString('latin1');
+      const no = (why) => this.say([5, why, 0, 1, 0, 0, 0, 0, 0, 0], true);
+      if (b[1] !== 1) return no(7);
+      if (!this.exit) return no(2);                       // this server has no gateway: refused, not sent another way
+      if (this.person) noteSite(this.person, host);
+      let sock;
+      try { sock = await egressTo(host, b.readUInt16BE(4 + n), this.exit); } catch (e) { return no(e.gateway ? 1 : e.code === 'ECONNREFUSED' ? 5 : 4); }
+      if (this.over) return sock.destroy();
+      sock.on('error', () => {});
+      this.sock = sock; this.say([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+      this.pass(sock);
+      const rest = this.asked; this.step = 3;
+      if (rest.length) sock.write(rest);
+    }
     async send(data) {
+      if (this.asked && this.step < 2) { this.hear(Buffer.from(data)).catch(() => { this.over = true; }); return; }
+      if (this.step === 2) { this.asked = Buffer.concat([this.asked, Buffer.from(data)]); return; }
       if (this.sock && this.sock.writable) await new Promise((ok) => this.sock.write(data, () => ok()));
     }
     async close() {
@@ -2398,7 +2584,7 @@ try {
   const create = wisp.ServerConnection.prototype.create_stream;
   wisp.ServerConnection.prototype.create_stream = function (id, type, hostname) {
     const sock = this.ws && this.ws.ws && this.ws.ws._socket;
-    try { noteSite(socketUser.get(sock), hostname); } catch { /* not counted */ }
+    try { if (hostname !== GATEWAY) noteSite(socketUser.get(sock), hostname); } catch { /* not counted */ }
     // Traffic on a connection that stays open (an online game) also counts as being active.
     try {
       const w = this.ws.ws, u = socketUser.get(sock);
@@ -2409,7 +2595,7 @@ try {
       }
     } catch { /* not counted */ }
     this.TCPSocket = RelaySocket;
-    const made = create.apply(this, arguments);
+    const made = asking.run(socketSession.get(sock) || SERVER, () => create.apply(this, arguments));
     // The public game relay only goes to the game's own sites.
     if (tagSockets.has(sock) && !tagHostOk(hostname)) {
       this.close_stream(id, 0x48 /* host blocked */, true).catch(() => {});
@@ -2583,6 +2769,7 @@ function handleUpgrade(req, socket, head) {
   const u = userOf(req);
   track(u, socket);
   socketUser.set(socket, u);
+  socketSession.set(socket, { ...asking.getStore(), user: u });
   wisp.routeRequest(req, socket, head);
 }
 
@@ -2590,14 +2777,13 @@ function handleUpgrade(req, socket, head) {
 
 // Requests to Bare carry the site's cookies in a header, which can be long.
 const server = http.createServer({ maxHeaderSize: 65536 }, (req, res) => {
-  handleRequest(req, res).catch((err) => {
+  asking.run(sessionOf(req), handleRequest, req, res).catch((err) => {
     console.error(err);
     if (!res.headersSent) errorPage(res, 500, err.message);
     else res.destroy();
   });
 });
-server.on('connect', handleConnect);
-server.on('upgrade', handleUpgrade);
+for (const [what, handle] of [['connect', handleConnect], ['upgrade', handleUpgrade]]) server.on(what, (req, socket, head) => asking.run(sessionOf(req), handle, req, socket, head));
 server.on('clientError', (err, socket) => socket.destroy());
 
 server.listen(PORT, HOST, () => {

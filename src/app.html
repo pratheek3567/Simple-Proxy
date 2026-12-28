@@ -763,23 +763,25 @@ var spNewer = (function (APP, MINE) {
   <p class="note" id="vpnState"></p>
   <label for="vpnType">Connect through</label>
   <select id="vpnType">
-    <option value="socks">My VPN (SOCKS5)</option>
+    <option value="socks">My VPN or gateway</option>
+    <option value="server">My server's gateway</option>
     <option value="public">Free public proxies</option>
   </select>
   <div id="vpnSocks">
-    <label for="vpnAddr">Your VPN's SOCKS5 server</label>
+    <label for="vpnAddr">Its SOCKS5 or HTTP server</label>
     <input type="text" id="vpnAddr" placeholder="host:port, e.g. nl.socks.example.com:1080" autocomplete="off" spellcheck="false">
     <div class="two">
       <input type="text" id="vpnUser" placeholder="Username (if any)" autocomplete="off" spellcheck="false">
       <input type="password" id="vpnPass" placeholder="Password (if any)" autocomplete="off">
     </div>
-    <p class="note">From your VPN's website (Mullvad, NordVPN, Private Internet Access, Surfshark and others list a SOCKS5 server). Kept in this browser only.</p>
+    <p class="note">From your VPN's website (Mullvad, NordVPN, Private Internet Access, Surfshark and others list a SOCKS5 server). For an HTTP one, start with http://. If your gateway takes a session name, write {session} in the username: you keep one address until you press New route. Kept in this browser only.</p>
   </div>
+  <p class="note" id="vpnServerNote" hidden>The gateway set on your own server. If it stops working, pages fail: nothing goes out without it.</p>
   <p class="note" id="vpnPublicNote" hidden>Picks a working free proxy from public lists and changes to another when it stops working.
     Free proxies are slow and run by strangers: they can't read your pages (HTTPS is encrypted in this file) but can see which sites you visit.</p>
   <div class="vrow">
     <button type="button" class="ghost" id="vpnCheck">What sites see</button>
-    <button type="button" class="ghost" id="vpnNew" title="Use another relay (and another free proxy)">New route</button>
+    <button type="button" class="ghost" id="vpnNew" title="A new connection and, where there are several, a new address. Your tabs stay as they are.">New route</button>
   </div>
   <p class="ip" id="vpnIp"></p>
   <p class="note">Works in Private mode. Full mode pages are loaded by the server, without the VPN.</p>
@@ -1259,7 +1261,7 @@ var spNewer = (function (APP, MINE) {
               <label class="switch"><input type="checkbox" id="netToggle" aria-label="Transport on a thread of its own"><span></span></label></div>
           </div>
           <div class="scard" id="renderCard"><h4>Page renderer</h4>
-            <p class="note">Optional. A rendering service of your own, self-hosted or rented: a browser on a server opens the page and sends back the finished one. The service gets the address of each page it opens. It doesn't get your cookies, so you aren't signed in there, and the page's own scripts don't run here.</p>
+            <p class="note">Optional. A rendering service of your own, self-hosted or rented: a browser on a server opens the page and sends back the finished one. The service gets the address of each page it opens. It doesn't get your cookies, so you aren't signed in there (the ready-made one in the renderer folder does), and the page's own scripts don't run here.</p>
             <form class="srow" id="renderForm"><div class="what"><b>Its address and key</b><span>{url} and {key} in the address are filled in. Without {url}, it's sent as JSON.</span></div>
               <input type="text" id="renderUrl" placeholder="https://example.com/content" autocomplete="off" spellcheck="false" aria-label="The page renderer's address">
               <input type="password" id="renderKey" placeholder="Key (if it needs one)" autocomplete="off" aria-label="The page renderer's key"><button type="submit">Save</button></form>
@@ -1695,7 +1697,8 @@ var spReset = (function (GAME) {
   // VPN: Private mode's requests can go out through a SOCKS5 or HTTP proxy (your VPN's,
   // or a free public one), so sites see that address instead of the relay's.
   var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
-  vpn = { on: !!vpn.on, type: vpn.type === 'public' ? 'public' : 'socks', addr: String(vpn.addr || ''),
+  var VPN_TYPES = ['socks', 'public', 'server'];
+  vpn = { on: !!vpn.on, type: VPN_TYPES.indexOf(vpn.type) > 0 ? vpn.type : 'socks', addr: String(vpn.addr || ''),
           user: String(vpn.user || ''), pass: String(vpn.pass || '') };
   // Public Wisp relays (from GUST, HORIZON and holyWisp), best first: the first three also reach
   // Reddit and Agar.io, which block the older ones. Some networks block some relays, so the file
@@ -2114,12 +2117,24 @@ var spReset = (function (GAME) {
       if (p.signal && p.signal.aborted && r.body) try { r.body.cancel(); } catch (e) {}
       return { status: r.status, statusText: r.statusText, headers: list, body: r.body };
     }
+    // Sites whose HTTP/2 breaks off are asked with HTTP/1.1, like browsers do: once more, and first from then on.
+    var plainHttp = {}, H2_BROKE = /error code (16|92)\b/;
     async function askCurl(l, url, p) {
+      var host = new URL(url).host;
+      try { return await curlOnce(l, url, p, !!plainHttp[host]); }
+      catch (e) {
+        if (plainHttp[host] || !/^https:/i.test(url) || !/^(GET|HEAD)$/.test(p.method) || (p.signal && p.signal.aborted) || !H2_BROKE.test(String(e && e.message || e))) throw e;
+        var r = await curlOnce(l, url, p, true);
+        plainHttp[host] = true;
+        return r;
+      }
+    }
+    async function curlOnce(l, url, p, plain) {
       var o = { method: p.method, headers: p.headers, redirect: 'manual', credentials: 'omit' }, list = [];
       if (p.body) o.body = p.body; else if (/^(POST|PUT|PATCH)$/.test(p.method)) o.headers = withHeaders(o.headers, { 'Content-Length': '0' });
       if (p.signal) o.signal = p.signal;
       if (p.proxy) o.proxy = p.proxy;
-      if (/^http:/i.test(url)) o._libcurl_http_version = 1.1;      // or it asks to move to HTTP/2, which some servers refuse
+      if (plain || /^http:/i.test(url)) o._libcurl_http_version = 1.1;      // or it asks to move to HTTP/2, which some servers refuse
       // curl here fails requests for only the headers ("partial file"): one byte is asked for
       // instead, and the answer says what the whole file's would.
       var head = p.method === 'HEAD', total = null;
@@ -2907,7 +2922,7 @@ var spReset = (function (GAME) {
   async function askTicket(o) {
     var ctrl = new AbortController(), limit = setTimeout(function () { ctrl.abort(); }, 20000), r, text;
     try {
-      r = await askOwn(o + '/__proxy/wisp-ticket', { method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', credentials: 'omit', signal: ctrl.signal });
+      r = await askOwn(o + '/__proxy/wisp-ticket?s=' + browsing + '&vpn=0', { method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', credentials: 'omit', signal: ctrl.signal });
       text = (await r.text()).trim();
     } catch (e) { throw new Error('Bare server: not reached (' + (e && e.message || e) + ')'); }
     finally { clearTimeout(limit); }
@@ -2921,6 +2936,9 @@ var spReset = (function (GAME) {
   // about each: connected, connecting, lastRx (when it last brought anything), url.
   function lives(c) { return !!(c && (c.connected || c.connecting)); }
   var curlReady = null;                      // promise: an engine and the relay's address are there
+  // One browsing session: since SP was opened, or since "New route".
+  var browsing = newBrowsing(), startOver = false;       // startOver: tell the server too, once
+  function newBrowsing() { return Array.from(crypto.getRandomValues(new Uint8Array(12)), function (b) { return (b + 256).toString(16).slice(1); }).join(''); }
   var ticketAt = 0;                          // when the current relay ticket was issued
 
   function loadScript(src) {
@@ -2939,7 +2957,7 @@ var spReset = (function (GAME) {
   // it), the key goes in the relay's address instead, like older versions did.
   async function relayUrl() {
     await ensureServer();
-    if (serverDown && (backupOn || !server) && relayOnServer()) { ticketAt = Date.now(); return backupRelay(); }
+    if (!gatewayOn() && serverDown && (backupOn || !server) && relayOnServer()) { ticketAt = Date.now(); return backupRelay(); }
     if (relayCustom) { ticketAt = Date.now(); return relayCustom; }          // a public relay needs no ticket
     if (onBackup() || onFast()) { ticketAt = Date.now(); return backupRelay(); }
     var ws = server.replace(/^http/, 'ws') + '/wisp/';
@@ -2948,7 +2966,7 @@ var spReset = (function (GAME) {
     try {
       var ctrl = new AbortController();
       var limit = setTimeout(function () { ctrl.abort(); }, 75000);
-      var asked = askOwn(server + '/__proxy/wisp-ticket', {
+      var asked = askOwn(server + '/__proxy/wisp-ticket?s=' + browsing + '&vpn=' + (gatewayOn() ? 1 : 0) + (startOver ? '&new=1' : ''), {
         method: 'POST', body: token || '', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal: ctrl.signal,
       }).then(function (res) { return res.text().then(function (x) { return { r: res, text: x.trim() }; }); });
       asked.then(function () { clearTimeout(limit); }, function () { clearTimeout(limit); });
@@ -2970,8 +2988,9 @@ var spReset = (function (GAME) {
     if (r.status === 401) throw new Error('Wrong password for ' + serverHost + '. Use "Change server" in Settings (Alt+S) → Technical to fix it');
     if (r.status === 429) throw new Error(text || 'Too many wrong passwords. Try again in a few minutes');
     ticketAt = Date.now();
+    if (r.ok) startOver = false;
     // 502/503: the host has the server stopped (Render shows "suspended" when its free allowance runs out).
-    if (r.status >= 500 && backupOn) { markServerDown('status ' + r.status); return backupRelay(); }
+    if (r.status >= 500 && backupOn && !gatewayOn()) { markServerDown('status ' + r.status); return backupRelay(); }
     if (!r.ok) return direct;
     return text === 'open' ? ws : ws + 't/' + text + '/';
   }
@@ -3019,14 +3038,14 @@ var spReset = (function (GAME) {
      Pages stay encrypted: the public relay only sees which sites you open. */
   var backupUntil = 0, backupIdx = 0, backupTries = 0, backupRest = 0, serverBack = false;
   // Only for your server's own relay: not with a relay of your choice, or switching between public relays.
-  function canBackup() { return backupOn && !relayCustom && Date.now() > backupRest; }
+  function canBackup() { return !gatewayOn() && backupOn && !relayCustom && Date.now() > backupRest; }
   function onBackup() { return canBackup() && Date.now() < backupUntil; }
   function backupRelay() { return PUBLIC_RELAYS[backupIdx % PUBLIC_RELAYS.length]; }
   // The fastest relay: every 30 minutes (and at the start) the public relays are timed against
   // your server. When one is clearly faster here, pages go through it; your server stays the
   // default otherwise, and takes over again if the public ones stop working.
   var fastUntil = 0;
-  function canFast() { return backupOn && !!server && !relayCustom && !serverDown && Date.now() > backupRest; }
+  function canFast() { return !gatewayOn() && backupOn && !!server && !relayCustom && !serverDown && Date.now() > backupRest; }
   function onFast() { return canFast() && Date.now() < fastUntil; }
   function pickFastest() {
     if (!canFast() || !oneRelay()) { if (!rankFresh || several) { rankFresh = true; rankRelays(); } return; }
@@ -4101,6 +4120,7 @@ var spReset = (function (GAME) {
         proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();
         if (proxy && netWay === 'bare') throw new Error('The VPN needs a Wisp relay, and Settings (Alt+S) \u2192 Technical has only Bare v3 picked. Turn the VPN off, or pick Wisp there');
         if (proxy || force) q.kind = 'wisp';
+        if (proxy === GATEWAY) q.on = 'main';
         q.not = not;
         l = await pool.take(q);
         eng = l.s.kind === 'bare' ? 'bare' : force || (proxy ? 'openssl' : engineFor(here, opts.ask && opts.ask.kind !== 'document' && opts.ask.page));
@@ -4183,8 +4203,8 @@ var spReset = (function (GAME) {
       if (!/^(GET|HEAD)$/i.test(opts.method || 'GET') && !neverSent(why)) throw err;
       // A free proxy that stopped working: change to another one.
       if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return fetchOnce(url, opts, (retried || 0) + 1); }
-      if (proxy && vpn.type === 'socks' && Date.now() - vpnTested > 30000) checkVpn();       // is it the site, or the VPN?
-      if (proxy && vpn.type === 'socks') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
+      if (proxy && vpn.type !== 'public' && Date.now() - vpnTested > 30000) checkVpn();       // is it the site, or the VPN?
+      if (proxy && vpn.type !== 'public') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
       if (st.s.u !== 'main') throw err;                 // other servers have been asked already
       // The relay's connection was cut while this was on it (it had one): again, on a new one.
       var refused = !!relayNot[routeOf(relay)];
@@ -4690,6 +4710,7 @@ var spReset = (function (GAME) {
   // Your VPN's server as curl wants it: socks5h:// (the VPN looks up names too, so
   // nothing about the sites you visit leaks outside it), with the login if any.
   function socksUrl() {
+    if (vpn.type === 'server') return GATEWAY;
     var a = vpn.addr.trim();
     if (!a) return null;
     var m = /^(socks5h?|socks4a?|http):\/\//i.exec(a);
@@ -4707,18 +4728,23 @@ var spReset = (function (GAME) {
     if (!/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/i.test(rest)) return null;
     if (!/:\d{1,5}$/.test(rest)) rest += scheme === 'http' ? ':8080' : ':1080';
     if (!login && vpn.user) login = encodeURIComponent(vpn.user) + (vpn.pass ? ':' + encodeURIComponent(vpn.pass) : '') + '@';
-    return scheme + '://' + login + rest;
+    // {session} in the name: a gateway with many addresses then keeps one for this browsing session.
+    return scheme + '://' + login.replace(/%7Bsession%7D|\{session\}/gi, browsing.slice(0, 12)) + rest;
   }
   // A name or password from an address, written safely. One that already was (p%40ss) stays the same.
   function loginPart(v) { try { v = decodeURIComponent(v); } catch (e) {} return encodeURIComponent(v); }
-  function vpnHost() { var u = vpn.type === 'socks' ? socksUrl() : freeProxy; return u ? u.replace(/^[a-z0-9]+:\/\/([^@]*@)?/i, '') : ''; }
+  // Your server's own gateway. Only its relay knows this name, so anywhere else a request fails rather than going out without it.
+  var GATEWAY = 'socks5h://sp.gateway:1080';
+  function gatewayOn() { return vpn.on && vpn.type === 'server'; }
+  function vpnHost() { if (vpn.type === 'server') return "your server's gateway"; var u = vpn.type !== 'public' ? socksUrl() : freeProxy; return u ? u.replace(/^[a-z0-9]+:\/\/([^@]*@)?/i, '') : ''; }
 
   // The proxy for the next request, or null with the VPN off. With the VPN on but not
   // usable this throws, so nothing is sent without it.
   async function vpnProxy() {
     if (!vpn.on) return null;
-    if (vpn.type === 'socks') {
+    if (vpn.type !== 'public') {
       var u = socksUrl();
+      if (u === GATEWAY && (serverDown || !relayOnServer())) throw new Error("The VPN is on and goes through your server's gateway, but " + (serverDown ? "your server isn't answering" : 'another relay is picked in Settings, Technical') + '. Nothing was sent');
       if (!u) throw new Error("The VPN is on, but it doesn't have your VPN's server address yet. Add it with the VPN button, or turn the VPN off");
       return u;
     }
@@ -4818,8 +4844,8 @@ var spReset = (function (GAME) {
     return "It couldn't be used. Check the address, port, username and password.";
   }
   function checkVpn() {
-    var p = vpn.on && vpn.type === 'socks' ? socksUrl() : null;
-    if (!p) { vpnTest = vpn.on && vpn.type === 'socks' ? { p: '', why: "That isn't a server address. Use host:port, like nl.socks.example.com:1080." } : null; return Promise.resolve(); }
+    var p = vpn.on && vpn.type !== 'public' ? socksUrl() : null;
+    if (!p) { vpnTest = vpn.on && vpn.type !== 'public' ? { p: '', why: "That isn't a server address. Use host:port, like nl.socks.example.com:1080." } : null; return Promise.resolve(); }
     if (vpnTest && vpnTest.p === p && vpnTest.busy) return vpnTest.busy;
     var mine = vpnTest = { p: p, busy: null, info: null, why: '' };
     vpnTested = Date.now();
@@ -4851,7 +4877,7 @@ var spReset = (function (GAME) {
   }
   function setVpnOn(on) {
     if (on && limitOff('vpn')) { toast(limitOff('vpn')); return; }
-    if (on && vpn.type === 'socks' && !socksUrl()) {
+    if (on && vpn.type !== 'public' && !socksUrl()) {
       vpn.on = false;
       openVpnPanel();
       $('vpnState').textContent = "Add your VPN's SOCKS5 server first (host:port).";
@@ -4860,6 +4886,7 @@ var spReset = (function (GAME) {
       return;
     }
     vpn.on = !!on;
+    if (server) { startOver = true; ticketAt = 0; }       // the server hears which way, too
     exitInfo = null; vpnTest = null;
     freshSession();
     store(KEY.vpn, JSON.stringify(vpn));
@@ -4869,7 +4896,7 @@ var spReset = (function (GAME) {
     reloadPrivateTabs();
   }
   function drawVpn(keepNote) {
-    var own = vpn.on && vpn.type === 'socks', bad = own && vpnTest && !vpnTest.busy && !vpnTest.info;
+    var own = vpn.on && vpn.type !== 'public', bad = own && vpnTest && !vpnTest.busy && !vpnTest.info;
     var waiting = own ? !bad && !(vpnTest && vpnTest.info) : vpn.on && !freeProxy;
     ['vpnBtn'].forEach(function (id) {
       var b = $(id);
@@ -4881,14 +4908,14 @@ var spReset = (function (GAME) {
     });
     $('vpnOn').checked = vpn.on;
     $('vpnType').value = vpn.type;
-    $('vpnSocks').hidden = vpn.type !== 'socks';
+    $('vpnSocks').hidden = vpn.type !== 'socks'; $('vpnServerNote').hidden = vpn.type !== 'server';
     $('vpnPublicNote').hidden = vpn.type !== 'public';
     if (document.activeElement !== $('vpnAddr')) $('vpnAddr').value = vpn.addr;
     if (document.activeElement !== $('vpnUser')) $('vpnUser').value = vpn.user;
     if (document.activeElement !== $('vpnPass')) $('vpnPass').value = vpn.pass;
     if (keepNote) return;
     $('vpnState').textContent = !vpn.on ? "Off. Sites see the relay's address, never yours."
-      : vpn.type === 'socks' ? vpnSays()
+      : vpn.type !== 'public' ? vpnSays()
       : picking || waiting ? 'On. Finding a working free proxy… Pages wait for it.'
       : 'On. Private mode goes through the free proxy ' + vpnHost() + '.';
   }
@@ -4919,11 +4946,11 @@ var spReset = (function (GAME) {
   window.addEventListener('resize', function () { if (panelFrom) placePanel(panelFrom); });
   $('vpnOn').addEventListener('change', function () { setVpnOn(this.checked); });
   $('vpnType').addEventListener('change', function () {
-    vpn.type = this.value === 'public' ? 'public' : 'socks';
-    if (vpn.on && vpn.type === 'socks' && !socksUrl()) vpn.on = false;
+    vpn.type = this.value;
+    if (vpn.on && vpn.type !== 'public' && !socksUrl()) vpn.on = false;
     store(KEY.vpn, JSON.stringify(vpn));
     setVpnOn(vpn.on);
-    if (vpn.type === 'socks' && !socksUrl()) $('vpnAddr').focus();
+    if (vpn.type !== 'public' && !socksUrl()) $('vpnAddr').focus();
     // Start looking for a free proxy now, so turning the VPN on is instant.
     if (vpn.type === 'public' && curlReady) pickFree().catch(function () {});
   });
@@ -4939,13 +4966,16 @@ var spReset = (function (GAME) {
   });
   $('vpnNew').addEventListener('click', function () {
     exitInfo = null; pool.forget();
+    browsing = newBrowsing(); startOver = true; bareTickets = {}; freshSession();
     $('vpnIp').textContent = 'Changing route…';
     var steps = [curlReady ? refreshTicket() : Promise.resolve()];
     if (vpn.on && vpn.type === 'public') steps.push(pickFree(true));
     Promise.all(steps).then(function () {
       if (curlReady) updateStatus();
-      $('vpnIp').textContent = 'New route: relay ' + relayHost() + (vpn.on && vpn.type === 'public' ? ', proxy ' + vpnHost() : '') + '.';
-      reloadPrivateTabs();
+      $('vpnIp').textContent = 'New route: relay ' + relayHost() + (vpn.on && vpn.type === 'public' ? ', proxy ' + vpnHost() : '') + '. Your tabs stay as they are; reload one to open it this way.';
+      checkVpn(); drawVpn();
+      // Pages that are open keep what's on them. Only one that hadn't come through is asked for again.
+      tabs.forEach(function (t) { if (t.frame && t.mode !== 'server' && t.pos >= 0 && (t.loading || t.broke === t.navId)) reload(t); });
     }, function (e) { $('vpnIp').textContent = e.message; drawVpn(); });
   });
   // Asks Cloudflare's trace page which address it sees, through the same route as pages.
@@ -4964,7 +4994,7 @@ var spReset = (function (GAME) {
       if (!info) throw new Error('No answer');
       exitInfo = info;
       $('vpnIp').textContent = 'Sites see ' + info.ip + (info.loc ? ' (' + info.loc + ')' : '') + ': ' +
-        (vpn.on ? (vpn.type === 'socks' ? 'your VPN' : 'the free proxy') : 'the relay ' + relayHost()) + ', not you.';
+        (vpn.on ? (vpn.type !== 'public' ? 'your VPN' : 'the free proxy') : 'the relay ' + relayHost()) + ', not you.';
     }).catch(function (e) { $('vpnIp').textContent = "Couldn't check: " + (e && e.message || e); });
   });
   drawVpn();
@@ -7080,7 +7110,8 @@ var spReset = (function (GAME) {
       if (adblockOn && !(LIMITS && LIMITS.adblock) && !adsPausedOn(t.url)) l.push(['ads', 'without the ad blocker']);
       if (both) l.push(['eng', 'with the other transport']);
       if (!relayCustom && !vpn.on) l.push(['relay', 'through another relay']);
-      if (renderReady() && !t.box) l.push(['render', 'with your page renderer']);
+      if (renderReady() && renderFits() && !t.box) l.push(['render', 'with your page renderer']);
+      if (renderReady() && renderFits() && ownRender() && !t.box) l.push(['service', 'with your outside rendering service']);
     } else l.push(['curl', 'in Private mode']);
     return l;
   }
@@ -7116,6 +7147,7 @@ var spReset = (function (GAME) {
     if (s[0] === 'ads') setAdPause(f.site, true);
     else if (s[0] === 'eng') { delete hostEngine[hostOf(f.url)]; siteFix[f.site] = { eng: f.eng === 'epoxy' ? 'openssl' : 'epoxy' }; }
     else if (s[0] === 'render') siteFix[f.site] = { render: 1 };
+    else if (s[0] === 'service') siteFix[f.site] = { render: 2 };
     else if (s[0] === 'relay' && !(await otherRelay(f.url))) { if (fixing === f && f.run === my) nextFix(); return; }
     if (fixing !== f || f.run !== my) return;
     openIn(t, f.url, s[0] === 'server' || s[0] === 'uv' ? s[0] : 'curl');
@@ -7133,6 +7165,7 @@ var spReset = (function (GAME) {
     if (s === 'eng') siteFix[f.site] = { eng: f.eng === 'epoxy' ? 'openssl' : 'epoxy' };
     else if (s === 'relay') { siteFix[f.site] = { relay: 1 }; relayMoved[f.site] = 1; }
     else if (s === 'render') siteFix[f.site] = { render: 1 };
+    else if (s === 'service') siteFix[f.site] = { render: 2 };
     else if (s === 'server' || s === 'uv') { siteFix[f.site] = { way: s }; f.t.fixed = f.site; }
     else delete siteFix[f.site];
     fixing = null; hideTry(); saveFixes();
@@ -7162,9 +7195,12 @@ var spReset = (function (GAME) {
   // { url, key, all: for every page }. The key stays in this browser: it isn't in backups or in sync.
   var KEY_RENDER = 'simpleProxyCurl.render', renderer = asObject(loadJson(KEY_RENDER));
   function renderReady() { return !!renderEndpoint(renderer.url); }
+  function ownRender() { return /\/sp-render$/.test(String(renderer.url).split(/[?#]/)[0]); }
+  // With the VPN on, only one that goes through it too: a page is never opened there without it.
+  function renderFits() { return !vpn.on || (vpn.type === 'server' && ownRender()); }
   // Only pages you open; nothing you typed into a form, and nothing from a temporary tab.
   function rendersPage(t, req) {
-    if (!renderReady() || t.box || req.method && !/^GET$/i.test(req.method)) return false;
+    if (!renderReady() || !renderFits() || t.box || req.method && !/^GET$/i.test(req.method)) return false;
     var f = fixOf(req.url);
     return !!(f && f.render) || (!!renderer.all && !fixing);
   }
@@ -7172,12 +7208,24 @@ var spReset = (function (GAME) {
   function renderAsk(u, x) {
     return renderEndpoint(renderer.url) === 'near' ? window.fetch(u, x) : curlFetch(u, { method: x.method, headers: x.headers, body: x.body, signal: x.signal, credentials: 'omit', helper: true });
   }
+  // The renderer that comes with SP (renderer/) is also told how this browser is set, so its pages fit here.
+  function renderMore(url) {
+    if (!ownRender()) return undefined;
+    var zone = ''; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+    return { session: browsing, use_vpn: gatewayOn(), external: (fixOf(url) || {}).render === 2, cookies: cookieHeader(url, 2), userAgent: BROWSER_HEADERS['User-Agent'] || navigator.userAgent, languages: (navigator.languages || ['en-US']).join(','), timezone: zone, viewport: { width: innerWidth, height: innerHeight } };
+  }
   // The finished page, as an answer like any other: from here on it's treated like every page. Its scripts
   // have run already, so they're left out.
   async function renderedPage(t, my, req) {
     var ctrl = new AbortController(), watch = setInterval(function () { if (my !== t.navId || tabs.indexOf(t) < 0) ctrl.abort(); }, 300);
     try {
-      var got = await fetchViaManagedRender(req.url, { endpoint: renderer.url, key: renderer.key, fetch: renderAsk, signal: ctrl.signal, retries: REQUESTS.maxRetries });
+      var got = await fetchViaManagedRender(req.url, { endpoint: renderer.url, key: renderer.key, body: renderMore(req.url), fetch: renderAsk, signal: ctrl.signal, retries: REQUESTS.maxRetries });
+      if (my !== t.navId) return null;
+      // What the site set there goes with later requests from here. Cookies you have already (being signed in) stay.
+      if (siteName(siteOf(got.url)) === siteName(siteOf(req.url))) {
+        var have = cookiesFor(got.url, true).map(function (c) { return c.n; });
+        got.cookies.forEach(function (c) { if (got.fresh || have.indexOf(c.split('=')[0].trim()) < 0) setCookie(got.url, c); });
+      }
       var doc = new DOMParser().parseFromString(got.html, 'text/html');
       doc.querySelectorAll('script:not([type="application/ld+json"]), link[rel~="modulepreload"], link[rel~="preload"][as="script"]').forEach(function (e) { e.remove(); });
       var r = new Response('<!DOCTYPE html>' + doc.documentElement.outerHTML, { status: got.status === 204 || got.status === 205 || got.status === 304 ? 200 : got.status, headers: { 'content-type': 'text/html; charset=utf-8' } });
@@ -7588,7 +7636,7 @@ var spReset = (function (GAME) {
     var p = $('speedPanel'); if (p.hidden) return;
     var t = active(), way = t ? wayOf(t) : 'curl', at = way === 'curl' && !oneRelay() && t && t.url ? pool.home('s:' + siteName(hostOf(t.url).replace(/:\d+$/, ''))) : null;
     var route = way === 'curl' && !oneRelay() && !vpn.on ? (at ? (at.kind === 'bare' ? 'Bare server ' + hostOf(at.u) + ' (it opens the site itself)' : 'Wisp relay ' + serverOf(at) + ' (encrypted in this tab)') + ', one of ' + pool.list().length : poolText())
-      : way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type === 'socks' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost() : 'Wisp relay ' + (t && t.auto && t.auto.fix.relay ? hostOf(t.auto.fix.relay) + ', for this site only' : relayHost()) + ' (encrypted in this tab)')
+      : way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type !== 'public' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost() : 'Wisp relay ' + (t && t.auto && t.auto.fix.relay ? hostOf(t.auto.fix.relay) + ', for this site only' : relayHost()) + ' (encrypted in this tab)')
       : way === 'server' ? 'The server loads and rewrites each page'
       : t.transport === 'bare' ? 'Bare (ordinary requests)' + (netWay === 'bare' ? '' : ", because the relay's live connection didn't open")
       : t.transport === 'wisp' ? 'Wisp (one live connection)' : "Wisp, or Bare when Wisp's live connection doesn't open";
@@ -10869,6 +10917,7 @@ var spReset = (function (GAME) {
       await startCurl();
       var proxy = await vpnProxy(), u = new URL(d.url), site = siteName(u.hostname), srv = null;
       var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, box: doc.box || 0, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
+      if (proxy === GATEWAY) q.on = 'main';
       var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box, partOf(null, rootDoc(doc).url)); if (ck) headers.Cookie = ck;
       var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
       // true: it opened (and has closed by now). false: it never opened.

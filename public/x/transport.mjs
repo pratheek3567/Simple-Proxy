@@ -230,12 +230,24 @@ function start(eng) {
       if (p.signal && p.signal.aborted && r.body) try { r.body.cancel(); } catch (e) {}
       return { status: r.status, statusText: r.statusText, headers: list, body: r.body };
     }
+    // Sites whose HTTP/2 breaks off are asked with HTTP/1.1, like browsers do: once more, and first from then on.
+    var plainHttp = {}, H2_BROKE = /error code (16|92)\b/;
     async function askCurl(l, url, p) {
+      var host = new URL(url).host;
+      try { return await curlOnce(l, url, p, !!plainHttp[host]); }
+      catch (e) {
+        if (plainHttp[host] || !/^https:/i.test(url) || !/^(GET|HEAD)$/.test(p.method) || (p.signal && p.signal.aborted) || !H2_BROKE.test(String(e && e.message || e))) throw e;
+        var r = await curlOnce(l, url, p, true);
+        plainHttp[host] = true;
+        return r;
+      }
+    }
+    async function curlOnce(l, url, p, plain) {
       var o = { method: p.method, headers: p.headers, redirect: 'manual', credentials: 'omit' }, list = [];
       if (p.body) o.body = p.body; else if (/^(POST|PUT|PATCH)$/.test(p.method)) o.headers = withHeaders(o.headers, { 'Content-Length': '0' });
       if (p.signal) o.signal = p.signal;
       if (p.proxy) o.proxy = p.proxy;
-      if (/^http:/i.test(url)) o._libcurl_http_version = 1.1;      // or it asks to move to HTTP/2, which some servers refuse
+      if (plain || /^http:/i.test(url)) o._libcurl_http_version = 1.1;      // or it asks to move to HTTP/2, which some servers refuse
       // curl here fails requests for only the headers ("partial file"): one byte is asked for
       // instead, and the answer says what the whole file's would.
       var head = p.method === 'HEAD', total = null;
