@@ -67,7 +67,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 
 | Setting | At first | What it does |
 | --- | --- | --- |
-| **Block ads and trackers** | On | Removes ads and companies that follow you around. Private mode only. |
+| **Block ads and trackers** | On | Removes ads and companies that follow you around, but keeps buttons a site needs (log in, search, menus, share). Private mode only. |
 
 ### Browsing
 

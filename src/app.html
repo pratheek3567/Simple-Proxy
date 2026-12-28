@@ -1066,7 +1066,7 @@ var spNewer = (function (APP, MINE) {
               <span class="pair"><button type="button" class="ghost" id="engChange" hidden>Change</button><select id="engine" aria-label="Search engine"></select></span></div>
           </div>
           <div class="scard"><h4>Ads and trackers</h4>
-            <div class="srow"><div class="what"><b>Block ads and trackers</b><span id="adNote">Pages load faster, and ad and tracking companies don't see what you do. Private mode only.</span></div>
+            <div class="srow"><div class="what"><b>Block ads and trackers</b><span id="adNote">Pages load faster, and ad and tracking companies don't see what you do. Buttons a site needs stay. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="adToggle" checked aria-label="Block ads and trackers"><span></span></label></div>
           </div>
           <div class="scard"><h4>Browsing</h4>
@@ -4553,8 +4553,11 @@ var spReset = (function (GAME) {
     'pubmine.com adlightning.com confiant-integrations.net cootlogix.com adpushup.com lngtd.com nitropay.com ' +
     'venatusmedia.com fundingchoicesmessages.google.com'
   ).split(' ').reduce(function (m, h) { m[h] = 1; return m; }, {});
+  // Parts of those companies that buttons on a site need: logging in with Facebook, and share buttons.
+  var AD_USEFUL = /^https?:\/\/(connect\.facebook\.net\/([\w-]+\/)?(sdk(\/[\w.-]+)?\.js|all\.js)|(platform-api|buttons-config|platform-cdn)\.sharethis\.com\/)/i;
   function isAdUrl(url) {
     var h;
+    if (AD_USEFUL.test(url)) return false;
     try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return false; }
     for (;;) {
       if (AD_HOSTS[h]) return true;
@@ -4568,6 +4571,14 @@ var spReset = (function (GAME) {
   // blocked they would wait for a long fallback timer (Coolmath: about 20 seconds), so some
   // blocked scripts get a small stand-in that answers "no ad" at once (like uBlock Origin does).
   var AD_STANDINS = [
+    // Google's tag: some buttons only act once it says the click was counted, so it says so at once.
+    [/googletagmanager\.com\/(gtm\.js|gtag\/js)|google-analytics\.com\/(analytics|ga)\.js/i,
+      '(function(){var w=window,run=function(f){if(typeof f=="function")setTimeout(function(){f()},0)};' +
+      'var see=function(o){if(!o||typeof o!="object")return;run(o.eventCallback);var p=o[0]=="event"&&o[2];if(p&&typeof p=="object")run(p.event_callback)};' +
+      'var d=w.dataLayer=w.dataLayer||[];if(!d.spSeen){try{Object.defineProperty(d,"spSeen",{value:1})}catch(e){}[].slice.call(d).forEach(see);' +
+      'var add=d.push;d.push=function(){var r=add.apply(d,arguments);[].forEach.call(arguments,see);return r}}' +
+      'var n=w.GoogleAnalyticsObject||"ga",old=w[n];if(typeof old=="function"&&!old.spSeen){var hit=function(x){[].forEach.call(x||[],function(o){if(o&&typeof o=="object")run(o.hitCallback)});if(x&&typeof x[0]=="function")run(x[0])},' +
+      'g=function(){hit(arguments)};g.spSeen=1;g.create=g.getByName=function(){return{get:function(){},set:function(){},send:function(){hit(arguments)}}};g.getAll=function(){return[]};w[n]=g;(old.q||[]).forEach(hit)}})();'],
     // Playwire RAMP (Coolmath and other game sites): runs its queue, with no ad units.
     [/\/ramp(\.min)?\.js(\?|$)|playwire\.com\/.*\.js/i,
       '(function(){var w=window,r=w.ramp=w.ramp||{},q=Array.isArray(r.que)?r.que:[],run=function(f){try{typeof f=="function"&&f()}catch(e){}};' +
@@ -4624,12 +4635,49 @@ var spReset = (function (GAME) {
     return r;
   }
   // Hides the empty boxes ads leave behind.
-  var AD_CSS = 'ins.adsbygoogle,.adsbygoogle,[id^="google_ads_iframe"],[id^="div-gpt-ad"],[id^="aswift_"],' +
+  var AD_BOXES = 'ins.adsbygoogle,.adsbygoogle,[id^="google_ads_iframe"],[id^="div-gpt-ad"],[id^="aswift_"],' +
     'iframe[src*="doubleclick.net"],iframe[src*="googlesyndication.com"],iframe[src*="amazon-adsystem.com"],' +
     '.trc_related_container,.OUTBRAIN,[data-ad-slot],[data-google-query-id],' +
     // The boxes that keep the space free, on news sites mostly: the top bar is right under one.
-    'div[data-component="ad-slot"],div[data-testid="ad-unit"],div[data-concert],.dotcom-ad,.ad-slot-header__wrapper{display:none!important}' +
-    '.header__wrapper-outer:has(.ad-slot-header__wrapper){min-height:0!important}';
+    'div[data-component="ad-slot"],div[data-testid="ad-unit"],div[data-concert],.dotcom-ad,.ad-slot-header__wrapper';
+  var AD_CSS = ':is(' + AD_BOXES + '):not([data-sp-keep]){display:none!important}' +
+    '.header__wrapper-outer:has(.ad-slot-header__wrapper:not([data-sp-keep])){min-height:0!important}';
+  // Runs in the page: a hidden box with something the site needs in it (its menu, Log in, search, a form, its
+  // own buttons) is shown again. Real ads in it stay hidden, they have boxes of their own.
+  function spKeepUseful(W, D, boxes) {
+    var LOGIN = /^(log ?in|log ?on|sign ?in|sign ?up|register|create (an )?account|my account|search|menu)\b/i;
+    var ACT = /^(play|start|continue|next|previous|back|submit|send|save|download|upload|open|watch|listen|share|add to|buy|checkout|check out|cart|view|show|read|load more|more|settings|help|contact|print|copy|join|reply|comment)\b/i;
+    var LABEL = /advertisement|sponsored|\bpromoted|\bad ?feedback|\bad ?choices|why this ad|report (this )?ad\b|paid content/i;
+    var site = function (h) { return h.split('.').slice(-2).join('.'); }, here = '';
+    try { here = site(new URL(D.baseURI).hostname); } catch (e) {}
+    function own(e) {
+      var l = e.closest('a[href]'); if (!l) return true;
+      try { var u = new URL(l.getAttribute('href'), D.baseURI); return !/^https?:$/.test(u.protocol) || site(u.hostname) === here; } catch (e2) { return false; }
+    }
+    function useful(b) {
+      if (/^(IFRAME|INS)$/.test(b.tagName)) return false;
+      if (b.querySelector('main,nav,[role=navigation],[role=search],input[type=password],input[type=search]')) return true;
+      var text = b.textContent || '', ad = LABEL.test(text) || !!b.querySelector('iframe') || [].some.call(b.querySelectorAll('[data-ad-label-text],[class*="ad-feedback"]'), Boolean);
+      return [].some.call(b.querySelectorAll('a[href],button,[role=button],input[type=submit],input[type=button]'), function (e) {
+        var s = (e.textContent || e.value || '').trim() || e.getAttribute('aria-label') || e.title || '';
+        s = s.trim(); if (!s || s.length > 60 || !own(e)) return false;
+        return LOGIN.test(s) || (!ad && ACT.test(s));
+      }) || (!ad && !!b.querySelector('form input:not([type=hidden]),form textarea,form select') && own(b));
+    }
+    var n = 0, timer = 0;
+    function look() {
+      timer = 0;
+      [].forEach.call(D.querySelectorAll(boxes), function (b) { if (!b.hasAttribute('data-sp-keep') && useful(b)) { b.setAttribute('data-sp-keep', ''); n++; } });
+    }
+    look();
+    try { new W.MutationObserver(function () { if (!timer) timer = W.setTimeout(look, 500); }).observe(D.documentElement, { childList: true, subtree: true }); } catch (e) {}
+    return n;
+  }
+  function keepUseful(t) {
+    if (HERE_APP !== 'sp' || t.keepFor === t.navId || !adblockOn || adsPausedOn(t.url) || !/^https?:/i.test(t.url || '')) return;
+    t.keepFor = t.navId;
+    runInPage(t, spKeepUseful, AD_BOXES, 6000).catch(function () {});
+  }
   function addAdCss(doc) {
     if (!adblockOn || adsPausedHere() || !doc.head) return;
     var st = doc.createElement('style');
@@ -6293,6 +6341,7 @@ var spReset = (function (GAME) {
       var zoomKey = siteOf(x.url) + '|' + wideFor(x.url);
       if (x.frame && x.zoomFor !== zoomKey) { x.zoomFor = zoomKey; applyZoom(x); }
       if (x.reader) readerCheck(x);
+      if (x.doc && !x.loading) keepUseful(x);
       if (x.id === activeId && x.doc && !x.loading) emptySoon(x);
       if (x.frame) applyDark(x);
       x.el.querySelector('.t').textContent = tabName(x);
@@ -21221,7 +21270,7 @@ var spReset = (function (GAME) {
   $('adToggle').checked = adblockOn;
   $('adToggle').addEventListener('change', function () { adblockOn = this.checked; store(KEY.adblock, adblockOn ? '1' : '0'); drawAds(); });
   function drawAds() {
-    $('adNote').textContent = 'Pages load faster, and ad and tracking companies don\'t see what you do. Private mode only.' +
+    $('adNote').textContent = 'Pages load faster, and ad and tracking companies don\'t see what you do. Buttons a site needs stay. Private mode only.' +
       (adsBlocked ? ' Blocked so far: ' + adsBlocked + '.' : '');
   }
   $('backupToggle').checked = backupOn;
