@@ -363,7 +363,7 @@ swap('  async function curlFetch(url, opts) {\n',
         if (m.end) { ended = true; try { ctrl.close(); } catch (x) {} return ws.close(); }
         head = true;
         var stream = body, keep = null;
-        if (m.packed) stream = unpacked(stream);
+        if (m.packed) stream = ungzipped(stream);
         if (cache && m.status === 200 && ahead !== true) { var two = stream.tee(); stream = two[0]; keep = two[1]; }
         var none = m.status === 204 || m.status === 304;
         var r = withUrl(new Response(none ? null : stream, { status: m.status, statusText: m.statusText || '', headers: m.headers || {} }), m.url || url);
@@ -381,7 +381,7 @@ swap('  async function curlFetch(url, opts) {\n',
     });
   }
   // A file that arrives as the .gz it is on the game's own site.
-  function unpacked(stream, again) {
+  function ungzipped(stream, again) {
     var r = stream.pipeThrough(new DecompressionStream('gzip')).getReader(), first = true;
     return new ReadableStream({
       pull: async function (c) {
@@ -391,7 +391,7 @@ swap('  async function curlFetch(url, opts) {\n',
           var v = x.value, rest = r;
           // Packed twice: once more.
           if (v && v[0] === 0x1f && v[1] === 0x8b && !again) {
-            r = unpacked(new ReadableStream({ start: function (d) { d.enqueue(v); }, pull: function (d) { return rest.read().then(function (y) { if (y.done) d.close(); else d.enqueue(y.value); }); } }), true).getReader();
+            r = ungzipped(new ReadableStream({ start: function (d) { d.enqueue(v); }, pull: function (d) { return rest.read().then(function (y) { if (y.done) d.close(); else d.enqueue(y.value); }); } }), true).getReader();
             x = await r.read();
           }
         }
@@ -475,6 +475,13 @@ if (process.env.TEST_FILES) {
 swap('its graphics, controller, shortcut and page settings', 'its graphics, shortcut and page settings');
 // The Christmas look is only for Simple Proxy.
 swap("  function snowOn() {\n", "  function snowOn() {\n    return false;\n");
+// Two functions of the same name would quietly replace each other: the app's own and one added here.
+{
+  const seen = {}, had = {}, names = (x, o) => { for (const m of x.matchAll(/^  (?:async )?function ([\w$]+)\(/gm)) o[m[1]] = (o[m[1]] || 0) + 1; };
+  names(s, seen); names(fs.readFileSync(path.join(repo, 'index.html'), 'utf8'), had);
+  const twice = Object.keys(seen).filter((n) => seen[n] > 1 && !(had[n] > 1));
+  if (twice.length) throw new Error('two functions called ' + twice.join(', '));
+}
 const blank = s.match(/__(PREFIX|AUTO|NAME|PADKEYS|FPSLEFT)__|\{\{fa:/);
 if (blank) throw new Error('not filled in: ' + blank[0]);
 for (const m of s.matchAll(/<script>([\s\S]*?)<\/script>/g)) new (require('vm').Script)(m[1], { filename: 'game page' });

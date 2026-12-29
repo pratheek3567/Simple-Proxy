@@ -12,17 +12,17 @@
   var QORDER = ['fastest', 'fast', 'normal', 'sharp'], QNAME = { fastest: 'Fastest', fast: 'Fast', normal: 'Normal', sharp: 'Sharp' };
   // Chromebooks and other low-power computers start on Fast (it can be changed any time).
   var LOW_DEVICE = /CrOS/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-  var KEY_Q = '__PREFIX__Quality', KEY_AUTO = '__PREFIX____AUTO__', KEY_FPS = '__PREFIX__Fps', KEY_PAD = '__PREFIX__Pad', KEY_PADMAP = '__PREFIX__PadMap';
+  var KEY_Q = '__PREFIX__Quality', KEY_AUTOLOOK = '__PREFIX____AUTO__', KEY_FPS = '__PREFIX__Fps', KEY_PAD = '__PREFIX__Pad', KEY_PADMAP = '__PREFIX__PadMap';
   var quality = QUALITY[load(KEY_Q)] ? load(KEY_Q) : LOW_DEVICE ? 'fast' : 'normal';   // the one you chose
   var level = quality;                                                                  // the one in use (lower while it lags)
   window.__spGameDpr = QUALITY[level];
-  var autoOn = load(KEY_AUTO) !== '0', fpsOn = load(KEY_FPS) !== '0', fpsNow = 0, qTimer = 0;
+  var autoLook = load(KEY_AUTOLOOK) !== '0', fpsOn = load(KEY_FPS) !== '0', fpsNow = 0, qTimer = 0;
   function drawQuality() {
     document.querySelectorAll('#gq [data-q], #setQuality [data-q]').forEach(function (b) {
       b.classList.toggle('on', b.dataset.q === level);
       b.classList.toggle('pick', b.dataset.q === quality && quality !== level);
     });
-    $('gqAuto').classList.toggle('on', autoOn); $('setAuto').checked = autoOn; $('setFps').checked = fpsOn;
+    $('gqAuto').classList.toggle('on', autoLook); $('setAuto').checked = autoLook; $('setFps').checked = fpsOn;
     drawFps();
   }
   function showQuality(ms) {
@@ -42,10 +42,10 @@
     quality = q; store(KEY_Q, q);
     auto.reset();
     useLevel(q); showQuality();
-    toast('Graphics: ' + QNAME[q] + (q === 'sharp' && !autoOn ? '. If it lags, pick Normal or Fast.' : ''));
+    toast('Graphics: ' + QNAME[q] + (q === 'sharp' && !autoLook ? '. If it lags, pick Normal or Fast.' : ''));
   }
   function setAuto(on) {
-    autoOn = on; store(KEY_AUTO, on ? '1' : '0');
+    autoLook = on; store(KEY_AUTOLOOK, on ? '1' : '0');
     auto.reset();
     if (!on && level !== quality) useLevel(quality);
     meterOn(); showQuality();
@@ -91,7 +91,7 @@
   function gotFps(d) {
     fpsNow = Math.round(+d.v || 0);
     drawFps();
-    if (!autoOn || recording || settingsOpen || document.hidden || !$('blackout').hidden) { auto.pause(); return; }
+    if (!autoLook || recording || settingsOpen || document.hidden || !$('blackout').hidden) { auto.pause(); return; }
     var q = auto.feed(+d.v || 0, +d.worst || 0, level, quality);
     if (!q) return;
     useLevel(q);
@@ -106,7 +106,7 @@
     el.innerHTML = '<b>' + (fpsNow || '–') + '</b> FPS · ' + QNAME[level];
   }
   function setFps(on) { fpsOn = on; store(KEY_FPS, on ? '1' : '0'); meterOn(); drawQuality(); }
-  function meterOn() { gameSend('meter', { on: fpsOn || autoOn }); }
+  function meterOn() { gameSend('meter', { on: fpsOn || autoLook }); }
 
   /* pictures and clips */
   var recording = false, recAt = 0, recTimer = 0, cardTimer = 0, cardUrl = '';
@@ -305,7 +305,7 @@
   $('gq').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.q) setQuality(b.dataset.q);
-    else if (b.id === 'gqAuto') setAuto(!autoOn);
+    else if (b.id === 'gqAuto') setAuto(!autoLook);
     else if (b.id === 'gqSnap') snap();
     else if (b.id === 'gqRec') { record(); showQuality(); }
     else if (b.id === 'gqSug') { openSuggest(); return; }
