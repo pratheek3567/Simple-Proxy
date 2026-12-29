@@ -319,6 +319,7 @@ var spNewer = (function (APP, MINE) {
                  white-space:nowrap; min-width:0; }
   .suggest div.on, .suggest div:hover { background:var(--hover); }
   .suggest .k { flex:none; width:16px; text-align:center; color:var(--muted); }
+  .suggest .math .s { font-size:17px; font-weight:600; }
   .suggest .s { overflow:hidden; text-overflow:ellipsis; }
   .suggest .u { margin-left:auto; padding-left:12px; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; max-width:45%; }
   .badge { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted);
@@ -506,6 +507,9 @@ var spNewer = (function (APP, MINE) {
   .mgame { min-width:0; }
   .mgame button { display:block; width:100%; padding:0; background:transparent; color:var(--text); font-size:13px; font-weight:500; text-align:left; border-radius:8px; }
   .mgame .pic { display:block; aspect-ratio:4/3; margin-bottom:6px; border-radius:8px; border:1px solid var(--line); background:var(--card) center / cover no-repeat; }
+  .mgame { position:relative; }
+  .mgame .gstar { position:absolute; top:5px; right:5px; width:28px; height:28px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-size:16px; line-height:1; text-align:center; }
+  .mgame .gstar:hover, .mgame .gstar.on { color:var(--warn); }
   .mgame button:hover .pic { border-color:var(--muted); }
   .mgame .n { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .mgame small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--muted); font-size:12px; }
@@ -1149,6 +1153,8 @@ var spNewer = (function (APP, MINE) {
               <div style="display:flex;gap:6px;flex:none"><button type="button" class="ghost" id="backupSave">Save backup</button><button type="button" class="ghost" id="backupLoad">Restore</button></div></div>
             <div class="srow"><div class="what"><b>Logins in the backup</b><span>Also puts sites' cookies and saved data in the file, so you stay signed in after restoring. Anyone who gets that file could use your accounts, so keep it to yourself.</span></div>
               <label class="switch"><input type="checkbox" id="backupLogins" aria-label="Logins in the backup"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Game saves in the backup</b><span>Also puts your progress in games in the file, from every site. The file gets bigger. Some sites keep other things there too, so don't share it.</span></div>
+              <label class="switch"><input type="checkbox" id="backupSaves" aria-label="Game saves in the backup"><span></span></label></div>
             <div class="srow"><div class="what"><b>Sync between computers</b><span>Bookmarks, home screen, notes and settings, the same on every computer where you put in your sync code. Not logins, history or tabs. Your server keeps them locked: only the code opens them. <span id="syncNote" role="status"></span></span></div></div>
             <div class="srow" id="syncOff"><div class="what"><button type="button" class="ghost" id="syncStart">Turn on</button></div>
               <div style="display:flex;gap:6px;flex:none"><input type="text" id="syncInput" class="syncin" placeholder="or a code from another computer" aria-label="Sync code from another computer" autocomplete="off" spellcheck="false" maxlength="40"><button type="button" class="ghost" id="syncJoin">Use it</button></div></div>
@@ -1566,7 +1572,7 @@ var spReset = (function (GAME) {
     return /^(https?|file):$/.test(location.protocol) || here === 'about:srcdoc';
   })();
   // After a full reset (here, or in another window of this file) nothing old is written back.
-  var resetSaid = false, restored = false;       // restored: a backup was just read, and the page loads again
+  var resetSaid = false, reading = false, restored = false;       // restored: a backup was just read, and the page loads again
   function wasReset() {
     if (restored) return true;
     if (typeof spReset === 'undefined' || !spReset.stale()) return false;
@@ -3669,7 +3675,7 @@ var spReset = (function (GAME) {
     return dataBusy;
   }
   function dataWrite(ops) {
-    if (wasReset() || !keepData) return Promise.resolve();
+    if (wasReset() || !keepData || reading) return Promise.resolve();          // (reading: a backup's game saves are going in)
     return dbWorks().then(function (ok) { return ok && siteDbP; }).then(function (db) {
       return !db || new Promise(function (ok) {
         var tx = db.transaction('kv', 'readwrite', { durability: 'relaxed' }), st = tx.objectStore('kv');
@@ -5237,19 +5243,130 @@ var spReset = (function (GAME) {
 
   // Settings backup: everything this file keeps, except the password and what's only about this computer.
   var NOT_BACKED_UP = /\.(token|render|pwVerify|relayRank2?|updateCheck|pinnedServer|freeProxy|resetAt|ResetAt|granted|clientId|limits|kicked|newer|\w*Newer|sync\w*)$/;
+  var KEY_SAVES = 'simpleProxyCurl.backupSaves';
+  $('backupSaves').checked = load(KEY_SAVES) === '1';
+  $('backupSaves').addEventListener('change', function () { store(KEY_SAVES, this.checked ? '1' : '0'); });
+  // What sites keep in their databases, as text and back: the kinds plain JSON can't hold get a mark.
+  async function packed(v, deep) {
+    if (v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v) && !Object.is(v, -0))) return v;
+    if (v === undefined) return { $: 'u' };
+    if (typeof v === 'number' || typeof v === 'bigint') return { $: typeof v === 'number' ? 'n' : 'i', v: Object.is(v, -0) ? '-0' : String(v) };
+    if ((deep = (deep || 0) + 1) > 60) throw new Error('too deep');
+    var kind = Object.prototype.toString.call(v).slice(8, -1), out, i;
+    if (kind === 'Date') return { $: 'd', v: +v };
+    if (kind === 'ArrayBuffer') return { $: 'b', v: toB64(new Uint8Array(v)) };
+    if (ArrayBuffer.isView(v)) return { $: 'b', t: kind, v: toB64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
+    if (kind === 'Blob' || kind === 'File') return { $: 'f', t: v.type, n: kind === 'File' ? v.name : undefined, v: toB64(new Uint8Array(await v.arrayBuffer())) };
+    if (kind === 'Map' || kind === 'Set') return { $: kind === 'Map' ? 'm' : 's', v: await packed(Array.from(v), deep) };
+    if (Array.isArray(v)) { out = []; for (i = 0; i < v.length; i++) out.push(await packed(v[i], deep)); return out; }
+    if (kind !== 'Object') throw new Error("can't be kept: " + kind);
+    out = {}; for (var k of Object.keys(v)) Object.defineProperty(out, k, { value: await packed(v[k], deep), enumerable: true, configurable: true, writable: true });
+    return '$' in v ? { $: 'o', v: out } : out;
+  }
+  function unpacked(v) {
+    if (!v || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.map(unpacked);
+    var a, out = {};
+    switch (v.$) {
+      case 'u': return undefined;
+      case 'n': return Number(v.v);
+      case 'i': return BigInt(v.v);
+      case 'd': return new Date(v.v);
+      case 'b': a = fromB64(v.v).buffer; return !v.t ? a : /^((Big)?(Ui|I)nt(8|16|32|64)|Uint8Clamped|Float(16|32|64))Array$|^DataView$/.test(v.t) && self[v.t] ? new self[v.t](a) : new Uint8Array(a);
+      case 'f': a = fromB64(v.v); return v.n === undefined ? new Blob([a], { type: v.t || '' }) : new File([a], v.n, { type: v.t || '' });
+      case 'm': return new Map(unpacked(v.v));
+      case 's': return new Set(unpacked(v.v));
+      case 'o': v = v.v;
+    }
+    Object.keys(v).forEach(function (k) { Object.defineProperty(out, k, { value: unpacked(v[k]), enumerable: true, configurable: true, writable: true }); });
+    return out;
+  }
+  function sizeOf(v, deep) {
+    if (!v || typeof v !== 'object') return typeof v === 'string' ? v.length : 8;
+    if (typeof v.byteLength === 'number') return v.byteLength;
+    if (typeof v.size === 'number' && v instanceof Blob) return v.size;
+    var n = 16; if ((deep || 0) < 12) (v instanceof Map || v instanceof Set ? Array.from(v) : Object.keys(v).map(function (k) { return v[k]; })).forEach(function (x) { n += sizeOf(x, (deep || 0) + 1); });
+    return n;
+  }
+  // Downloaded game files aren't saves (they load again by themselves), and logins have their own switch.
+  var NOT_SAVES = /cache|firebaseLocalStorage|msal|auth|^workbox|^localforage-detect/i, SAVE_MOST = 40e6, SAVES_MOST = 120e6;
+  var LOGIN_WORD = /token|session|auth|login|passw|secret|jwt|credential|cookie/i;
+  // Every site's databases: [the text for the file, how many, how many were too big].
+  async function savesText(logins) {
+    await dataFlush();
+    var keys = await kvDo('readonly', function (st) { return st.getAllKeys(IDBKeyRange.bound('idb:', 'idb;', false, true)); }) || [], out = [], n = 0, big = 0, all = 0;
+    for (var key of keys) {
+      var o = key.slice(4), dbs = await kvGet(key), here = [];
+      if (boxOf(o) || !dbs) continue;
+      for (var name of Object.keys(dbs)) {
+        if ((!logins && /firebaseLocalStorage|msal|auth/i.test(name)) || (NOT_SAVES.test(name) && !/firebaseLocalStorage|msal|auth/i.test(name)) || !dbs[name] || !dbs[name].stores) continue;
+        var recs = [], size = 0;
+        for (var what of [false, true]) await kvDo('readonly', function (st) {
+          st.openCursor(recordRange(o, name, undefined, what)).onsuccess = function (e) {
+            var c = e.target.result; if (!c || size > SAVE_MOST) return;
+            size += sizeOf(c.value); recs.push([c.key, c.value]); c.continue();
+          };
+        });
+        if (size > SAVE_MOST || all + size > SAVES_MOST) { big++; continue; }
+        if (!recs.length) continue;
+        var rows = [];
+        for (var r of recs) try { rows.push(JSON.stringify([r[0][0] === 'R' ? 1 : 0, r[0][3], await packed(r[0][4]), await packed(r[1])])); } catch (e) {}       // (a locked key can't leave this browser)
+        try { here.push(JSON.stringify(name) + ':{"shape":' + JSON.stringify(await packed(dbs[name])) + ',"rows":[' + rows.join(',\n') + ']}'); n++; all += size; } catch (e) {}
+      }
+      if (here.length) out.push(JSON.stringify(o) + ':{' + here.join(',') + '}');
+    }
+    return ['{' + out.join(',\n') + '}', n, big];
+  }
+  // Back from the file. Runs before anything else is blocked from writing.
+  async function savesBack(all) {
+    var n = 0;
+    for (var o of Object.keys(all || {})) {
+      if (!/^https?:\/\/[^/]+$/.test(o) || boxOf(o)) continue;
+      var now = await kvGet('idb:' + o), dbs = now && typeof now === 'object' ? now : {};
+      for (var name of Object.keys(all[o])) {
+        var x = all[o][name], shape, rows;
+        try { shape = unpacked(x.shape); rows = x.rows.map(function (r) { return [[r[0] ? 'R' : 'r', o, name, String(r[1]), unpacked(r[2])], unpacked(r[3])]; }); } catch (e) { continue; }
+        if (!shape || !shape.stores) continue;
+        await kvDo('readwrite', function (st) { st.delete(recordRange(o, name)); return st.delete(recordRange(o, name, undefined, true)); });
+        for (var i = 0; i < rows.length; i += 200) await kvDo('readwrite', function (st) { rows.slice(i, i + 200).forEach(function (r) { try { st.put(r[1], r[0]); } catch (e) {} }); });
+        Object.defineProperty(dbs, name, { value: shape, enumerable: true, configurable: true, writable: true }); n++;
+      }
+      await kvDo('readwrite', function (st) { return st.put(dbs, 'idb:' + o); });
+    }
+    return n;
+  }
   $('backupSave').addEventListener('click', saveBackup);
   async function saveBackup() {
-    var data = {}, file = { app: 'simple-proxy-backup', saved: new Date().toISOString(), data: data }, logins = $('backupLogins').checked;
+    var data = {}, file = { app: 'simple-proxy-backup', saved: new Date().toISOString(), data: data }, logins = $('backupLogins').checked, saves = $('backupSaves').checked, games = null;
     saveTabsNow();
     try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^simpleProxyCurl\./.test(k) && !NOT_BACKED_UP.test(k)) data[k] = localStorage.getItem(k); } }
     catch (e) { toast("This copy can't read its saved settings (it can't save anything here)."); return; }
     if (logins) { await siteDataReady; file.cookies = jarText(); file.sites = {}; Object.keys(siteStore).forEach(function (o) { if (!boxOf(o)) file.sites[o] = siteStore[o]; }); }
-    var blob = new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' });
+    var text = '';
+    if (saves) {
+      $('backupSave').disabled = true;
+      try {
+        await siteDataReady;
+        // Without the logins: a site's saved things, except what looks like one.
+        if (!logins) {
+          file.sites = {}; file.part = 1;
+          Object.keys(siteStore).forEach(function (o) {
+            if (boxOf(o)) return;
+            var bag = {}; Object.keys(siteStore[o] || {}).forEach(function (k) { if (!LOGIN_WORD.test(k) && !/^"?eyJ[\w-]+\./.test(siteStore[o][k])) bag[k] = siteStore[o][k]; });
+            if (Object.keys(bag).length) file.sites[o] = bag;
+          });
+        }
+        games = await savesText(logins);
+      } catch (e) { toast("The game saves couldn't be read. Try again in a moment."); return; }
+      finally { $('backupSave').disabled = false; }
+    }
+    text = JSON.stringify(file, null, 1);
+    var blob = new Blob(games ? [text.replace(/\n\}$/, ''), ',\n "saves": ', games[0], '\n}'] : [text], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'simple-proxy-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
-    toast('Backup saved: ' + Object.keys(data).length + ' settings' + (logins ? ', cookies and saved data of sites as well. Keep that file to yourself.' : '.'));
+    toast('Backup saved: ' + Object.keys(data).length + ' settings' + (logins ? ', cookies and saved data of sites as well' : '') + (saves ? ', and your game saves' : '') + (logins || saves ? '. Keep that file to yourself.' : '.') + (games && games[2] ? ' ' + (games[2] === 1 ? 'One was' : games[2] + ' were') + ' too big and left out.' : ''));
   }
   /* ------------------------------------------------- the same on every computer */
   // Bookmarks, the home screen, notes and settings, kept on your server for your other computers. They're
@@ -5408,7 +5525,12 @@ var spReset = (function (GAME) {
         var j = JSON.parse(text);
         if (!j || j.app !== 'simple-proxy-backup' || typeof j.data !== 'object') throw new Error('not a backup');
         // Logins, if they're in it: what's here for the same sites is replaced.
-        var n = 0, c = 0;
+        var n = 0, c = 0, g = 0, keeps = j.data['simpleProxyCurl.keepData'] !== '0';
+        if (keeps && (j.saves || (j.part && j.sites))) {
+          await siteDataReady; await dataFlush(); keepData = true;
+          if (j.part) Object.keys(j.sites || {}).forEach(function (o) { if (/^https?:\/\//.test(o) && j.sites[o] && typeof j.sites[o] === 'object') { siteStore[o] = Object.assign({}, siteStore[o], j.sites[o]); saveLocalSoon(o); g++; } });
+          saveLocalNow(); reading = true; g += await savesBack(j.saves);
+        }
         if (typeof j.cookies === 'string' && j.data['simpleProxyCurl.keepData'] !== '0') {
           await siteDataReady; keepData = true;
           jarRead(j.cookies); c = jar.size; jarChanged = true; saveSiteData();
@@ -5419,9 +5541,9 @@ var spReset = (function (GAME) {
         Object.keys(j.data).forEach(function (k) {
           if (/^simpleProxyCurl\./.test(k) && !NOT_BACKED_UP.test(k) && typeof j.data[k] === 'string') { localStorage.setItem(k, j.data[k]); n++; }
         });
-        toast('Restored ' + n + ' settings' + (c ? ' and ' + c + (c === 1 ? ' cookie' : ' cookies') : '') + '. Loading again…');
+        toast('Restored ' + n + ' settings' + (c ? ' and ' + c + (c === 1 ? ' cookie' : ' cookies') : '') + (g ? ', and your game saves' : '') + '. Loading again…');
         setTimeout(function () { location.reload(); }, 1200);
-      }).catch(function () { restored = false; toast("That file isn't a backup from this app."); });
+      }).catch(function () { restored = reading = false; toast("That file isn't a backup from this app."); });
     };
     inp.click();
   });
@@ -13923,6 +14045,8 @@ var spReset = (function (GAME) {
         later.call(W, function () {
           var r = v.getBoundingClientRect(), seen = r.top < W.innerHeight && r.bottom > 0 && r.left < W.innerWidth && r.right > 0;
           if (!wanted.has(v) && !(v.autoplay && seen && r.width * r.height > W.innerWidth * W.innerHeight * 0.12)) return;
+          // (Next to a game it's an advert that didn't come: the game goes on without it.)
+          if (Array.prototype.some.call(D.querySelectorAll('canvas'), function (c) { return c.clientWidth * c.clientHeight > W.innerWidth * W.innerHeight * 0.3; })) return;
           if (!v.isConnected || !v.error || r.width < 240 || r.height < 130 || Array.prototype.some.call(D.querySelectorAll('video'), function (o) { return o !== v && o.readyState > 2; })) return;
           tell('video', v.currentTime > 5);
         }, 3000);
@@ -16999,8 +17123,24 @@ var spReset = (function (GAME) {
         setTimeout(function () {
           var big = W.createUnityInstance || W.UnityLoader || (W.Module && (W.Module.canvas || W.Module.asm || W.Module.wasmMemory)) || W.Engine ||
             Array.prototype.some.call(D.querySelectorAll('canvas'), function (c) { return c.clientWidth * c.clientHeight > W.innerWidth * W.innerHeight * 0.3; });
-          if (big && coiAsked < 2) post({ op: 'coi', sure: false });
+          if (big && coiAsked < 2) drawn(function (yes) { if (!yes && coiAsked < 2) post({ op: 'coi', sure: false }); });
         }, 5000);
+      };
+      // Is there a picture in the game already? Then it runs without. (Looked at right after the game draws: the browser empties it.)
+      var drawn = function (say) {
+        var n = 0, small = D.createElement('canvas'), g; small.width = 16; small.height = 9; g = small.getContext('2d', { willReadFrequently: true });
+        (function look() {
+          var many = Array.prototype.some.call(D.querySelectorAll('canvas'), function (c) {
+            if (!c.width || c.clientWidth * c.clientHeight < W.innerWidth * W.innerHeight * 0.3) return false;
+            try {
+              g.clearRect(0, 0, 16, 9); g.drawImage(c, 0, 0, 16, 9);
+              var d = g.getImageData(0, 0, 16, 9).data, seen = {}, k = 0;
+              for (var i = 0; i < d.length; i += 4) if (d[i + 3] && !seen[d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4]) { seen[d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4] = 1; k++; }
+              return k > 5;
+            } catch (e) { return true; }                 // (pictures of other sites in it: it draws)
+          });
+          if (many || ++n > 40) say(many); else W.requestAnimationFrame(look);
+        })();
       };
       try { defProp(W, 'crossOriginIsolated', { get: function () { askCoi(false); return false; }, configurable: true }); } catch (e) {}
       try {
@@ -20308,6 +20448,11 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 10, day: '2026-12-29', line: 'New: favorite games, game saves in the backup, and quick math.', what: [
+      ['Favorite games', 'Click the star on a game. Your favorites are the first row on the Games page (Alt+A).'],
+      ['Game saves in the backup', 'Settings, Files and backup. Puts your progress in games in the backup file. It starts off.'],
+      ['Quick math', 'Type 45*12 in the address bar and the answer is under it. Click it to copy.'],
+      ['More games work', 'Retro Bowl, Idle Breakout and other games that stayed black now start.']] },
     { n: 9, day: '2026-12-26', line: 'New: keep the same address, so sites sign you out less.', what: [
       ['Keep the same address', 'Settings, Technical. Sites see one address for as long as you choose, also after a reload. It starts off.'],
       ['Downloads on slow connections', 'The end of a download could go missing when your internet was slow. Fixed.']] },
@@ -20723,6 +20868,30 @@ var spReset = (function (GAME) {
       });
     return out;
   }
+  // A sum typed into the box: its answer, or null when it isn't one. (Reads it itself, nothing is run.)
+  function mathAnswer(q) {
+    var t = q.replace(/\s*=\s*$/, ''), at = 0, deep = 0, did = false;
+    if (t.length > 120 || !/\d/.test(t) || /^\d{1,4}([-\/])\d{1,2}\1\d{1,4}$|^\d{3}-\d{3}-\d{4}$/.test(t)) return null;       // (a date, a phone number)
+    t = t.toLowerCase().replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/\u00d7|(?<=[\d)%.\s])x(?=[\s\d(.-])/g, '*').replace(/\u00f7/g, '/').replace(/[\u2212\u2013]/g, '-').replace(/\*\*/g, '^').replace(/%\s*of\b/g, '%*').replace(/\u221a/g, 'sqrt').replace(/\u03c0/g, 'pi').replace(/\s+(?=[-+*\/^()%])|(?<=[-+*\/^(])\s+/g, '').trim();
+    if (/[^\d.+\-*\/^()%a-z]/.test(t)) return null;
+    function sum() { var v = times(); for (;;) { var c = t[at]; if (c !== '+' && c !== '-') return v; at++; did = true; var from = at, w = times(); if (/^[\d.]+%$/.test(t.slice(from, at))) w = v * w; v = c === '+' ? v + w : v - w; } }
+    function times() { var v = sign(); for (;;) { var c = t[at]; if (c === '*' || c === '/') { at++; did = true; var w = sign(); v = c === '*' ? v * w : v / w; } else if (c === '(') { did = true; v *= sign(); } else return v; } }
+    function sign() { if (t[at] === '-') { at++; return -sign(); } if (t[at] === '+') { at++; return sign(); } return power(); }
+    function power() { var v = one(); while (t[at] === '%') { at++; did = true; v /= 100; } if (t[at] === '^') { at++; did = true; v = Math.pow(v, sign()); } return v; }
+    function one() {
+      var m, v;
+      if (++deep > 200) throw 0;
+      if (t[at] === '(') { at++; v = sum(); if (t[at] !== ')') throw 0; at++; return v; }
+      if ((m = /^(\d+\.?\d*|\.\d+)/.exec(t.slice(at)))) { at += m[0].length; return +m[0]; }
+      if (t.slice(at, at + 2) === 'pi') { at += 2; return Math.PI; }
+      if (t.slice(at, at + 4) === 'sqrt') { at += 4; did = true; return Math.sqrt(one()); }
+      throw 0;
+    }
+    try { var v = sum(); } catch (e) { return null; }
+    if (at !== t.length || !did || !isFinite(v)) return null;
+    v = +v.toPrecision(12);
+    return { plain: String(v), shown: Math.abs(v) < 1e15 && (Math.abs(v) >= 1e-6 || !v) ? v.toLocaleString('en-US', { maximumFractionDigits: 10 }) : String(v) };
+  }
   function hideSuggest() { suggestBox.hidden = true; suggestItems = []; suggestOn = -1; suggestFor = null; clearTimeout(suggestTimer); }
   function drawSuggest(input) {
     suggestBox.textContent = '';
@@ -20731,10 +20900,11 @@ var spReset = (function (GAME) {
       var row = document.createElement('div'), k = document.createElement('span'), s = document.createElement('span');
       row.setAttribute('role', 'option');
       if (i === suggestOn) row.className = 'on';
-      k.className = 'k'; k.textContent = it.kind === 'search' ? '\u2315' : it.kind === 'bookmark' ? '\u2606' : '\u21BA';
-      s.className = 's'; s.textContent = it.kind === 'search' ? it.text : (it.title || it.url);
+      k.className = 'k'; k.textContent = it.kind === 'math' ? '=' : it.kind === 'search' ? '\u2315' : it.kind === 'bookmark' ? '\u2606' : '\u21BA';
+      s.className = 's'; s.textContent = it.kind === 'math' ? it.shown : it.kind === 'search' ? it.text : (it.title || it.url);
       row.appendChild(k); row.appendChild(s);
-      if (it.kind !== 'search') { var u = document.createElement('span'); u.className = 'u'; u.textContent = it.url.replace(/^https?:\/\//i, ''); row.appendChild(u); }
+      if (it.kind === 'math') { var c = document.createElement('span'); c.className = 'u'; c.textContent = 'Click to copy'; row.appendChild(c); row.classList.add('math'); }
+      else if (it.kind !== 'search') { var u = document.createElement('span'); u.className = 'u'; u.textContent = it.url.replace(/^https?:\/\//i, ''); row.appendChild(u); }
       row.addEventListener('mousedown', function (e) { e.preventDefault(); pickSuggest(input, i); });
       suggestBox.appendChild(row);
     });
@@ -20748,6 +20918,7 @@ var spReset = (function (GAME) {
     var it = suggestItems[i];
     if (!it) return;
     hideSuggest();
+    if (it.kind === 'math') { input.value = it.text; input.select(); copyText(it.text, 'Copied: ' + it.shown); return; }
     input.value = it.kind === 'search' ? it.text : it.url;
     input.blur();
     open(input.value);
@@ -20757,6 +20928,8 @@ var spReset = (function (GAME) {
     suggestFor = input; suggestTyped = input.value; suggestOn = -1;
     clearTimeout(suggestTimer);
     if (!q || /^https?:\/\//i.test(q)) { suggestItems = []; drawSuggest(input); return; }
+    var sumOf = mathAnswer(q);
+    if (sumOf) { suggestItems = [{ kind: 'math', text: sumOf.plain, shown: sumOf.shown }]; drawSuggest(input); return; }
     var local = localMatches(q);
     suggestItems = local.slice();
     drawSuggest(input);
@@ -20776,7 +20949,7 @@ var spReset = (function (GAME) {
       var n = suggestItems.length;
       suggestOn = e.key === 'ArrowDown' ? (suggestOn + 1 > n - 1 ? -1 : suggestOn + 1) : (suggestOn - 1 < -1 ? n - 1 : suggestOn - 1);
       var it = suggestItems[suggestOn];
-      input.value = !it ? suggestTyped : it.kind === 'search' ? it.text : it.url;
+      input.value = !it ? suggestTyped : it.kind === 'search' || it.kind === 'math' ? it.text : it.url;
       drawSuggest(input);
       e.preventDefault();
       return true;
@@ -21613,9 +21786,9 @@ var spReset = (function (GAME) {
 
   /* More games: Scratch's own search, and the list of js13kGames entries (src/games/js13k.txt). Nothing of
      the games is kept here: they open on their own sites, Scratch's in its player for other sites. */
-  var JS13K = '/*JS13K_LIST*/', js13k = null, WEB = '/*WEB_LIST*/', webList = null, KEY_PLAYED = 'simpleProxyCurl.played', SCRATCH = 'https://scratch.mit.edu/';
+  var JS13K = '/*JS13K_LIST*/', js13k = null, WEB = '/*WEB_LIST*/', webList = null, KEY_PLAYED = 'simpleProxyCurl.played', KEY_STARS = 'simpleProxyCurl.gameStars', SCRATCH = 'https://scratch.mit.edu/';
   // The page's rows, and what each one looks for on Scratch.
-  var KINDS = [['All', 'all'], ['Popular', ''], ["Owner's picks", 'picks'], ['Played', 'played'], ['Poki', 'P'], ['Coolmath Games', 'C'], ['CrazyGames', 'Z'], ['Action', 'action game'], ['Platform', 'platformer'], ['Parkour', 'parkour'], ['Racing', 'racing game'], ['Driving', 'driving simulator'],
+  var KINDS = [['All', 'all'], ['Favorites', 'stars'], ['Popular', ''], ["Owner's picks", 'picks'], ['Played', 'played'], ['Poki', 'P'], ['Coolmath Games', 'C'], ['CrazyGames', 'Z'], ['Action', 'action game'], ['Platform', 'platformer'], ['Parkour', 'parkour'], ['Racing', 'racing game'], ['Driving', 'driving simulator'],
     ['Shooting', 'shooter game'], ['Fighting', 'fighting game'], ['Zombies', 'zombie'], ['2 players', '2 player'], ['Multiplayer', 'multiplayer'], ['Sports', 'sports game'], ['Football', 'football'],
     ['Basketball', 'basketball'], ['Soccer', 'soccer'], ['Golf', 'minigolf'], ['Puzzle', 'puzzle game'], ['Maze', 'maze'], ['Escape room', 'escape room'], ['Quiz', 'quiz'], ['Card games', 'card game'], ['Board games', 'board game'],
     ['Clicker', 'clicker'], ['Tycoon', 'tycoon'], ['Simulator', 'simulator'], ['Tower defense', 'tower defense'], ['Adventure', 'adventure game'], ['RPG', 'rpg'], ['3D', '3d game'], ['Tiny games', 'js13k']];
@@ -21683,7 +21856,25 @@ var spReset = (function (GAME) {
     PICKS.concat(webGames(), tinyGames()).forEach(function (g) { var n = bare(g[2]), i = n.indexOf(w); if (i >= 0) got[n === w ? 0 : i ? 2 : 1].push(g); });
     return got[0].concat(got[1], got[2]);
   }
-  function playedGames() { var l = loadJson(KEY_PLAYED); return Array.isArray(l) ? l.filter(function (g) { return Array.isArray(g) && (g[0] === 's' ? /^\d+$/.test(g[1]) : g[0] === 'w' ? PICKS.concat(webGames()).some(function (p) { return p[1] === g[1]; }) : /^20\d\d\/games\/[\w.-]+$/.test(g[1])); }) : []; }
+  // Games kept in this browser (played, favorites): only ones that are listed here, or Scratch's.
+  var webKnown = null;
+  function keptGames(key) {
+    var l = loadJson(key);
+    if (!webKnown) webKnown = new Set(PICKS.concat(webGames()).map(function (p) { return p[1]; }));
+    return Array.isArray(l) ? l.filter(function (g) { return Array.isArray(g) && typeof g[2] === 'string' && (g[0] === 's' ? /^\d+$/.test(g[1]) : g[0] === 'w' ? webKnown.has(g[1]) : /^20\d\d\/games\/[\w.-]+$/.test(g[1])); }) : [];
+  }
+  function playedGames() { return keptGames(KEY_PLAYED); }
+  function starGame(g) {
+    var all = keptGames(KEY_STARS), l = all.filter(function (x) { return x[1] !== g[1]; }), on = l.length === all.length;
+    if (on) l.unshift(g.slice(0, 5));
+    store(KEY_STARS, JSON.stringify(l.slice(0, 300)));
+    $('moreList').querySelectorAll('.gstar').forEach(function (b) { if (b.game === g[1]) drawStar(b, on); });
+    // The row at the top follows along.
+    if (more.kind !== 'all' || more.q) return;
+    var row = Array.from($('moreList').children).filter(function (r) { return r.kind === 'stars'; })[0];
+    if (!l.length) { if (row) row.remove(); } else if (row) fillRow(row); else { row = gameRow(KINDS[1]); $('moreList').insertBefore(row, $('moreList').firstChild); fillRow(row); }
+  }
+  function drawStar(b, on) { b.textContent = on ? '\u2605' : '\u2606'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.title = on ? 'Remove from favorites' : 'Add to favorites'; }
   function playMore(g) {
     var l = playedGames().filter(function (x) { return x[1] !== g[1]; });
     l.unshift(g.slice(0, 5)); store(KEY_PLAYED, JSON.stringify(l.slice(0, 40)));
@@ -21704,12 +21895,15 @@ var spReset = (function (GAME) {
         }).catch(function () {});
       });
     }, { root: $('gamesPage'), rootMargin: '200px' });
+    var stars = new Set(keptGames(KEY_STARS).map(function (g) { return g[1]; }));
     list.forEach(function (g) {
-      var d = document.createElement('div'), b = document.createElement('button'), p = document.createElement('span'), n = document.createElement('span'), s = document.createElement('small');
+      var d = document.createElement('div'), st = document.createElement('button'), b = document.createElement('button'), p = document.createElement('span'), n = document.createElement('span'), s = document.createElement('small');
       d.className = 'mgame'; b.type = 'button'; p.className = 'pic'; n.className = 'n'; n.textContent = g[2]; b.title = g[2];
       s.textContent = (g[0] === 'w' && /^(Poki|Coolmath Games|CrazyGames)$/.test(g[3]) ? 'On ' : 'By ') + (g[3] || 'someone') + (g[0] === 's' ? ' on Scratch' : g[0] === 'j' ? ', ' + g[1].slice(0, 4) : '');
       if (g[0] === 'w') p.textContent = g[2][0];
-      b.appendChild(p); b.appendChild(n); d.appendChild(b); d.appendChild(s);
+      b.appendChild(p); b.appendChild(n); d.appendChild(b); d.appendChild(st); d.appendChild(s);
+      st.type = 'button'; st.className = 'gstar'; st.game = g[1]; st.setAttribute('aria-label', 'Favorite: ' + g[2]); drawStar(st, stars.has(g[1]));
+      st.addEventListener('click', function () { starGame(g); });
       b.addEventListener('click', function () { playMore(g); });
       (into || $('moreList')).appendChild(d);
       if (/^https:/.test(g[4])) { p.dataset.u = g[4]; morePics.observe(p); }
@@ -21729,14 +21923,17 @@ var spReset = (function (GAME) {
     if (moreRows) moreRows.disconnect();
     moreRows = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { moreRows.unobserve(e.target); fillRow(e.target); } }); }, { root: $('gamesPage'), rootMargin: '250px' });
     KINDS.slice(1).forEach(function (k) {
-      if (k[1] === 'played' && !playedGames().length) return;
-      var r = document.createElement('section'), top = document.createElement('div'), h = document.createElement('h3'), all = document.createElement('button'), l = document.createElement('div');
-      r.className = 'mrow'; top.className = 'mtop'; h.textContent = k[0]; l.className = 'mline'; r.kind = k[1];
-      all.type = 'button'; all.className = 'ghost'; all.textContent = 'See all'; all.setAttribute('aria-label', 'See all: ' + k[0]);
-      all.addEventListener('click', function () { startMore(k[1], ''); $('moreTop').scrollIntoView(); });
-      top.appendChild(h); top.appendChild(all); r.appendChild(top); r.appendChild(l); $('moreList').appendChild(r);
-      moreRows.observe(r);
+      if ((k[1] === 'played' || k[1] === 'stars') && !fixedGames(k[1]).length) return;
+      var r = gameRow(k); $('moreList').appendChild(r); moreRows.observe(r);
     });
+  }
+  function gameRow(k) {
+    var r = document.createElement('section'), top = document.createElement('div'), h = document.createElement('h3'), all = document.createElement('button'), l = document.createElement('div');
+    r.className = 'mrow'; top.className = 'mtop'; h.textContent = k[0]; l.className = 'mline'; r.kind = k[1];
+    all.type = 'button'; all.className = 'ghost'; all.textContent = 'See all'; all.setAttribute('aria-label', 'See all: ' + k[0]);
+    all.addEventListener('click', function () { startMore(k[1], ''); $('moreTop').scrollIntoView(); });
+    top.appendChild(h); top.appendChild(all); r.appendChild(top); r.appendChild(l);
+    return r;
   }
   async function fillRow(r) {
     var l = r.lastChild, k = r.kind, got = fixedGames(k);
@@ -21757,7 +21954,7 @@ var spReset = (function (GAME) {
     }
   }
   var rowKept = {};
-  function fixedGames(k) { return k === 'js13k' ? tinyGames() : k === 'played' ? playedGames() : k === 'picks' ? PICKS : SITES[k] ? webGames(k) : null; }
+  function fixedGames(k) { return k === 'js13k' ? tinyGames() : k === 'played' ? playedGames() : k === 'stars' ? keptGames(KEY_STARS) : k === 'picks' ? PICKS : SITES[k] ? webGames(k) : null; }
   function startMore(kind, q) {
     more = { kind: kind, q: q, at: 0, run: more.run + 1, seen: new Set(), search: !!(q || kind), list: null, end: false, busy: false };
     if (morePics) morePics.disconnect();
@@ -21790,7 +21987,7 @@ var spReset = (function (GAME) {
       }
       drawMore(got);
       var any = $('moreList').childNodes.length;
-      says.textContent = any ? '' : m.kind === 'played' ? 'The games you play are listed here.' : 'No games found. Try another word.';
+      says.textContent = any ? '' : m.kind === 'played' ? 'The games you play are listed here.' : m.kind === 'stars' ? 'Click the star on a game to keep it here.' : 'No games found. Try another word.';
       go.hidden = m.end || !any; go.textContent = 'Show more';
     } catch (e) {
       if (m !== more) return;
@@ -22642,7 +22839,7 @@ var spReset = (function (GAME) {
     keepTabsToggle: 'restore session startup', lightToggle: 'fast faster lag laggy performance battery memory ram', tabCacheToggle: 'performance memory ram sleep',
     autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
     logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', forgetData: 'clear delete cookies cache history log out logout',
-    ocrToggle: 'ocr scan', backupSave: 'export import', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
+    ocrToggle: 'ocr scan', backupSave: 'export import', backupSaves: 'game progress', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
     hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',
     verText: 'update updates new whats changes changed changelog news', snowPick: 'snowflakes snowing winter holiday xmas effect decorations', expEngine: 'engine proxy' };
   function findWords(s) { return s.toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9\u00c0-\uffff]+/).filter(Boolean); }

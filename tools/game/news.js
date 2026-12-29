@@ -1,5 +1,9 @@
   // What the game page's "What's new" says. Newest first; n goes up by one with each new entry.
   var NEWS = [
+    { n: 6, day: '2026-12-29', what: [
+      ['The last 30 seconds', 'Alt+J saves what just happened as a clip. The first time you press it, it starts keeping them.'],
+      ['The keys you press', 'Alt+K shows small keys at the bottom left that light up while you drive. They are in your clips too.'],
+      ['Quiet when you leave', 'No sound while you are in another tab, and it comes back when you do. Alt+L turns it on or off.']] },
     { n: 5, day: '2026-12-25', what: [
       ["What's new", 'This page.'],
       ['Controller', 'Plug one in and drive, with the standard buttons. Its part of Settings is gone.'],

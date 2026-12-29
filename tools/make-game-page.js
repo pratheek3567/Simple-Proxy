@@ -156,6 +156,9 @@ swap('  function closeSettings() {\n', '  function closeSettings() {\n' +
 // Updates come from where this page is published.
 swap("var UPDATE_FROM = '';", 'var UPDATE_FROM = ' + JSON.stringify(G.file || '') + ';');
 swap("var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';", "var UPDATE_GIT = '';");
+swap("var UPDATE_API = 'https://api.github.com/repos/pratheek3567/Simple-Proxy/contents/';", "var UPDATE_API = '';");
+swap("each time you open Simple Proxy.", "each time you open this page.");
+swap("keep using Simple Proxy, and", "keep using this page, and");
 swap("var GIT_COPY = 'https://cdn.jsdelivr.net/gh/pratheek3567/Simple-Proxy@main/';", "var GIT_COPY = '';");
 // An update is kept in the browser under this game's own name (files opened from one computer share their storage).
 swap("})('', {\"id\":", "})('" + G.keys + "', {\"id\":");
@@ -219,7 +222,7 @@ swap('// A game page opened as a file shares the rest with Simple Proxy: not its
 swap("toast('Simple Proxy was reset in another window. Reload this one to go on.');", 'toast(' + JSON.stringify(NAME + ' was reset in another window. Reload this one to go on.') + ');');
 s = s.replace('placeholder="https://simple-proxy-xxxx.onrender.com (or empty)"', 'placeholder="https://"');
 swap('whatever is picked in Simple Proxy', 'whatever is picked elsewhere');
-swap("'[Simple Proxy] '", JSON.stringify('[' + NAME + '] '));
+swap("'[Simple Proxy] '", JSON.stringify('[' + NAME + '] '), true);
 if (/Simple Proxy|Simple-Proxy/.test(s)) {
   const m = s.match(/.{0,60}Simple.Proxy.{0,60}/);
   throw new Error('still mentions the app: ' + (m && m[0]));
@@ -230,13 +233,14 @@ if (/Simple Proxy|Simple-Proxy/.test(s)) {
 // in Settings → Keyboard shortcuts. No tabs, home screen or address bar.
 swap("    ['hide', 'b', 'Hide screen (choose what it does below)'],\n  ];",
      "    ['hide', 'b', 'Hide screen (choose what it does below)'],\n    ['graphics', 'g', 'Graphics: Fastest, Fast, Normal or Sharp'],\n" +
-     "    ['fps', 'x', 'FPS counter on or off'],\n    ['snap', 'p', 'Take a picture of the game'],\n    ['record', 'r', 'Record a clip, or stop and save it'],\n  ];");
-swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = ['hide', 'full', 'mute', 'settings', 'graphics', 'fps', 'snap', 'record'];");
+     "    ['fps', 'x', 'FPS counter on or off'],\n    ['snap', 'p', 'Take a picture of the game'],\n    ['record', 'r', 'Record a clip, or stop and save it'],\n    ['last', 'j', 'Save the last 30 seconds'],\n" +
+     "    ['keys', 'k', 'Show the keys you press, or hide them'],\n    ['leave', 'l', 'Quiet when you leave the tab, on or off'],\n  ];");
+swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = ['hide', 'full', 'mute', 'settings', 'graphics', 'fps', 'snap', 'record', 'last', 'keys', 'leave'];");
 swap('  var KEYS_TABS = true;', '  var KEYS_TABS = false;');
 swap('They work everywhere in the app, including on open pages and games.', 'They work while you play.');
 swap('Off: the Alt keys go to the page instead (Esc still closes things).', 'Off: every key goes to the game (Esc still closes Settings).');
 swap("    ['mute', 'm', 'Mute or unmute the tab'],", "    ['mute', 'm', 'Mute or unmute the game'],");
-swap("w2.textContent = 'Close Settings, Owner games or Apple Catcher';", "w2.textContent = 'Close Settings';");
+swap("w2.textContent = 'Close Settings, Games or Apple Catcher';", "w2.textContent = 'Close Settings';");
 // The hide screen's website opens in place of this page (there are no other tabs here).
 swap("if (hide.action === 'url' && hide.url.trim() && configured) { open(hide.url.trim()); return; }",
   "if (hide.action === 'url' && hide.url.trim()) { var hu = hide.url.trim(); location.href = /^https?:\\/\\//i.test(hu) ? hu : 'https://' + hu; return; }");
@@ -246,7 +250,8 @@ swap('  // What each shortcut does. A copy of this file made for one game adds i
   '  // What each shortcut does. A copy of this file made for one game adds its own.\n');
 swap('    hide: function () { hideScreen(); },\n  };',
      "    hide: function () { hideScreen(); },\n    graphics: function () { setQuality(QORDER[(QORDER.indexOf(quality) + 1) % QORDER.length]); },\n" +
-     "    fps: function () { setFps(!fpsOn); },\n    snap: function () { snap(); },\n    record: function () { record(); },\n  };");
+     "    fps: function () { setFps(!fpsOn); },\n    snap: function () { snap(); },\n    record: function () { record(); },\n    last: function () { saveLast(); },\n" +
+     "    keys: function () { setKeys(!showKeys); },\n    leave: function () { setLeave(!leaveOn); },\n  };");
 swap('topUrl: top.url, topOrigin: top.origin,', 'topUrl: top.url, topOrigin: top.origin, dpr: window.__spGameDpr || 0, lite: LOW_DEVICE ? 1 : 0, pad: 1,');
 swap("else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');",
   "else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');\n" +
@@ -311,7 +316,7 @@ swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve
 swap('  async function vpnProxy() {\n', '  async function vpnProxy() {\n    return null;\n');
 
 /* ---- fast downloads of the game's own files, kept in the browser after the first time ---- */
-swap('  async function curlFetch(url, opts, retried) {\n',
+swap('  async function curlFetch(url, opts) {\n',
 `  var GAME_FILES = ${G.files};
   var GAME_CACHE = ${JSON.stringify(G.cache)};
   // Copies saved by older versions could still be packed; throw them away.
@@ -434,7 +439,7 @@ swap('  async function curlFetch(url, opts, retried) {\n',
     return fastFetch(u, true).then(function (r) { if (r.status === 200) return cache.put(u, r); }).then(function () { if (DEBUG) console.log('[simple-proxy] fetched ahead', u); })
       .catch(function (e) { if (DEBUG) console.log('[simple-proxy] not fetched ahead:', e && e.message); });
   }
-  async function curlFetch(url, opts, retried) {
+  async function curlFetch(url, opts) {
     // Unity's usage tracking isn't part of the game, and it kept asking for a connection again and again.
     if (/^https:\\/\\/(config\\.uca|cdp)\\.cloud\\.unity3d\\.com\\//i.test(url)) return withUrl(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }), url);
     if (GAME_FILES.test(url)) await ensureServer();

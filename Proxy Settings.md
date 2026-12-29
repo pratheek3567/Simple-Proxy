@@ -130,6 +130,7 @@ For just one visit, open a temporary tab: Alt+Q, or right-click the + button. It
 | --- | --- | --- |
 | **Save backup / Restore** | Buttons | Puts your bookmarks, history, settings and open tabs in one file. Your password isn't in it. |
 | **Logins in the backup** | Off | Puts your site logins in that file too. |
+| **Game saves in the backup** | Off | Puts your progress in games in that file too, so you can go on playing on another computer. The file can get big, up to about 120 MB. Without Logins in the backup, anything that looks like a login is left out. |
 | **Sync between computers** | Off | Keeps bookmarks, home screen, notes and settings the same everywhere. Not logins, history or tabs. |
 | **Full reset** | Button | Puts everything back like the first day. |
 

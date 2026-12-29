@@ -137,6 +137,25 @@
     if (recording) { gameSend('rec', { on: false }); return; }
     gameSend('rec', { on: true, max: MAX_CLIP });
   }
+  /* the last 30 seconds, the keys you press, and no sound while you're away */
+  var KEY_ROLL = '__PREFIX__Last', KEY_SHOWKEYS = '__PREFIX__Keys', KEY_LEAVE = '__PREFIX__Leave';
+  var rollOn = load(KEY_ROLL) === '1', showKeys = load(KEY_SHOWKEYS) === '1', leaveOn = load(KEY_LEAVE) !== '0';
+  function drawExtras() { $('setLast').checked = rollOn; $('setKeys').checked = showKeys; $('setLeave').checked = leaveOn; }
+  function extrasOn() { gameSend('roll', { on: rollOn }); gameSend('keys', { on: showKeys }); drawExtras(); }
+  function setRoll(on) { rollOn = on; store(KEY_ROLL, on ? '1' : '0'); extrasOn(); }
+  function setKeys(on) { showKeys = on; store(KEY_SHOWKEYS, on ? '1' : '0'); extrasOn(); toast(on ? 'Showing the keys you press.' : 'The keys you press are hidden.'); }
+  function setLeave(on) { leaveOn = on; store(KEY_LEAVE, on ? '1' : '0'); drawExtras(); toast(on ? "The game goes quiet when you leave this tab." : 'The game keeps its sound when you leave this tab.'); }
+  function saveLast() {
+    if (rollOn) { gameSend('last'); return; }
+    setRoll(true);
+    toast('From now on the last 30 seconds are kept.' + (keymap.last && keysOn ? ' ' + kname('last') + ' again saves them.' : ''));
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && !leaveOn) return;
+    tabs.forEach(function (t) {
+      (function each(o) { if (!o || !o.alive) return; o.send({ sp: o.token, op: 'mute', v: document.hidden || !!t.muted }); o.children.forEach(each); })(t.doc);
+    });
+  });
   function drawRec() {
     var s = Math.floor((Date.now() - recAt) / 1000), el = $('grec');
     el.hidden = !recording;
@@ -151,6 +170,12 @@
     if (!d.sound) toast('Recording without sound (the game is quiet or muted).');
   }
   function gotClip(d) {
+    if (d.last) {
+      if (!(d.blob instanceof Blob)) { toast(String(d.err || "Couldn't save it.")); return; }
+      giveFile(d.blob, clipName('mp4'));
+      showCard(d.blob, 'The last ' + Math.round(d.ms / 1000) + ' seconds are in your downloads, ' + mb(d.blob.size));
+      return;
+    }
     recording = false; clearInterval(recTimer); drawRec();
     if (!(d.blob instanceof Blob)) { toast("Couldn't record. " + String(d.err || '')); return; }
     giveFile(d.blob, clipName(/mp4/.test(d.blob.type) ? 'mp4' : 'webm'));
@@ -292,6 +317,9 @@
   $('setQuality').addEventListener('click', function (e) { var q = e.target && e.target.dataset && e.target.dataset.q; if (q) setQuality(q); });
   $('setAuto').addEventListener('change', function () { setAuto(this.checked); });
   $('setFps').addEventListener('change', function () { setFps(this.checked); });
+  $('setLast').addEventListener('change', function () { setRoll(this.checked); });
+  $('setKeys').addEventListener('change', function () { setKeys(this.checked); });
+  $('setLeave').addEventListener('change', function () { setLeave(this.checked); });
   $('setSnap').addEventListener('click', function () { closeSettings(); setTimeout(snap, 200); });
   $('setRec').addEventListener('click', function () { closeSettings(); record(); });
   $('setFull').addEventListener('click', function () { closeSettings(); toggleFull(); });
@@ -301,4 +329,4 @@
     if (d.op === 'gfps') gotFps(d); else if (d.op === 'gshot') gotShot(d); else if (d.op === 'grec') gotRec(d); else if (d.op === 'gclip') gotClip(d);
   }
   // The game's page is up (or was opened again): tell it what's on.
-  function gameUp() { recording = false; clearInterval(recTimer); drawRec(); fpsNow = 0; auto.reset(); padSaid = ''; padWas = {}; meterOn(); drawQuality(); padLook(); }
+  function gameUp() { recording = false; clearInterval(recTimer); drawRec(); fpsNow = 0; auto.reset(); padSaid = ''; padWas = {}; meterOn(); drawQuality(); padLook(); extrasOn(); }
