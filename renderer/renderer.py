@@ -34,6 +34,7 @@ PROXY, PROXY_PASSWORD = ENV("RENDER_PROXY", "http://127.0.0.1:3000"), ENV("RENDE
 MAX_CONTEXTS = max(1, int(ENV("MAX_BROWSER_CONTEXTS", "2")))
 TTL = float(ENV("CONTEXT_TTL", "60"))
 MAX_WAITING = 8
+DESKTOP = {"width": 1440, "height": 900}
 WAIT_FOR = json.loads(ENV("RENDER_WAIT_FOR") or "{}")
 FINISH_LIMIT = 15               # seconds, after up to 25 for the page itself; Simple Proxy waits 45
 # The person's own browser gets these. (Pictures are loaded: pages change when one fails.)
@@ -167,11 +168,12 @@ class Browser:
 
 
 def options_from(ask, headers):
-    """Playwright's own desktop window and Chromium as it comes: size, name, drawing and scripts' view of it are left
-    alone. Only the person's language and time zone are set, with Playwright's options for that, so pages read right."""
+    """A desktop window wide enough for sites' full layouts, and the person's language and time zone, all with
+    Playwright's options for that. Chromium itself is left as it comes: its name, drawing and scripts' view of it."""
     languages = str(ask.get("languages") or headers.get("Accept-Language") or "en-US")[:200]
     locale = re.split(r"[,;]", languages)[0].strip()
     options = {"locale": locale if re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", locale) else "en-US",
+               "viewport": DESKTOP, "screen": DESKTOP, "device_scale_factor": 1, "is_mobile": False, "has_touch": False,
                "accept_downloads": False, "service_workers": "block"}
     if ask.get("timezone") in available_timezones():
         options["timezone_id"] = ask["timezone"]
