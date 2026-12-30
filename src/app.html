@@ -809,6 +809,7 @@ var spNewer = (function (APP, MINE) {
     <div class="frow"><b>Cookies</b><p id="siteCk"></p><span><button type="button" class="ghost" id="siteCkShow">Show</button> <button type="button" class="ghost" id="siteCkClear">Clear</button></span></div>
     <ul id="siteCkList" hidden></ul>
     <div class="frow"><b>Saved copies</b><p id="siteCopies"></p><span><button type="button" class="ghost" id="siteCopiesClear">Clear</button></span></div>
+    <div class="frow" id="siteOffRow"><b>Without internet</b><p id="siteOff"></p><span><button type="button" class="ghost" id="siteOffBtn"></button></span></div>
     <div class="frow"><b>Its own data</b><p id="siteData"></p><span></span></div>
     <div class="vrow"><button type="button" class="ghost" id="siteForget">Forget this site</button></div>
   </div>
@@ -1008,12 +1009,14 @@ var spNewer = (function (APP, MINE) {
        <b>Play here</b> opens it through this proxy.</p>
     <div class="ggrid" id="gamesList"></div>
     <div class="top" id="moreTop"><h2>More games</h2></div>
-    <p class="note">Thousands of free games from Scratch, js13kGames, Poki, Coolmath Games, CrazyGames and other sites. Some of the sites have ads. Each game opens in a tab on its own site.</p>
+    <p class="note">Thousands of free games from Scratch, js13kGames, Poki, Coolmath Games, CrazyGames and other sites. Some of the sites have ads. Each game opens in a tab on its own site. Games you have opened here also work without internet, except online ones.</p>
     <form class="hrow" id="moreForm"><input type="text" id="moreFind" placeholder="Search games" aria-label="Search games" autocomplete="off" spellcheck="false" maxlength="60"><button type="submit">Search</button></form>
     <div class="mkinds" id="moreKinds"></div>
     <div class="mgrid" id="moreList"></div>
     <p class="note" id="moreSays" role="status"></p>
     <button type="button" class="ghost" id="moreGo" hidden>Show more</button>
+    <button type="button" class="ghost" id="moreSave" hidden>Save these for offline</button>
+    <p class="note" id="moreSaid" role="status"></p>
   </div>
   </div>
 
@@ -1131,6 +1134,9 @@ var spNewer = (function (APP, MINE) {
             <div class="srow"><div class="what"><b>Saved copies of files</b><span>Pictures, scripts and styles are kept for as long as each site allows, so its pages open faster the next time. Every site has its own. <span id="copiesNow"></span></span></div>
               <button type="button" class="ghost" id="copiesClear">Delete</button>
               <label class="switch"><input type="checkbox" id="copiesToggle" aria-label="Saved copies of files"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Works without internet</b><span>Games you open are kept on this computer and also start with no internet. For a site: the button left of the address, then Keep pages. <span id="offNow"></span></span></div>
+              <button type="button" class="ghost" id="offClear">Delete</button>
+              <label class="switch"><input type="checkbox" id="offToggle" aria-label="Works without internet"><span></span></label></div>
             <div class="srow"><div class="what"><b>Sites' data</b><span>Signs you out of every site and removes their saved data.</span></div>
               <button type="button" class="ghost" id="forgetData">Forget all</button></div>
           </div>
@@ -1409,7 +1415,7 @@ var spReset = (function (GAME) {
     try { localStorage.setItem(AT, String(Date.now())); } catch (e) {}
     try { sessionStorage.removeItem('spCarryTabs'); } catch (e) {}
     var jobs = [clearSites(all.some(function (k) { return OTHERS.test(k); }), !!GAME.keys)];
-    if (!GAME.name) jobs.push(dropDb('simpleProxyHelpers'), dropDb('simpleProxyCopies'), dropDb('simpleProxyNewer'));
+    if (!GAME.name) jobs.push(dropDb('simpleProxyHelpers'), dropDb('simpleProxyCopies'), dropDb('simpleProxyOffline'), dropDb('simpleProxyNewer'));
     try { if (window.caches) [GAME.cache || 'sp-http-1'].forEach(function (n) { jobs.push(within(caches.delete(n), 4000)); }); } catch (e) {}
     if (served) {
       if (!keepMine) try { jobs.push(within(fetch('/__proxy/logout', { cache: 'no-store' }), 5000)); } catch (e) {}
@@ -3952,6 +3958,7 @@ var spReset = (function (GAME) {
     clearTimeout(dataTimer); dataTimer = 0; dataOps = []; dataDirty.clear();
     idbSites = {}; csSites = {}; swSites = {};
     if (copies) copies.clear();
+    offClear();
     return dataBusy.then(function () { return kvDo('readwrite', function (st) { return st.clear(); }); });
   }
 
@@ -4172,7 +4179,7 @@ var spReset = (function (GAME) {
 
   // A request, and again once the server is back when it dropped out for a moment (it restarted, the
   // Wi-Fi changed). Something that may have reached the site already isn't sent twice.
-  async function curlFetch(url, opts) {
+  async function netFetch(url, opts) {
     for (var from = Date.now(), n = 0; ; n++) {
       try { return await fetchOnce(url, opts); }
       catch (e) {
@@ -4545,6 +4552,244 @@ var spReset = (function (GAME) {
     setTimeout(function () {
       curlFetch(url, Object.assign({}, opts, { cache: 'no-cache', signal: undefined, stop: undefined })).then(function (r) { return r.arrayBuffer(); }).catch(function () {}).then(function () { copyAgain.delete(url); });
     }, 700);
+  }
+
+  /* ------------------------------------------------- games and sites without internet */
+  // Every game that is opened keeps all its files on this computer, and so does every page of a site
+  // you turned this on for (the panel of the button left of the address). With no internet they open
+  // from there. Each game or site is a pack: { id, name, at: last opened, size, g: the game on the
+  // games page, site }. A pack's files are found by the page that asks for them.
+  var KEY_OFF = 'simpleProxyCurl.offline', KEY_OFFSITES = 'simpleProxyCurl.offlineSites', offOn = load(KEY_OFF) !== '0', offPacks = new Map(), offPages = new Map(), offGone = 0;
+  var offSites = (function () { if (load(KEY_OFFSITES) === null) return ['wikipedia.org']; var l = loadJson(KEY_OFFSITES); return Array.isArray(l) ? l.filter(function (x) { return typeof x === 'string'; }) : []; })();
+  var offMax = 1500 * 1048576, OFF_FILE = 250 * 1048576, offDbP = null, offReady = null, offIndex = new Map(), offSoon = 0;
+  function offWorks() { return offOn && keepData && HERE_APP === 'sp' && typeof indexedDB !== 'undefined'; }
+  function noNet() { return navigator.onLine === false; }
+  window.addEventListener('online', function () { offGone = 0; });
+  function offDo(mode, work) {
+    if (!offDbP) {
+      offDbP = new Promise(function (ok, no) {
+        var q = indexedDB.open('simpleProxyOffline', 1);
+        q.onupgradeneeded = function () { q.result.createObjectStore('packs', { keyPath: 'id' }); q.result.createObjectStore('notes', { keyPath: 'k' }).createIndex('p', 'p'); q.result.createObjectStore('files'); };
+        q.onsuccess = function () { q.result.onversionchange = function () { q.result.close(); }; ok(q.result); };
+        q.onerror = q.onblocked = function () { no(q.error || new Error('blocked')); };
+      });
+      offDbP.catch(function () {});
+    }
+    return offDbP.then(function (d) {
+      return new Promise(function (ok, no) {
+        var tx = d.transaction(['packs', 'notes', 'files'], mode, { durability: 'relaxed' }), q = work(tx.objectStore('packs'), tx.objectStore('notes'), tx.objectStore('files'));
+        tx.oncomplete = function () { ok(q && q.result); }; tx.onabort = tx.onerror = function () { no(tx.error || new Error('stopped')); };
+      });
+    });
+  }
+  function offLoad() {
+    if (!offReady) {
+      try { navigator.storage.estimate().then(function (e) { offMax = Math.min(offMax, Math.max(60 * 1048576, (e.quota || 0) / 5)); }, function () {}); } catch (e) {}
+      offReady = offDo('readonly', function (a) { return a.getAll(); }).then(function (l) { (l || []).forEach(function (p) { var x = offPacks.get(p.id); if (x) { x.size += p.size; x.ok = x.ok || p.ok; } else offPacks.set(p.id, p); }); }).catch(function () {});
+    }
+    return offReady;
+  }
+  // The notes of a pack's files: their key -> the note.
+  function offNotes(p) {
+    if (!offIndex.has(p.id)) offIndex.set(p.id, offDo('readonly', function (a, b) { return b.index('p').getAll(p.id); }).then(function (l) { return new Map((l || []).map(function (x) { return [x.k, x]; })); }).catch(function () { return new Map(); }));
+    return offIndex.get(p.id);
+  }
+  function offSave(p) {
+    p.dirty = true;
+    if (!offSoon) offSoon = setTimeout(function () {
+      offSoon = 0;
+      var l = Array.from(offPacks.values()).filter(function (x) { var d = x.dirty; x.dirty = false; return d; });
+      if (wasReset() || !l.length) return;
+      offDo('readwrite', function (a) { l.forEach(function (x) { a.put({ id: x.id, name: x.name, at: x.at, size: x.size, g: x.g, site: x.site, ok: x.ok }); }); }).catch(function () {});
+      offTrim();
+    }, 1200);
+  }
+  function offDrop(p) {
+    offPacks.delete(p.id); offIndex.delete(p.id);
+    offPages.forEach(function (x, u) { if (x === p) offPages.delete(u); });
+    p.gone = true;
+    var all = IDBKeyRange.bound(p.id + '\n', p.id + '\n\uffff');
+    return offDo('readwrite', function (a, b, c) { a.delete(p.id); b.delete(all); c.delete(all); }).catch(function () {});
+  }
+  function offClear() { return offLoad().then(function () { return Promise.all(Array.from(offPacks.values()).map(offDrop)); }); }
+  // A game counts as kept once its page is here and nothing more has come for some seconds: cut off
+  // halfway, it would only show its loading screen.
+  // (Some answers are never read to their end, so waiting for all of them could last forever.)
+  function offQuiet(p) {
+    clearTimeout(p.timer);
+    if (p.ok || !p.page || p.gone) return;
+    p.timer = setTimeout(function () { if ((p.busy > 0 || p.open > 0) && Date.now() - p.last < 12000) offQuiet(p); else { p.ok = true; offSave(p); } }, p.site ? 0 : 4000);
+  }
+  function offTotal() { var t = { games: 0, sites: 0, size: 0 }; offPacks.forEach(function (p) { if (p.ok && p.size) { if (p.site) t.sites++; else t.games++; } t.size += p.size; }); return t; }
+  // Too much: what wasn't opened for the longest time goes first, favorites last.
+  function offTrim() {
+    var size = offTotal().size; if (size <= offMax) return;
+    var stars = new Set(keptGames(KEY_STARS).map(function (g) { return g[1]; })), like = function (p) { return p.g && stars.has(p.g[1]) ? 1 : 0; };
+    Array.from(offPacks.values()).filter(function (p) { return !tabs.some(function (t) { return t.pack === p; }); }).sort(function (a, b) { return like(a) - like(b) || a.at - b.at; })
+      .forEach(function (p) { if (size > offMax * 0.9) { size -= p.size; offDrop(p); } });
+  }
+
+  // The game at this address (as the games page lists it), or null.
+  function gameAt(url) {
+    var u = url.split('#')[0], bare = u.replace(/\/$/, ''), m = /^https:\/\/scratch\.mit\.edu\/projects\/(\d+)\/embed/.exec(u), id = m ? m[1] : (/^https:\/\/(?:www\.)?js13kgames\.com\/(20\d\d\/games\/[\w-]+)/.exec(u) || [])[1];
+    if (!offGames) { offGames = new Map(); PICKS.concat(webGames(), tinyGames()).forEach(function (g) { var k = g[0] === 'w' ? g[1].split('#')[0].replace(/\/$/, '') : g[1]; if (!offGames.has(k)) offGames.set(k, g); }); }
+    var g = id ? offGames.get(id) || keptGames(KEY_PLAYED).filter(function (x) { return x[1] === id; })[0] : offGames.get(bare);
+    if (g) return g;
+    if (m) return ['s', m[1], 'Scratch game', '', 'https://cdn2.scratch.mit.edu/get_image/project/' + m[1] + '_216x163.png'];
+    g = OWNER_GAMES.filter(function (x) { return x.proxy && x.site.replace(/\/$/, '') === bare; })[0];
+    return g ? ['o', g.site, g.name, g.by] : null;
+  }
+  var offGames = null;
+  function offPackFor(url) {
+    if (!/^https?:/i.test(url)) return null;
+    var g = gameAt(url), site = siteName(hostOf(url)), id = g ? 'game:' + g[0] + ':' + g[1] : offSites.indexOf(site) >= 0 ? 'site:' + site : '';
+    if (!id) return null;
+    var p = offPacks.get(id);
+    if (!p) offPacks.set(id, p = { id: id, name: g ? g[2] : site, at: 0, size: 0, g: g ? g.slice(0, 5) : null, site: g ? '' : site, ok: false });
+    return p;
+  }
+  // Which pack a request is for, or null. A page itself counts by its address, everything else by its page.
+  function offOf(url, opts) {
+    var a = opts.ask, t = opts.tab;
+    if (!a || a.box || (t && t.box) || opts.helper || opts.proxy !== undefined || !offWorks()) return null;
+    if (a.kind === 'document') { var p = offPackFor(url); if (t) t.pack = p; return p; }
+    if (t && t.pack) return t.pack;
+    var hit = null;
+    [a.page].concat(a.around || []).some(function (u) { return u && (hit = offPages.get(String(u).split('#')[0])); });
+    return hit;
+  }
+  function offKey(p, url, range) { return p.id + '\n' + url.split('#')[0] + (range ? '\n' + range : ''); }
+  function offFind(p, notes, url, range) {
+    var n = notes.get(offKey(p, url, range)) || (range && notes.get(offKey(p, url, ''))); if (n) return n;
+    // A site's page with other words in its address is another page; only the time in it doesn't matter.
+    if (p.site) {
+      var plain = function (u) { return u.replace(/([?&])[\w-]+=\d{10,16}(?=&|$)/g, '$1'); }, hit = null, u = plain(url.split('#')[0]);
+      if (/[?&][\w-]+=\d{10,16}(&|$)/.test(url)) notes.forEach(function (x) { if (!x.range && plain(x.u) === u && (!hit || x.a > hit.a)) hit = x; });
+      return hit;
+    }
+    // A game's address with something new in it each time (a time, a ticket): the one most like it.
+    var bare = url.split(/[?#]/)[0], want = new Set((url.split('#')[0].split('?')[1] || '').split('&')), best = null, most = -1;
+    notes.forEach(function (x) {
+      if (x.u.split('?')[0] !== bare || (x.range || '') !== '') return;
+      var same = (x.u.split('?')[1] || '').split('&').filter(function (y) { return want.has(y); }).length;
+      if (same > most || (same === most && x.a > best.a)) { best = x; most = same; }
+    });
+    return best;
+  }
+  async function offAnswer(n, range) {
+    var b = await offDo('readonly', function (a, c, d) { return d.get(n.k); });
+    if (!b) return null;
+    var h = n.h, st = n.t, m = !n.range && st === 200 && /^bytes=(\d+)-(\d*)$/.exec(range || '');
+    if (m) {
+      var from = +m[1], to = Math.min(m[2] ? +m[2] : Infinity, b.size - 1);
+      h = h.filter(function (x) { return !/^content-(range|length)$/i.test(x[0]); }).concat([['content-range', 'bytes ' + from + '-' + to + '/' + b.size], ['content-length', String(Math.max(0, to - from + 1))]]);
+      st = 206; b = b.slice(from, to + 1);
+    }
+    var hs = new Headers(); h.forEach(function (x) { try { hs.append(x[0], x[1]); } catch (e) {} });
+    return makeAnswer({ status: st, statusText: n.x, body: b }, hs, n.at, n.moved);
+  }
+  // An answer that came: its files are written down while the page reads them.
+  function offKeep(p, notes, url, range, r) {
+    if (!r || r.type === 'error' || !(r.status < 300 || r.status === 404 || r.status === 410) || r.status < 200 || (r.status === 206 && !range)) return r;
+    var k = offKey(p, url, range), old = notes && notes.get(k), tag = r.headers.get('etag') || r.headers.get('last-modified') || '', len = +r.headers.get('content-length') || 0;
+    if (len > OFF_FILE || (old && old.tag && old.tag === tag)) return r;
+    if (/event-stream/i.test(r.headers.get('content-type') || '')) return r;
+    var parts = [], some = [], n = 0, size = 0, over = false, shut = false, h = [];
+    p.open = (p.open || 0) + 1;
+    function end() { over = true; if (!shut) { shut = true; p.open--; offQuiet(p); } }
+    r.headers.forEach(function (v, x) { if (!/^(set-cookie2?|content-encoding|transfer-encoding)$/i.test(x)) h.push([x, v]); });
+    function pack() { if (some.length) parts.push(new Blob(some)); some = []; n = 0; }
+    function take(b) { if (over) return; p.last = Date.now(); size += b.length; if (size > OFF_FILE) { end(); parts = some = []; return; } some.push(b.slice()); n += b.length; if (n > 4194304) pack(); }
+    function done() {
+      if (over || p.gone) return; pack(); end();
+      var e = { k: k, p: p.id, u: url.split('#')[0], range: range, t: r.status, x: r.statusText || '', h: h, at: r.url || url, moved: !!r.redirected, tag: tag, n: size, a: Date.now() };
+      if (notes) put(); else offLoad().then(function () { return offNotes(p); }).then(function (l) { notes = l; if (!p.gone) put(); });
+      function put() {
+        var was = notes.get(k);
+        notes.set(k, e);
+        p.size += size - (was ? was.n : 0);
+        offDo('readwrite', function (a, b, c) { b.put(e); c.put(new Blob(parts), k); }).catch(function () { notes.delete(k); p.size -= size; if (offMax > 2e7) { offMax = Math.floor(offTotal().size * 0.8); offTrim(); } });
+        offSave(p);
+      }
+    }
+    if (!r.body) { done(); return r; }
+    var rd = r.body.getReader();
+    var body = new ReadableStream({
+      pull: function (c) { return rd.read().then(function (x) { if (x.done) { done(); c.close(); } else { take(x.value); c.enqueue(x.value); } }, function (err) { end(); parts = some = []; c.error(err); }); },
+      cancel: function (why) { end(); parts = some = []; return rd.cancel(why); }
+    }, { highWaterMark: 0 });
+    return makeAnswer({ status: r.status, statusText: r.statusText, body: body }, r.headers, r.url || url, !!r.redirected);
+  }
+  async function offFetch(p, url, opts) {
+    var a = opts.ask || {}, get = /^GET$/i.test(opts.method || 'GET'), page = /^(document|iframe)$/.test(a.kind), stop = opts.signal || opts.stop, h = opts.headers || {}, range = '';
+    Object.keys(h).forEach(function (k) { if (/^range$/i.test(k)) range = String(h[k]).replace(/\s/g, ''); });
+    var notes = null, have = null, saved = async function () { var r = have && await offAnswer(have, range); if (r && a.kind === 'document' && opts.tab) offSaid(opts.tab, p, have); if (r) came(r); return r; };
+    // Pages of the pack, so that what they ask for is known to be its too.
+    var came = function (r) { if (page && p) [url, r.url].forEach(function (u) { if (u) offPages.set(u.split('#')[0], p); }); if (offPages.size > 400) offPages.delete(offPages.keys().next().value); };
+    if (p) { p.busy = (p.busy || 0) + 1; p.last = Date.now(); }
+    try {
+      if (p && get) { var l = offLoad().then(function () { return offNotes(p); }); notes = noNet() ? await l : await Promise.race([l, sleep(1500).then(function () { return null; })]); have = notes && offFind(p, notes, url, range); }
+      if (a.kind === 'document' && p) { p.at = Date.now(); if (have || !noNet()) offSave(p); }
+      if (noNet() || (have && offGone > Date.now())) {
+        var r = await saved(); if (r) return r;
+        if (noNet()) {
+          await siteDataReady;
+          if (get && copies && opts.ask && !(opts.tab && opts.tab.box) && !a.box) try { return await askSite(null, url, Object.assign({}, opts, { cache: 'only-if-cached' })); } catch (e) {}
+          throw new Error('No internet, and this isn\u2019t kept on this computer');
+        }
+      }
+      var ask = netFetch(url, opts), got = null;
+      try {
+        if (have) {
+          ask.catch(function () {});
+          // Connected to a network that leads nowhere: nothing comes, and the server doesn't answer either.
+          got = await Promise.race([ask, sleep(8000).then(function () { return null; })]);
+          if (!got && server && !(await serverAnswers(4000)) && !(stop && stop.aborted)) { offGone = Date.now() + 60000; got = await saved(); if (got) return got; }
+        }
+        got = got || await ask;
+      } catch (e) {
+        if (stop && stop.aborted) throw e;
+        got = await saved(); if (got) return got;
+        throw e;
+      }
+      if (!p || !get) return got;
+      came(got);
+      if (a.kind === 'document' && got.ok) p.page = true;
+      return offKeep(p, notes, url, range, got);
+    } finally { if (p) { p.busy--; p.last = Date.now(); offQuiet(p); } }
+  }
+  function offSaid(t, p, n) { if (t.id === activeId) toast((noNet() || offGone > Date.now() ? 'No internet' : p.name + ' didn\u2019t answer') + ': this is the copy from ' + new Date(n.a).toLocaleDateString() + '.'); }
+  // Asks for something: from the internet, or from what is kept here when there is none.
+  async function curlFetch(url, opts) {
+    opts = opts || {};
+    if (opts.mend || /^data:/i.test(url) || HERE_APP !== 'sp' || (adblockOn && !adsPausedHere() && isAdUrl(url) && !(opts.ask && opts.ask.kind === 'document'))) return netFetch(url, opts);
+    var p = offOf(url, opts);
+    return p || noNet() ? offFetch(p, url, opts) : netFetch(url, opts);
+  }
+
+  setTimeout(function () { if (offWorks()) offLoad(); }, 0);
+
+  // Games kept for later without playing them: each opens in a tab behind this one until it has loaded.
+  var offRun = null;
+  function gameLink(g) { return g[0] === 's' ? SCRATCH + 'projects/' + g[1] + '/embed' : g[0] === 'j' ? 'https://js13kgames.com/' + g[1] : g[1]; }
+  function offHas(g) { var p = offPacks.get('game:' + g[0] + ':' + g[1]); return !!(p && p.ok && p.size); }
+  async function offSaveAll(list, tell) {
+    var run = offRun = { stop: false }, n = 0, good = 0;
+    for (var i = 0; i < list.length && !run.stop; i++) {
+      tell('Saving ' + (i + 1) + ' of ' + list.length + ': ' + list[i][2]);
+      if (noNet() || tabs.length >= 28) { run.stop = true; break; }
+      var page = !$('gamesPage').hidden, top = $('gamesPage').scrollTop, u = gameLink(list[i]), t = newTab({ url: u, box: 0, saving: true }, 'curl', true), from = Date.now(), p = offPackFor(u); if (!t) break;
+      if (page) { openGames(); $('gamesPage').scrollTop = top; }
+      t.saving = true; setMuted(t, true);
+      while (!run.stop && tabs.indexOf(t) >= 0 && Date.now() - from < 60000) {
+        await sleep(400);
+        if (Date.now() - from > 3500 && !t.loading && p.ok) break;
+      }
+      n++; if (p.ok && p.size) good++;
+      if (tabs.indexOf(t) >= 0 && t.id !== activeId) { closeTab(t); closedTabs = closedTabs.filter(function (x) { return x.url !== t.url; }); }
+    }
+    offRun = null;
+    return { tried: n, good: good };
   }
 
   /* ------------------------------------------------- ads and trackers */
@@ -7464,7 +7709,7 @@ var spReset = (function (GAME) {
   // A page didn't load. True: it's being tried another way, so there's nothing to show yet.
   function autoTry(t, url, why, kind) {
     if (autoFailed(t, why)) return true;
-    if (HERE_APP !== 'sp' || !autoOn || fixing || !isHttp(url) || t.byForm || !t.frame || autoGave(t, url) || knownNote(url)) return false;
+    if (HERE_APP !== 'sp' || !autoOn || noNet() || fixing || !isHttp(url) || t.byForm || !t.frame || autoGave(t, url) || knownNote(url)) return false;
     // A link inside a page of the other modes: the address isn't known for sure, so you're asked instead.
     if (t.mode === 'server' && t.okNav === t.navId) return false;
     autoLeave(t, url);
@@ -7480,7 +7725,7 @@ var spReset = (function (GAME) {
   // Something on a page that did open doesn't work. m: { what: 'video' or 'button', busy: typed words or sound, played }
   function partBroke(t, m) {
     var url = t.url, what = m.what === 'video' ? 'video' : 'button', a = t.auto;
-    if (HERE_APP !== 'sp' || !autoOn || fixing || t.id !== activeId || t.loading || !isHttp(url) || knownNote(url) || autoGave(t, url)) return;
+    if (HERE_APP !== 'sp' || !autoOn || noNet() || fixing || t.id !== activeId || t.loading || !isHttp(url) || knownNote(url) || autoGave(t, url)) return;
     t.broke = t.navId;
     if (a && a.on) return;
     if (!$('tryBar').hidden || t.brokeSaid === t.navId) return;
@@ -7846,6 +8091,13 @@ var spReset = (function (GAME) {
       $('siteCopies').textContent = t.box ? 'None, this is a temporary tab' : !c ? 'Turned off in Settings' : c.files ? c.files + (c.files === 1 ? ' file, ' : ' files, ') + fileSize(c.size) : 'None';
       $('siteCopiesClear').hidden = !c || !c.files;
     });
+    $('siteOffRow').hidden = !!t.box || !offWorks();
+    offLoad().then(function () {
+      if (n !== siteDraw) return;
+      var g = t.pack && t.pack.g, on = offSites.indexOf(site) >= 0, p = g ? t.pack : offPacks.get('site:' + site);
+      $('siteOff').textContent = g ? 'This game is kept for offline, ' + fileSize(p.size) : on ? 'Pages you open here are kept' + (p && p.size ? ', ' + fileSize(p.size) : '') : 'Off';
+      $('siteOffBtn').hidden = !!g; $('siteOffBtn').textContent = on ? 'Turn off' : 'Keep pages';
+    });
     siteKeeps(site, t.box).then(function (o) {
       if (n !== siteDraw) return;
       var has = {}; Object.keys(o).forEach(function (k) { Object.keys(o[k]).forEach(function (w) { has[w] = true; }); });
@@ -7889,6 +8141,7 @@ var spReset = (function (GAME) {
       return q;
     });
     if (copies && !box) await copies.clear(site);
+    if (!box) { await offLoad(); await Promise.all(Array.from(offPacks.values()).filter(function (p) { return p.site ? p.site === site : p.g && siteName(hostOf(gameLink(p.g))) === site; }).map(offDrop)); again.forEach(function (x) { x.pack = null; }); }
     again.forEach(function (x) { if (x.frame && tabs.indexOf(x) >= 0) goTo(x, x.pos, true); });
   }
   $('siteX').addEventListener('click', closeSite);
@@ -7896,6 +8149,13 @@ var spReset = (function (GAME) {
   $('siteCkShow').addEventListener('click', function () { $('siteCkList').hidden = !$('siteCkList').hidden; drawSite(); });
   $('siteCkClear').addEventListener('click', function () { dropCookies(siteCookies(active()), active().box); drawSite(); });
   $('siteCopiesClear').addEventListener('click', function () { if (copies) copies.clear(siteWord(active())).then(drawSite); });
+  $('siteOffBtn').addEventListener('click', function () {
+    var t = active(), site = siteWord(t), i = offSites.indexOf(site), p = offPacks.get('site:' + site);
+    if (i >= 0) { offSites.splice(i, 1); if (p) offDrop(p); if (t.pack === p) t.pack = null; } else offSites.push(site);
+    store(KEY_OFFSITES, JSON.stringify(offSites));
+    toast(i >= 0 ? site + ' isn\u2019t kept for offline any more.' : 'Pages you open on ' + site + ' are kept from now on, and open without internet.');
+    if (i < 0) { closeSite(); reload(t, true); } else drawSite();
+  });
   $('siteForget').addEventListener('click', function () {
     var b = this, t = active();
     if (siteSure < Date.now()) { siteSure = Date.now() + 5000; b.textContent = 'Sure? It signs you out there'; setTimeout(function () { if (siteSure && siteSure <= Date.now()) { siteSure = 0; b.textContent = 'Forget this site'; } }, 5100); return; }
@@ -8086,7 +8346,7 @@ var spReset = (function (GAME) {
   async function otherRelay(url) {
     if (vpn.on) return false;
     if (!oneRelay()) {
-      var site = siteName(hostOf(url).replace(/:\d+$/, '')), s = pool.home('s:' + site);
+      var site = siteName(hostOf(url)), s = pool.home('s:' + site);
       if (!s || pool.list().filter(function (x) { return !x.spare; }).length < 2) return false;
       pool.avoid(s.u, site);
       return true;
@@ -8188,7 +8448,7 @@ var spReset = (function (GAME) {
 
       if (push) {
         pushHistory(t, { url: finalUrl, referrer: referrer, policy: req.policy });   // form POSTs are saved as a plain visit
-        addVisit(finalUrl, '');
+        if (!t.saving && !req.saving) addVisit(finalUrl, '');
       } else if (t.hist[t.pos]) {
         if (t.hist[t.pos] !== req) t.hist[t.pos] = { url: finalUrl, referrer: referrer, policy: req.policy, nk: originOf(t.hist[t.pos].url) === originOf(finalUrl) ? t.hist[t.pos].nk : '' };       // another page takes this one's place
         t.hist[t.pos].url = finalUrl;
@@ -8243,6 +8503,11 @@ var spReset = (function (GAME) {
       }
     } catch (err) {
       if (my !== t.navId) return;
+      if (noNet() && HERE_APP === 'sp') {
+        var kept = offTotal();
+        renderMessage(t, 'No internet', 'This page isn\u2019t kept on this computer. ' + (kept.games ? 'The Games page (Alt+A) has a row of games that work without internet.' : 'Games you open while you have internet also work without it.'));
+        return;
+      }
       if (!srch && autoTry(t, req.url, err && err.message || String(err), 'net')) return;
       renderMessage(t, "Couldn't load that page",
         (err && err.message ? err.message : String(err)) +
@@ -10907,7 +11172,7 @@ var spReset = (function (GAME) {
   function askHost(t, url) { return hostOf(url) + ' ' + (t.box || 0); }
   function askPlace(t, d) { return askHost(t, d.url) + ' ' + d.method + ' ' + new URL(d.url).pathname.replace(/[^/]*\d[^/]*/g, '#'); }
   function sessionOf(t, url) {
-    var s = siteName(hostOf(url).replace(/:\d+$/, '')), out = [];
+    var s = siteName(hostOf(url)), out = [];
     jarOf(t.box).forEach(function (c) { if (siteName(c.d) === s) out.push(c.n + '=' + c.v); });
     return out.sort().join(';');
   }
@@ -20448,6 +20713,10 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 11, day: '2026-12-30', line: 'New: games and some sites work without internet.', what: [
+      ['Games without internet', 'Open a game once while you have internet, and it also starts without it. The Games page (Alt+A) lists them under Works offline. Online games still need internet.'],
+      ['Save games ahead', 'Games page, Favorites or Tiny games, then Save these for offline.'],
+      ['Sites without internet', 'The button left of the address, then Keep pages. Pages you open on that site are kept. Wikipedia is on already.']] },
     { n: 10, day: '2026-12-29', line: 'New: favorite games, game saves in the backup, and quick math.', what: [
       ['Favorite games', 'Click the star on a game. Your favorites are the first row on the Games page (Alt+A).'],
       ['Game saves in the backup', 'Settings, Files and backup. Puts your progress in games in the backup file. It starts off.'],
@@ -21472,6 +21741,15 @@ var spReset = (function (GAME) {
     $('copiesNow').textContent = '';
     if (copies) copies.ready().then(function () { var t = copies.total(); $('copiesNow').textContent = t.files ? 'Now: ' + t.files + (t.files === 1 ? ' file, ' : ' files, ') + fileSize(t.size) + '.' : ''; $('copiesClear').disabled = !t.files; });
   }
+  $('offToggle').checked = offOn;
+  $('offToggle').addEventListener('change', function () { offOn = this.checked; store(KEY_OFF, offOn ? null : '0'); if (!offOn) offClear().then(drawOff); else drawOff(); });
+  $('offClear').addEventListener('click', function () { offClear().then(drawOff); });
+  function drawOff() {
+    offLoad().then(function () {
+      var x = offTotal(), l = [x.games && x.games + (x.games === 1 ? ' game' : ' games'), x.sites && x.sites + (x.sites === 1 ? ' site' : ' sites')].filter(Boolean);
+      $('offNow').textContent = l.length ? 'Now: ' + l.join(' and ') + ', ' + fileSize(x.size) + '.' : ''; $('offClear').disabled = !x.size;
+    });
+  }
   $('swToggle').checked = swOn;
   $('swToggle').addEventListener('change', function () {
     swOn = this.checked; store(KEY_SW, swOn ? null : '0'); swSites = {};
@@ -21788,7 +22066,7 @@ var spReset = (function (GAME) {
      the games is kept here: they open on their own sites, Scratch's in its player for other sites. */
   var JS13K = '/*JS13K_LIST*/', js13k = null, WEB = '/*WEB_LIST*/', webList = null, KEY_PLAYED = 'simpleProxyCurl.played', KEY_STARS = 'simpleProxyCurl.gameStars', SCRATCH = 'https://scratch.mit.edu/';
   // The page's rows, and what each one looks for on Scratch.
-  var KINDS = [['All', 'all'], ['Favorites', 'stars'], ['Popular', ''], ["Owner's picks", 'picks'], ['Played', 'played'], ['Poki', 'P'], ['Coolmath Games', 'C'], ['CrazyGames', 'Z'], ['Action', 'action game'], ['Platform', 'platformer'], ['Parkour', 'parkour'], ['Racing', 'racing game'], ['Driving', 'driving simulator'],
+  var KINDS = [['All', 'all'], ['Favorites', 'stars'], ['Works offline', 'off'], ['Popular', ''], ["Owner's picks", 'picks'], ['Played', 'played'], ['Poki', 'P'], ['Coolmath Games', 'C'], ['CrazyGames', 'Z'], ['Action', 'action game'], ['Platform', 'platformer'], ['Parkour', 'parkour'], ['Racing', 'racing game'], ['Driving', 'driving simulator'],
     ['Shooting', 'shooter game'], ['Fighting', 'fighting game'], ['Zombies', 'zombie'], ['2 players', '2 player'], ['Multiplayer', 'multiplayer'], ['Sports', 'sports game'], ['Football', 'football'],
     ['Basketball', 'basketball'], ['Soccer', 'soccer'], ['Golf', 'minigolf'], ['Puzzle', 'puzzle game'], ['Maze', 'maze'], ['Escape room', 'escape room'], ['Quiz', 'quiz'], ['Card games', 'card game'], ['Board games', 'board game'],
     ['Clicker', 'clicker'], ['Tycoon', 'tycoon'], ['Simulator', 'simulator'], ['Tower defense', 'tower defense'], ['Adventure', 'adventure game'], ['RPG', 'rpg'], ['3D', '3d game'], ['Tiny games', 'js13k']];
@@ -21876,9 +22154,10 @@ var spReset = (function (GAME) {
   }
   function drawStar(b, on) { b.textContent = on ? '\u2605' : '\u2606'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.title = on ? 'Remove from favorites' : 'Add to favorites'; }
   function playMore(g) {
+    if (noNet() && !offHas(g)) { toast(g[2] + ' isn\u2019t kept here yet. Open it once while you have internet.'); return; }
     var l = playedGames().filter(function (x) { return x[1] !== g[1]; });
     l.unshift(g.slice(0, 5)); store(KEY_PLAYED, JSON.stringify(l.slice(0, 40)));
-    var u = g[0] === 's' ? SCRATCH + 'projects/' + g[1] + '/embed' : g[0] === 'w' ? g[1] : 'https://js13kgames.com/' + g[1], t = active();
+    var u = gameLink(g), t = active();
     closeGames();
     if (t && !t.frame && !t.loading) open(u); else newTab(u);
   }
@@ -21892,7 +22171,7 @@ var spReset = (function (GAME) {
           var at = URL.createObjectURL(b), im = new Image();
           im.onload = im.onerror = function () { el.style.backgroundImage = 'url("' + at + '")'; setTimeout(function () { URL.revokeObjectURL(at); }, 4000); };
           im.src = at;
-        }).catch(function () {});
+        }).catch(function () { if (!el.textContent) el.textContent = el.parentNode.title[0]; });
       });
     }, { root: $('gamesPage'), rootMargin: '200px' });
     var stars = new Set(keptGames(KEY_STARS).map(function (g) { return g[1]; }));
@@ -21901,7 +22180,7 @@ var spReset = (function (GAME) {
       d.className = 'mgame'; b.type = 'button'; p.className = 'pic'; n.className = 'n'; n.textContent = g[2]; b.title = g[2];
       s.textContent = (g[0] === 'w' && /^(Poki|Coolmath Games|CrazyGames)$/.test(g[3]) ? 'On ' : 'By ') + (g[3] || 'someone') + (g[0] === 's' ? ' on Scratch' : g[0] === 'j' ? ', ' + g[1].slice(0, 4) : '');
       if (g[0] === 'w') p.textContent = g[2][0];
-      b.appendChild(p); b.appendChild(n); d.appendChild(b); d.appendChild(st); d.appendChild(s);
+      b.appendChild(p); b.appendChild(n); d.appendChild(b); if (g[0] !== 'o') d.appendChild(st); d.appendChild(s);
       st.type = 'button'; st.className = 'gstar'; st.game = g[1]; st.setAttribute('aria-label', 'Favorite: ' + g[2]); drawStar(st, stars.has(g[1]));
       st.addEventListener('click', function () { starGame(g); });
       b.addEventListener('click', function () { playMore(g); });
@@ -21923,7 +22202,8 @@ var spReset = (function (GAME) {
     if (moreRows) moreRows.disconnect();
     moreRows = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { moreRows.unobserve(e.target); fillRow(e.target); } }); }, { root: $('gamesPage'), rootMargin: '250px' });
     KINDS.slice(1).forEach(function (k) {
-      if ((k[1] === 'played' || k[1] === 'stars') && !fixedGames(k[1]).length) return;
+      if ((k[1] === 'played' || k[1] === 'stars' || k[1] === 'off') && !fixedGames(k[1]).length) return;
+      if (noNet() && k[1] !== 'off') return;
       var r = gameRow(k); $('moreList').appendChild(r); moreRows.observe(r);
     });
   }
@@ -21954,16 +22234,18 @@ var spReset = (function (GAME) {
     }
   }
   var rowKept = {};
-  function fixedGames(k) { return k === 'js13k' ? tinyGames() : k === 'played' ? playedGames() : k === 'stars' ? keptGames(KEY_STARS) : k === 'picks' ? PICKS : SITES[k] ? webGames(k) : null; }
+  function fixedGames(k) { return k === 'js13k' ? tinyGames() : k === 'played' ? playedGames() : k === 'off' ? offGamesNow() : k === 'stars' ? keptGames(KEY_STARS) : k === 'picks' ? PICKS : SITES[k] ? webGames(k) : null; }
+  function offGamesNow() { return Array.from(offPacks.values()).filter(function (p) { return p.g && p.ok && p.size; }).sort(function (a, b) { return b.at - a.at; }).map(function (p) { return p.g; }); }
   function startMore(kind, q) {
-    more = { kind: kind, q: q, at: 0, run: more.run + 1, seen: new Set(), search: !!(q || kind), list: null, end: false, busy: false };
+    more = { kind: kind, q: q, at: 0, run: more.run + 1, seen: new Set(), search: !!(q || kind), list: null, end: false, busy: false, shown: [] };
+    $('moreSave').hidden = !offWorks() || !!q || !(kind === 'js13k' || kind === 'stars'); if (!offRun) $('moreSave').textContent = 'Save these for offline';
     if (morePics) morePics.disconnect();
     if (moreRows) moreRows.disconnect();
     var rows = kind === 'all' && !q;
     $('moreList').textContent = ''; $('moreList').className = rows ? '' : 'mgrid';
     $('moreKinds').querySelectorAll('button').forEach(function (b, i) { var on = !q && KINDS[i][1] === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     if (q) drawMore(findGames(q).slice(0, 80));
-    else if (rows) { more.end = true; $('moreSays').textContent = ''; $('moreGo').hidden = true; drawRows(); return; }
+    else if (rows) { more.end = true; $('moreSays').textContent = !noNet() ? '' : offGamesNow().length ? 'No internet. These games still work, the others come back with the internet.' : 'No internet, and no games are kept here yet. Open a game once while you have internet and it works without it too.'; $('moreGo').hidden = true; drawRows(); return; }
     else more.list = fixedGames(kind);
     return nextMore();
   }
@@ -21985,27 +22267,44 @@ var spReset = (function (GAME) {
           got = got.concat(l.filter(function (g) { if (m.seen.has(g[1])) return false; m.seen.add(g[1]); return true; }));
         }
       }
-      drawMore(got);
+      drawMore(got); m.shown = m.shown.concat(got);
       var any = $('moreList').childNodes.length;
-      says.textContent = any ? '' : m.kind === 'played' ? 'The games you play are listed here.' : m.kind === 'stars' ? 'Click the star on a game to keep it here.' : 'No games found. Try another word.';
+      says.textContent = any ? '' : m.kind === 'played' ? 'The games you play are listed here.' : m.kind === 'off' ? 'Open a game once while you have internet and it\u2019s listed here.' : m.kind === 'stars' ? 'Click the star on a game to keep it here.' : 'No games found. Try another word.';
       go.hidden = m.end || !any; go.textContent = 'Show more';
     } catch (e) {
       if (m !== more) return;
-      says.textContent = !configured ? 'Connect to your server first. The tiny games are listed without it.' : "Couldn't get the list from Scratch. Try again in a moment.";
+      says.textContent = noNet() ? 'No internet. See Works offline for the games that are kept here.' : !configured ? 'Connect to your server first. The tiny games are listed without it.' : "Couldn't get the list from Scratch. Try again in a moment.";
       go.hidden = !configured; go.textContent = 'Try again';
     } finally { m.busy = false; }
   }
   function openMore() {
+    var had = offGamesNow().length;
+    openMoreNow();
+    offLoad().then(function () { if (offGamesNow().length !== had && !$('gamesPage').hidden && (more.kind === 'off' || more.kind === 'all') && !more.q) startMore(more.kind, ''); });
+  }
+  function openMoreNow() {
     var k = $('moreKinds');
     if (!k.childNodes.length) KINDS.forEach(function (x) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = x[0];
       b.addEventListener('click', function () { $('moreFind').value = ''; startMore(x[1], ''); });
       k.appendChild(b);
     });
-    if (!$('moreList').childNodes.length || more.kind === 'played' || (more.kind === 'all' && !more.q)) startMore(more.kind, more.q);
+    if (!$('moreList').childNodes.length || more.kind === 'played' || more.kind === 'off' || (more.kind === 'all' && !more.q)) startMore(more.kind, more.q);
   }
   $('moreForm').addEventListener('submit', function (e) { e.preventDefault(); var q = $('moreFind').value.trim(); startMore(q ? '' : 'all', q); });
   $('moreGo').addEventListener('click', function () { nextMore(); });
+  ['online', 'offline'].forEach(function (x) { window.addEventListener(x, function () { if (!$('gamesPage').hidden && more.kind === 'all' && !more.q) startMore('all', ''); }); });
+  $('moreSave').addEventListener('click', function () {
+    var b = this, m = more;
+    if (offRun) { offRun.stop = true; b.textContent = 'Stopping\u2026'; return; }
+    var list = m.shown.filter(function (g) { return !offHas(g); });
+    if (!list.length) { toast('These already work without internet.'); return; }
+    b.textContent = 'Stop saving';
+    offSaveAll(list, function (x) { $('moreSaid').textContent = x; }).then(function (x) {
+      b.textContent = 'Save these for offline';
+      $('moreSaid').textContent = x.good + ' of ' + x.tried + ' saved for offline.' + (x.tried < list.length ? ' Stopped before the rest.' : '');
+    });
+  });
 
   // The file comes straight from GitHub, or through the relay when the network blocks that.
   async function downloadGame(g, btn) {
@@ -22809,7 +23108,7 @@ var spReset = (function (GAME) {
     $('techRelayPick').options[0].textContent = server ? "Your server's (" + serverName(server).replace(/ \(.*\)$/, '') + ')' : "Your server's";
     drawRelayPick();
     drawRelayText();
-    drawExp(); drawAds(); drawTransport(); drawCopies(); drawWays();
+    drawExp(); drawAds(); drawTransport(); drawCopies(); drawOff(); drawWays();
     if ($('setFind').value.trim()) { findSettings(); return; }
     showPane(pane || currentPane);
     $('settingsPage').scrollTop = 0;
@@ -22838,7 +23137,7 @@ var spReset = (function (GAME) {
     engine: 'google bing duckduckgo default', adToggle: 'adblock adblocker ublock popups', menuToggle: 'context', spellToggle: 'spelling spellcheck autocorrect', trSet: 'language',
     keepTabsToggle: 'restore session startup', lightToggle: 'fast faster lag laggy performance battery memory ram', tabCacheToggle: 'performance memory ram sleep',
     autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
-    logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', forgetData: 'clear delete cookies cache history log out logout',
+    logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', offToggle: 'offline wifi no internet games', forgetData: 'clear delete cookies cache history log out logout',
     ocrToggle: 'ocr scan', backupSave: 'export import', backupSaves: 'game progress', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
     hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',
     verText: 'update updates new whats changes changed changelog news', snowPick: 'snowflakes snowing winter holiday xmas effect decorations', expEngine: 'engine proxy' };

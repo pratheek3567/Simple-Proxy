@@ -107,6 +107,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Keep sites' data** | On | Remembers logins, site settings and game saves. |
 | **Service workers** | On | A helper some sites use to open faster. |
 | **Saved copies of files** | On | Keeps pictures and styles, so the same site opens faster next time. |
+| **Works without internet** | On | Games you open are kept on this computer and also start with no internet. Delete empties it. Online games still need internet. For a site: the button left of the address, then Keep pages. |
 | **Forget all** | Button | Signs you out of every site and removes their data. |
 
 For just one visit, open a temporary tab: Alt+Q, or right-click the + button. It starts signed out, and its logins and site data are gone when you close it. History still lists the pages.
