@@ -828,6 +828,13 @@ var spNewer = (function (APP, MINE) {
   <div id="siteKeeps">
     <div class="frow"><b>Cookies</b><p id="siteCk"></p><span><button type="button" class="ghost" id="siteCkShow">Show</button> <button type="button" class="ghost" id="siteCkClear">Clear</button></span></div>
     <ul id="siteCkList" hidden></ul>
+    <div class="vrow"><button type="button" class="ghost" id="siteCkPaste" aria-expanded="false" aria-controls="siteCkForm">Paste cookies for this site</button></div>
+    <form id="siteCkForm" hidden>
+      <label for="siteCkText" id="siteCkLabel"></label>
+      <textarea id="siteCkText" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name=value; name2=value2"></textarea>
+      <p class="note" id="siteCkNote" role="status"></p>
+      <div class="vrow"><button type="submit">Save and reload</button><button type="button" class="ghost" id="siteCkCancel">Cancel</button></div>
+    </form>
     <div class="frow"><b>Saved copies</b><p id="siteCopies"></p><span><button type="button" class="ghost" id="siteCopiesClear">Clear</button></span></div>
     <div class="frow" id="siteOffRow"><b>Without internet</b><p id="siteOff"></p><span><button type="button" class="ghost" id="siteOffBtn"></button></span></div>
     <div class="frow"><b>Its own data</b><p id="siteData"></p><span></span></div>
@@ -8493,13 +8500,14 @@ var spReset = (function (GAME) {
   var KEY_TIPS = 'simpleProxyCurl.tips', tipsOn = load(KEY_TIPS) !== '0';
   var BANKS = 'chase.com bankofamerica.com wellsfargo.com capitalone.com citibank.com citi.com usbank.com americanexpress.com discover.com paypal.com venmo.com cash.app zellepay.com'.split(' ');
   var EXAMS = 'proctorio.com examsoft.com respondus.com honorlock.com proctoru.com meazurelearning.com examity.com'.split(' ');
-  function checkDomainGuardrails(url) {
+  function checkDomainGuardrails(url, refused) {
     var h = hostOf(url).toLowerCase(), on = function (l) { return l.find(function (d) { return h === d || h.slice(-d.length - 1) === '.' + d; }); }, site;
+    if (refused) return { site: 'reddit.com no', title: 'Reddit blocks this connection.', text: 'It lets you in once you\u2019re signed in: open reddit.com/login, tick "I\u2019m not a robot" and use your Reddit account. Another route may work too.', btns: [normalTab(url)].concat(routeBtn(active()), redlibBtn(url)) };
     if (!tipsOn || !isHttp(url)) return null;
     if ((site = on(BANKS))) return { site: site, title: 'Don\u2019t sign in to ' + site + ' here.', text: 'To a bank or payment site, a sign-in through a proxy looks like someone else\u2019s, and it can lock your account. Use a normal browser tab for it.', top: true, btns: [normalTab(url)] };
     if ((site = on(EXAMS))) return { site: site, title: 'Don\u2019t take an exam here.', text: 'Exam sites check the browser and the connection, and a proxy can get your exam flagged. Use a normal browser tab for it.', top: true, btns: [normalTab(url)] };
     var lib = redlibBtn(url);
-    return lib.length ? { site: 'reddit.com', title: 'Reddit without an account', text: 'Redlib shows the same page without signing in. It\u2019s run by volunteers, so now and then it\u2019s busy.', btns: lib } : null;
+    return lib.length ? { site: 'reddit.com', title: 'Reddit without an account', text: 'Redlib shows the same page without signing in. It\u2019s run by volunteers, and it often turns relays away.', btns: lib } : null;
   }
   function redlibBtn(url) {
     if (!tipsOn || !/^https?:\/\/(www\.|old\.|new\.|m\.)?reddit\.com(?=[\/?#]|$)/i.test(url || '')) return [];
@@ -8507,7 +8515,7 @@ var spReset = (function (GAME) {
   }
   function noteKnown(t) {
     if (googleLanded(t)) return;
-    var g = wayOf(t) === 'curl' && !t.live ? checkDomainGuardrails(t.url) : null, at = g && 'tip:' + g.site;
+    var g = wayOf(t) === 'curl' && !t.live ? checkDomainGuardrails(t.url, t.redditNo === t.navId) : null, at = g && 'tip:' + g.site;
     if (g) {
       if (noted[at] || t.id !== activeId) return;
       noted[at] = 1; showNote(t, g.title, g.text, g.btns); tryTop(!!g.top); return;
@@ -8861,7 +8869,36 @@ var spReset = (function (GAME) {
     hideTabMenu(); p.hidden = false; drawSite();
     p.style.left = Math.max(8, Math.min(r.left, innerWidth - p.offsetWidth - 8)) + 'px'; p.style.top = r.bottom + 7 + 'px';
   }
-  function closeSite() { $('sitePanel').hidden = true; }
+  function closeSite() { $('sitePanel').hidden = true; pasteForm(false); }
+  /* Cookies pasted by hand ("name=value; name2=value2", as in a Cookie header): only for the site that's open, in this tab's own set. */
+  var CK_SAYS = 'Cookies sign you in without a password. Only paste your own, and never give yours to anyone.';
+  function pasteForm(on) {
+    $('siteCkForm').hidden = !on; $('siteCkPaste').parentNode.hidden = on; $('siteCkPaste').setAttribute('aria-expanded', on ? 'true' : 'false');
+    $('siteCkText').value = ''; $('siteCkNote').textContent = CK_SAYS;
+    if (on) { $('siteCkLabel').textContent = 'Cookies for ' + hostOf(active().url).split(':')[0]; $('siteCkText').focus(); }
+  }
+  function readCookies(text) {
+    var out = new Map();
+    String(text).split(/[;\r\n]+/).forEach(function (x) {
+      x = x.replace(/^\s*(set-)?cookie\s*:/i, '').trim();
+      var i = x.indexOf('='), n = x.slice(0, Math.max(0, i)).trim(), v = x.slice(i + 1).trim();
+      if (i < 1 || /[\s,"\x00-\x1f\x7f]/.test(n) || /[\x00-\x1f\x7f]/.test(v) || /^(path|domain|expires|max-age|samesite|priority)$/i.test(n)) return;
+      out.set(n, v);
+    });
+    return Array.from(out).slice(0, 180);
+  }
+  // One the site has already keeps its reach and its rules. A new one is for this exact address, and never sent from inside other sites.
+  function pasteCookies(t, list) {
+    var url = new URL(t.url).origin + '/', safe = /^https:/.test(url), part = siteName(hostOf(url).split(':')[0]), n = 0;
+    list.forEach(function (x) {
+      var c = cookiesFor(url, true, t.box, part).filter(function (c) { return c.n === x[0]; })[0];
+      setCookie(url, x[0] + '=' + x[1] + '; Max-Age=2592000; Path=' + (c ? c.p : '/') + (c && c.sub ? '; Domain=' + c.d : '') + ((c ? c.s : safe) ? '; Secure' : '') + (c && c.h ? '; HttpOnly' : '') +
+        (c ? (c.ss ? '; SameSite=' + c.ss : '') + (c.k ? '; Partitioned' : '') : '; SameSite=Lax'), false, 2, t.box, part);
+      if (cookiesFor(url, true, t.box, part).some(function (c) { return c.n === x[0] && c.v === x[1]; })) n++;
+    });
+    saveSiteData();
+    return n;
+  }
   function dropCookies(list, box) {
     list.forEach(function (x) { jarOf(box).delete(x[0]); if (!box) jarChanged = true; if (!x[1].h) tellCookies(x[1].d, box); });
     saveSiteData();
@@ -8897,6 +8934,17 @@ var spReset = (function (GAME) {
   $('siteMore').addEventListener('click', function (e) { e.stopPropagation(); closeSite(); $('speedPanel').hidden = false; measureSpeed(); });
   $('siteCkShow').addEventListener('click', function () { $('siteCkList').hidden = !$('siteCkList').hidden; drawSite(); });
   $('siteCkClear').addEventListener('click', function () { dropCookies(siteCookies(active()), active().box); drawSite(); });
+  $('siteCkPaste').addEventListener('click', function () { pasteForm(true); });
+  $('siteCkCancel').addEventListener('click', function () { pasteForm(false); $('siteCkPaste').focus(); });
+  $('siteCkForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var t = active(), list = readCookies($('siteCkText').value), n, host;
+    if (!t || siteFor !== t.id + ' ' + t.url || wayOf(t) !== 'curl' || !isHttp(t.url)) { closeSite(); toast('The page changed, so nothing was saved. Open it again and paste once more.', true); return; }
+    n = list.length ? pasteCookies(t, list) : 0; host = hostOf(t.url).split(':')[0];
+    if (!n) { $('siteCkNote').textContent = 'No cookies found. They look like this: name=value; name2=value2'; return; }
+    closeSite(); reload(t, true);
+    toast(n + (n === 1 ? ' cookie' : ' cookies') + ' saved for ' + host + (n < list.length ? ', ' + (list.length - n) + ' refused' : '') + '.', true);
+  });
   $('siteCopiesClear').addEventListener('click', function () { if (copies) copies.clear(siteWord(active())).then(drawSite); });
   $('siteOffBtn').addEventListener('click', function () {
     var t = active(), site = siteWord(t), on = !!offPackFor(t.url), p = offPacks.get('site:' + site);
@@ -9222,10 +9270,10 @@ var spReset = (function (GAME) {
       if (!type || type.includes('html') || type.includes('xml+xhtml')) {
         var said = textIn(await pageBytes(r), type, 'html', '', finalUrl), html = said.text;
         if (my !== t.navId) return;
-        // Reddit only lets people who are signed in use it through a shared relay. Its own page
-        // says so and has a "log in" link; the sign-in page asks you to tick "I'm not a robot" first.
+        // Reddit only lets people who are signed in use it through a shared relay. (Its .json and RSS addresses,
+        // which once worked without an account, were closed in 2026.) The notice is in checkDomainGuardrails.
         if (/(^|\.)reddit\.com$/i.test(hostOf(finalUrl)) && r.status === 403 && /blocked by network security/i.test(html.slice(0, 200000))) {
-          setTimeout(function () { toast("Reddit lets you in here once you're signed in. Click \"log in\", tick \"I'm not a robot\", then sign in to your Reddit account."); }, 800);
+          t.redditNo = my;
         }
         // A site that blocks the relay's address (many block hosting companies' addresses):
         // try another relay, up to twice. Robot checks aren't this: another relay won't help them.
@@ -17332,11 +17380,28 @@ var spReset = (function (GAME) {
       watcher.observe(win.document, WATCH);
       Array.from(win.document.childNodes).forEach(scan);
     }
+    // Passkeys belong to the real site's address, which this page doesn't have: asking for one could only end in an error
+    // window. A sign-in page that hears there are none shows its password box right away.
+    function noPasskeys(win) {
+      try {
+        delete win.PublicKeyCredential;
+        var C = win.CredentialsContainer, P = C && C.prototype, N = win.Navigator.prototype;
+        var no = function () { return win.Promise.reject(new win.DOMException('Not supported', 'NotSupportedError')); };
+        var own = { get(options) { return options && options.password && !options.publicKey && !options.identity && !options.otp ? win.Promise.resolve(null) : no(); }, create(options) { return no(); } };
+        if (P && 'credentials' in N) ['get', 'create'].forEach(function (k) { defProp(P, k, { configurable: false, enumerable: true, writable: true, value: own[k] }); });
+        else if (navSafe) {         // (missing when this is a file on the computer, and a site with https counts on it)
+          own.store = function store(credential) { return win.Promise.resolve(credential); }; own.preventSilentAccess = function preventSilentAccess() { return win.Promise.resolve(); };
+          var it = own; Object.freeze(own); defProp(N, 'credentials', { configurable: false, enumerable: true, get: function () { return it; } });
+        }
+      } catch (e) {}
+    }
+    noPasskeys(W);
     function patchBlank(win) {
       try {
         if (!win || win === W || win.__sp$patched || win.__sp$kin) return;
         hide(win, '__sp$patched', true);
         noRtc(win);
+        noPasskeys(win);
         if (CFG.mask) maskFor(win, CFG.mask);
         var bl = blankLoc(win), BD = win.Document.prototype;
         names(win, bl[0], bl[1]);
@@ -21821,6 +21886,10 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 19, day: '2026-12-31', line: 'New: paste cookies for one site, and no more passkey boxes.', what: [
+      ['Paste cookies', 'Click the lock in the address bar, then \u201cPaste cookies for this site\u201d. They go to that site only. Cookies are like a password: only use your own.'],
+      ['Passkeys', 'They can\u2019t work here, so sign-in pages now hear that right away and can show the password box.'],
+      ['Reddit', 'When Reddit blocks the connection, a notice says so and what can help.']] },
     { n: 18, day: '2026-12-30', line: 'New: Spotify songs, and a browser for pages that refuse to open here.', what: [
       ['Spotify', 'Press play on a song and it plays from YouTube, with a small bar under the address bar. Alt+, pauses it.'],
       ['Interactive browser', 'With a page renderer of your own, Google sign-in, Gmail and other pages that refuse to open here run there, and a tab shows them. Alt+. opens the page you\u2019re on in it.'],
