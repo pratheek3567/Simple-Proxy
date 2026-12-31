@@ -1105,6 +1105,12 @@ var spNewer = (function (APP, MINE) {
           <div class="scard"><h4>Privacy</h4>
             <div class="srow"><div class="what"><b>Block WebRTC</b><span>WebRTC connects straight from this computer, past the relay, so a site could see your real address. Turn this off only for a game or site that needs it. Private and Full mode.</span></div>
               <label class="switch"><input type="checkbox" id="rtcToggle" aria-label="Block WebRTC"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Separate cookies for each site</b><span>Many companies have a piece on lots of sites and use cookies to follow you between them. With this on, they get different cookies on each site. If a sign-in box or comments inside a site stop working: right-click the tab and pause ad blocking there. Private mode only.</span></div>
+              <label class="switch"><input type="checkbox" id="apartToggle" aria-label="Separate cookies for each site"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Clean links</b><span>Takes out the codes in links that tell a site where you came from, like fbclid and utm_source. Private mode only.</span></div>
+              <label class="switch"><input type="checkbox" id="cleanToggle" aria-label="Clean links"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Ask sites not to sell your data</b><span>Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. Private mode only.</span></div>
+              <label class="switch"><input type="checkbox" id="gpcToggle" aria-label="Ask sites not to sell your data"><span></span></label></div>
             <div class="srow"><div class="what"><b>Hide browser fingerprint</b><span>Sites can recognize this computer by how it draws, its sound, graphics card, screen size, processor and memory. With this on they get common answers instead, and different ones on each site and each time you open Simple Proxy. Some sites may ask more often if you're a robot. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="maskToggle" aria-label="Hide browser fingerprint"><span></span></label></div>
             <div class="srow"><div class="what"><b>Sec-Fetch and Referer headers</b><span>Tells each site what kind of request it is and which page it came from, the way a browser does. Many logins check this. Off: sites don't learn where you came from, but some stop working. Private mode only.</span></div>
@@ -3559,6 +3565,41 @@ var spReset = (function (GAME) {
   }
   // The addresses of a page and of the pages it's in.
   function pagesAround(doc) { var out = []; for (; doc; doc = doc.parent) out.push(doc.url); return out; }
+  /* A company with a piece on many sites can't follow you from one to the next: inside another site its
+     cookies are kept for that site alone. Not for sites of one owner, a site you paused ad blocking on, or
+     a box that asks for its own cookies after you clicked in it (cookieOk: "its site the site it's in"). */
+  var KEY_APART = 'simpleProxyCurl.cookiesApart', cookiesApart = load(KEY_APART) !== '0', cookieOk = new Set();
+  var ONE_OWNER = ['google.com youtube.com youtube-nocookie.com gmail.com googleusercontent.com googleapis.com gstatic.com blogger.com withgoogle.com',
+    'microsoft.com live.com microsoftonline.com office.com office365.com sharepoint.com outlook.com onedrive.com bing.com msn.com skype.com xbox.com minecraft.net azure.com msauth.net msftauth.net',
+    'facebook.com messenger.com instagram.com threads.net threads.com whatsapp.com meta.com oculus.com fbcdn.net', 'twitter.com x.com twimg.com', 'apple.com icloud.com', 'amazon.com audible.com imdb.com', 'reddit.com redditmedia.com redditstatic.com redd.it',
+    'discord.com discordapp.com discord.gg', 'openai.com chatgpt.com', 'anthropic.com claude.ai claude.com', 'roblox.com rbxcdn.com', 'epicgames.com fortnite.com unrealengine.com', 'instructure.com canvaslms.com', 'atlassian.com atlassian.net trello.com bitbucket.org',
+    'stackoverflow.com stackexchange.com superuser.com serverfault.com askubuntu.com', 'wikipedia.org wikimedia.org wiktionary.org wikidata.org wikibooks.org wikiquote.org wikinews.org wikisource.org wikiversity.org wikivoyage.org mediawiki.org',
+    'khanacademy.org kastatic.org', 'yahoo.com aol.com', 'poki.com poki-gdn.com', 'github.com github.dev githubusercontent.com'].reduce(function (m, l, i) { l.split(' ').forEach(function (h) { m[h] = i + 1; }); return m; }, {});
+  function ownerOf(site) { return Object.prototype.hasOwnProperty.call(ONE_OWNER, site) ? ONE_OWNER[site] : /^google\./.test(site) ? 1 : 0; }
+  function keptApart(site, part) {
+    if (!cookiesApart || !part || site === part || cookieOk.has(site + ' ' + part)) return false;
+    var o = ownerOf(site); if (o && o === ownerOf(part)) return false;
+    return !adPaused.some(function (h) { return siteName(h) === part; });
+  }
+  /* Links without the codes that tell a site where you came from, and without the stop at a counting page in between. */
+  var KEY_CLEAN = 'simpleProxyCurl.cleanLinks', cleanLinks = load(KEY_CLEAN) !== '0', KEY_GPC = 'simpleProxyCurl.gpc', gpcOn = load(KEY_GPC) !== '0';
+  var LINK_CODES = /^(utm_[\w-]+|fbclid|gclid|gclsrc|gbraid|wbraid|dclid|msclkid|twclid|ttclid|yclid|igshid|igsh|li_fat_id|epik|srsltid|mc_eid|mkt_tok|_hsenc|_hsmi|__hssc|__hstc|__hsfp|hsctatracking|vero_id|vero_conv|oly_enc_id|oly_anon_id|rb_clickid|wickedid|_openstat|s_kwcid|ef_id|ml_subscriber|ml_subscriber_hash|_branch_match_id)$/i;
+  function cleanLink(url) {
+    if (!cleanLinks) return url;
+    try {
+      for (var i = 0; i < 3; i++) {
+        var u = new URL(url), h = u.hostname, q = u.searchParams, to = '';
+        if (/^(www\.)?google\.[a-z.]+$/.test(h) && u.pathname === '/url') to = q.get('q') || q.get('url');
+        else if (/^(l|lm)\.(facebook|messenger)\.com$/.test(h) && u.pathname === '/l.php' || h === 'l.instagram.com' || h === 'l.threads.net') to = q.get('u');
+        else if (/(^|\.)duckduckgo\.com$/.test(h) && /^\/l\/?$/.test(u.pathname)) to = q.get('uddg');
+        if (!to || !/^https?:\/\//i.test(to)) break;
+        url = to;
+      }
+      var m = /^([^?#]*)\?([^#]*)(#.*)?$/.exec(url); if (!m) return url;
+      var all = m[2].split('&'), some = all.filter(function (x) { var k = x.split('=')[0]; try { k = decodeURIComponent(k); } catch (e) {} return !LINK_CODES.test(k); });
+      return some.length === all.length ? url : m[1] + (some.length ? '?' + some.join('&') : '') + (m[3] || '');
+    } catch (e) { return url; }
+  }
   // One Set-Cookie, or (byPage) what a page's script wrote to document.cookie.
   function setCookie(url, str, byPage, reach, box, part) {
     var u; try { u = new URL(url); } catch (e) { return; }
@@ -3587,6 +3628,7 @@ var spReset = (function (GAME) {
     if (domain && domain.split('.').length > suffixLabels(domain) && !/^[\d.]+$|:/.test(domain)) c.sub = true;
     if (c.s && !secureUrl(u)) return;
     if (c.k && !c.s) return;
+    if (!c.k && keptApart(siteName(host), part)) c.k = part;
     if (/^__(secure|host)-/i.test(c.n) && !c.s) return;
     if (/^__host-/i.test(c.n) && (domain || c.p !== '/')) return;
     if (byPage) {
@@ -3600,10 +3642,11 @@ var spReset = (function (GAME) {
   function cookiesFor(url, anyPath, box, part) {
     var jar = jarOf(box), u, out = [], now = Date.now() / 1000; try { u = new URL(url); } catch (e) { return out; }
     var host = u.hostname.toLowerCase(), sec = secureUrl(u), path = u.pathname; part = part || siteName(host);
+    var apart = keptApart(siteName(host), part);
     jar.forEach(function (c, k) {
       if (c.e && c.e <= now) { jar.delete(k); if (!box) jarChanged = true; return; }
       if (c.d !== host && !(c.sub && host.slice(-c.d.length - 1) === '.' + c.d)) return;
-      if ((c.s && !sec) || (c.k && c.k !== part)) return;
+      if ((c.s && !sec) || (apart || c.k ? c.k !== part : false)) return;
       if (!anyPath && path !== c.p && !(path.indexOf(c.p) === 0 && (c.p.slice(-1) === '/' || path.charAt(c.p.length) === '/'))) return;
       out.push(c);
     });
@@ -3984,9 +4027,9 @@ var spReset = (function (GAME) {
       if (!body.length) body = null;
       if (type) own = withHeaders({ 'Content-Type': type }, own);
     }
-    var at = new URL(url).href;
+    var at = new URL(url).href, been = new Set([at]);
     for (var hop = 0; ; hop++) {
-      var h = withHeaders(BROWSER_HEADERS, ask && ask.kind === 'worker' ? null : hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, own);
+      var h = withHeaders(BROWSER_HEADERS, ask && ask.kind === 'worker' ? null : hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, ask && gpcOn ? { 'Sec-GPC': '1' } : null, own);
       was = h['Sec-Fetch-Site'] || '';
       if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box, partOf(ask, at)); if (ck) h.Cookie = ck; }
       var here = at.split('#')[0], r = await step(here, h);
@@ -4008,7 +4051,8 @@ var spReset = (function (GAME) {
       }
       // A sign-in meant for one site isn't handed to another.
       if (next.origin !== new URL(at).origin) own = pickHeaders(own, function (k) { return !/^authorization$/i.test(k); });
-      at = next.href;
+      var bare = ask && ask.kind === 'document' && method === 'GET' ? cleanLink(next.href) : next.href;
+      at = been.has(bare) ? next.href : bare; been.add(at);      // (a site that insists on its codes gets them)
     }
 
     // Asks the site, and again for a moment if it's busy: a page up to three times more, its scripts and styles
@@ -8572,6 +8616,10 @@ var spReset = (function (GAME) {
     // The owner turned off Private mode for this computer: pages open in Full mode.
     if (t.box && LIMITS && LIMITS.private === false) { ++t.navId; setLoading(t, ''); renderMessage(t, 'Temporary tabs are off', 'They need Private mode, and the owner turned that off for you. Open the site in another tab.'); return; }
     if (LIMITS && LIMITS.private === false && LIMITS.full !== false && server && t.mode !== 'server') { t.mode = 'server'; frameFor(t); render(); return openServer(t, req.url); }
+    if ((!req.method || /^GET$/i.test(req.method)) && !req.search && t.hist[t.pos] !== req) {
+      var bare = cleanLink(req.url);
+      if (bare !== req.url && !(t.cleaned && t.cleaned[0] === req.url && Date.now() - t.cleaned[1] < 15000)) { t.cleaned = [req.url, Date.now()]; req = Object.assign({}, req, { url: bare }); }
+    }
     var blocked = siteWhy(req.url);
     if (blocked) { try { noteTried(new URL(req.url).hostname.replace(/^www\./, '')); } catch (e) {} }
     if (blocked) { ++t.navId; t.url = req.url; setLoading(t, ''); renderMessage(t, /^You've/.test(blocked) ? "Time's up for this site" : 'Blocked by the owner', blocked); return; }
@@ -10980,7 +11028,7 @@ var spReset = (function (GAME) {
                 topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, rtc: rtcOk ? 1 : 0, keys: boundKeys(), boot: bootKind === 'url' ? BOOT_URL : '', built: BUILT_IN,
                 dark: darkFor(t) ? { known: darkKnown[siteOf(base)] || '', inside: !!par && top.darkState === 'inv' } : null,
                 around: around, ctype: docInfo.ctype || '', shown: docInfo.shown || '', away: docInfo.seen ? 0 : 1,
-                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), mask: pageMask(top.origin, t.box), still: still && bootKind === 'url' ? 1 : 0 };
+                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), gpc: gpcOn ? 1 : 0, apart: keptApart(siteName(hostOf(base).split(':')[0]), siteName(hostOf(top.url || base).split(':')[0])) ? 1 : 0, mask: pageMask(top.origin, t.box), still: still && bootKind === 'url' ? 1 : 0 };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -11667,6 +11715,9 @@ var spReset = (function (GAME) {
         go(t, to, !d.replace);
         break;
       }
+      case 'cookieok':
+        if (!doc.lone) { var its = siteName(hostOf(doc.url).split(':')[0]); cookieOk.add(its + ' ' + partOf(null, rootDoc(doc).url)); tellCookies(hostOf(doc.url).split(':')[0], doc.box); }
+        break;
       case 'made': if (d.file instanceof Blob && d.file.size) openMade(t, doc, d.file, String(d.name || '')); break;
       case 'open': openFrom(t, doc, d); break;
       case 'state':
@@ -12575,16 +12626,23 @@ var spReset = (function (GAME) {
       }
     });
     likeNative(Navigator.prototype, 'cookieEnabled', function () { return true; });
+    if (CFG.gpc) defProp(Navigator.prototype, 'globalPrivacyControl', { configurable: true, enumerable: true, get: function () { return true; } });
     // Sign-in boxes inside other sites ask whether they may use their cookies before they try. The browser
     // says no, as it knows nothing of the page's cookies; the right answer is yes, except for a sealed
     // frame, which has none (CFG.lone).
     (function () {
-      var may = !CFG.lone, realQuery = W.Permissions && W.Permissions.prototype.query;
+      var may = !CFG.lone, own = !CFG.apart, realQuery = W.Permissions && W.Permissions.prototype.query;
       var put = function (o, k, f) { if (k in o) defProp(o, k, { configurable: true, enumerable: true, writable: true, value: f }); };
-      put(DP, 'hasStorageAccess', function hasStorageAccess() { return Promise.resolve(may); });
-      put(DP, 'hasUnpartitionedCookieAccess', function hasUnpartitionedCookieAccess() { return Promise.resolve(may); });
+      put(DP, 'hasStorageAccess', function hasStorageAccess() { return Promise.resolve(may && own); });
+      put(DP, 'hasUnpartitionedCookieAccess', function hasUnpartitionedCookieAccess() { return Promise.resolve(may && own); });
       put(DP, 'requestStorageAccess', function requestStorageAccess(types) {
         if (!may) return Promise.reject(new DOMException('requestStorageAccess not allowed', 'NotAllowedError'));
+        // Its cookies from outside this site: only after a click in it, as in a browser.
+        if (!own) {
+          if (!clicked()) return Promise.reject(new DOMException('requestStorageAccess not allowed', 'NotAllowedError'));
+          own = true; post({ op: 'cookieok' });
+          return new Promise(function (ok) { setTimeout(ok, 250); }).then(function () { return DP.requestStorageAccess.call(D, types); });
+        }
         if (types === undefined) return Promise.resolve();
         // With a list of what it wants, the page gets those by hand.
         if (!types || typeof types !== 'object' || !Object.keys(types).some(function (k) { return types[k]; })) return Promise.reject(new DOMException('You must request access for at least one storage/communication medium.', 'SecurityError'));
@@ -15991,6 +16049,7 @@ var spReset = (function (GAME) {
         if (NP) {
           defProp(NP, 'locks', { configurable: true, enumerable: true, get: function () { return locks; } });
           if (d.nav) navFor(NP, d.nav, d.navSafe);
+          if (d.gpc) defProp(NP, 'globalPrivacyControl', { configurable: true, enumerable: true, get: function () { return true; } });
           if (d.mask) maskFor(S, d.mask);
         }
         // .wasm files served with the wrong type still load.
@@ -16306,7 +16365,7 @@ var spReset = (function (GAME) {
     }
     function hand(st) {
       if (mayWait(st)) st.line = newLine();
-      st.port.postMessage({ op: 'code', url: st.base, shown: st.from ? '' : st.u.replace(/^blob:null\//, 'blob:' + cur.origin + '/'), line: st.line, shared: st.shared, code: st.code, scripts: st.files, entry: st.isMod ? st.linked[st.u] : '', mods: st.linked, safe: W.isSecureContext, keys: keys.used(), nav: CFG.nav, navSafe: navSafe, mask: CFG.mask, sw: st.sw ? st.sw.info() : null });
+      st.port.postMessage({ op: 'code', url: st.base, shown: st.from ? '' : st.u.replace(/^blob:null\//, 'blob:' + cur.origin + '/'), line: st.line, shared: st.shared, code: st.code, scripts: st.files, entry: st.isMod ? st.linked[st.u] : '', mods: st.linked, safe: W.isSecureContext, keys: keys.used(), nav: CFG.nav, gpc: CFG.gpc, navSafe: navSafe, mask: CFG.mask, sw: st.sw ? st.sw.info() : null });
     }
     function endWorker(st, again) {
       workerEnd.call(st.now);
@@ -16545,7 +16604,7 @@ var spReset = (function (GAME) {
         defProp(hp, 'state', { configurable: true, get: function () { return curState; } });
         defProp(win, 'localStorage', { configurable: true, get: function () { return ls; } });
         defProp(win, 'sessionStorage', { configurable: true, get: function () { return ss; } });
-        if (win.Navigator) { defProp(win.Navigator.prototype, 'sendBeacon', { value: beacon, writable: true, enumerable: true, configurable: true }); if (CFG.nav) navFor(win.Navigator.prototype, CFG.nav, navSafe); }
+        if (win.Navigator) { defProp(win.Navigator.prototype, 'sendBeacon', { value: beacon, writable: true, enumerable: true, configurable: true }); if (CFG.nav) navFor(win.Navigator.prototype, CFG.nav, navSafe); if (CFG.gpc) defProp(win.Navigator.prototype, 'globalPrivacyControl', { configurable: true, enumerable: true, get: function () { return true; } }); }
       } catch (e) {}
     }
     // The empty page a frame shows before it has one, or for good.
@@ -20889,6 +20948,10 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 13, day: '2026-12-30', line: 'New: companies can\u2019t follow you from site to site as easily.', what: [
+      ['Separate cookies for each site', 'A company with a piece on many sites gets different cookies on each one, so it can\u2019t connect them.'],
+      ['Clean links', 'Codes in links that tell a site where you came from are taken out.'],
+      ['Ask sites not to sell your data', 'Every site gets the Global Privacy Control signal. All three are in Settings, Privacy and data.']] },
     { n: 12, day: '2026-12-30', line: 'New: almost every page you open also works without internet.', what: [
       ['Pages without internet', 'Pages you open are kept on this computer, on every site. With no internet, type the address again, or any address to see a list of what you can open.'],
       ['Search without internet', 'Searching looks through the pages you have kept. A search you did before opens its results again.'],
@@ -21840,6 +21903,10 @@ var spReset = (function (GAME) {
     maskOn = this.checked; store(KEY_MASK, maskOn ? '1' : null);
     toast((maskOn ? 'Your browser fingerprint is hidden.' : 'Sites see your real browser fingerprint.') + ' Reload open pages for it to count.');
   });
+  $('apartToggle').checked = cookiesApart; $('cleanToggle').checked = cleanLinks; $('gpcToggle').checked = gpcOn;
+  $('apartToggle').addEventListener('change', function () { cookiesApart = this.checked; store(KEY_APART, cookiesApart ? null : '0'); toast((cookiesApart ? 'Each site has its own cookies now.' : 'Companies can use the same cookies on every site.') + ' Reload open pages for it to count.'); });
+  $('cleanToggle').addEventListener('change', function () { cleanLinks = this.checked; store(KEY_CLEAN, cleanLinks ? null : '0'); toast(cleanLinks ? 'Links are cleaned from now on.' : 'Links stay as they are.'); });
+  $('gpcToggle').addEventListener('change', function () { gpcOn = this.checked; store(KEY_GPC, gpcOn ? null : '0'); toast((gpcOn ? 'Sites are asked not to sell your data.' : 'Sites aren\u2019t asked any more.') + ' Reload open pages for it to count.'); });
   $('rtcToggle').checked = !rtcOk;
   $('rtcToggle').addEventListener('change', function () {
     rtcOk = !this.checked; store(KEY_RTC, rtcOk ? 'allow' : null);
@@ -23316,7 +23383,7 @@ var spReset = (function (GAME) {
   var ALSO = { skins: 'theme color colour background dark light mode appearance', darkToggle: 'dark mode night theme black', lettersPick: 'font text typeface',
     engine: 'google bing duckduckgo default', adToggle: 'adblock adblocker ublock popups', menuToggle: 'context', spellToggle: 'spelling spellcheck autocorrect', trSet: 'language',
     keepTabsToggle: 'restore session startup', lightToggle: 'fast faster lag laggy performance battery memory ram', tabCacheToggle: 'performance memory ram sleep',
-    autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
+    autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', apartToggle: 'third party cookies tracking trackers block cross site', cleanToggle: 'url tracking parameters utm fbclid gclid links', gpcToggle: 'gpc global privacy control do not track sell share', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
     logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', offToggle: 'offline wifi no internet games', forgetData: 'clear delete cookies cache history log out logout',
     ocrToggle: 'ocr scan', backupSave: 'export import', backupSaves: 'game progress', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
     hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',

@@ -94,6 +94,9 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | Setting | At first | What it does |
 | --- | --- | --- |
 | **Block WebRTC** | On | WebRTC is for video calls and some multiplayer games. It connects straight from your computer, so a site could see your real internet address. |
+| **Separate cookies for each site** | On | A company with a piece on many sites gets different cookies on each one, so it can't connect them. If a sign-in box or comments inside a site stop working: right-click the tab and pause ad blocking there. |
+| **Clean links** | On | Takes out the codes in links that tell a site where you came from, like fbclid and utm_source. |
+| **Ask sites not to sell your data** | On | Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. |
 | **Hide browser fingerprint** | Off | Sites can recognize your computer by how it draws, its sound, graphics card, screen, processor and memory. On: they get common answers, different on each site and each time you open Simple Proxy. Some sites may ask more often if you're a robot. Your time zone, language and fonts still show. |
 | **Sec-Fetch and Referer headers** | On | Tells a site which page you came from, as every browser does. |
 | **Site icons** | On | The little pictures on tabs and buttons. |
