@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"301e3bb50d05","date":"2026-12-31","time":"2026-12-31T04:02Z"});
+})('', {"id":"0071715aeb75","date":"2026-12-31","time":"2026-12-31T04:36Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -1107,7 +1107,7 @@ var spNewer = (function (APP, MINE) {
               <label class="switch"><input type="checkbox" id="autoFixToggle" aria-label="Fix sites by itself"><span></span></label></div>
             <div class="srow"><div class="what"><b>Graphics fingerprint protection</b><span>Sites can recognize this computer by how it draws, its sound, graphics card, processor and memory. With this on they get common answers, and drawings that differ invisibly on each site and each time you open Simple Proxy. Turn it off if a game looks wrong or runs slowly. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="gfxToggle" aria-label="Graphics fingerprint protection"><span></span></label></div>
-            <div class="srow"><div class="what"><b>Say when a page is stuck</b><span>A page that keeps loading, stays on a waiting screen or has a part that only runs on its own site gets a small notice at the top: Switch route, or open the real site in a normal tab. Private mode only.</span></div>
+            <div class="srow"><div class="what"><b>Say when a page is stuck</b><span>A page that keeps loading, stays on a robot check or has a part that only runs on its own site gets a small notice at the top with other ways to open it. Google sign-in windows and YouTube videos that don't play get one too. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="stallToggle" aria-label="Say when a page is stuck"><span></span></label></div>
             <div class="srow"><div class="what"><b>Fixed sites</b><span id="fixedList"></span></div></div>
             <div class="srow"><div class="what"><b>Ad blocking paused on</b><span id="adPausedList">No sites. Right-click a tab to pause ad blocking on its site.</span></div></div>
@@ -5075,7 +5075,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"301e3bb50d05","date":"2026-12-31","time":"2026-12-31T04:02Z"};
+  var BUILD = {"id":"0071715aeb75","date":"2026-12-31","time":"2026-12-31T04:36Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -11552,8 +11552,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Only pages you open; nothing you typed into a form, and nothing from a temporary tab.
   function rendersPage(t, req) {
     if (noNet() || !renderReady() || !renderFits() || t.box || req.method && !/^GET$/i.test(req.method)) return false;
-    var f = fixOf(req.url);
-    return !!(f && f.render) || (!!renderer.all && !fixing);
+    var f = fixOf(req.url), a = t.auto;
+    return !!(f && f.render) || (!!renderer.all && !fixing) || !!(a && a.fix.render && autoSite(req.url) === a.site);
   }
   // A service of your own network is asked straight; others the way everything else goes.
   function renderAsk(u, x) {
@@ -11623,7 +11623,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // t.auto: { site, url, home: how the tab was, fix: what's different now, on: still trying }
   var KEY_AUTO = 'simpleProxyCurl.autoFix', autoOn = load(KEY_AUTO) !== '0';
   var EMPTY_WHY = 'It sent an empty page. Usually the site is checking for robots, or it blocks the relay\u2019s address';
-  function autoSite(u) { return isHttp(u) ? siteName(hostOf(u)) : ''; }
+  // (YouTube's videos come from another address, and only for the one that asked for them: they go the same way.)
+  function autoSite(u) { return isHttp(u) ? siteName(hostOf(u)).replace(/^(youtu\.be|(googlevideo|ytimg|youtube-nocookie)\.com)$/, 'youtube.com') : ''; }
   function autoName(t) { return hostOf(t.auto.url).replace(/^www\./, ''); }
   function autoEngine(u) {
     for (var i = 0; i < tabs.length; i++) { var a = tabs[i].auto; if (a && a.fix.eng && autoSite(u) === a.site) return a.fix.eng; }
@@ -11888,7 +11889,44 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   var noted = {};
   var KNOWN_HOSTS = ['accounts.google.com', 'netflix.com', 'disneyplus.com', 'hulu.com', 'max.com', 'primevideo.com', 'peacocktv.com', 'paramountplus.com', 'crunchyroll.com', 'open.spotify.com', 'meet.google.com', 'zoom.us', 'teams.microsoft.com', 'discord.com', 'krunker.io'];
+  /* Google never lets anyone finish signing in inside another page. A sign-in window of its isn't opened: the page
+     you're on stays, with what to do instead. */
+  var GOOGLE_IN = /^accounts\.(google(\.[a-z]{2,3}){1,2}|youtube\.com)$/;
+  function googleSign(u) {
+    var x, all; try { x = new URL(u); } catch (e) { return false; }
+    if (x.pathname === '/__/auth/handler') return x.searchParams.get('providerId') === 'google.com';           // Firebase's window, on its way there
+    if (!GOOGLE_IN.test(x.hostname)) return false;
+    try { all = decodeURIComponent(u); } catch (e) { all = u; }
+    return /\/o\/oauth2|\/signin\/oauth|\/gsi\/|flowName=GeneralOAuth|[?&]client_id=/i.test(all);
+  }
+  function googles(u) { return !isHttp(u) || ownerOf(siteName(hostOf(u))) === 1; }
+  function googleNote(t, site, first, last) {
+    var name = siteName(hostOf(site));
+    showNote(t, 'Google doesn\u2019t allow signing in here.', 'It refuses sign-ins inside another page. Use your email and password on ' + name + ' instead. No password yet? Open the site in a normal tab and set one there.',
+      first.concat([['Open site in normal tab', function () { openDirect(site); }]], last));
+    tryTop(true);
+  }
+  // A page opens Google's window. True: it stays closed.
+  function googleHold(t, doc, d) {
+    if (!stallOn || HERE_APP !== 'sp' || t.id !== activeId || fixing || googles(t.url) || !googleSign(String(d.url || ''))) return false;
+    var h = 'google:' + siteOf(t.url);
+    if (noted[h]) return false;
+    if (d.wid) setTimeout(function () { if (doc.alive) doc.send({ sp: doc.token, op: 'win', wid: d.wid, do: 'closed' }); }, 300);
+    googleNote(t, t.url, [], [['Try Google anyway', function () { noted[h] = 1; toast('Press the Google button on the page again.'); }]]);
+    return true;
+  }
+  // It got there another way (the site itself sent the tab on).
+  function googleLanded(t) {
+    if (!stallOn || HERE_APP !== 'sp' || !googleSign(t.url)) return false;
+    var o = t.openedBy && tabs.indexOf(t.openedBy.t) >= 0 ? t.openedBy.t : null, i = t.pos - 1, site;
+    while (!o && i >= 0 && googles(t.hist[i].url)) i--;
+    site = o ? o.url : i >= 0 ? t.hist[i].url : '';
+    if (!site || googles(site)) return false;
+    if (!noted['google:' + siteOf(site)]) googleNote(t, site, [['Back to ' + siteName(hostOf(site)).slice(0, 30), function () { if (o) { switchTo(o); closeTab(t); } else goTo(t, i); }]], []);
+    return true;
+  }
   function noteKnown(t) {
+    if (googleLanded(t)) return;
     var k = knownNote(t.url), h = siteOf(t.url);
     if (!k || noted[h]) return;
     noted[h] = 1;
@@ -11921,7 +11959,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (!seen || t.navId !== nav || t.id !== activeId || noted['cap:' + h]) return;
     noted['cap:' + h] = 1;
     showNote(t, 'This page has a robot check that can\u2019t pass here.', "\u201cI'm not a robot\u201d checks look at which site they're on, and through a proxy that's never the real one. Do this step on the real site; most sites only ask once.",
-      [normalTab(t.url)]);
+      stallOn ? checkBtns(t) : [normalTab(t.url)]);
     if (stallOn) tryTop(true);
   }
   /* ------------------------------------------------- pages that hang */
@@ -11931,13 +11969,16 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function spStalled(W, D) {
     var b = D.body, title = D.title || ''; if (!b) return '';
     var text = (b.innerText || '').replace(/\s+/g, ' ').trim(), few = text.length < 700;
+    // YouTube's own player, saying no.
+    var no = D.querySelector('.ytp-error,yt-playability-error-supported-renderers'), nr = no && no.getBoundingClientRect();
+    if (nr && nr.width > 80 && nr.height > 40 && /sign in|not a bot|try again|error|playback|went wrong/i.test(no.innerText || '')) return 'yt';
     if (few && W.innerWidth > 120 && W.innerHeight > 40 &&
       /refused to connect|(can.?t|cannot|can not|won.?t|not|n.t)( be)?( allowed| permitted| supported| displayed| shown| opened| loaded| open| run| work| load| embed\w*)*( to be)?( displayed| shown| opened| loaded| embedded| run)? (with)?in(side)? (an? |another )?(i-?frame|frame|page|website)|(does ?n.t|does not|not) (allow|support|permit)\w* (embedding|i?frames?|being (embedded|framed))|(invalid|unauthori[sz]ed|unknown|wrong) (domain|origin|referr?er)|(domain|origin|site) (is )?(not|n.t) (allowed|authori[sz]ed|supported|valid|registered|in the list)|(origin|domain)[ _]mismatch/i.test(text)) return 'frame';
     if (W.parent !== W) return '';
     var busy = Array.prototype.some.call(D.querySelectorAll('canvas,video'), function (e) { return e.getBoundingClientRect().width > 200; });
     if (busy || text.length > 1500) return '';
     if (/^(just a moment|attention required|checking your browser|verifying|security check|ddos-guard|client challenge|vercel security checkpoint)/i.test(title) ||
-      few && /checking (your browser|if the site connection)|verif(y|ying) (that )?you are|(performing|running) (a )?security|enable javascript and cookies to continue/i.test(text)) return 'check';
+      few && /checking (your browser|if the site connection)|verif(y|ying) (that )?you(.re| are)|(performing|running) (a )?security|review the security of your connection|press (&|and) hold|(human|bot|robot) (verification|check)|enable javascript and cookies to continue/i.test(text)) return 'check';
     if (/^(please wait|one moment|redirecting|loading)[\s.\u2026!]*$/i.test(title) || text.length < 300 && /please wait|one moment|you (will be|are being) redirected|redirecting|^loading\b|\bloading[.\u2026 ]*$/i.test(text)) return 'wait';
     return '';
   }
@@ -11976,14 +12017,51 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     finally { t.switching = false; }
   }
   function normalTab(url) { return ['Open in normal tab', function () { openDirect(url); }]; }
-  function routeBtn(t) { return canSwitch(t) ? [['Switch route', function () { switchRoute(t); }]] : []; }
+  function keyHint(a) { return keysOn && keymap[a] ? ' (' + kname(a) + ')' : ''; }
+  function routeBtn(t) { return canSwitch(t) ? [['Switch route' + keyHint('route'), function () { switchRoute(t); }]] : []; }
+  // This tab's site opened with one thing different, which stays until the tab goes to another site.
+  function openWith(t, k, v) {
+    var url = t.url, a;
+    if (fixing) endFix(false);
+    autoLeave(t, url);
+    a = autoHold(t, url); a.on = false; a.run++; a.url = url; a.kind = 'route'; a.fix[k] = v; t.gaveUp = null;
+    hideTry(); autoOpen(t, url, 'curl');
+  }
+  function canEngine(t) { return !!t && wayOf(t) === 'curl' && isHttp(t.url) && !vpn.on && netWay !== 'bare' && hasEngine('epoxy') && hasEngine('openssl'); }
+  function otherEngine(t) { return (autoEngine(t.url) || engineFor(t.url, t.url)) === 'epoxy' ? 'openssl' : 'epoxy'; }
+  async function switchEngine(t) {
+    if (!t || !isHttp(t.url)) { toast('Open the site first.'); return; }
+    if (wayOf(t) !== 'curl') { toast('Switch transport works in Private mode.'); return; }
+    if (!canEngine(t)) { toast(vpn.on ? 'The VPN always uses OpenSSL.' : 'There is no other transport here.'); return; }
+    if (t.switching) return;
+    var url = t.url, to = otherEngine(t);
+    t.switching = true;
+    try { await startEngine(to); } catch (e) { toast(TRANSPORTS[to] + ' couldn\u2019t start here.'); return; } finally { t.switching = false; }
+    if (tabs.indexOf(t) < 0 || t.url !== url || wayOf(t) !== 'curl') return;
+    openWith(t, 'eng', to);
+    toast(autoName(t) + ' now uses ' + TRANSPORTS[to] + '.');
+  }
+  function engineBtn(t) { return canEngine(t) ? [['Switch to ' + TRANSPORTS[otherEngine(t)] + keyHint('engine'), function () { switchEngine(t); }]] : []; }
+  // Your page renderer, when there is one and it isn't used for this page already.
+  function renderBtn(t) {
+    if (wayOf(t) !== 'curl' || !isHttp(t.url) || !renderReady() || !renderFits() || t.box || t.byForm || renderer.all || (fixOf(t.url) || {}).render || (t.auto && t.auto.fix.render)) return [];
+    return [['Try page renderer', function () { openWith(t, 'render', 1); }]];
+  }
+  // (Not with the VPN on: they don't go through it.)
+  function engineBtns(t) {
+    if (!server || vpn.on || COI_ON || ephemeral || tempOf(t) || t.byForm || limitOff('exp') || !isHttp(t.url)) return [];
+    return ['scramjet', 'uv'].map(function (w) { return ['Try ' + EXP_NAMES[w], function () { openIn(t, t.url, w); }]; });
+  }
+  // A robot check: the real site first, since that's where they pass.
+  function checkBtns(t) { return [normalTab(t.url)].concat(routeBtn(t), renderBtn(t), engineBtns(t)); }
   function sayStalled(t, why) {
     var name = siteOf(t.url).replace(/^www\./, ''), out = 'A normal tab opens the real site, not through the proxy.', other = canSwitch(t) ? 'Another route may be quicker. ' : '';
     t.stallSaid = true;
     if (why === 'frame') showNote(t, 'Part of this page won\u2019t work here.', 'It only runs on its own site. ' + out, [normalTab(t.url)].concat(routeBtn(t)));
-    else if (why === 'check') { noted['cap:' + siteOf(t.url)] = 1; showNote(t, name + ' is checking your browser.', 'These checks usually don\u2019t pass through a proxy. ' + out, [normalTab(t.url)].concat(routeBtn(t))); }
+    else if (why === 'check') { noted['cap:' + siteOf(t.url)] = 1; showNote(t, name + ' is checking your browser.', 'These checks usually don\u2019t pass through a proxy. ' + out + ' The others open it another way here.', checkBtns(t)); }
+    else if (why === 'yt') showNote(t, 'YouTube isn\u2019t playing a video on this page.', YT_SAYS, routeBtn(t).concat([normalTab(t.url)]));
     else showNote(t, why === 'slow' ? name + ' is taking a long time.' : 'Is ' + name + ' stuck?', other + out, routeBtn(t).concat([normalTab(t.url)]));
-    tryTop(true);
+    tryTop(true); tryFor.kind = 'stall';
   }
   async function stallLook() {
     var t = active(), nav, now = Date.now(), why = '';
@@ -11992,10 +12070,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (t.stallNav !== nav) { t.stallNav = nav; t.stallAt = now; t.stallOpen = 0; t.stallSaw = 0; t.stallNext = 0; t.stallSaid = false; }
     // It went on by itself: the notice goes too.
     if (t.stallSaid) {
-      if (tryFor && tryFor.t === t && $('tryBar').classList.contains('top') && !t.loading && t.doc && t.doc.alive && !t.stallBusy) {
+      if (tryFor && tryFor.t === t && tryFor.kind === 'stall' && !t.loading && t.doc && t.doc.alive && !t.stallBusy) {
         t.stallBusy = true;
         why = await stallAsk(t).catch(function () { return '?'; }); t.stallBusy = false;
-        if (why === '' && t.navId === nav && tryFor && tryFor.t === t && $('tryBar').classList.contains('top')) hideTry();
+        if (why === '' && t.navId === nav && tryFor && tryFor.t === t && tryFor.kind === 'stall') hideTry();
       }
       return;
     }
@@ -12018,7 +12096,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (why) return why;
     (function all(d) { d.children.forEach(function (c) { if (c.alive && c.send && kids.length < 12) { kids.push(c); all(c); } }); })(top);
     var said = await Promise.all(kids.map(function (c) { return waitTool(t, 2500, function (id) { c.send({ sp: c.token, op: 'tool', tid: id, code: code, arg: null }); }, c).catch(function () { return ''; }); }));
-    return said.indexOf('frame') >= 0 ? 'frame' : '';
+    return said.indexOf('yt') >= 0 ? 'yt' : said.indexOf('frame') >= 0 ? 'frame' : '';
   }
   setInterval(function () { stallLook(); }, 2000);
   $('stallToggle').checked = stallOn;
@@ -12905,11 +12983,22 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     return esc(text).replace(/https?:\/\/[^\s<]+/g, function (u) { return '<a href="' + u + '">' + u + '</a>'; });
   }
 
+  // The video doesn't play: what else can be tried. (Not for one that's gone or private: nothing helps there.)
+  var YT_SAYS = 'YouTube often refuses an address that many people use. Another way may work.';
+  function ytHelp(t, my, why) {
+    if (!stallOn || my !== t.navId || t.id !== activeId || fixing || !$('tryBar').hidden) return;
+    if (/private video|video is private|been removed|no longer available|terminated|members|premieres?\b|live event|requires payment|rent/i.test(why || '')) return;
+    var l = routeBtn(t).concat(engineBtn(t)); if (!l.length) return;
+    showNote(t, 'YouTube isn\u2019t playing this video here.', YT_SAYS, l);
+    tryTop(true); tryFor.kind = 'yt';
+  }
+  function ytFine(t) { if (tryFor && tryFor.t === t && tryFor.kind === 'yt') hideTry(); }
+
   async function ytWatch(t, my, route, url) {
     setLoading(t, 'Loading the video…');
     var nextJob = ytApi('next', { videoId: route.id }).catch(function () { return null; });
     var data;
-    try { data = await ytPlayer(route.id, function () { if (my === t.navId) setLoading(t, 'YouTube blocked this relay. Looking for another way in…'); }); }
+    try { data = await ytPlayer(route.id, function () { if (my !== t.navId) return; setLoading(t, 'YouTube blocked this relay. Looking for another way in…'); setTimeout(function () { if (!data && t.loading) ytHelp(t, my); }, 5000); }); ytFine(t); }
     catch (err) {
       if (my !== t.navId) return;
       var nx = await nextJob;
@@ -12919,6 +13008,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       ytShowPage(t, my, ytPage('', '<div class="note"><h2>This video can\'t play here</h2><p>' + esc(err.message) + '</p>' +
         (/bot|sign in/i.test(err.message) ? '<p>YouTube is blocking the relay\'s address. Try again later, or choose another relay or the VPN in Settings (Alt+S).</p>' : '') +
         '</div>' + ytRelated(nx)));
+      ytHelp(t, my, err.message);
       return;
     }
     if (my !== t.navId) return;
@@ -13014,7 +13104,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     function say(s) { if (!stale()) state.textContent = s; }
     var pick = ytPick(data.streamingData, +maxH || 360);
     if (!pick) { ytProgressive(t, my, data, video, say, stale, start); return { stop: function () { stopped = true; } }; }
-    var ms = new MediaSource();
+    var ms = new MediaSource(), lost = 0;
     video.src = blobUrl(t, ms);
     ms.addEventListener('sourceopen', async function () {
       var all = null;
@@ -13090,7 +13180,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
               await new Promise(function (r) { tr.sb.addEventListener('updateend', r, { once: true }); tr.sb.remove(0, now - 60); });
             }
             await append(tr, buf);
-            tr.next = b + 1;
+            tr.next = b + 1; lost = 0; ytFine(t);
           }
           var loaded = Math.round(100 * Math.min.apply(null, all.map(function (x) { return x.next / x.segs.length; })));
           say(loaded >= 100 ? '' : 'Loaded ' + loaded + '%');
@@ -13099,6 +13189,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           if (DEBUG) console.log('[simple-proxy] youtube piece', err);
           if (err && err.name === 'QuotaExceededError') { tr.busy = false; return; }
           say('Couldn\'t load part of the video. Retrying…');
+          if (++lost > 1) ytHelp(t, my);
           await sleep(2000);
         } finally { tr.busy = false; }
         feed(tr);
@@ -13117,7 +13208,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var fs = (data.streamingData.formats || []).filter(function (f) { return f.url && /^video\/mp4/.test(f.mimeType); })
       .sort(function (a, b) { return (a.height || 0) - (b.height || 0); });
     var f = fs.filter(function (x) { return (x.height || 0) <= 360; }).pop() || fs[0];
-    if (!f) { say('This video can\'t be played here.'); return; }
+    if (!f) { say('This video can\'t be played here.'); ytHelp(t, my); return; }
     var len = Number(f.contentLength) || 0, ua = data.spClient.ua, parts = [], step = 1048576;
     try {
       if (!len) {
@@ -13132,14 +13223,15 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           }));
         })(s, Math.min(len, s + step) - 1, jobs.length);
         await Promise.all(jobs);
-        if (parts.some(function (p) { return !p; })) throw new Error('Part of the video didn\'t arrive.');
+        // (Counted one by one: a piece that never came is a hole in the list, which some() would skip.)
+        for (var i = 0; i < jobs.length; i++) if (!parts[i]) throw new Error('part of the video didn\'t arrive.');
       }
       if (stale()) return;
       video.src = blobUrl(t, new Blob(parts, { type: 'video/mp4' }));
       if (start) video.currentTime = start;
-      say('');
+      say(''); ytFine(t);
     } catch (err) {
-      if (!stale()) say('The video couldn\'t be downloaded: ' + (err && err.message || err));
+      if (!stale()) { say('The video couldn\'t be downloaded: ' + (err && err.message || err)); ytHelp(t, my); }
     }
   }
 
@@ -15578,6 +15670,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         var to = { url: String(d.url), method: d.method, body: d.body, headers: d.headers, referrer: doc.url, policy: cleanPolicy(d.policy) || doc.refPolicy, user: !!d.user };
         if (d.reload && isTop && t.hist[t.pos]) { t.hist[t.pos].referrer = doc.url; t.hist[t.pos].policy = doc.refPolicy; reload(t); break; }   // (a reload by the page itself comes from the page)
         to.box = t.box || 0;
+        if (d.target === '_blank' && googleHold(t, doc, to)) break;
         if (d.target === '_blank') { var bt = newTab(to, 'curl', !!d.behind); if (bt !== t) { bt.byPage = true; if (d.opener) openedFrom(bt); } break; }
         // A name: a frame of the page, a window called that, or (as in any browser) a new one.
         var called = d.target && d.target[0] !== '_' ? String(d.target) : '', aim = called && frameNamed(rootDoc(doc), called);
@@ -15585,6 +15678,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (called) {
           var wt = tabs.find(function (x) { return x.winName === called && x.mode !== 'server' && (x === t || (x.openedBy && x.openedBy.t === t) || (t.openedBy && t.openedBy.t === x)); });
           if (wt) { go(wt, to, true); if (wt !== t) switchTo(wt); break; }
+          if (googleHold(t, doc, to)) break;
           wt = newTab(to, 'curl', false);
           if (wt !== t) { wt.byPage = true; wt.winName = called; if (!d.bare) openedFrom(wt); }
           break;
@@ -15601,7 +15695,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (!doc.lone) { var its = siteName(hostOf(doc.url).split(':')[0]); cookieOk.add(its + ' ' + partOf(null, rootDoc(doc).url)); tellCookies(hostOf(doc.url).split(':')[0], doc.box); }
         break;
       case 'made': if (d.file instanceof Blob && d.file.size) openMade(t, doc, d.file, String(d.name || '')); break;
-      case 'open': openFrom(t, doc, d); break;
+      case 'open': if (!googleHold(t, doc, d)) openFrom(t, doc, d); break;
       case 'state':
         try { if (new URL(d.url).origin !== doc.origin) break; } catch (err) { break; }
         doc.url = d.url;
@@ -21918,6 +22012,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     ['settings', 's', 'Settings'],
     ['vpn', 'v', 'VPN on or off'],
     ['route', ';', 'Switch route: this site through another connection (Private mode)'],
+    ['engine', '\'', 'Switch transport: this site with Epoxy or OpenSSL (Private mode)'],
     ['full', 'f', 'Full screen'],
     ['inspect', 'i', 'Inspect the page'],
     ['find', 'k', 'Find in page (Ctrl+F works too)'],
@@ -24943,6 +25038,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 17, day: '2026-12-30', line: 'New: help when a site won\u2019t go on.', what: [
+      ['Google sign-in', 'Google doesn\u2019t allow it here, so a notice says what to do instead. Its window no longer opens for nothing.'],
+      ['Robot checks', 'The notice has more ways to open the page, each with one click.'],
+      ['YouTube', 'When a video doesn\u2019t play, a small bar has two other ways to try.'],
+      ['Switch transport', 'Opens the site with the other transport. Alt+\' does it any time, and you can change the key.']] },
     { n: 16, day: '2026-12-30', line: 'New: your real address is hidden better.', what: [
       ['Block WebRTC', 'Sites have fewer ways left to find this computer\u2019s own address. It is on already, in Settings.'],
       ['Guessing the password', 'Every wrong try counts now, wherever it is made, so guessing locks sooner.']] },
@@ -25084,6 +25184,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     settings: function () { if (settingsOpen) closeSettings(); else openSettings(); },
     vpn: function () { setVpnOn(!vpn.on); },
     route: function () { leaveOverlays(); switchRoute(active()); },
+    engine: function () { leaveOverlays(); switchEngine(active()); },
     full: function () { toggleFull(); },
     inspect: function () { inspect(); },
     find: function () { openFind(); },

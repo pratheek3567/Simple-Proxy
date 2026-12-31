@@ -84,7 +84,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Hidden parts of sites** | Empty | The list of things you hid with Tools → Hide parts. Remove one here to see it again. |
 | **Fix sites by itself** | On | When a site doesn't open, SP tries other Private mode settings (likeliest fix first) until it does. If only a part doesn't work, like a picture, a video or a chat, SP gets that part another way. Only for that site. If nothing works, a pop-up says why. |
 | **Graphics fingerprint protection** | On | Sites can recognize your computer by how it draws, its sound, graphics card, processor and memory. On: they get common answers, and drawings that differ invisibly on each site and each time you open SP. Turn it off if a game looks wrong or runs slowly, then reload the page. |
-| **Say when a page is stuck** | On | A page that keeps loading, stays on a waiting screen, or has a part that only runs on its own site gets a small notice at the top. **Switch route** opens the site through another connection. **Open in normal tab** opens the real site, without Simple Proxy. |
+| **Say when a page is stuck** | On | A page that keeps loading, stays on a robot check, or has a part that only runs on its own site gets a small notice at the top. **Open in normal tab** opens the real site, without Simple Proxy. **Switch route** opens it through another connection. On a robot check there are also **Try page renderer** (if you set one in Technical), **Try Scramjet** and **Try Ultraviolet** (not while the VPN is on). They usually don't get past a robot check, so the normal tab comes first. **Google sign-in:** Google doesn't allow it here, so its window doesn't open. The notice says to use your email and password on the site, and has a button to open the site in a normal tab if you still need to set a password. **YouTube:** when a video doesn't play, the notice has Switch route and Switch transport. |
 | **Fixed sites** | Empty | Sites where SP or Tools → Fix this site found a better way to load them. Click one to undo it. |
 | **Ad blocking paused on** | Empty | Sites where you paused ad blocking. |
 
@@ -162,7 +162,7 @@ To change a key, click it and press the new one. Reset to default puts them all 
 | **Tab 1 to 9** | Alt+1 to 9 | **Zoom out** | Alt+- | **Games** | Alt+A |
 | **Split view** | Alt+H | **Normal size** | Alt+0 | **VPN** | Alt+V |
 | **Home** | Alt+R | **Full screen** | Alt+F | **Inspect the page** | Alt+I |
-| **Switch route** | Alt+; | | | | |
+| **Switch route** | Alt+; | **Switch transport** | Alt+' | | |
 | **Back to the page** | Alt+P | **Mute the tab** | Alt+M | **Hide screen** | Alt+B |
 
 On a school Chromebook: the ones worth learning are Alt+L, Alt+T, Alt+W and Alt+E. If ChromeOS already uses a key for something else, pick a different one here.

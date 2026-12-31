@@ -92,6 +92,7 @@ These also work while a site or game has focus. Every one can be changed in Sett
 | Alt+S | Settings |
 | Alt+V | VPN on / off |
 | Alt+; | Switch route, for a page that is stuck |
+| Alt+' | Switch transport, for a page that is stuck |
 | Alt+F | Full screen on / off |
 | Alt+B | Hide screen |
 | Alt+I | Inspect tools on / off |
