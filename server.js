@@ -47,6 +47,7 @@ if (GAME_SITES.length && !GAME_SITES.includes('https://madaline-cars.netlify.app
 const GAME_FILES = !/^(0|false|no)$/i.test(process.env.GAME_ALLOW_FILES || '');
 const PREFIX = '/p/';
 const AUTH_COOKIE = '__proxy_auth';
+const BROWSER_COOKIE = '__proxy_browser'; // made when it logs in (see checkKey)
 const RTC_COOKIE = '__proxy_rtc';      // there when the app allows WebRTC (public/client.js reads it)
 const LAST_COOKIE = '__proxy_last';
 const MAX_BODY = 25 * 1024 * 1024; // 25 MB upload limit through the web proxy
@@ -129,6 +130,8 @@ function parseCookies(header) {
 const MAX_FAILS = 5;
 const FAIL_WINDOW = 15 * 60 * 1000;
 const LOCK_TIME = 5 * 60 * 1000;
+// Browsers on one network are counted apart by an id they send themselves, so a network has a limit of its own too.
+const MAX_NET_FAILS = 20;
 const failures = new Map(); // address -> { count, first, lockedUntil }
 // Behind a hosting proxy (Render sets RENDER=true) the visitor's address is the
 // last entry in X-Forwarded-For; anywhere else that header could be faked.
@@ -176,29 +179,58 @@ function rawAddress(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
+/** The network a request came from: its address, or for IPv6 the first half (one home has all of those). */
+function netKey(req) {
+  const ip = String(rawAddress(req)).replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
+  return 'network ' + (net.isIPv6(ip) ? ip6Bytes(ip).subarray(0, 8).toString('hex') : ip);
+}
 /** Minutes left on a lockout, or 0 if this address may try a password. */
 function lockedMinutes(req) {
-  const f = failures.get(clientAddress(req));
-  if (!f || !f.lockedUntil) return 0;
-  const left = f.lockedUntil - Date.now();
-  if (left <= 0) { failures.delete(clientAddress(req)); return 0; }
-  return Math.ceil(left / 60000);
+  let most = 0;
+  for (const key of [clientAddress(req), netKey(req)]) {
+    const f = failures.get(key);
+    if (!f || !f.lockedUntil) continue;
+    const left = f.lockedUntil - Date.now();
+    if (left <= 0) failures.delete(key); else most = Math.max(most, Math.ceil(left / 60000));
+  }
+  return most;
 }
 
 function recordFailure(req) {
-  const key = clientAddress(req);
   const now = Date.now();
-  let f = failures.get(key);
-  if (!f || now - f.first > FAIL_WINDOW) f = { count: 0, first: now, lockedUntil: 0 };
-  f.count++;
-  if (f.count >= MAX_FAILS) {
-    f.lockedUntil = now + LOCK_TIME;
-    console.log(`Locked out ${key} for ${LOCK_TIME / 60000} minutes after ${f.count} wrong passwords.`);
+  for (const [key, max] of [[clientAddress(req), MAX_FAILS], [netKey(req), MAX_NET_FAILS]]) {
+    let f = failures.get(key);
+    if (!f || now - f.first > FAIL_WINDOW) f = { count: 0, first: now, lockedUntil: 0 };
+    f.count++;
+    if (f.count >= max) {
+      f.lockedUntil = now + LOCK_TIME;
+      console.log(`Locked out ${key} for ${LOCK_TIME / 60000} minutes after ${f.count} wrong passwords.`);
+    }
+    failures.set(key, f);
   }
-  failures.set(key, f);
 }
 
 function recordSuccess(req) { failures.delete(clientAddress(req)); }
+
+// Keys that come with every request (the login cookie, a page's check-ins) count too, or they'd be a way to try
+// passwords without end. A browser sends the same old one again and again, so each wrong one counts once.
+// While an address is locked out, only browsers that have shown the right key before get an answer.
+const wrongKeys = new Map(), knownBrowsers = new Map(); // -> when
+const keep = (map, key) => { map.delete(key); map.set(key, Date.now()); if (map.size > 5000) map.delete(map.keys().next().value); };
+const browserMark = (browser, key) => browser ? sha(browser + ' ' + key).toString('hex') : '';
+/** 'ok', 'ended' (access that was given, and is over), 'locked', 'wrong' or 'none'. */
+function checkKey(req, key, browser) {
+  if (!PASSWORD) return 'ok';
+  if (!/^[0-9a-f]{64}$/.test(key || '')) return 'none';
+  const good = keyOk(key), mark = browserMark(browser, key);
+  if (good && mark && knownBrowsers.has(mark)) return 'ok';
+  if (!good && grantOf(key)) return 'ended';
+  if (lockedMinutes(req)) return 'locked';
+  if (good) { if (mark) keep(knownBrowsers, mark); return 'ok'; }
+  const had = netKey(req) + ' ' + sha(key).toString('hex');
+  if (!(Date.now() - wrongKeys.get(had) < FAIL_WINDOW)) { keep(wrongKeys, had); recordFailure(req); }
+  return 'wrong';
+}
 
 setInterval(() => {
   const now = Date.now();
@@ -353,9 +385,11 @@ async function egressOnce(ip, port, user) {
     return sock;
   } catch (e) { sock.destroy(); throw e; } finally { clearTimeout(limit); }
 }
+/** The address of a name. way: 'vpn' (through the exit, or it fails) or 'direct'. */
+const addressOf = (h, way) => net.isIP(h) ? h : new Promise((ok, no) => asking.run({ ...asking.getStore(), way }, () => dns.lookup(h, (e, x) => e ? no(e) : ok(x))));
 async function straightTo(host, port) {
   const h = String(host).replace(/^\[|\]$/g, '');
-  const ip = net.isIP(h) ? h : await new Promise((ok, no) => dns.lookup(h, (e, x) => e ? no(e) : ok(x)));
+  const ip = await addressOf(h, 'direct');
   if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
   const sock = net.connect({ host: ip, port: Number(port) });
   try { await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); }); } catch (e) { sock.destroy(); throw e; }
@@ -368,7 +402,7 @@ async function egressTo(host, port, exit) {
   const x = exit || exitNow();
   if (!EGRESS || x.direct) return straightTo(host, port);
   const h = String(host).replace(/^\[|\]$/g, '');
-  const ip = net.isIP(h) ? h : await new Promise((ok, no) => dns.lookup(h, (e, x) => e ? no(e) : ok(x)));
+  const ip = await addressOf(h, 'vpn');
   if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
   for (let n = 0; ; n++) {
     const id = x.id;
@@ -404,42 +438,75 @@ const agentFor = (u) => /^https:/.test(String(u)) ? egressHttps || siteHttps : e
 const liveHttp = EGRESS && handOn(http.Agent, {}, 'liveHttp'), liveHttps = EGRESS && handOn(https.Agent, {}, 'liveHttps');
 const liveAgentFor = (u) => EGRESS ? (/^wss:/.test(String(u)) ? liveHttps : liveHttp) : undefined;
 // The optional adapter (adapter/adapter.py): sites in ADAPTER_HOSTS ("api.example.com cdn.example.net", or *)
-// are asked through it. With an exit, the adapter needs the same one, or it refuses.
+// are asked through it, by Full mode and by the server way of Private mode. With an exit, the adapter needs the same
+// one, or it refuses. When it's down or not set up, those sites fail: they are never asked another way.
+// (Live connections, and Private mode's relay, never use it: there the page's own browser talks to the site.)
 const ADAPTER_URL = process.env.ADAPTER_URL || '', ADAPTER_KEY = process.env.ADAPTER_KEY || '';
 const ADAPTER_HOSTS = (process.env.ADAPTER_HOSTS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
-const adapterAgent = new http.Agent({ keepAlive: true, maxSockets: 128 });
+const adapterLib = /^https:/i.test(ADAPTER_URL) ? https : http;
+const adapterAgent = new adapterLib.Agent({ keepAlive: true, maxSockets: 128 });
+let adapterState = ADAPTER_HOSTS.length ? 'not tried yet' : 'off';
+const NO_ADAPTER = "the adapter isn't working, and nothing goes to this site without it";
+if (ADAPTER_HOSTS.length && (!/^https?:\/\/[^/]/i.test(ADAPTER_URL) || !ADAPTER_KEY)) {
+  adapterState = 'not set up';
+  console.error('ADAPTER_HOSTS needs ADAPTER_URL (http://... or https://...) and ADAPTER_KEY too. Until then its sites can\'t be opened.');
+}
+/** It didn't answer as it should: the log says why, once. */
+function adapterFailed(why) {
+  if (adapterState !== 'failing') console.log("The adapter isn't working: " + why);
+  adapterState = 'failing';
+}
+/** A request to the adapter. */
+function askAdapter(where, o, done) {
+  const req = adapterLib.request(new URL(where, ADAPTER_URL), { method: 'POST', agent: adapterAgent, ...o }, done);
+  // One that can't be reached at all: said soon.
+  req.on('socket', (sock) => {
+    if (!sock.connecting) return;
+    const late = setTimeout(() => req.destroy(new Error('too slow')), 10000);
+    for (const e of ['connect', 'close']) sock.once(e, () => clearTimeout(late));
+  });
+  return req;
+}
 function adapterTakes(url) {
-  if (!ADAPTER_URL || !ADAPTER_KEY) return false;
   const h = new URL(url).hostname.toLowerCase();
   return ADAPTER_HOSTS.some((x) => x === '*' || h === x || h.endsWith('.' + x));
 }
 /** A session is over: the adapter closes its connections. */
 function adapterForget(id) {
-  if (!ADAPTER_URL || !ADAPTER_KEY) return;
-  const req = http.request(new URL('/forget', ADAPTER_URL), { method: 'POST', agent: adapterAgent, headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-session': id, 'content-length': 0 } }, (r) => r.resume());
+  if (!ADAPTER_HOSTS.length || adapterState === 'not set up') return;
+  const req = askAdapter('/forget', { headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-session': id, 'content-length': 0 } }, (r) => r.resume());
   req.on('error', () => {}); req.end();
 }
 // (o.ordered: the headers as they are, in their own order)
 async function adapterFetch(url, o) {
-  const u = new URL(url), h = u.hostname.replace(/^\[|\]$/g, '');
-  const ip = net.isIP(h) ? h : await new Promise((ok, no) => dns.lookup(h, (e, x) => e ? no(e) : ok(x)));
+  if (adapterState === 'not set up') throw new Error(NO_ADAPTER);
+  const u = new URL(url), h = u.hostname.replace(/^\[|\]$/g, ''), exit = exitNow(), exitId = exit.id;
+  const ip = await addressOf(h, exit.direct || !EGRESS ? 'direct' : 'vpn');
   if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
   u.hash = '';
-  const exit = exitNow(), exitId = exit.id;
   const pack = (v) => Buffer.from(JSON.stringify(v)).toString('base64'), read = (v) => JSON.parse(Buffer.from(v, 'base64').toString());
   const headers = o.ordered || Object.fromEntries(new Headers(o.headers || {})), body = o.body == null ? Buffer.alloc(0) : Buffer.from(o.body);
-  const res = await new Promise((ok, no) => {
-    const req = http.request(new URL('/fetch', ADAPTER_URL), { method: 'POST', agent: adapterAgent, maxHeaderSize: 512 * 1024, signal: o.signal,
+  const ask = (again) => new Promise((ok, no) => {
+    const req = askAdapter('/fetch', { maxHeaderSize: 512 * 1024, signal: o.signal,
       headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-ask': pack({ url: u.href, method: o.method || 'GET', headers, ip, exit: EGRESS ? EGRESS.kind + ' ' + EGRESS.host + ' ' + EGRESS.port + (APPEND_ID ? ' each' : '') : '', session: exitId, use_vpn: !!EGRESS && !exit.direct }), 'content-length': body.length } }, ok);
-    req.on('error', (e) => no(Object.assign(e, { adapterDown: e.code === 'ECONNREFUSED' })));
+    req.on('error', (e) => {
+      if (o.signal && o.signal.aborted) return no(e);
+      // (a kept connection that had just been closed at the other end)
+      if (req.reusedSocket && e.code === 'ECONNRESET' && !again && /^(GET|HEAD)$/.test(o.method || 'GET')) return ask(true).then(ok, no);
+      adapterFailed(e.message); no(new Error(NO_ADAPTER));
+    });
     req.end(body);
   });
+  const res = await ask();
   if (!res.headers['x-adapter-reply']) {
     res.resume();
     const said = res.headers['x-adapter-error'];
+    // Not the adapter itself, or one with another key.
+    if (!said || res.statusCode === 403) { adapterFailed(said ? 'it has another ADAPTER_KEY' : 'something else answered (' + res.statusCode + ')'); throw new Error(NO_ADAPTER + (said ? ' (ADAPTER_KEY is not the same there)' : '')); }
     if (EGRESS && res.statusCode === 504) exitFailed(exit, exitId, h);
-    throw Object.assign(new Error(said ? read(said) : 'the adapter answered ' + res.statusCode), { gateway: !!EGRESS && !exit.direct && res.statusCode >= 503 });
+    throw Object.assign(new Error(read(said)), { gateway: !!EGRESS && !exit.direct && res.statusCode >= 503 });
   }
+  adapterState = 'ok';
   if (exit.id === exitId) { exit.fails = 0; exit.places.clear(); }
   const [status, statusText, list] = read(res.headers['x-adapter-reply']), out = new Headers();
   for (const [k, v] of list) try { out.append(k, v); } catch { /* not a valid header */ }
@@ -450,10 +517,7 @@ async function adapterFetch(url, o) {
 let plainDispatcher = null, siteDispatcher = null;
 /** fetch, through the exit if there is one. Node's fetch takes no agent, only a dispatcher of its own kind. */
 async function outFetch(url, o) {
-  if (adapterTakes(url)) {
-    try { return await adapterFetch(url, o || {}); }
-    catch (e) { if (!e.adapterDown) throw e; }        // it isn't running: the usual way
-  }
+  if (adapterTakes(url)) return adapterFetch(url, o || {});
   if (!plainDispatcher) {
     await fetch('data:,');                            // (makes Node load it)
     plainDispatcher = globalThis[Symbol.for('undici.globalDispatcher.2')] || globalThis[Symbol.for('undici.globalDispatcher.1')];
@@ -487,7 +551,8 @@ async function outFetch(url, o) {
 
 // Names are looked up over HTTPS (DoH), so the network this server is on can't read them. The
 // services are reached by number: finding them needs no lookup. When none answers, names are looked
-// up the ordinary way for a minute, so sites keep working (ENCRYPTED_DNS=only: they fail instead).
+// up the ordinary way for a minute, so sites keep working. ENCRYPTED_DNS=only: they fail instead, and so they do with
+// an exit (UPSTREAM_PROXY_URL), because this server's own network would hear which sites are opened.
 const DNS_WAY = /^(off|only)$/i.test(process.env.ENCRYPTED_DNS || '') ? process.env.ENCRYPTED_DNS.toLowerCase() : 'on';
 const DOH = [['1.1.1.1', '/dns-query'], ['1.0.0.1', '/dns-query'], ['8.8.8.8', '/resolve']];
 const dohAgent = new (EGRESS ? EgressHttps : https.Agent)({ keepAlive: true, maxSockets: 6, timeout: 60000 });
@@ -545,7 +610,8 @@ function safeLookup(hostname, options, done) {
   const h = String(hostname || '').toLowerCase().replace(/\.$/, '');
   const plain = () => { dohLast = 'plain'; return plainLookup.call(dns, hostname, options, done); };
   if (!h || net.isIP(h) || ownName(h)) return plainLookup.call(dns, hostname, options, done);
-  if (dohRest > Date.now()) return plain();
+  const only = DNS_WAY === 'only' || (EGRESS && (asking.getStore() || {}).way !== 'direct');
+  if (dohRest > Date.now() && !only) return plain();
   const family = o.family === 'IPv6' ? 6 : o.family === 'IPv4' ? 4 : Number(o.family) || 0;
   (async () => {
     let r = family === 6 ? { list: [] } : await dohFind(h, 'A');
@@ -557,7 +623,7 @@ function safeLookup(hostname, options, done) {
     if (o.all) return done(null, list.map((x) => ({ ...x })));
     done(null, list[0].address, list[0].family);
   }, () => {
-    if (DNS_WAY === 'only') return done(Object.assign(new Error('getaddrinfo EAI_AGAIN ' + hostname), { code: 'EAI_AGAIN', syscall: 'getaddrinfo', hostname }));
+    if (only) { dohLast = 'failing'; return done(Object.assign(new Error('getaddrinfo EAI_AGAIN ' + hostname), { code: 'EAI_AGAIN', syscall: 'getaddrinfo', hostname, gateway: !!EGRESS })); }
     dohRest = Date.now() + 60000;
     console.log('Encrypted DNS is not answering: ordinary lookups for a minute.');
     plain();
@@ -866,8 +932,8 @@ function isSecureRequest(req) {
 
 function isLoggedIn(req) {
   if (!PASSWORD) return true;
-  const c = parseCookies(req.headers.cookie)[AUTH_COOKIE];
-  return !!c && keyOk(c);
+  const c = parseCookies(req.headers.cookie);
+  return checkKey(req, c[AUTH_COOKIE], c[BROWSER_COOKIE] || c.spdev) === 'ok';
 }
 
 /** Only allows a same-site path like "/go?url=..." as the page to return to after logging in. */
@@ -895,10 +961,9 @@ async function handleLogin(req, res) {
   if (locked) return sendText(res, 429, loginPage(next, lockedText(locked)), 'text/html; charset=utf-8');
   if (PASSWORD && ((pw && safeEqual(pw, PASSWORD)) || keyOk(key))) {
     recordSuccess(req);
-    res.writeHead(303, {
-      location: next,
-      'set-cookie': `${AUTH_COOKIE}=${pw ? AUTH_TOKEN : key}; Path=/; HttpOnly; Max-Age=2592000${cookieAttrs(req)}`,
-    });
+    const has = pw ? AUTH_TOKEN : key, browser = crypto.randomBytes(16).toString('hex'), attrs = `; Path=/; HttpOnly; Max-Age=2592000${cookieAttrs(req)}`;
+    keep(knownBrowsers, browserMark(browser, has));
+    res.writeHead(303, { location: next, 'set-cookie': [`${AUTH_COOKIE}=${has}${attrs}`, `${BROWSER_COOKIE}=${browser}${attrs}`] });
     return res.end();
   }
   recordFailure(req);
@@ -1188,7 +1253,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/client.js') {
     return sendText(res, 200, CLIENT_JS, 'application/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
   }
-  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet', 'x-exit': egressState });
+  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet', 'x-exit': egressState, 'x-adapter': adapterState });
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
@@ -1236,7 +1301,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/logout') {
     res.writeHead(303, {
       location: '/',
-      'set-cookie': [`${AUTH_COOKIE}=; Path=/; Max-Age=0`, `${AUTH_COOKIE}=; Path=/; Max-Age=0${cookieAttrs(req)}`],
+      'set-cookie': [`${AUTH_COOKIE}=; Path=/; Max-Age=0`, `${AUTH_COOKIE}=; Path=/; Max-Age=0${cookieAttrs(req)}`, `${BROWSER_COOKIE}=; Path=/; Max-Age=0${cookieAttrs(req)}`],
       // A full reset of the app: everything Full mode's pages kept in this browser goes too.
       ...(/[?&]all=1(&|$)/.test(req.url) ? { 'clear-site-data': '"cookies", "storage"' } : {}),
     });
@@ -2043,7 +2108,9 @@ const voteTimes = new Map();
 function sitesAnswer(req, o) {
   const address = clientAddress(req);
   if (activeBlock('sp', address)) return { status: 403, text: BLOCKED_TEXT.sp };
-  if (PASSWORD && !keyOk(o.key)) return { status: 401, text: 'Log in first.' };
+  const may = checkKey(req, o.key, o.dev);
+  if (may === 'locked') return { status: 429, text: lockedText(lockedMinutes(req)) };
+  if (may !== 'ok') return { status: 401, text: 'Log in first.' };
   if (o.op === 'vote') {
     const h = cleanHost(o.host), s = String(o.state || '');
     if (!isSiteName(h) || !['y', 'p', 'n'].includes(s)) return { status: 400, text: "That isn't a site." };
@@ -2103,8 +2170,10 @@ function noteHere(req, raw) {
   noteDevice(req, o.dev || o.id, o.app);
   if (activeBlock(o.app, clientAddress(req))) return { status: 403, text: blockedWhy(o.app, clientAddress(req)), blocked: true };
   // Simple Proxy users only count once they've logged in to this server.
-  if (o.app === 'sp' && PASSWORD && !keyOk(o.key)) {
-    if (grantOf(o.key)) return { status: 401, text: 'Access ended.' };
+  const may = o.app === 'sp' ? checkKey(req, o.key, o.dev || o.id) : 'ok';
+  if (may !== 'ok') {
+    if (may === 'ended') return { status: 401, text: 'Access ended.' };
+    if (may === 'locked' && !o.waiting) return { status: 429, text: lockedText(lockedMinutes(req)) };
     // At the password screen: they can be let in from outside.
     if (!o.waiting) return { status: 401, text: 'Log in first.' };
     const w = userOf(req, map);
@@ -2745,13 +2814,16 @@ async function bareAsk(req, res) {
   try { w = bareWants(req); } catch { return bare.routeRequest(req, res); }        // it says what's wrong with it
   if (w.headers['accept-language']) req.headers['accept-language'] = w.headers['accept-language'];
   const { u, headers } = w, plain = /^(GET|HEAD)$/.test(req.method);
-  if (plain && /^https?:$/.test(u.protocol) && adapterTakes(u)) {
+  if (/^https?:$/.test(u.protocol) && adapterTakes(u)) {
     const stop = new AbortController(); res.on('close', () => stop.abort());
     try {
-      const r = await adapterFetch(u.href, { method: req.method, ordered: headers, signal: stop.signal });
+      const r = await adapterFetch(u.href, { method: req.method, ordered: headers, signal: stop.signal, body: plain ? null : await readBody(req) });
       bareAnswer(req, res, r.status, r.statusText, [...r.headers].filter(([k]) => k !== 'content-length' || !r.body));
       return r.body ? pipeline(Readable.fromWeb(r.body), res, () => {}) : res.end();
-    } catch (e) { if (res.headersSent || res.destroyed) return res.destroy(); if (!e.adapterDown) return bare.routeRequest(req, res); }
+    } catch (e) {
+      if (res.headersSent || res.destroyed) return res.destroy();
+      return sendText(res, 500, JSON.stringify({ code: 'UNKNOWN', id: 'error.' + (e.code || 'Adapter'), message: e.message }), 'application/json', { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' });
+    }
   }
   if (u.protocol !== 'https:') return bare.routeRequest(req, res);
   for (let n = 0; ; n++) {

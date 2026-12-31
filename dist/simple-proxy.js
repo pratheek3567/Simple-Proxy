@@ -17913,7 +17913,7 @@ var spReset = (function (GAME) {
       var was = frameOf.get(el), old = was && frames.get(was);
       if (old && !old.done && old.was) { var up1 = old.was; old.was = 0; endFrame(was); was = up1; old = frames.get(was); }
       if (old && old.done && !o.again) { if (lazyFrames.has(el)) { lazyFrames.delete(el); framesIO.unobserve(el); } } else { dropFrame(el, true); was = 0; }
-      asIs.delete(el);
+      asIs.delete(el); unhush(el); halted.delete(el);
       var fid = nextFid++, box = boxOf(el), name = getAttr.call(el, 'name') || '';
       frameOf.set(el, fid);
       frames.set(fid, { el: el, url: o.url || 'about:srcdoc', origin: o.url ? originOf(o.url) : cur.origin, html: o.html, token: '', port: null, near: !!CFG.boot && box.same && !o.sealed, was: was || 0, made: o.made, shown: o.shown, sealed: o.sealed, free: hold() });
@@ -17925,6 +17925,43 @@ var spReset = (function (GAME) {
       swGive(sw, o.url, 'iframe', 1).catch(function () { return null; }).then(function (d) { if (!frames.has(fid)) return; if (d) ask.given = d; post(ask); });
     }
     var asIs = new WeakSet();              // frames showing a page-made picture or text, by the browser itself
+    // Files that can have scripts of their own (SVG, XML) are shown without them: nothing here looks after those.
+    var hushed = new Map(), halted = new WeakSet();
+    function hush(el) {
+      var v = getAttr.call(el, 'sandbox');
+      if (!hushed.has(el)) hushed.set(el, v);
+      setAttr.call(el, 'sandbox', v == null ? 'allow-same-origin allow-downloads allow-popups allow-forms allow-modals' : v.replace(/(^|\s)allow-scripts(?=\s|$)/gi, '$1').trim());
+    }
+    function unhush(el) {
+      if (!hushed.has(el)) return;
+      var v = hushed.get(el); hushed.delete(el);
+      if (v == null) removeAttr.call(el, 'sandbox'); else setAttr.call(el, 'sandbox', v);
+    }
+    // Frames with a page of their own (srcdoc, or a file the page made) are built here, so the browser
+    // doesn't get to see what's in them: it would start them by itself, and they'd be made twice.
+    var FRAME_TAG = /<i?frame\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, TAG_ATTR = /([^\s"'>\/=]+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/g;
+    function held(html) {
+      if (html == null) return html;
+      var t = typeof html === 'string' ? html : String(html);
+      if (!/<i?frame\b/i.test(t) || !/srcdoc|blob:|data:/i.test(t)) return html;
+      return t.replace(FRAME_TAG, function (tag) {
+        return tag.replace(TAG_ATTR, function (all, n, eq, v) {
+          n = n.toLowerCase();
+          return n === 'srcdoc' || (n === 'src' && /^["']?\s*(blob|data):/i.test(v)) ? MIRROR[n] + eq + v : all;
+        });
+      });
+    }
+    function heldFrame(el) {
+      if (asIs.has(el)) return;
+      var d = getAttr.call(el, 'srcdoc'), u = getAttr.call(el, 'src');
+      if (d != null && !hasAttr.call(el, 'data-sp-fr')) { remember(el, 'srcdoc', d); removeAttr.call(el, 'srcdoc'); }
+      if (u && !ourFrame(u) && /^\s*(blob|data):/i.test(u)) { remember(el, 'src', u); removeAttr.call(el, 'src'); }
+    }
+    // The browser had started to load a page-made file by itself: it's built here instead.
+    function halt(el) {
+      var w = el.tagName === 'FRAME' ? el.contentWindow : realWin(el);
+      if (w) try { halted.add(el); w.location.replace(BLANK); } catch (e) {}
+    }
     // loading="lazy": once it's near the part you see.
     var lazyFrames = new Map(), framesIO = null;
     function waitForView(el, o) {
@@ -18010,10 +18047,10 @@ var spReset = (function (GAME) {
     function checkFrame(el) {
       if (asIs.has(el)) return;
       var has = frameOf.has(el), sd = getAttr.call(el, 'srcdoc'), src = getAttr.call(el, 'src');
-      if (sd != null && !(has && frames.get(frameOf.get(el)).written === sd)) { remember(el, 'srcdoc', sd); removeAttr.call(el, 'srcdoc'); has = false; }
+      if (sd != null && !(has && frames.get(frameOf.get(el)).written === sd)) { remember(el, 'srcdoc', sd); removeAttr.call(el, 'srcdoc'); halt(el); has = false; }
       if (src != null && !ourFrame(src)) {
         if (/^\s*(?:$|about:|javascript:)/i.test(src)) { if (rawOf(el, 'src') != null) { forget(el, 'src'); if (rawOf(el, 'srcdoc') == null) dropFrame(el); } }
-        else { remember(el, 'src', src); removeAttr.call(el, 'src'); if (rawOf(el, 'srcdoc') == null) has = false; }
+        else { remember(el, 'src', src); removeAttr.call(el, 'src'); if (/^\s*(blob|data):/i.test(src)) halt(el); if (rawOf(el, 'srcdoc') == null) has = false; }
       }
       if (!has && !lazyFrames.has(el)) showFrame(el);
     }
@@ -19081,12 +19118,23 @@ var spReset = (function (GAME) {
 
     // WebRTC connects straight from this computer, not through the relay, so a site could
     // learn this computer's real address from it (Settings, Privacy and data, Block WebRTC).
+    var RTC_USE = ['createOffer', 'createAnswer', 'setLocalDescription', 'setRemoteDescription', 'addIceCandidate', 'createDataChannel', 'addTransceiver', 'addTrack', 'addStream', 'setConfiguration', 'restartIce'];
     function noRtc(win) {
       if (CFG.rtc) return;
+      // One that was taken before this got here can't connect either.
+      try {
+        var RP = win.RTCPeerConnection && win.RTCPeerConnection.prototype;
+        if (RP) RTC_USE.forEach(function (k, i) {
+          if (k in RP) defProp(RP, k, { configurable: true, writable: true, value: function () {
+            var no = new DOMException('WebRTC is not available.', 'NotAllowedError');
+            if (i < 5) return Promise.reject(no);
+            throw no;
+          } });
+        });
+      } catch (e) {}
       ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate', 'WebTransport'].forEach(function (n) {
         try { if (n in win) defProp(win, n, { value: undefined, writable: true, configurable: true }); } catch (e) {}
       });
-
     }
     // Blank frames the page makes share its origin, and pages take "untouched" fetch,
     // history and the like from them: those must go through curl and the page too. Some
@@ -19157,10 +19205,16 @@ var spReset = (function (GAME) {
       } catch (e) {}
     }
     // The empty page a frame shows before it has one, or for good.
-    function tend(el) { var w = realWin(el); try { if (w && docUrl.call(w.document) === 'about:blank') patchBlank(w); } catch (e) {} }
+    function isBlank(u) { return u !== BLANK && /^about:blank(?:[?#]|$)/.test(u); }
+    function readyWin(w) {
+      if (!w || w === W || w.__sp$patched || w.__sp$kin) return;
+      if (isBlank(docUrl.call(w.document))) patchBlank(w);
+      else if (!CFG.rtc && w.RTCPeerConnection) noRtc(w);
+    }
+    function tend(el) { try { readyWin(realWin(el)); } catch (e) {} }
     // Pages also take a blank frame from window[0]: it's made ready as soon as it's there.
     function tendAll(w) {
-      for (var i = 0; i < w.length; i++) try { var x = w[i]; if (!x.__sp$patched && docUrl.call(x.document) === 'about:blank') patchBlank(x); } catch (e) {}
+      for (var i = 0; i < w.length; i++) try { readyWin(w[i]); } catch (e) {}
     }
     function frameWin(el) {
       var real = realWin(el);
@@ -19178,11 +19232,13 @@ var spReset = (function (GAME) {
     // sign-in check sends it a message port) broke when it fired twice.
     function frameLoad(e) {
       var el = e.target;
+      // (An empty frame's load event comes while it's being put in, before any of the page's code can reach it.)
+      if (el && /^(IFRAME|FRAME|OBJECT|EMBED)$/.test(el.tagName)) try { tendAll(el.ownerDocument.defaultView); } catch (x) {}
       if (!el || el.tagName !== 'IFRAME' || asIs.has(el)) return;
       if (!frameOf.has(el)) {                 // the empty page it starts with, before its own is asked for
         if (rawOf(el, 'srcdoc') == null && (rawOf(el, 'src') == null || !/^(https?|blob|data):/i.test(original(el, 'src')))) return;
         e.stopImmediatePropagation();
-        if (el.isConnected) checkFrame(el);
+        if (el.isConnected && !halted.delete(el)) checkFrame(el);
         return;
       }
       var fr = frames.get(frameOf.get(el));
@@ -19385,10 +19441,10 @@ var spReset = (function (GAME) {
           return inner.get.call(box);
         } catch (e) { return text; }
       }
-      if (inner && inner.set) defProp(EP, 'innerHTML', { configurable: true, enumerable: true, set: function (v) { inner.set.call(this, v); if (w.length) tendAll(w); }, get: function () { return own(inner.get.call(this)); } });
+      if (inner && inner.set) defProp(EP, 'innerHTML', { configurable: true, enumerable: true, set: function (v) { inner.set.call(this, held(v)); if (w.length) tendAll(w); }, get: function () { return own(inner.get.call(this)); } });
       var root = w.ShadowRoot && Object.getOwnPropertyDescriptor(w.ShadowRoot.prototype, 'innerHTML');
-      if (root && root.set) defProp(w.ShadowRoot.prototype, 'innerHTML', { configurable: true, enumerable: true, set: root.set, get: function () { return own(root.get.call(this)); } });
-      if (outer && outer.set) defProp(EP, 'outerHTML', { configurable: true, enumerable: true, set: outer.set, get: function () { return own(outer.get.call(this)); } });
+      if (root && root.set) defProp(w.ShadowRoot.prototype, 'innerHTML', { configurable: true, enumerable: true, set: function (v) { root.set.call(this, held(v)); }, get: function () { return own(root.get.call(this)); } });
+      if (outer && outer.set) defProp(EP, 'outerHTML', { configurable: true, enumerable: true, set: function (v) { outer.set.call(this, held(v)); if (w.length) tendAll(w); }, get: function () { return own(outer.get.call(this)); } });
       var style = w.HTMLStyleElement && w.HTMLStyleElement.prototype;
       if (style) defProp(style, 'innerHTML', { configurable: true, get: function () { return cssBack(inner.get.call(this)); }, set: function (v) { inner.set.call(this, v); } });
       var words = Object.getOwnPropertyDescriptor(NP, 'textContent');
@@ -19434,9 +19490,29 @@ var spReset = (function (GAME) {
       ['append', 'prepend', 'before', 'after', 'replaceWith', 'replaceChildren'].forEach(function (k) { wrapInsert(w.Element, k, 'all'); });
       wrapInsert(w.Element, 'insertAdjacentElement', 1);
       var beside = EP.insertAdjacentHTML;
-      if (beside) EP.insertAdjacentHTML = { insertAdjacentHTML: function (at, html) { beside.call(this, at, html); if (w.length) tendAll(w); } }.insertAdjacentHTML;
+      if (beside) EP.insertAdjacentHTML = { insertAdjacentHTML: function (at, html) { beside.call(this, at, held(html)); if (w.length) tendAll(w); } }.insertAdjacentHTML;
       ['append', 'prepend', 'replaceChildren'].forEach(function (k) { wrapInsert(w.DocumentFragment, k, 'all'); wrapInsert(w.Document, k, 'all'); });
+      ['before', 'after', 'replaceWith'].forEach(function (k) { wrapInsert(w.CharacterData, k, 'all'); });
       wrapInsert(w.Range, 'insertNode', 0);
+      [[w.Element, 'setHTMLUnsafe', 0], [w.Range, 'createContextualFragment', 0], [w.Document, 'execCommand', 2]].forEach(function (p) {
+        var real = p[0] && p[0].prototype[p[1]];
+        if (typeof real !== 'function') return;
+        p[0].prototype[p[1]] = function () {
+          var a = Array.prototype.slice.call(arguments);
+          if (a.length > p[2]) a[p[2]] = held(a[p[2]]);
+          var out = real.apply(this, a);
+          if (w.length) tendAll(w);
+          return out;
+        };
+      });
+      ['setAttributeNode', 'setAttributeNodeNS'].forEach(function (k) {
+        var real = EP[k];
+        EP[k] = function (a) {
+          var n = a && a.name ? a.name.toLowerCase() : '';
+          if (MIRROR[n] && isUrlAttr(this, n) && handleAttr(this, n, a.value)) return null;
+          return real.call(this, a);
+        };
+      });
       var shadow = EP.attachShadow;
       if (shadow) EP.attachShadow = function () { var root = shadow.apply(this, arguments); watchRoot(root); return root; };
       hookCss(w);
@@ -19529,8 +19605,8 @@ var spReset = (function (GAME) {
       to = r[2] && absU(r[2].trim());
       W.setTimeout(function () { nav(to || cur.href, { replace: true }); }, r[1] * 1000);
     }
-    function prep(el) { if (el.tagName === 'SCRIPT') prepScript(el); else prepMeta(el); }
-    var PREP = 'script, meta[http-equiv]';
+    function prep(el) { if (el.tagName === 'SCRIPT') prepScript(el); else if (el.tagName === 'IFRAME') heldFrame(el); else prepMeta(el); }
+    var PREP = 'script, meta[http-equiv], iframe[srcdoc], iframe[src^="blob:" i], iframe[src^="data:" i]';
     function beforeInsert(nd, parent) {
       if (!nd || typeof nd !== 'object') return;
       var kind = nd.nodeType;
@@ -19538,6 +19614,7 @@ var spReset = (function (GAME) {
         if (parent && parent.isConnected === false) return;
         if (nd.tagName === 'SCRIPT') prepScript(nd);
         else if (nd.tagName === 'META') prepMeta(nd);
+        else if (nd.tagName === 'IFRAME') heldFrame(nd);
         else if (nd.firstElementChild) seek.call(nd, PREP).forEach(prep);
       } else if (kind === 3) { if (parent && parent.tagName === 'SCRIPT' && !textHooked.has(parent)) { nd.data = rewriteFor(parent, nd.data); textHooked.add(parent); } }
       else if (kind === 11 && nd.firstElementChild && (!parent || parent.isConnected !== false)) seek.call(nd, PREP).forEach(prep);
@@ -19550,6 +19627,7 @@ var spReset = (function (GAME) {
     var WRITTEN = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi;
     function attrIn(attrs, n) { var m = new RegExp('(?:^|\\s)' + n + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i').exec(attrs); return m ? m[1] || m[2] || m[3] || '' : null; }
     function forWriting(text) {
+      text = held(text);
       if (/<meta\b/i.test(text)) text = text.replace(/(<meta\b[^>]*?\s)http-equiv(\s*=\s*["']?\s*content-security-policy)/gi, '$1data-sp-equiv$2');
       return text.replace(WRITTEN, function (all, attrs, code) {
         var type = (attrIn(attrs, 'type') || '').trim().toLowerCase(), src = attrIn(attrs, 'src');
@@ -19662,11 +19740,12 @@ var spReset = (function (GAME) {
     // A frame with a file the page made itself: a PDF goes to the app's viewer, a page is built like any other.
     function madeFrame(el, u) {
       realFetch(u).then(function (r) { return r.blob(); }).then(function (b) {
-        var pdf = /^application\/(x-)?pdf/.test(b.type), html = /^text\/html/.test(b.type);
-        return (html ? b.text() : Promise.resolve()).then(function (h) {
+        var pdf = /^application\/(x-)?pdf/.test(b.type), html = /^(text\/html|application\/xhtml\+xml)/.test(b.type);
+        return (html || !b.type ? b.text() : Promise.resolve()).then(function (h) {
+          if (!b.type && /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s+html|html|head|body|script|iframe|div|title|style|h1|p|a|b|br|table|font)\b/i.test(h)) html = true;      // (browsers look at what's in it, too)
           if ((rawOf(el, 'src') || '').trim() !== u || rawOf(el, 'srcdoc') != null) return;
           if (pdf || html) requestFrame(el, pdf ? { url: u.slice(0, 200), file: b } : { html: h, made: 1, sealed: /^data:/i.test(u), shown: u.length < 100000 ? u.replace(/^blob:null\//i, 'blob:' + cur.origin + '/') : '' });
-          else { asIs.add(el); setAttr.call(el, 'src', u); }           // a picture, plain text: the browser shows it
+          else { asIs.add(el); unhush(el); if (!CFG.rtc && !/^(image\/(?!svg)|audio\/|video\/|text\/plain|application\/(json|zip|octet-stream))/.test(b.type)) hush(el); setAttr.call(el, 'src', u); }           // a picture, plain text: the browser shows it
         });
       }).catch(function () {});
     }
@@ -19677,7 +19756,7 @@ var spReset = (function (GAME) {
 
     // Elements written into the page's HTML (by the parser or innerHTML).
     var HANDLERS = 'onclick,onload,onerror,onchange,onsubmit,oninput,onkeydown,onkeyup,onkeypress,onmousedown,onmouseup,onmouseover,onmouseout,ontouchstart,ontouchend,ondblclick,onfocus,onblur'.split(',');
-    var LOOK_FOR = 'img,source,video,audio,link,input,track,iframe,object,embed,style,[style],use,image,base,' + HANDLERS.map(function (h) { return '[' + h + ']'; }).join(',');
+    var LOOK_FOR = 'img,source,video,audio,link,input,track,iframe,frame,object,embed,style,[style],use,image,base,' + HANDLERS.map(function (h) { return '[' + h + ']'; }).join(',');
     var HANDLER_NEEDS = /\b(?:location|top|eval|setTimeout|setInterval|window|self|document)\b/;
     function check(el) {
       var tag = el.tagName, attrs = URL_ATTRS[tag], i, an, v, names;
@@ -19694,6 +19773,7 @@ var spReset = (function (GAME) {
         }
       }
       if (tag === 'IFRAME') { checkFrame(el); return; }
+      if (tag === 'FRAME') { if (!CFG.rtc && /^\s*(blob|data):/i.test(getAttr.call(el, 'src') || '')) { removeAttr.call(el, 'src'); halt(el); } return; }
       if (tag === 'BASE') { fixBase(el); return; }
       if (!attrs) return;
       attrs.forEach(function (a) {
@@ -23512,6 +23592,9 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 16, day: '2026-12-30', line: 'New: your real address is hidden better.', what: [
+      ['Block WebRTC', 'Sites have fewer ways left to find this computer\u2019s own address. It is on already, in Settings.'],
+      ['Guessing the password', 'Every wrong try counts now, wherever it is made, so guessing locks sooner.']] },
     { n: 15, day: '2026-12-30', line: 'New: pages that get stuck say so.', what: [
       ['Stuck pages', 'A page that keeps loading or stays on a waiting screen shows a small notice at the top, with two buttons.'],
       ['Switch route', 'Opens the site through another connection. Alt+; does it any time, and you can change the key.'],

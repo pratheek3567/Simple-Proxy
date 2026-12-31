@@ -2,3 +2,5 @@ node_modules/
 *.log
 .env
 .DS_Store
+build/
+__pycache__/
