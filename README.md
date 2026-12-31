@@ -77,6 +77,7 @@ These also work while a site or game has focus. Every one can be changed in Sett
 | Alt+C | Apple Catcher (while a page loads) |
 | Alt+← / Alt+→ | Back / forward |
 | Alt+T / Alt+W | New tab / close tab |
+| Alt+Q | New temporary tab |
 | Alt+H | Split view |
 | Alt+E / Alt+O | Reader / read aloud |
 | Alt+D | Dark websites on / off |
@@ -90,6 +91,7 @@ These also work while a site or game has focus. Every one can be changed in Sett
 | Alt+1 … Alt+9 | Switch to tab 1 … 8, or the last tab |
 | Alt+S | Settings |
 | Alt+V | VPN on / off |
+| Alt+; | Switch route, for a page that is stuck |
 | Alt+F | Full screen on / off |
 | Alt+B | Hide screen |
 | Alt+I | Inspect tools on / off |
