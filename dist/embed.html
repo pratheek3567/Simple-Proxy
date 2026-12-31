@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;5e8455cd1ac2&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T18:30Z&quot;});
+})('', {&quot;id&quot;:&quot;3502e1758628&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T18:47Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -642,7 +642,7 @@ var spNewer = (function (APP, MINE) {
   .vpnpanel .vrow button { padding:7px 12px; font-size:13px; }
   #trBox .vrow select { flex:1; width:auto; min-width:0; margin:0; }
   /* about this site */
-  #sitePanel { width:372px; }
+  #sitePanel { width:372px; overflow-y:auto; }
   #siteTitle { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .frow { display:grid; grid-template-columns:84px 1fr auto; gap:10px; align-items:start; padding:9px 0; border-top:1px solid var(--line); font-size:13px; }
   .frow &gt; b { font-weight:500; color:var(--muted); }
@@ -829,8 +829,10 @@ var spNewer = (function (APP, MINE) {
   &lt;div id=&quot;siteKeeps&quot;&gt;
     &lt;div class=&quot;frow&quot;&gt;&lt;b&gt;Cookies&lt;/b&gt;&lt;p id=&quot;siteCk&quot;&gt;&lt;/p&gt;&lt;span&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;siteCkShow&quot;&gt;Show&lt;/button&gt; &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;siteCkClear&quot;&gt;Clear&lt;/button&gt;&lt;/span&gt;&lt;/div&gt;
     &lt;ul id=&quot;siteCkList&quot; hidden&gt;&lt;/ul&gt;
-    &lt;div class=&quot;vrow&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;siteCkPaste&quot; aria-expanded=&quot;false&quot; aria-controls=&quot;siteCkForm&quot;&gt;Paste cookies for this site&lt;/button&gt;&lt;/div&gt;
+    &lt;div class=&quot;vrow&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;siteCkPaste&quot; aria-expanded=&quot;false&quot; aria-controls=&quot;siteCkForm&quot;&gt;Import session (cookies or localStorage)&lt;/button&gt;&lt;/div&gt;
     &lt;form id=&quot;siteCkForm&quot; hidden&gt;
+      &lt;label for=&quot;siteCkKind&quot;&gt;What to paste&lt;/label&gt;
+      &lt;select id=&quot;siteCkKind&quot;&gt;&lt;option value=&quot;ck&quot;&gt;Cookies&lt;/option&gt;&lt;option value=&quot;ls&quot;&gt;localStorage, as JSON&lt;/option&gt;&lt;/select&gt;
       &lt;label for=&quot;siteCkText&quot; id=&quot;siteCkLabel&quot;&gt;&lt;/label&gt;
       &lt;textarea id=&quot;siteCkText&quot; rows=&quot;4&quot; autocomplete=&quot;off&quot; autocapitalize=&quot;off&quot; spellcheck=&quot;false&quot; placeholder=&quot;name=value; name2=value2&quot;&gt;&lt;/textarea&gt;
       &lt;p class=&quot;note&quot; id=&quot;siteCkNote&quot; role=&quot;status&quot;&gt;&lt;/p&gt;
@@ -5110,7 +5112,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;5e8455cd1ac2&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T18:30Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;3502e1758628&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T18:47Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -12476,14 +12478,43 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     siteFor = t.id + ' ' + t.url; siteSure = 0; $('siteForget').textContent = 'Forget this site'; $('siteCkList').hidden = true;
     hideTabMenu(); p.hidden = false; drawSite();
     p.style.left = Math.max(8, Math.min(r.left, innerWidth - p.offsetWidth - 8)) + 'px'; p.style.top = r.bottom + 7 + 'px';
+    p.style.maxHeight = Math.max(160, innerHeight - r.bottom - 15) + 'px';
   }
   function closeSite() { $('sitePanel').hidden = true; pasteForm(false); }
-  /* Cookies pasted by hand (&quot;name=value; name2=value2&quot;, as in a Cookie header): only for the site that's open, in this tab's own set. */
-  var CK_SAYS = 'Cookies sign you in without a password. Only paste your own, and never give yours to anyone.';
+  /* A session pasted by hand: cookies (&quot;name=value; name2=value2&quot;, as in a Cookie header) or what JSON.stringify(localStorage)
+     gives. Only for the site that's open, in this tab's own set. */
+  var CK_SAYS = 'This signs you in without a password. Only paste your own, and never give yours to anyone.';
   function pasteForm(on) {
     $('siteCkForm').hidden = !on; $('siteCkPaste').parentNode.hidden = on; $('siteCkPaste').setAttribute('aria-expanded', on ? 'true' : 'false');
-    $('siteCkText').value = ''; $('siteCkNote').textContent = CK_SAYS;
-    if (on) { $('siteCkLabel').textContent = 'Cookies for ' + hostOf(active().url).split(':')[0]; $('siteCkText').focus(); }
+    $('siteCkText').value = ''; $('siteCkKind').value = 'ck';
+    if (on) { pasteKind(); $('siteCkText').focus(); }
+  }
+  function pasteKind() {
+    var ls = $('siteCkKind').value === 'ls';
+    $('siteCkLabel').textContent = (ls ? 'localStorage for ' : 'Cookies for ') + hostOf(active().url).split(':')[0];
+    $('siteCkText').placeholder = ls ? '{&quot;name&quot;:&quot;value&quot;,&quot;name2&quot;:&quot;value2&quot;}' : 'name=value; name2=value2';
+    $('siteCkNote').textContent = CK_SAYS;
+  }
+  // The text as the browser's console shows it (in quotes) is fine too.
+  function readStored(text) {
+    var o = null; text = String(text).trim();
+    for (var i = 0; i &lt; 3 &amp;&amp; typeof text === 'string'; i++) {
+      try { o = text = JSON.parse(text); } catch (e) { var m = /^(['`&quot;])([\s\S]*)\1$/.exec(text); if (!m) return null; text = m[2]; }
+    }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    var out = {}, size = 0;
+    Object.keys(o).forEach(function (k) {
+      if (o[k] === null || k === '__proto__') return;
+      out[k] = typeof o[k] === 'string' ? o[k] : JSON.stringify(o[k]); size += k.length + out[k].length;
+    });
+    return size &gt; 5242880 ? null : out;             // (as much as a browser gives one site)
+  }
+  // The open page stops first, so it can't write its old values over the new ones. The site's other tabs hear of it as usual.
+  function pasteStored(t, set) {
+    var at = { origin: new URL(t.url).origin, box: t.doc ? t.doc.box : t.box || 0, url: t.url };
+    if (t.doc) closeDoc(t);
+    storeFrom(t, at, { kind: 'local', set: set, was: {}, url: t.url });
+    saveLocalNow();
   }
   function readCookies(text) {
     var out = new Map();
@@ -12543,12 +12574,22 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   $('siteCkShow').addEventListener('click', function () { $('siteCkList').hidden = !$('siteCkList').hidden; drawSite(); });
   $('siteCkClear').addEventListener('click', function () { dropCookies(siteCookies(active()), active().box); drawSite(); });
   $('siteCkPaste').addEventListener('click', function () { pasteForm(true); });
+  $('siteCkKind').addEventListener('change', pasteKind);
   $('siteCkCancel').addEventListener('click', function () { pasteForm(false); $('siteCkPaste').focus(); });
   $('siteCkForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var t = active(), list = readCookies($('siteCkText').value), n, host;
     if (!t || siteFor !== t.id + ' ' + t.url || wayOf(t) !== 'curl' || !isHttp(t.url)) { closeSite(); toast('The page changed, so nothing was saved. Open it again and paste once more.', true); return; }
-    n = list.length ? pasteCookies(t, list) : 0; host = hostOf(t.url).split(':')[0];
+    host = hostOf(t.url).split(':')[0];
+    if ($('siteCkKind').value === 'ls') {
+      var set = readStored($('siteCkText').value); n = set ? Object.keys(set).length : 0;
+      if (!n) { $('siteCkNote').textContent = 'That isn\u2019t it. It looks like this: {&quot;name&quot;:&quot;value&quot;}. On the site in a normal tab, the console gives it with JSON.stringify(localStorage).'; return; }
+      if (t.doc &amp;&amp; t.doc.lone) { $('siteCkNote').textContent = 'This page can\u2019t keep anything, so there\u2019s nowhere to put it.'; return; }
+      closeSite(); pasteStored(t, set); goTo(t, t.pos, true);
+      toast(n + (n === 1 ? ' item' : ' items') + ' saved for ' + host + '.', true);
+      return;
+    }
+    n = list.length ? pasteCookies(t, list) : 0;
     if (!n) { $('siteCkNote').textContent = 'No cookies found. They look like this: name=value; name2=value2'; return; }
     closeSite(); reload(t, true);
     toast(n + (n === 1 ? ' cookie' : ' cookies') + ' saved for ' + host + (n &lt; list.length ? ', ' + (list.length - n) + ' refused' : '') + '.', true);
@@ -25494,8 +25535,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 20, day: '2026-12-31', line: 'New: bring a sign-in over from another browser.', what: [
+      ['Import session', 'Click the lock in the address bar, then \u201cImport session\u201d. Besides cookies, it now takes localStorage, where many newer sites keep their sign-in. It goes to that one address only. It works like a password: only use your own.']] },
     { n: 19, day: '2026-12-31', line: 'New: paste cookies for one site, and no more passkey boxes.', what: [
-      ['Paste cookies', 'Click the lock in the address bar, then \u201cPaste cookies for this site\u201d. They go to that site only. Cookies are like a password: only use your own.'],
+      ['Paste cookies', 'Click the lock in the address bar, then \u201cImport session\u201d. They go to that site only. Cookies are like a password: only use your own.'],
       ['Passkeys', 'They can\u2019t work here, so sign-in pages now hear that right away and can show the password box.'],
       ['Reddit', 'When Reddit blocks the connection, a notice says so and what can help.']] },
     { n: 18, day: '2026-12-30', line: 'New: Spotify songs, and a browser for pages that refuse to open here.', what: [

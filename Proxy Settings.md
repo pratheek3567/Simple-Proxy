@@ -99,7 +99,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | Setting | At first | What it does |
 | --- | --- | --- |
 | **Block WebRTC** | On | WebRTC is for video calls and some multiplayer games. It connects straight from your computer, so a site could see your real internet address. If you need it, a TURN server of your own keeps your address out of it in Private mode: see [Calls through a TURN server](#calls-through-a-turn-server). |
-| **Separate cookies for each site** | On | A company with a piece on many sites gets different cookies on each one, so it can't connect them. If a sign-in box or comments inside a site stop working: right-click the tab and pause ad blocking there. To add cookies of your own to one site, click the lock in the address bar, then **Paste cookies for this site** (`name=value; name2=value2`). They go to that site only and last 30 days, or until you close the tab if it's a temporary one. Cookies are like a password: only paste your own, and never give yours to anyone. Private mode only. |
+| **Separate cookies for each site** | On | A company with a piece on many sites gets different cookies on each one, so it can't connect them. If a sign-in box or comments inside a site stop working: right-click the tab and pause ad blocking there. To add cookies of your own to one site, click the lock in the address bar, then **Import session** (see [Bring a sign-in over](#bring-a-sign-in-over)). |
 | **Isolate tab storage** | Off | On: each new tab starts signed out, with its own cookies and site data, so sites can't connect your tabs. A tab that a page opens shares with that page, so sign-in windows work. Its logins are gone when you close it or SP, and those tabs don't use saved files or work without internet. Off: your tabs share logins. Private mode only. |
 | **Clean links** | On | Takes out the codes in links that tell a site where you came from, like fbclid and utm_source. |
 | **Ask sites not to sell your data** | On | Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. |
@@ -214,6 +214,17 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 - **Google sign-in:** Google often refuses the addresses of hosts. Set `UPSTREAM_PROXY_URL` on your SP server (not on the renderer) to an address Google accepts, and all of the renderer's traffic goes through it. A renderer on your own computer uses your own address and doesn't need it. Google can still refuse, because it can tell that a program runs the browser.
 - **Your passwords:** what you type in it passes through the computer it runs on. Only sign in with a renderer of your own.
 
+### Bring a sign-in over
+
+If you're signed in to a site in a normal tab, you can use that sign-in in Private mode too. Open the site, click the lock in the address bar, then **Import session (cookies or localStorage)**, and pick what you paste:
+
+- **Cookies:** `name=value; name2=value2`. They last 30 days.
+- **localStorage, as JSON:** many newer sites keep their sign-in there. In the normal tab, open the browser's console (F12) and run `JSON.stringify(localStorage)`, then paste what it shows. What the site had stored here already stays, unless it has the same name.
+
+- It goes to that one address only, not to other sites. In a temporary tab it's gone when you close the tab.
+- It works like a password: only paste your own, and never give yours to anyone. If someone tells you to copy it for them, they want your account.
+- Some sites tie a sign-in to one browser or internet address. Those ask you to sign in again.
+
 ### Only some sites through your server's gateway
 
 `UPSTREAM_PROXY_URL` on your server sends everything through your gateway. To send only some sites, set `UPSTREAM_PROXY_HOSTS` too, with commas between them: `youtube.com, google.com`. Each one includes its subdomains, and `youtube.com` includes the addresses its videos come from. The list counts while the VPN is off. With the VPN on and set to **My server's gateway**, every site goes through it. Video uses up a gateway with a monthly limit quickly.
@@ -232,6 +243,7 @@ Many gateways give out a new address for every connection, unless the username h
 | The renderer | `RENDER_PROXY`, `RENDER_PROXY_PASSWORD` | Your SP server's address and password. The renderer has no gateway setting of its own: pages and interactive tabs go through your SP server, which sends them on through the gateway. |
 
 - Turn the VPN on and set it to **My server's gateway**: then every site goes through it. With the VPN off, only the sites in `UPSTREAM_PROXY_HOSTS` do.
+- **On Railway,** put the adapter in the same project as your SP server and set `ADAPTER_URL` to its private address: `http://<service>.railway.internal:<PORT>`, for example `http://adapter.railway.internal:8765`. Write `http`, not `https`, and always the port (the adapter's `PORT`). What the two send each other then stays inside Railway and doesn't count as [network egress](https://docs.railway.com/pricing/cost-control#use-private-networking). What the adapter gets from websites still counts as usual.
 - The adapter speaks HTTP/2 and today's TLS as itself. It doesn't pose as Chrome, so a site that only lets real browsers in can still refuse it.
 
 ### Calls through a TURN server
