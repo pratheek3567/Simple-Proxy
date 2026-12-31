@@ -23,7 +23,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const zlib = require('zlib');
-const { Readable, pipeline } = require('stream');
+const { Readable, Transform, pipeline } = require('stream');
 
 // Hosts that can't set environment variables (game-server panels): a .env file next to this
 // one, with lines like PROXY_PASSWORD=..., fills in whatever isn't already set.
@@ -556,8 +556,10 @@ async function adapterFetch(url, o) {
   return new Response(none ? null : Readable.toWeb(res), { status, statusText: statusText.replace(/[^\x20-\x7e]/g, ''), headers: out });
 }
 // How long a connection waits for its next request (a site that says less is believed). No allowH2: in the undici of
-// Node 22 it opens as many connections as without, and requests hang after one was lost.
+// Node 22 it opens as many connections as without, and requests hang after one was lost. HTTP/2 of our own (as h2For
+// below) was measured too: one connection instead of 32, but pages were no faster and big files slower.
 const KEEP_OPEN = 30000;
+const LOST = /^(UND_ERR_SOCKET|ECONNRESET|EPIPE)$/;
 let plainDispatcher = null, siteDispatcher = null;
 /** fetch, through the exit if there is one. Node's fetch takes no agent, only a dispatcher of its own kind. */
 async function outFetch(url, o) {
@@ -1203,10 +1205,15 @@ async function handleWebProxy(req, res, target) {
   const method = req.method.toUpperCase();
   const body = method === 'GET' || method === 'HEAD' ? undefined : await readBody(req);
 
+  // Whoever asked has gone (left the page, closed the video): the site needn't send the rest.
+  const gone = new AbortController();
+  res.on('close', () => gone.abort());
+  const ask = () => outFetch(target, { method, headers, body, redirect: 'manual', signal: gone.signal });
   let upstream;
   try {
     for (let n = 0; ; n++) {
-      upstream = await outFetch(target, { method, headers, body, redirect: 'manual' });
+      // A connection that was lost before the answer: once more, as browsers do, but never something that may have been done already.
+      upstream = await ask().catch((e) => { if (body !== undefined || !/^(GET|HEAD)$/.test(method) || !LOST.test(e.cause?.code) || gone.signal.aborted) throw e; return ask(); });
       // "Too busy, come back in a moment" (502-504): a page is asked for again before that's shown.
       const h = upstream.headers, after = h.get('retry-after');
       if (method !== 'GET' || !/^(document|iframe|script|style)$/.test(dest || '') || n > 0 || upstream.status < 502 || upstream.status > 504 ||
@@ -2861,7 +2868,8 @@ function h2For(u) {
     const x = http2.connect(u.origin, { createConnection: () => safe, settings: { enablePush: false, initialWindowSize: 1 << 20 } });
     x.on('error', drop); x.on('goaway', drop); x.on('close', drop);
     x.setTimeout(H2_REST, () => { drop(); x.close(); });
-    await new Promise((ok, no) => { x.once('remoteSettings', ok); x.once('error', no); x.once('close', () => no(new Error('closed'))); });
+    // (Not waiting for the site's own settings: that takes as long as a whole request, and browsers don't either.)
+    if (x.connecting) await new Promise((ok, no) => { x.once('connect', ok); x.once('error', no); x.once('close', () => no(new Error('closed'))); });
     x.setLocalWindowSize(4 << 20);
     return x;
   })();
@@ -2870,6 +2878,8 @@ function h2For(u) {
   if (h2Open.size > H2_MOST) { const old = h2Open.keys().next().value, x = h2Open.get(old); h2Open.delete(old); x.then((y) => y && y.close(), () => {}); }
   return work;
 }
+/** Goes behind an answer: when its connection is lost in the middle, Node can end it as if that was all. This says it wasn't. */
+const wholeOf = (st) => new Transform({ transform(d, _, done) { done(null, d); }, flush(done) { done(st.rstCode ? new Error('cut off') : null); } });
 /** What the page asked for: its address and its headers, in the order it gave them. */
 function bareWants(req) {
   let all = req.headers['x-bare-headers'];
@@ -2923,7 +2933,7 @@ async function bareAsk(req, res) {
         const list = [];
         for (let i = 0; i < raw.length; i += 2) if (raw[i][0] !== ':') list.push([raw[i], raw[i + 1]]);
         bareAnswer(req, res, h[':status'], '', list);
-        pipeline(st, res, () => {});
+        pipeline(st, wholeOf(st), res, () => {});
         ok('');
       });
       st.once('error', () => { res.off('close', gone); ok(res.headersSent ? '' : 'gone'); });
@@ -3076,6 +3086,7 @@ function handleUpgrade(req, socket, head) {
 // Requests to Bare carry the site's cookies in a header, which can be long.
 const server = http.createServer({ maxHeaderSize: 65536 }, (req, res) => {
   asking.run(sessionOf(req), handleRequest, req, res).catch((err) => {
+    if (err.name === 'AbortError' && res.destroyed) return;                 // (whoever asked has gone)
     console.error(err);
     if (!res.headersSent) errorPage(res, 500, err.message);
     else res.destroy();

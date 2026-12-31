@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"ac389a7f125f","date":"2026-12-31","time":"2026-12-31T19:59Z"});
+})('', {"id":"f1aa0769a3a0","date":"2026-12-31","time":"2026-12-31T23:22Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -5112,7 +5112,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"ac389a7f125f","date":"2026-12-31","time":"2026-12-31T19:59Z"};
+  var BUILD = {"id":"f1aa0769a3a0","date":"2026-12-31","time":"2026-12-31T23:22Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -25539,6 +25539,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 22, day: '2026-12-31', line: 'Sites start a little sooner.', what: [
+      ['Sooner', 'The first time you open a site through the server, it starts a little sooner.'],
+      ['Downloads', 'In Full mode, a video or download stops as soon as you leave the page. In Private mode, a file that was cut off halfway no longer counts as finished.']] },
     { n: 21, day: '2026-12-31', line: 'Faster pages on many older sites.', what: [
       ['Older sites', 'Many sites use a part called jQuery. It now finds things on a page about ten times faster here, and pages that showed an error because of it work.'],
       ['Hide browser fingerprint', 'With this on, sites also no longer get the exact version of your browser and system. It\u2019s in Settings, Privacy and data, and starts off.']] },

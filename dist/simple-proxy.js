@@ -24151,6 +24151,9 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 22, day: '2026-12-31', line: 'Sites start a little sooner.', what: [
+      ['Sooner', 'The first time you open a site through the server, it starts a little sooner.'],
+      ['Downloads', 'In Full mode, a video or download stops as soon as you leave the page. In Private mode, a file that was cut off halfway no longer counts as finished.']] },
     { n: 21, day: '2026-12-31', line: 'Faster pages on many older sites.', what: [
       ['Older sites', 'Many sites use a part called jQuery. It now finds things on a page about ten times faster here, and pages that showed an error because of it work.'],
       ['Hide browser fingerprint', 'With this on, sites also no longer get the exact version of your browser and system. It\u2019s in Settings, Privacy and data, and starts off.']] },
