@@ -4,13 +4,27 @@
     RENDER_KEY=<a long random text> RENDER_PROXY_PASSWORD=<Simple Proxy's password> python renderer.py
 
 Then in Simple Proxy: Settings, Technical, Page renderer: http://localhost:8770/sp-render and the key.
+(On your own computer, start-renderer.bat or start-renderer.sh does all of this.)
 It is only asked for the sites chosen in Fix this site; everything else goes the usual, much faster way.
+
+Made for small servers: one browser, one page at a time (the others wait in line), and each page in a new private
+context that is closed as soon as the page is given back.
+
+/stream (WebSocket) is the interactive browser: a page here, shown as pictures in a Simple Proxy tab, that takes that
+tab's mouse and keyboard. Each connection has a private context of its own, closed with it, so nothing stays signed in.
+What is typed there passes through this program: only use a renderer you run yourself. The first message has to be
+{"type": "auth", "key": RENDER_KEY} (it isn't in the address, where it would end up in logs); otherwise it is closed with 4001.
+Then {"type": ...}: goto (url), click / down / up / move (x, y, button), wheel (dx, dy), type (text), key (key), back,
+forward, reload. It gives back: ready, frame (data: a JPEG in base64), url (url, title, back, forward), loading (on),
+copied (text), say (text). Give it 1 GB of memory or more.
 
 All its traffic goes through server.js (RENDER_PROXY), so it leaves by the same UPSTREAM_PROXY_URL as everything
 else and private addresses stay blocked. If that isn't running, pages fail: they never go out another way.
-Settings: RENDER_KEY (required), RENDER_HOST, RENDER_PORT, RENDER_PROXY, RENDER_PROXY_PASSWORD, MAX_BROWSER_CONTEXTS (2),
-CONTEXT_TTL (60 seconds), RENDER_CHANNEL (chrome: use the Chrome that is installed already), RENDER_NO_SANDBOX=1
-(for containers that don't allow the browser's own sandbox), RENDER_WAIT_FOR (JSON: what has to be on a site's page
+Settings: RENDER_KEY (required), RENDER_HOST, RENDER_PORT, RENDER_PROXY, RENDER_PROXY_PASSWORD, MAX_BROWSER_CONTEXTS
+(1: pages at the same time; each one more takes about 200 to 400 MB), CONTEXT_TTL (60: seconds until a browser nobody
+needs is closed), MAX_STREAMS (2: interactive browsers at the same time, 0 for none), STREAM_IDLE (1200: seconds without a
+click or a key until one is closed), RENDER_JS_MB (192: the most memory for one page's scripts), RENDER_CHANNEL (chrome: use the Chrome that is installed already), RENDER_NO_SANDBOX=1 (only for
+containers, which don't allow the browser's own sandbox: it keeps pages away from the computer), RENDER_WAIT_FOR (JSON: what has to be on a site's page
 before it counts as finished, as a CSS selector: {"example.com": "#results li"}; a request can also say it: "waitFor").
 """
 import asyncio
@@ -19,24 +33,29 @@ import json
 import os
 import re
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from email.utils import formatdate
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
-from aiohttp import web
+from aiohttp import WSMsgType, web
 from playwright.async_api import Error as BrowserError, async_playwright
 
 ENV = os.environ.get
 KEY = ENV("RENDER_KEY", "")
 HOST, PORT = ENV("RENDER_HOST", "127.0.0.1"), int(ENV("RENDER_PORT", "8770"))
 PROXY, PROXY_PASSWORD = ENV("RENDER_PROXY", "http://127.0.0.1:3000"), ENV("RENDER_PROXY_PASSWORD", "")
-MAX_CONTEXTS = max(1, int(ENV("MAX_BROWSER_CONTEXTS", "2")))
+MAX_CONTEXTS = max(1, int(ENV("MAX_BROWSER_CONTEXTS", "1")))
 TTL = float(ENV("CONTEXT_TTL", "60"))
-MAX_WAITING = 8
+MAX_WAITING, LONGEST_WAIT = 4, 20      # in line, and for how many seconds
+# To need less memory. (Not --single-process: with it a page that fails takes the whole browser along.)
+SMALL = ["--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", f"--js-flags=--max-old-space-size={int(ENV('RENDER_JS_MB', '192'))}"]
+MAX_STREAMS, STREAM_IDLE = int(ENV("MAX_STREAMS", "2")), float(ENV("STREAM_IDLE", "1200"))
+SCREEN = {"width": 1280, "height": 720}
 DESKTOP = {"width": 1440, "height": 900}
 WAIT_FOR = json.loads(ENV("RENDER_WAIT_FOR") or "{}")
 FINISH_LIMIT = 15               # seconds, after up to 25 for the page itself; Simple Proxy waits 45
+LONGEST = 42
 # The person's own browser gets these. (Pictures are loaded: pages change when one fails.)
 SKIP = {"media", "font"}
 # What a robot check gives to the browser that passed it. That was this one, so these stay here.
@@ -59,77 +78,65 @@ def way_through(name):
     return {"server": PROXY, "bypass": "<-loopback>", "username": name, "password": PROXY_PASSWORD or "none"}
 
 
+def session_of(ask):
+    """The browsing session it's for, so the renderer leaves by the same address as that person's other pages."""
+    session = str(ask.get("session") or "")
+    return f"-{session}" if re.fullmatch(r"[a-z0-9]{8,40}", session) else ""
+
+
 class Busy(Exception):
     pass
 
 
 class Browser:
-    """One browser with a few contexts. A context belongs to one browsing session and is never handed to another."""
+    """One browser for everyone. Each page gets a context of its own, which nobody else ever sees."""
 
     def __init__(self):
         self.driver = self.browser = None
         self.starting = asyncio.Lock()
-        self.kept = {}                          # who -> [context, last used]; not in use now
-        self.open = self.waiting = 0
-        self.change = asyncio.Condition()
+        self.turn = asyncio.Semaphore(MAX_CONTEXTS)
+        self.open = self.waiting = self.streams = 0
         self.used = time.monotonic()
 
     async def ready(self):
         async with self.starting:
             if self.browser and self.browser.is_connected():
                 return self.browser
-            self.kept.clear()
             self.driver = self.driver or await async_playwright().start()
             self.browser = await self.driver.chromium.launch(
                 channel=ENV("RENDER_CHANNEL") or None, chromium_sandbox=ENV("RENDER_NO_SANDBOX") != "1",
-                proxy=way_through("render"),
-                args=["--disable-dev-shm-usage", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
+                proxy=way_through("render"), args=[*SMALL, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
             return self.browser
 
     @asynccontextmanager
-    async def context(self, who, options, wait=True):
-        if not wait and who not in self.kept and self.open >= MAX_CONTEXTS and not self.kept:
-            raise Busy                          # whoever asks has somewhere else to go
-        if self.waiting >= MAX_WAITING:
+    async def context(self, options, wait=True, gone=lambda: False):
+        """In turn. wait=False: whoever asks has somewhere else to go, so not in line. gone: has whoever asked left?"""
+        if self.turn.locked() and (not wait or self.waiting >= MAX_WAITING):
             raise Busy
         self.waiting += 1
         try:
-            async with self.change:
-                while who not in self.kept and self.open >= MAX_CONTEXTS and not self.kept:
-                    await self.change.wait()
-                old = None
-                if who in self.kept:
-                    context = self.kept.pop(who)[0]
-                else:
-                    context = None
-                    if self.open >= MAX_CONTEXTS:
-                        old = self.kept.pop(min(self.kept, key=lambda k: self.kept[k][1]))[0]
-                    else:
-                        self.open += 1
+            await asyncio.wait_for(self.turn.acquire(), LONGEST_WAIT)
+        except asyncio.TimeoutError:
+            raise Busy from None
         finally:
             self.waiting -= 1
-        keep = False
+        self.open += 1
+        context = None
         try:
-            if old:
-                await self.shut(old)
-            browser = await self.ready()
-            if context is None:
-                context = await browser.new_context(**options)
-                await context.add_init_script(NO_WAY_AROUND)
-                await context.route("**/*", self.sift)
+            if gone():
+                raise Busy
+            context = await (await self.ready()).new_context(**options)
+            await context.add_init_script(NO_WAY_AROUND)
+            await context.route("**/*", self.sift)
             yield context
-            keep = bool(who[0]) and browser.is_connected()
         finally:
-            self.used = time.monotonic()
-            keep = keep and who not in self.kept
-            if context and not keep:
-                await self.shut(context)
-            async with self.change:
-                if keep:
-                    self.kept[who] = [context, self.used]
-                else:
-                    self.open -= 1
-                self.change.notify_all()
+            try:
+                if context:
+                    await self.shut(context)
+            finally:
+                self.open -= 1
+                self.used = time.monotonic()
+                self.turn.release()
 
     @staticmethod
     async def sift(route):
@@ -140,26 +147,15 @@ class Browser:
 
     @staticmethod
     async def shut(context):
-        try:
-            await context.close()
-        except BrowserError:
-            pass
+        with suppress(BrowserError, asyncio.TimeoutError):
+            await asyncio.wait_for(context.close(), 10)
 
     async def tidy(self):
-        """Contexts nobody used for a while are closed, and the browser too when nothing needs it."""
+        """The browser is closed when nobody needed it for a while."""
         while True:
             await asyncio.sleep(min(5, TTL / 2))
-            now, late = time.monotonic(), []
-            async with self.change:
-                for who in [w for w, k in self.kept.items() if now - k[1] > TTL]:
-                    late.append(self.kept.pop(who)[0])
-                    self.open -= 1
-                if late:
-                    self.change.notify_all()
-            for context in late:
-                await self.shut(context)
             async with self.starting:
-                if self.browser and not self.open and now - self.used > TTL:
+                if self.browser and not self.open and not self.streams and time.monotonic() - self.used > TTL:
                     await self.browser.close()
                     self.browser = None
 
@@ -249,22 +245,229 @@ async def finish(page, loading, wait_for):
 
 async def open_page(context, url, sent, wait_for=""):
     page = await context.new_page()
-    loading = Loading(page)
+    crashed = asyncio.get_running_loop().create_future()
+    page.on("crash", lambda _: crashed.done() or crashed.set_result(True))
+    work = asyncio.ensure_future(read_page(context, page, url, sent, wait_for))
     try:
-        if sent:
-            await context.add_cookies([{"name": n, "value": v, "url": url} for n, v in sent.items()])
-        answer = await page.goto(url, wait_until="domcontentloaded", timeout=25000)
-        try:
-            await asyncio.wait_for(finish(page, loading, wait_for), FINISH_LIMIT)
-        except (asyncio.TimeoutError, BrowserError):
-            pass                                # what is there by now is given back
-        cookies = [cookie_text(c) for c in await context.cookies(page.url) if not CHECKS.match(c["name"]) and sent.get(c["name"]) != c["value"]]
-        return {"html": await page.content(), "finalUrl": page.url, "statusCode": answer.status if answer else 200, "cookies": cookies, "fresh": True}
+        # (What was asked of a page that crashed, or that is busy in a script without end, is never answered.)
+        await asyncio.wait({work, crashed}, timeout=LONGEST, return_when=asyncio.FIRST_COMPLETED)
+        if not work.done():
+            raise BrowserError("The page needed more memory than there is" if crashed.done() else "The page never got ready")
+        return work.result()
     finally:
+        work.cancel()
+        with suppress(BrowserError, asyncio.TimeoutError):
+            await asyncio.wait_for(page.close(), 5)     # (its context is closed right after this)
+
+
+async def read_page(context, page, url, sent, wait_for):
+    loading = Loading(page)
+    if sent:
+        await context.add_cookies([{"name": n, "value": v, "url": url} for n, v in sent.items()])
+    answer = await page.goto(url, wait_until="domcontentloaded", timeout=25000)
+    try:
+        await asyncio.wait_for(finish(page, loading, wait_for), FINISH_LIMIT)
+    except (asyncio.TimeoutError, BrowserError):
+        pass                                # what is there by now is given back
+    cookies = [cookie_text(c) for c in await context.cookies(page.url) if not CHECKS.match(c["name"]) and sent.get(c["name"]) != c["value"]]
+    return {"html": await page.content(), "finalUrl": page.url, "statusCode": answer.status if answer else 200, "cookies": cookies, "fresh": True}
+
+
+KEYS = re.compile(r"((Control|Shift|Meta)\+){0,3}([!-~]|[A-Z][A-Za-z0-9]{1,20})")
+
+
+class Stream:
+    """One interactive browser: its context, the page on screen, and the pages under it (a sign-in window opens on top
+    of the page it belongs to, and that page is back when it closes)."""
+
+    def __init__(self, ws, context):
+        self.ws, self.context, self.pages, self.cdp = ws, context, [], None
+        self.turn, self.tasks = asyncio.Lock(), set()
+        context.on("page", lambda page: self.soon(self.opened(page)))
+
+    def soon(self, work):
+        async def quietly():
+            with suppress(BrowserError, ConnectionError, RuntimeError):     # the page or the connection is gone
+                await work
+        task = asyncio.create_task(quietly())
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    @property
+    def page(self):
+        return self.pages[-1] if self.pages else None
+
+    async def send(self, kind, **more):
+        if not self.ws.closed:
+            await self.ws.send_str(json.dumps({"type": kind, **more}))
+
+    async def opened(self, page):
+        if page in self.pages:
+            return
+        self.pages.append(page)
+        page.on("close", lambda _: self.soon(self.closed(page)))
+        page.on("crash", lambda _: self.soon(self.send("say", text="This page needed more memory than there is. Reload to try again.")))
+        page.on("dialog", lambda dialog: self.soon(self.asked(dialog)))
+        page.on("framenavigated", lambda frame: self.soon(self.moved(page)) if frame == page.main_frame else None)
+        page.on("domcontentloaded", lambda _: self.soon(self.moved(page)))
+        page.on("load", lambda _: self.soon(self.moved(page, True)))
+        await self.show(page)
+
+    async def closed(self, page):
+        if page not in self.pages:
+            return
+        shown = page is self.page
+        self.pages.remove(page)
+        if shown and self.pages:
+            await self.show(self.page)
+        elif not self.pages and not self.ws.closed:
+            await self.ws.close(code=1000, message=b"The page closed itself")
+
+    async def show(self, page):
+        """Pictures of this page from now on. The next one is only asked for once this one is sent, so a slow
+        connection gets fewer of them, not older ones."""
+        async with self.turn:
+            if page is not self.page:
+                return
+            if self.cdp:
+                with suppress(BrowserError):
+                    await self.cdp.detach()
+            self.cdp = cdp = await self.context.new_cdp_session(page)
+
+            async def frame(shot):
+                if cdp is self.cdp:
+                    await self.send("frame", data=shot["data"])
+                await cdp.send("Page.screencastFrameAck", {"sessionId": shot["sessionId"]})
+
+            cdp.on("Page.screencastFrame", lambda shot: self.soon(frame(shot)))
+            await page.bring_to_front()
+            await cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 65, "maxWidth": SCREEN["width"], "maxHeight": SCREEN["height"]})
+        await self.moved(page)
+
+    async def moved(self, page, done=False):
+        if page is not self.page or not self.cdp:
+            return
+        past = await self.cdp.send("Page.getNavigationHistory")
+        at, entries = past["currentIndex"], past["entries"]
+        first = next((i for i, e in enumerate(entries) if e["url"] != "about:blank"), 0)
+        await self.send("url", url=page.url, title=await page.title(), back=at > first, forward=at < len(entries) - 1)
+        if done:
+            await self.send("loading", on=False)
+
+    async def asked(self, dialog):
+        """alert, confirm and prompt: what it says is passed on. Leaving a page is allowed, everything else is "Cancel"."""
+        if dialog.type == "beforeunload":
+            return await dialog.accept()
+        await dialog.dismiss()
+        await self.send("say", text=dialog.message[:300])
+
+    async def go(self, step):
+        await self.send("loading", on=True)
         try:
-            await page.close()
-        except BrowserError:
-            pass
+            await step
+        except BrowserError as error:
+            why = str(error).splitlines()[0]
+            if "ERR_ABORTED" not in why and "interrupted by another" not in why:
+                await self.send("say", text="It didn't load: " + why.split(" at http")[0][-120:])
+        await self.send("loading", on=False)
+
+    async def take(self, ask):
+        """One message from the tab. In order: a click and the letters after it arrive that way round."""
+        page, kind = self.page, ask.get("type")
+        if not page:
+            return
+        if kind in ("click", "down", "up", "move", "wheel"):
+            x, y = (min(max(float(ask.get(k) or 0), 0), most) for k, most in (("x", SCREEN["width"]), ("y", SCREEN["height"])))
+            button = ask.get("button") if ask.get("button") in ("left", "middle", "right") else "left"
+            count = min(max(int(ask.get("count") or 1), 1), 3)
+            await page.mouse.move(x, y)
+            if kind == "click":
+                await page.mouse.click(x, y, button=button, click_count=count)
+            elif kind == "down":
+                await page.mouse.down(button=button, click_count=count)
+            elif kind == "up":
+                await page.mouse.up(button=button, click_count=count)
+            elif kind == "wheel":
+                await page.mouse.wheel(*(min(max(float(ask.get(k) or 0), -3000), 3000) for k in ("dx", "dy")))
+        elif kind == "type":
+            text = str(ask.get("text") or "")[:20000]
+            await (page.keyboard.type(text) if len(text) < 3 else page.keyboard.insert_text(text))
+        elif kind == "key" and KEYS.fullmatch(str(ask.get("key"))):
+            if ask["key"].lower() in ("control+c", "control+x", "meta+c", "meta+x"):
+                text = await page.evaluate("""() => { const e = document.activeElement;
+                    return e && e.type !== 'password' && typeof e.selectionStart === 'number' ? e.value.slice(e.selectionStart, e.selectionEnd) : String(getSelection()); }""")
+                if text:
+                    await self.send("copied", text=text[:100000])
+            await page.keyboard.press(ask["key"])
+        elif kind == "goto":
+            where = urlsplit(str(ask.get("url")))
+            if where.scheme in ("http", "https") and where.hostname:
+                self.soon(self.go(page.goto(where.geturl(), wait_until="domcontentloaded", timeout=45000)))
+        elif kind in ("back", "forward", "reload"):
+            step = {"back": page.go_back, "forward": page.go_forward, "reload": page.reload}[kind]
+            self.soon(self.go(step(wait_until="commit", timeout=45000)))
+
+    async def end(self):
+        for task in list(self.tasks):
+            task.cancel()
+        await Browser.shut(self.context)
+
+
+async def stream(request):
+    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=256 * 1024)
+    await ws.prepare(request)
+    try:
+        ask = json.loads(await ws.receive_str(timeout=10))
+        right = ask.get("type") == "auth" and hmac.compare_digest(str(ask.get("key") or "").encode(), KEY.encode())
+    except (asyncio.TimeoutError, TypeError, ValueError, AttributeError):
+        right = False
+    if not right:
+        await ws.close(code=4001, message=b"Unauthorized")
+        return ws
+    browser = request.app[BROWSER]
+    if browser.streams >= MAX_STREAMS:
+        await ws.close(code=4008, message=b"Busy")
+        return ws
+    browser.streams += 1
+    live = None
+    try:
+        settings = options_from(ask, request.headers)
+        settings.update(viewport=SCREEN, screen=SCREEN, service_workers="allow")
+        if isinstance(ask.get("use_vpn"), bool):
+            settings["proxy"] = way_through(("vpn" if ask["use_vpn"] else "direct") + session_of(ask))
+        context = await (await browser.ready()).new_context(**settings)
+        live = Stream(ws, context)
+        await context.add_init_script(NO_WAY_AROUND)
+        await live.opened(await context.new_page())
+        await live.send("ready", **SCREEN)
+        used = time.monotonic()
+        while not ws.closed:
+            try:
+                message = await ws.receive(timeout=max(1, STREAM_IDLE - (time.monotonic() - used)))
+            except asyncio.TimeoutError:
+                await ws.close(code=4009, message=b"Nobody used it for a while")
+                break
+            if message.type != WSMsgType.TEXT:
+                break
+            try:
+                ask = json.loads(message.data)
+                if ask.get("type") != "move":
+                    used = time.monotonic()
+                await live.take(ask)
+            except (ValueError, TypeError, AttributeError, BrowserError):
+                pass                            # not something this knows, or the page just went away
+    except (BrowserError, ConnectionError) as error:
+        if not ws.closed:
+            await ws.close(code=1011, message=str(error).splitlines()[0][:100].encode()[:120])
+    finally:
+        # Only this one's context: the browser stays for the others. Signed-in sites are signed out with it.
+        try:
+            if live:
+                await live.end()
+        finally:
+            browser.streams -= 1
+            browser.used = time.monotonic()
+    return ws
 
 
 CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "authorization, content-type",
@@ -286,18 +489,17 @@ async def render(request):
             return say(424, {"error": "an outside service needs the adapter"})
         if where.scheme not in ("http", "https") or not where.hostname:
             raise ValueError
-        options, session = options_from(ask, request.headers), str(ask.get("session") or "")
-        if not re.fullmatch(r"[a-z0-9]{8,40}", session):
-            session = ""
+        options = options_from(ask, request.headers)
         sent = dict(p.strip().split("=", 1) for p in str(ask.get("cookies") or "").split(";") if "=" in p)     # yours, to be signed in
-        if isinstance(ask.get("use_vpn"), bool):    # the VPN switch; each way has contexts of its own
-            options["proxy"] = way_through(("vpn" if ask["use_vpn"] else "direct") + (f"-{session}" if session else ""))
+        if isinstance(ask.get("use_vpn"), bool):    # the VPN switch
+            options["proxy"] = way_through(("vpn" if ask["use_vpn"] else "direct") + session_of(ask))
         wait_for = str(ask.get("waitFor") or WAIT_FOR.get(where.hostname.removeprefix("www."), ""))[:300]
     except (KeyError, ValueError, TypeError, AttributeError):
         return say(400, {"error": "bad request"})
     try:
-        async with request.app[BROWSER].context((session, json.dumps(options, sort_keys=True)), options, ask.get("wait") is not False) as context:
-            return say(200, await open_page(context, url, sent, wait_for))
+        async with request.app[BROWSER].context(options, ask.get("wait") is not False, lambda: request.transport is None) as context:
+            page = await open_page(context, url, sent, wait_for)
+        return say(200, page)
     except Busy:
         return say(429, {"error": "busy"}, **{"Retry-After": "3"})
     except BrowserError as error:
@@ -310,7 +512,7 @@ async def options(_request):
 
 async def health(request):
     b = request.app[BROWSER]
-    return say(200, {"contexts": b.open, "most": MAX_CONTEXTS, "browser": bool(b.browser)})
+    return say(200, {"contexts": b.open, "most": MAX_CONTEXTS, "streams": b.streams, "mostStreams": MAX_STREAMS, "browser": bool(b.browser)})
 
 
 async def running(app):
@@ -326,6 +528,7 @@ def make_app():
     app.cleanup_ctx.append(running)
     app.router.add_post("/sp-render", render)
     app.router.add_options("/sp-render", options)
+    app.router.add_get("/stream", stream)
     app.router.add_get("/health", health)
     return app
 

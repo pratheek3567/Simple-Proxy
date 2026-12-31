@@ -93,6 +93,8 @@ These also work while a site or game has focus. Every one can be changed in Sett
 | Alt+V | VPN on / off |
 | Alt+; | Switch route, for a page that is stuck |
 | Alt+' | Switch transport, for a page that is stuck |
+| Alt+. | Open the page in the interactive browser (needs a page renderer) |
+| Alt+, | Play or pause the song from Spotify |
 | Alt+F | Full screen on / off |
 | Alt+B | Hide screen |
 | Alt+I | Inspect tools on / off |
@@ -110,9 +112,9 @@ If Chrome shows **"This page has been blocked by Chrome"** in Full mode, a setti
 
 ## What doesn't work
 
-- Protected video and music (Netflix, Spotify and similar).
-- Video and voice calls. Teams opens in Private mode and its sign-in page works (signing in with a real account wasn't tested), but calls don't.
-- Signing in with Google, and Gmail: Google refuses sign-ins from inside another page. Sites where you sign in with your own email and password work.
+- Protected video and music (Netflix and similar). On Spotify, the play buttons play the song from YouTube instead.
+- Video and voice calls. Teams opens in Private mode and its sign-in page works (signing in with a real account wasn't tested), but calls don't: pages here can't get your microphone or camera.
+- Signing in with Google, and Gmail: Google refuses sign-ins from inside another page. With a page renderer of your own, both open in the interactive browser instead; Google may still refuse there. Sites where you sign in with your own email and password work.
 - Sites that open with a "Just a moment…" check page: some of them don't let you through. Claude and Character.AI stop at their sign-in. ChatGPT, Gemini and Perplexity open.
 - Some sites show a robot check, and some "Verify you are human" checks don't pass.
 - Pages that are themselves proxies (they open other sites inside them) don't open inside Simple Proxy. Open them in a normal tab.

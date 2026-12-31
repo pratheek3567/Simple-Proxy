@@ -9,3 +9,6 @@ services:
     envVars:
       - key: PROXY_PASSWORD
         sync: false
+      # Lets the free server sleep when nobody uses it, which saves its monthly allowance (5 GB).
+      - key: KEEP_AWAKE
+        value: "off"

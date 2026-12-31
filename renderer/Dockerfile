@@ -1,9 +1,11 @@
 # For a host that builds from a Dockerfile. Build it from this folder (Railway: Settings, Root Directory: /renderer).
-# It runs a whole browser: give it 1 GB of memory or more (Railway's Free plan has half of that).
+# Memory: it's made to stay under 512 MB for ordinary pages, one at a time. The interactive browser (/stream) needs
+# 1 GB or more; with less, set MAX_STREAMS=0. With 1 GB, RENDER_JS_MB=400 helps big sites such as Gmail.
 # Set there:  RENDER_KEY             a long random text (16 letters or more)
 #             RENDER_PROXY           server.js, as http://address:port (not https: it's used as a proxy; in the same
 #                                    Railway project: http://its-name.railway.internal:8080)
 #             RENDER_PROXY_PASSWORD  the same as PROXY_PASSWORD on server.js
+# To use one address for everything, set UPSTREAM_PROXY_URL on server.js: all of the renderer's traffic goes that way too.
 # In Simple Proxy: Settings, Technical, Page renderer: https://this-address/sp-render and RENDER_KEY.
 FROM python:3.12-slim-bookworm
 WORKDIR /app

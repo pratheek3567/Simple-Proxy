@@ -261,6 +261,28 @@ const EGRESS = (() => {
     process.exit(1);
   }
 })();
+// UPSTREAM_PROXY_HOSTS="reddit.com, quizlet.com": only these sites (and everything under them) go through the exit, and
+// fail when it's down; the rest goes the server's usual way. Empty: everything goes through it. Someone who turned
+// the VPN on and picked this gateway still gets it for every site.
+const EGRESS_HOSTS = (() => {
+  const said = String(process.env.UPSTREAM_PROXY_HOSTS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  if (!said.length || said.includes('*')) return [];
+  const list = said.map((x) => x.replace(/^[a-z]+:\/\//, '').replace(/[/:?#].*$/, '').replace(/^(\*?\.)+|\.+$/g, '').replace(/^www\./, ''));
+  if (!EGRESS) { console.error('UPSTREAM_PROXY_HOSTS does nothing without UPSTREAM_PROXY_URL.'); return []; }
+  const bad = said.filter((x, i) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(list[i]));
+  // (Left out, that site would quietly go the other way.)
+  if (bad.length) { console.error('UPSTREAM_PROXY_HOSTS has something in it that is not a site like reddit.com: ' + bad.join(' ') + '. Not starting with it.'); process.exit(1); }
+  // YouTube gives a video only to the address that asked for its page, so the two go together.
+  if (list.includes('youtube.com')) list.push('googlevideo.com', 'youtu.be', 'youtube-nocookie.com', 'youtubei.googleapis.com');
+  return [...new Set(list)];
+})();
+/** Whether host goes through the exit. way: 'direct' (the VPN switch is off), 'vpn' (it's on), or '' (not said). */
+function throughExit(host, way) {
+  if (!EGRESS) return false;
+  if (!EGRESS_HOSTS.length) return way !== 'direct';
+  const h = String(host).toLowerCase().replace(/\.$/, '');
+  return way === 'vpn' || EGRESS_HOSTS.some((x) => h === x || h.endsWith('.' + x));
+}
 const GATEWAY = 'sp.gateway';              // what a relay stream asks for to go through the exit (see RelaySocket)
 let egressState = EGRESS ? 'not tried yet' : 'off';
 
@@ -272,6 +294,7 @@ const userFor = (id) => !EGRESS ? '' : !APPEND_ID ? EGRESS.user : EGRESS.user.in
 const SESSION_REST = 30 * 60 * 1000;       // away for this long: a new session
 // Each session has two sets that never mix: one for the gateway and one for going straight ("direct"), which is
 // only used when the person's own VPN switch says off. Whatever asks for the gateway gets it or an error.
+// (With UPSTREAM_PROXY_HOSTS the two are: the listed sites only, and every site.)
 const asking = new AsyncLocalStorage();    // { s, way }: which session the request being handled belongs to, and which way
 const exits = new Map();                   // session -> its exit, least used first
 const people = new Map();                  // for those who bring no session of their own: who -> { s, last }
@@ -296,7 +319,7 @@ function newSession(req, s, way) {
   const who = clientAddress(req) + ' ' + (req.headers['user-agent'] || ''), had = people.get(who);
   people.set(who, { s, way, last: Date.now() });
   if (!had || had.s === s) return;
-  for (const key of [had.s, had.s + ' direct']) {
+  for (const key of [had.s, had.s + ' direct', had.s + ' vpn']) {
     const x = exits.get(key);
     exits.delete(key);
     if (x) adapterForget(x.id);
@@ -304,9 +327,10 @@ function newSession(req, s, way) {
 }
 /** The exit of the session being handled. */
 function exitNow(way) {
-  const a = asking.getStore() || {}, direct = !!EGRESS && (way || a.way) === 'direct', s = (a.s || 'server') + (direct ? ' direct' : '');
+  const a = asking.getStore() || {}, w = way || a.way || '', some = EGRESS_HOSTS.length > 0;
+  const direct = !!EGRESS && !some && w === 'direct', all = some && w === 'vpn', s = (a.s || 'server') + (direct ? ' direct' : all ? ' vpn' : '');
   let x = exits.get(s);
-  if (!x) x = { s, direct, n: 0, moved: 0 };
+  if (!x) x = { s, direct, way: direct ? 'direct' : all ? 'vpn' : '', n: 0, moved: 0 };
   if (!x.id) newExit(x);
   exits.delete(s); exits.set(s, x);
   if (exits.size > 500) exits.delete(exits.keys().next().value);
@@ -396,11 +420,12 @@ async function straightTo(host, port) {
   sock.setNoDelay(true); sock.setKeepAlive(true, 30000);
   return sock;
 }
-const NO_GATEWAY = "the VPN gateway isn't working, and nothing goes out without it";
-/** A connection to host:port through the exit. Names are looked up here, so the private address checks still count. */
-async function egressTo(host, port, exit) {
+const NO_GATEWAY = "the VPN gateway isn't working, and " + (EGRESS_HOSTS.length ? 'this site only goes through it' : 'nothing goes out without it');
+/** A connection to host:port, through the exit if this site goes that way. Names are looked up here, so the private
+    address checks still count. name: the site's, when host is its number already. */
+async function egressTo(host, port, exit, name) {
   const x = exit || exitNow();
-  if (!EGRESS || x.direct) return straightTo(host, port);
+  if (!throughExit(name || host, x.way)) return straightTo(host, port);
   const h = String(host).replace(/^\[|\]$/g, '');
   const ip = await addressOf(h, 'vpn');
   if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
@@ -423,11 +448,11 @@ function overTls(sock, o) { return tls.connect({ ...o, ...TLS_NOW, host: undefin
 const SERVER = { s: 'server', way: '' };
 class EgressHttp extends http.Agent {
   constructor(o, exit) { super(o); this.exit = exit; }
-  createConnection(o, done) { egressTo(o.host, o.port, this.exit || asking.run(SERVER, exitNow)).then((sock) => done(null, sock), done); }
+  createConnection(o, done) { egressTo(o.host, o.port, this.exit || asking.run(SERVER, exitNow), o.servername).then((sock) => done(null, sock), done); }
 }
 class EgressHttps extends https.Agent {
   constructor(o, exit) { super(o); this.exit = exit; }
-  createConnection(o, done) { egressTo(o.host, o.port, this.exit || asking.run(SERVER, exitNow)).then((sock) => done(null, overTls(sock, o)), done); }
+  createConnection(o, done) { egressTo(o.host, o.port, this.exit || asking.run(SERVER, exitNow), o.servername).then((sock) => done(null, overTls(sock, o)), done); }
 }
 // Stand-ins that hand each request to its own session's agent.
 const handOn = (Kind, o, which) => { const a = new Kind(o); a.addRequest = (req, opts, port, local) => exitNow()[which].addRequest(req, opts, port, local); return a; };
@@ -481,14 +506,14 @@ function adapterForget(id) {
 async function adapterFetch(url, o) {
   if (adapterState === 'not set up') throw new Error(NO_ADAPTER);
   const u = new URL(url), h = u.hostname.replace(/^\[|\]$/g, ''), exit = exitNow(), exitId = exit.id;
-  const ip = await addressOf(h, exit.direct || !EGRESS ? 'direct' : 'vpn');
+  const by = throughExit(h, exit.way), ip = await addressOf(h, by ? 'vpn' : 'direct');
   if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
   u.hash = '';
   const pack = (v) => Buffer.from(JSON.stringify(v)).toString('base64'), read = (v) => JSON.parse(Buffer.from(v, 'base64').toString());
   const headers = o.ordered || Object.fromEntries(new Headers(o.headers || {})), body = o.body == null ? Buffer.alloc(0) : Buffer.from(o.body);
   const ask = (again) => new Promise((ok, no) => {
     const req = askAdapter('/fetch', { maxHeaderSize: 512 * 1024, signal: o.signal,
-      headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-ask': pack({ url: u.href, method: o.method || 'GET', headers, ip, exit: EGRESS ? EGRESS.kind + ' ' + EGRESS.host + ' ' + EGRESS.port + (APPEND_ID ? ' each' : '') : '', session: exitId, use_vpn: !!EGRESS && !exit.direct }), 'content-length': body.length } }, ok);
+      headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-ask': pack({ url: u.href, method: o.method || 'GET', headers, ip, exit: EGRESS ? EGRESS.kind + ' ' + EGRESS.host + ' ' + EGRESS.port + (APPEND_ID ? ' each' : '') : '', session: exitId, use_vpn: by }), 'content-length': body.length } }, ok);
     req.on('error', (e) => {
       if (o.signal && o.signal.aborted) return no(e);
       // (a kept connection that had just been closed at the other end)
@@ -503,8 +528,8 @@ async function adapterFetch(url, o) {
     const said = res.headers['x-adapter-error'];
     // Not the adapter itself, or one with another key.
     if (!said || res.statusCode === 403) { adapterFailed(said ? 'it has another ADAPTER_KEY' : 'something else answered (' + res.statusCode + ')'); throw new Error(NO_ADAPTER + (said ? ' (ADAPTER_KEY is not the same there)' : '')); }
-    if (EGRESS && res.statusCode === 504) exitFailed(exit, exitId, h);
-    throw Object.assign(new Error(read(said)), { gateway: !!EGRESS && !exit.direct && res.statusCode >= 503 });
+    if (by && res.statusCode === 504) exitFailed(exit, exitId, h);
+    throw Object.assign(new Error(read(said)), { gateway: by && res.statusCode >= 503 });
   }
   adapterState = 'ok';
   if (exit.id === exitId) { exit.fails = 0; exit.places.clear(); }
@@ -555,14 +580,16 @@ async function outFetch(url, o) {
 // an exit (UPSTREAM_PROXY_URL), because this server's own network would hear which sites are opened.
 const DNS_WAY = /^(off|only)$/i.test(process.env.ENCRYPTED_DNS || '') ? process.env.ENCRYPTED_DNS.toLowerCase() : 'on';
 const DOH = [['1.1.1.1', '/dns-query'], ['1.0.0.1', '/dns-query'], ['8.8.8.8', '/resolve']];
-const dohAgent = new (EGRESS ? EgressHttps : https.Agent)({ keepAlive: true, maxSockets: 6, timeout: 60000 });
+const DOH_POOL = { keepAlive: true, maxSockets: 6, timeout: 60000 };
+const dohStraight = new https.Agent(DOH_POOL), dohByExit = EGRESS && new EgressHttps(DOH_POOL, null);     // (its exit: see dohAsk)
 const dohKept = new Map(); // "type name" -> { until, list } or a lookup under way
 const plainLookup = dns.lookup;
 let dohFirst = 0, dohRest = 0, dohLast = '';
 
-function dohAsk([host, where], name, type) {
+function dohAsk([host, where], name, type, by) {
+  if (by) dohByExit.exit = asking.run({ s: 'server', way: 'vpn' }, exitNow);
   return new Promise((ok, no) => {
-    const req = https.get({ host, path: `${where}?name=${encodeURIComponent(name)}&type=${type}`, headers: { accept: 'application/dns-json' }, agent: dohAgent }, (res) => {
+    const req = https.get({ host, path: `${where}?name=${encodeURIComponent(name)}&type=${type}`, headers: { accept: 'application/dns-json' }, agent: by ? dohByExit : dohStraight }, (res) => {
       let text = '';
       res.setEncoding('utf8');
       res.on('data', (d) => { text += d; if (text.length > 1e5) req.destroy(new Error('too long')); });
@@ -584,13 +611,13 @@ function dohAsk([host, where], name, type) {
   });
 }
 
-function dohFind(name, type) {
-  const key = type + ' ' + name, had = dohKept.get(key);
+function dohFind(name, type, by) {
+  const key = (by ? 'exit ' : '') + type + ' ' + name, had = dohKept.get(key);
   if (had && (had.then || had.until > Date.now())) return Promise.resolve(had);
   const work = (async () => {
     for (let i = 0; i < DOH.length; i++) {
       const n = (dohFirst + i) % DOH.length;
-      try { const r = await dohAsk(DOH[n], name, type); dohFirst = n; return r; } catch { /* the next one */ }
+      try { const r = await dohAsk(DOH[n], name, type, by); dohFirst = n; return r; } catch { /* the next one */ }
     }
     throw new Error('no encrypted DNS');
   })();
@@ -610,12 +637,12 @@ function safeLookup(hostname, options, done) {
   const h = String(hostname || '').toLowerCase().replace(/\.$/, '');
   const plain = () => { dohLast = 'plain'; return plainLookup.call(dns, hostname, options, done); };
   if (!h || net.isIP(h) || ownName(h)) return plainLookup.call(dns, hostname, options, done);
-  const only = DNS_WAY === 'only' || (EGRESS && (asking.getStore() || {}).way !== 'direct');
+  const by = throughExit(h, (asking.getStore() || {}).way), only = DNS_WAY === 'only' || by;
   if (dohRest > Date.now() && !only) return plain();
   const family = o.family === 'IPv6' ? 6 : o.family === 'IPv4' ? 4 : Number(o.family) || 0;
   (async () => {
-    let r = family === 6 ? { list: [] } : await dohFind(h, 'A');
-    if (!r.list.length && family !== 4) r = await dohFind(h, 'AAAA');
+    let r = family === 6 ? { list: [] } : await dohFind(h, 'A', by);
+    if (!r.list.length && family !== 4) r = await dohFind(h, 'AAAA', by);
     return r.list;
   })().then((list) => {
     dohLast = 'encrypted';
@@ -623,7 +650,7 @@ function safeLookup(hostname, options, done) {
     if (o.all) return done(null, list.map((x) => ({ ...x })));
     done(null, list[0].address, list[0].family);
   }, () => {
-    if (only) { dohLast = 'failing'; return done(Object.assign(new Error('getaddrinfo EAI_AGAIN ' + hostname), { code: 'EAI_AGAIN', syscall: 'getaddrinfo', hostname, gateway: !!EGRESS })); }
+    if (only) { dohLast = 'failing'; return done(Object.assign(new Error('getaddrinfo EAI_AGAIN ' + hostname), { code: 'EAI_AGAIN', syscall: 'getaddrinfo', hostname, gateway: by })); }
     dohRest = Date.now() + 60000;
     console.log('Encrypted DNS is not answering: ordinary lookups for a minute.');
     plain();
@@ -987,7 +1014,7 @@ async function handleTicket(req, res) {
   if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req), undefined, cors);
   const s = (/[?&]s=([a-z0-9]{16,40})(?:&|$)/.exec(req.url) || [])[1] || '';
   // vpn=0 or 1: the VPN switch. (A copy that doesn't say gets the gateway, if there is one.)
-  const way = /[?&]vpn=0(?:&|$)/.test(req.url) ? 'direct' : '';
+  const way = /[?&]vpn=0(?:&|$)/.test(req.url) ? 'direct' : /[?&]vpn=1(?:&|$)/.test(req.url) ? 'vpn' : '';
   if (!PASSWORD) newSession(req, s, way);
   if (!PASSWORD) return sendText(res, 200, 'open', undefined, cors); // no password: use /wisp/
   const locked = lockedMinutes(req);
@@ -2632,8 +2659,8 @@ try {
     async connect(ip) {
       if (this.hostname === GATEWAY) { this.exit = EGRESS && exitNow('vpn'); this.person = (asking.getStore() || {}).user; this.asked = Buffer.alloc(0); this.step = 0; return; }
       const to = ip || this.hostname;
-      const straight = !EGRESS || exitNow().direct;
-      const sock = this.sock = !straight ? await egressTo(to, this.port) : net.connect({ host: to, port: this.port });
+      const x = EGRESS && exitNow(), straight = !x || !throughExit(this.hostname, x.way);
+      const sock = this.sock = !straight ? await egressTo(to, this.port, x, this.hostname) : net.connect({ host: to, port: this.port });
       sock.on('error', () => {});
       if (straight) await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); });
       sock.setNoDelay(true);
@@ -3009,7 +3036,8 @@ server.listen(PORT, HOST, () => {
   console.log(`  Forward proxy: ${shown}:${PORT}  (use as your HTTP and HTTPS proxy)`);
   if (EGRESS) {
     console.log('  Fixed exit: ' + EGRESS.kind + ' proxy at ' + EGRESS.host + ':' + EGRESS.port);
-    egressTo('1.1.1.1', 443).then((k) => { k.destroy(); console.log('  Fixed exit: it answers'); }, (e) => console.log('  Fixed exit: NOT WORKING, sites can\'t be opened: ' + e.message));
+    if (EGRESS_HOSTS.length) console.log('  Fixed exit: only for ' + EGRESS_HOSTS.join(', '));
+    egressTo('1.1.1.1', 443, asking.run({ s: 'server', way: 'vpn' }, exitNow)).then((k) => { k.destroy(); console.log('  Fixed exit: it answers'); }, (e) => console.log('  Fixed exit: NOT WORKING, ' + (EGRESS_HOSTS.length ? 'those ' : '') + 'sites can\'t be opened: ' + e.message));
   }
   console.log(wisp ? '  Private-mode relay: on (/wisp/)' : '  Private-mode relay: off (run "npm install" to turn it on)');
   console.log(WS ? '  WebSockets in Full mode: on' : '  WebSockets in Full mode: off (run "npm install" to turn them on)');

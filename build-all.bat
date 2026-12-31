@@ -1,5 +1,5 @@
 @echo off
-rem Builds everything in one go: Simple Proxy, the joke page and the Stunt Cars 3 page.
+rem Builds everything in one go: Simple Proxy, its smaller copy, the joke page and the Stunt Cars 3 page.
 rem Double-click it, or run it in a terminal. It stops at the first step that fails.
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
@@ -44,15 +44,23 @@ echo.
 echo Remember: PROXY_PASSWORD on your server has to be the same new password.
 
 :build
-set "STEP=1 of 3: Simple Proxy (index.html and dist)"
-set "WHY=See the message above. The two pages were not made."
+set "STEP=1 of 4: Simple Proxy (index.html and dist)"
+set "WHY=See the message above. The other pages were not made."
 echo.
 echo [%STEP%]
 call npm run build
 if errorlevel 1 goto fail
 if not exist "index.html" goto fail
 
-set "STEP=2 of 3: the joke page"
+set "STEP=2 of 4: the smaller copy (dist\Simple-Proxy-gz.html)"
+set "WHY=See the message above. The joke page and the Stunt Cars 3 page were not made."
+echo.
+echo [%STEP%]
+node tools\make-alts.js
+if errorlevel 1 goto fail
+if not exist "dist\Simple-Proxy-gz.html" goto fail
+
+set "STEP=3 of 4: the joke page"
 set "WHY=See the message above. The Stunt Cars 3 page was not made."
 echo.
 echo [%STEP%]
@@ -60,7 +68,7 @@ node tools\make-joke-page.js . "%JOKE_OUT%"
 if errorlevel 1 goto fail
 if not exist "%JOKE_OUT%" goto fail
 
-set "STEP=3 of 3: the Stunt Cars 3 page"
+set "STEP=4 of 4: the Stunt Cars 3 page"
 set "WHY=See the message above."
 echo.
 echo [%STEP%]
@@ -72,6 +80,7 @@ echo.
 echo ------------------------------------------------------------
 echo Everything is built:
 echo   Simple Proxy:   "%~dp0index.html"
+echo   Smaller copy:   "%~dp0dist\Simple-Proxy-gz.html"
 echo   Joke page:      "%JOKE_OUT%"
 echo   Stunt Cars 3:   "%MSC_DIR%\%MSC_FILE%"
 if not defined MSC_FOUND echo   There is no Madalin-Cars folder next to this one, so copy that page to the repo yourself.

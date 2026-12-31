@@ -83,7 +83,9 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Keep background tabs loaded** | On | Going back to a tab is instant, but every open tab uses memory. |
 | **Hidden parts of sites** | Empty | The list of things you hid with Tools → Hide parts. Remove one here to see it again. |
 | **Fix sites by itself** | On | When a site doesn't open, SP tries other Private mode settings (likeliest fix first) until it does. If only a part doesn't work, like a picture, a video or a chat, SP gets that part another way. Only for that site. If nothing works, a pop-up says why. |
-| **Graphics fingerprint protection** | On | Sites can recognize your computer by how it draws, its sound, graphics card, processor and memory. On: they get common answers, and drawings that differ invisibly on each site and each time you open SP. Turn it off if a game looks wrong or runs slowly, then reload the page. |
+| **Graphics fingerprint protection** | On | Sites can recognize your computer by how it draws, its sound, graphics card, processor and memory. On: they get common answers, and drawings that differ invisibly on each site and each time you open SP. Robot checks (reCAPTCHA, hCaptcha, Cloudflare) get the real ones. Turn it off if a game looks wrong or runs slowly, then reload the page. |
+| **Spotify songs from YouTube** | On | Spotify's own music can't play in Private mode. Its play buttons find the song on YouTube and play it from there, with a small bar under the address bar. Next, previous, volume and the place in the song work from Spotify's player bar too. Now and then it finds another version. Alt+, plays or pauses. |
+| **Site warnings and tips** | On | Private mode warns you once when you open a bank, payment or exam site: signing in there through a proxy can lock your account or flag your exam. A button opens the real site in a normal tab. On Reddit it offers Redlib, which needs no account but is often busy or blocks relays. |
 | **Say when a page is stuck** | On | A page that keeps loading, stays on a robot check, or has a part that only runs on its own site gets a small notice at the top. **Open in normal tab** opens the real site, without Simple Proxy. **Switch route** opens it through another connection. On a robot check there are also **Try page renderer** (if you set one in Technical), **Try Scramjet** and **Try Ultraviolet** (not while the VPN is on). They usually don't get past a robot check, so the normal tab comes first. **Google sign-in:** Google doesn't allow it here, so its window doesn't open. The notice says to use your email and password on the site, and has a button to open the site in a normal tab if you still need to set a password. **YouTube:** when a video doesn't play, the notice has Switch route and Switch transport. |
 | **Fixed sites** | Empty | Sites where SP or Tools → Fix this site found a better way to load them. Click one to undo it. |
 | **Ad blocking paused on** | Empty | Sites where you paused ad blocking. |
@@ -96,7 +98,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 
 | Setting | At first | What it does |
 | --- | --- | --- |
-| **Block WebRTC** | On | WebRTC is for video calls and some multiplayer games. It connects straight from your computer, so a site could see your real internet address. |
+| **Block WebRTC** | On | WebRTC is for video calls and some multiplayer games. It connects straight from your computer, so a site could see your real internet address. If you need it, a TURN server of your own keeps your address out of it in Private mode: see [Calls through a TURN server](#calls-through-a-turn-server). |
 | **Separate cookies for each site** | On | A company with a piece on many sites gets different cookies on each one, so it can't connect them. If a sign-in box or comments inside a site stop working: right-click the tab and pause ad blocking there. |
 | **Isolate tab storage** | Off | On: each new tab starts signed out, with its own cookies and site data, so sites can't connect your tabs. A tab that a page opens shares with that page, so sign-in windows work. Its logins are gone when you close it or SP, and those tabs don't use saved files or work without internet. Off: your tabs share logins. Private mode only. |
 | **Clean links** | On | Takes out the codes in links that tell a site where you came from, like fbclid and utm_source. |
@@ -162,7 +164,8 @@ To change a key, click it and press the new one. Reset to default puts them all 
 | **Tab 1 to 9** | Alt+1 to 9 | **Zoom out** | Alt+- | **Games** | Alt+A |
 | **Split view** | Alt+H | **Normal size** | Alt+0 | **VPN** | Alt+V |
 | **Home** | Alt+R | **Full screen** | Alt+F | **Inspect the page** | Alt+I |
-| **Switch route** | Alt+; | **Switch transport** | Alt+' | | |
+| **Switch route** | Alt+; | **Switch transport** | Alt+' | **Interactive browser** | Alt+. |
+| **Play or pause the song** | Alt+, | | | | |
 | **Back to the page** | Alt+P | **Mute the tab** | Alt+M | **Hide screen** | Alt+B |
 
 On a school Chromebook: the ones worth learning are Alt+L, Alt+T, Alt+W and Alt+E. If ChromeOS already uses a key for something else, pick a different one here.
@@ -189,6 +192,77 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 | **VPN** | Off | Set from the VPN button in the toolbar, or Settings, Technical. Sites see an address in another place. Takes a SOCKS5 or HTTP server, or **My server's gateway** if you set one on your own server; write {session} in the username if your gateway takes a session name, and each tab keeps one address until you close it or press **New route**. **Backups** (one on each line) are used only when the one before stops answering, and each tab keeps the one it started with. Alt+; moves a tab to the next one. **New route** gives you a new one and leaves your tabs as they are. The button says **VPN on** once your own VPN is tested and works, or **VPN not working**. |
 | **Page renderer** | None | Your own rendering service: its address and key. A ready-made one is in the `renderer` folder. A browser on that server opens the page and sends back the finished one. You are only signed in there with the ready-made one, and buttons made by scripts don't work. With the VPN on, only the ready-made one is used, and it goes through your server's gateway too. If a site's page comes back half finished, `RENDER_WAIT_FOR` on the ready-made one says what to wait for on that site. The key stays on this computer and isn't in backups. |
 | **Use it for every page** | Off | On: every page goes through your page renderer. Off: only sites where you chose it with Tools, Fix this site. |
+| **Interactive browser** | On | Shows up when you use the ready-made page renderer. A page that refuses to work inside another page runs in the renderer, and a tab shows it and takes your mouse and keyboard. Google sign-in and Gmail open in it by themselves, notices get an **Open in Interactive Browser** button, and Alt+. opens the page you're on. No sound. Closing the tab signs you out. |
+| **Calls through a TURN server** | None | See [below](#calls-through-a-turn-server). |
+
+### A page renderer of your own
+
+**On your own computer (Windows).** Download this project, install Node.js 18 or newer and Python 3.10 or newer, and double-click `start-renderer.bat`. The first time takes a minute or two and about 150 MB. It uses Chrome or Edge, and shows the address and key to paste under **Page renderer**. Keep its window open while you use it. `start-renderer.sh` is the same for Mac and Linux. It can't run on a school Chromebook: use one on a host there.
+
+**On a host.** Build the `renderer` folder, which has a `Dockerfile`, and set `RENDER_KEY`, `RENDER_PROXY` and `RENDER_PROXY_PASSWORD` as the Dockerfile says.
+
+| Set on the renderer | At first | What it does |
+| --- | --- | --- |
+| `MAX_CONTEXTS` | 1 | How many ordinary pages it opens at once. One at a time stays under 512 MB of memory for most pages; very big ones can need more. |
+| `RENDER_JS_MB` | 192 | Memory for the scripts of a page. With 1 GB or more, 400 helps big sites such as Gmail. |
+| `MAX_STREAMS` | 2 | How many interactive tabs at once. 0 turns the interactive browser off. |
+| `STREAM_IDLE` | 1200 | Seconds without a click or key until an interactive tab is closed. |
+
+**The interactive browser** is the renderer's `/stream` address. SP finds it by itself from the page renderer's address, and it takes the same key.
+
+- **Memory:** the host needs 1 GB or more. With less, set `MAX_STREAMS` to 0.
+- **Google sign-in:** Google often refuses the addresses of hosts. Set `UPSTREAM_PROXY_URL` on your SP server (not on the renderer) to an address Google accepts, and all of the renderer's traffic goes through it. A renderer on your own computer uses your own address and doesn't need it. Google can still refuse, because it can tell that a program runs the browser.
+- **Your passwords:** what you type in it passes through the computer it runs on. Only sign in with a renderer of your own.
+
+### Only some sites through your server's gateway
+
+`UPSTREAM_PROXY_URL` on your server sends everything through your gateway. To send only some sites, set `UPSTREAM_PROXY_HOSTS` too, with commas between them: `youtube.com, google.com`. Each one includes its subdomains, and `youtube.com` includes the addresses its videos come from. The list counts while the VPN is off. With the VPN on and set to **My server's gateway**, every site goes through it. Video uses up a gateway with a monthly limit quickly.
+
+### One address for everything: gateway, adapter and renderer
+
+Many gateways give out a new address for every connection, unless the username has a session in it. Some sites sign you out when the address changes in the middle of a visit. With these set, your pages, the adapter and the page renderer all leave by the same address until you start a new session:
+
+| Set on | Setting | Value |
+| --- | --- | --- |
+| Your SP server (Railway) | `UPSTREAM_PROXY_URL` | `http://host:port` or `socks5://host:port`, from your gateway |
+| Your SP server | `PROXY_AUTH_USER`, `PROXY_AUTH_PASS` | The gateway's username and password. If the gateway wants the session in the middle of the username, write `{session}` there. |
+| Your SP server | `PROXY_APPEND_SESSION_ID` | `true`: each browsing session gets its own id in the username, so it keeps one address. Only for gateways that take one. With a fixed address, or a gateway that refuses changed usernames, use `false`. |
+| Your SP server | `ADAPTER_URL`, `ADAPTER_KEY`, `ADAPTER_HOSTS` | Only if you run the adapter: where it is, its key, and the sites that go through it (`api.example.com, example.net`, or `*`). |
+| The adapter | `ADAPTER_KEY`, and the same `UPSTREAM_PROXY_URL`, `PROXY_AUTH_USER`, `PROXY_AUTH_PASS` and `PROXY_APPEND_SESSION_ID` | It has to match your SP server, or it refuses to go out. |
+| The renderer | `RENDER_PROXY`, `RENDER_PROXY_PASSWORD` | Your SP server's address and password. The renderer has no gateway setting of its own: pages and interactive tabs go through your SP server, which sends them on through the gateway. |
+
+- Turn the VPN on and set it to **My server's gateway**: then every site goes through it. With the VPN off, only the sites in `UPSTREAM_PROXY_HOSTS` do.
+- The adapter speaks HTTP/2 and today's TLS as itself. It doesn't pose as Chrome, so a site that only lets real browsers in can still refuse it.
+
+### Calls through a TURN server
+
+Optional, for Private mode. WebRTC is what live video, calls and some games use. With a TURN server of your own, sites see that server's address and not yours. Everything goes through it, or nothing does.
+
+1. Put its address (it starts with `turns:`, port 443), username and password under Settings, Technical, **Calls through a TURN server**, and press **Test it**.
+2. Turn off **Block WebRTC** in Privacy and data. Reload open pages.
+
+The browser never gives pages in Private mode your microphone or camera, so you can watch, listen and play, but not talk. Full mode doesn't use the TURN server: sites there may see your real address while Block WebRTC is off.
+
+You need a server of your own with [coturn](https://github.com/coturn/coturn), a domain name for it and a certificate. Free app hosts can't run it. Its settings (`turnserver.conf`):
+
+```
+tls-listening-port=443
+no-udp
+no-dtls
+cert=/etc/letsencrypt/live/turn.example.com/fullchain.pem
+pkey=/etc/letsencrypt/live/turn.example.com/privkey.pem
+realm=turn.example.com
+lt-cred-mech
+user=yourname:a-long-password
+min-port=49152
+max-port=65535
+no-multicast-peers
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+```
+
+`no-udp` is about the way from you to the server, which is then only TCP on port 443. Between the server and the other side it still uses UDP, so open TCP 443 and UDP 49152 to 65535 in its firewall. Behind a private address, as at most cloud hosts, add `external-ip=` with the server's public address.
 
 ### How pages are fetched
 
