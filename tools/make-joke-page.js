@@ -35,7 +35,7 @@ swap('  var configured = !!server && !!token;',
   '  relayCustom = ' + JSON.stringify(SERVER.replace(/^http/, 'ws') + '/wisp/tag/') + ';\n' +
   '  var configured = true;');
 swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
-swap('  async function vpnProxy() {\n', '  async function vpnProxy() {\n    return null;\n');
+swap('  async function vpnProxy(t) {\n', '  async function vpnProxy(t) {\n    return null;\n');
 // Full mode, Ultraviolet and Scramjet would need the owner's password: everything opens in
 // Private mode, where go() rickrolls every site but taggame.io.
 swap('  function openServer(t, url) {\n',

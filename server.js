@@ -22,7 +22,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const zlib = require('zlib');
-const { Readable } = require('stream');
+const { Readable, pipeline } = require('stream');
 
 // Hosts that can't set environment variables (game-server panels): a .env file next to this
 // one, with lines like PROXY_PASSWORD=..., fills in whatever isn't already set.
@@ -419,6 +419,7 @@ function adapterForget(id) {
   const req = http.request(new URL('/forget', ADAPTER_URL), { method: 'POST', agent: adapterAgent, headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-session': id, 'content-length': 0 } }, (r) => r.resume());
   req.on('error', () => {}); req.end();
 }
+// (o.ordered: the headers as they are, in their own order)
 async function adapterFetch(url, o) {
   const u = new URL(url), h = u.hostname.replace(/^\[|\]$/g, '');
   const ip = net.isIP(h) ? h : await new Promise((ok, no) => dns.lookup(h, (e, x) => e ? no(e) : ok(x)));
@@ -426,7 +427,7 @@ async function adapterFetch(url, o) {
   u.hash = '';
   const exit = exitNow(), exitId = exit.id;
   const pack = (v) => Buffer.from(JSON.stringify(v)).toString('base64'), read = (v) => JSON.parse(Buffer.from(v, 'base64').toString());
-  const headers = Object.fromEntries(new Headers(o.headers || {})), body = o.body == null ? Buffer.alloc(0) : Buffer.from(o.body);
+  const headers = o.ordered || Object.fromEntries(new Headers(o.headers || {})), body = o.body == null ? Buffer.alloc(0) : Buffer.from(o.body);
   const res = await new Promise((ok, no) => {
     const req = http.request(new URL('/fetch', ADAPTER_URL), { method: 'POST', agent: adapterAgent, maxHeaderSize: 512 * 1024, signal: o.signal,
       headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-ask': pack({ url: u.href, method: o.method || 'GET', headers, ip, exit: EGRESS ? EGRESS.kind + ' ' + EGRESS.host + ' ' + EGRESS.port + (APPEND_ID ? ' each' : '') : '', session: exitId, use_vpn: !!EGRESS && !exit.direct }), 'content-length': body.length } }, ok);
@@ -1202,7 +1203,7 @@ async function handleRequest(req, res) {
     if (req.method === 'OPTIONS') return bare ? bare.routeRequest(req, res) : sendText(res, 404, 'Not found');
     const why = bareGate(req);
     if (why) return sendText(res, why === 'Not found' ? 404 : why === 'Blocked' ? 403 : 401, why, undefined, { 'access-control-allow-origin': '*' });
-    return bare.routeRequest(req, res);
+    return bareAsk(req, res);
   }
   // Everything after this is Simple Proxy itself (its pages and the web proxy).
   if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req));
@@ -2668,6 +2669,7 @@ try {
     connectionLimiter: { maxConnectionsPerIP: 100000, windowDuration: 60, blockDuration: 1 },
   });
 } catch { /* package not installed */ }
+const BARE_OWN = /^\/bare\/t\/[0-9a-f]{48}\/v3\//;
 const BARE_RE = PASSWORD ? /^\/bare\/(?:t\/([0-9a-f]{48})|([0-9a-f]{64}))\// : /^\/bare\/(?:t\/([0-9a-f]{48})\/|([0-9a-f]{64})\/)?/;
 // Checks the ticket or key, and blocks; returns an error text, or '' and rewrites the address for Bare.
 function bareGate(req) {
@@ -2679,11 +2681,107 @@ function bareGate(req) {
     if (lockedMinutes(req)) return 'Too many tries';
     if (!keyOk(m[2])) { recordFailure(req); return 'Wrong key'; }
   }
+  req.own = BARE_OWN.test(req.url);        // Private mode's own (the Ultraviolet and Scramjet pages have a key instead)
   const u = userOf(req);
   u.last = Date.now();
   try { const to = req.headers['x-bare-url']; if (to) noteSite(u, new URL(String(to)).hostname); } catch { /* not counted */ }
   req.url = '/bare/' + req.url.slice(m[0].length);
   return '';
+}
+
+// Private mode's requests to https sites: HTTP/2 where the site has it, over one connection for each site that is
+// kept open and shared. Everything else (other sites, other pages' requests) goes on through the package above.
+const http2 = require('http2');
+const h2Open = new Map(), h2Not = new Map(), H2_MOST = 200, H2_REST = 60000;
+const H2_NO = /^(host|connection|keep-alive|transfer-encoding|content-length|upgrade|te|http2-settings|proxy-.*|x-bare-.*)$/;
+function h2For(u) {
+  const exit = EGRESS ? exitNow() : null, key = (exit ? exit.id + ' ' : '') + u.origin, had = h2Open.get(key);
+  if (had) { h2Open.delete(key); h2Open.set(key, had); return had; }
+  if ((h2Not.get(key) || 0) > Date.now()) return Promise.resolve(null);
+  const drop = () => { if (h2Open.get(key) === work) h2Open.delete(key); };
+  const work = (async () => {
+    const host = u.hostname.replace(/^\[|\]$/g, ''), port = Number(u.port) || 443;
+    const sock = await (EGRESS ? egressTo(host, port, exit) : straightTo(host, port));
+    const safe = await new Promise((ok, no) => {
+      const t = overTls(sock, { host, ALPNProtocols: ['h2', 'http/1.1'] }), late = setTimeout(() => t.destroy(new Error('too slow')), 10000);
+      t.once('secureConnect', () => { clearTimeout(late); ok(t); }); t.once('error', (e) => { clearTimeout(late); sock.destroy(); no(e); });
+    });
+    if (safe.alpnProtocol !== 'h2') { safe.destroy(); if (h2Not.size > 2000) h2Not.clear(); h2Not.set(key, Date.now() + 600000); return null; }
+    const x = http2.connect(u.origin, { createConnection: () => safe, settings: { enablePush: false, initialWindowSize: 1 << 20 } });
+    x.on('error', drop); x.on('goaway', drop); x.on('close', drop);
+    x.setTimeout(H2_REST, () => { drop(); x.close(); });
+    await new Promise((ok, no) => { x.once('remoteSettings', ok); x.once('error', no); x.once('close', () => no(new Error('closed'))); });
+    x.setLocalWindowSize(4 << 20);
+    return x;
+  })();
+  work.then((x) => { if (!x) drop(); }, drop);
+  h2Open.set(key, work);
+  if (h2Open.size > H2_MOST) { const old = h2Open.keys().next().value, x = h2Open.get(old); h2Open.delete(old); x.then((y) => y && y.close(), () => {}); }
+  return work;
+}
+/** What the page asked for: its address and its headers, in the order it gave them. */
+function bareWants(req) {
+  let all = req.headers['x-bare-headers'];
+  if (!all) { all = ''; for (let i = 0, x; (x = req.headers['x-bare-headers-' + i]) !== undefined; i++) all += x.slice(1); }
+  const u = new URL(String(req.headers['x-bare-url'])), headers = {}, given = JSON.parse(all);
+  for (const k of Object.keys(given)) if (!H2_NO.test(k.toLowerCase()) && typeof given[k] === 'string') headers[k.toLowerCase()] = given[k];
+  // The visitor's browser unpacks the answer, so it says which kinds it takes.
+  headers['accept-encoding'] = req.headers['accept-encoding'] || 'gzip, deflate, br';
+  return { u, headers };
+}
+function bareAnswer(req, res, status, text, list) {
+  const out = { 'x-robots-tag': 'noindex', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*', 'access-control-max-age': '7200' }, all = {};
+  for (const [k, v] of list) { if (k in all) all[k] = [].concat(all[k], v); else all[k] = v; }
+  for (const k of ['content-encoding', 'content-length', 'last-modified']) if (k in all && !(k === 'content-length' && req.method === 'HEAD')) out[k] = [].concat(all[k])[0];
+  out['x-bare-status'] = String(status); out['x-bare-status-text'] = text || '';
+  const said = JSON.stringify(all).replace(/[^\x00-\xff]/g, '?');
+  if (said.length <= 3072) out['x-bare-headers'] = said;
+  else for (let i = 0; i * 3072 < said.length; i++) out['x-bare-headers-' + i] = ';' + said.slice(i * 3072, i * 3072 + 3072);
+  res.writeHead(200, out);
+}
+async function bareAsk(req, res) {
+  if (!req.own) return bare.routeRequest(req, res);
+  let w;
+  try { w = bareWants(req); } catch { return bare.routeRequest(req, res); }        // it says what's wrong with it
+  if (w.headers['accept-language']) req.headers['accept-language'] = w.headers['accept-language'];
+  const { u, headers } = w, plain = /^(GET|HEAD)$/.test(req.method);
+  if (plain && /^https?:$/.test(u.protocol) && adapterTakes(u)) {
+    const stop = new AbortController(); res.on('close', () => stop.abort());
+    try {
+      const r = await adapterFetch(u.href, { method: req.method, ordered: headers, signal: stop.signal });
+      bareAnswer(req, res, r.status, r.statusText, [...r.headers].filter(([k]) => k !== 'content-length' || !r.body));
+      return r.body ? pipeline(Readable.fromWeb(r.body), res, () => {}) : res.end();
+    } catch (e) { if (res.headersSent || res.destroyed) return res.destroy(); if (!e.adapterDown) return bare.routeRequest(req, res); }
+  }
+  if (u.protocol !== 'https:') return bare.routeRequest(req, res);
+  for (let n = 0; ; n++) {
+    let x = null;
+    try { x = await h2For(u); } catch { /* the package says why */ }
+    if (res.destroyed) return;
+    if (!x || x.closed || x.destroyed) return bare.routeRequest(req, res);
+    const came = await new Promise((ok) => {
+      let st;
+      try { st = x.request({ ':method': req.method, ':path': u.pathname + u.search, ':authority': u.host, ':scheme': 'https', ...headers, ...(req.headers['content-length'] && !plain ? { 'content-length': req.headers['content-length'] } : {}) }, { endStream: plain }); }
+      catch { return ok('gone'); }
+      const gone = () => st.close(http2.constants.NGHTTP2_CANCEL);
+      res.on('close', gone);
+      st.once('response', (h, _, raw) => {
+        const list = [];
+        for (let i = 0; i < raw.length; i += 2) if (raw[i][0] !== ':') list.push([raw[i], raw[i + 1]]);
+        bareAnswer(req, res, h[':status'], '', list);
+        pipeline(st, res, () => {});
+        ok('');
+      });
+      st.once('error', () => { res.off('close', gone); ok(res.headersSent ? '' : 'gone'); });
+      st.once('close', () => ok(res.headersSent ? '' : 'gone'));
+      if (!plain) { req.pipe(st); }
+    });
+    if (!came || res.destroyed) return;
+    // A connection that had just closed: once more on a new one, but never something that may have been done already.
+    if (plain && n < 1) continue;
+    if (plain) return bare.routeRequest(req, res);
+    return sendText(res, 500, JSON.stringify({ code: 'CONNECTION_RESET', id: 'response', message: 'The request was forcibly closed.' }), 'application/json', { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' });
+  }
 }
 
 /* ------------------------------------------------ WebSockets (Full mode) */

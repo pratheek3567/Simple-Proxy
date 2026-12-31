@@ -61,7 +61,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 
 | Setting | At first | What it does |
 | --- | --- | --- |
-| **Search engine** | DuckDuckGo HTML | Which search is used when you type words instead of an address. |
+| **Search engine** | DuckDuckGo HTML | Which search is used when you type words instead of an address. One that asks for a robot check is skipped for 15 minutes, and searches go to another. Pick it again to try it sooner. |
 
 ### Ads and trackers
 
@@ -83,6 +83,8 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Keep background tabs loaded** | On | Going back to a tab is instant, but every open tab uses memory. |
 | **Hidden parts of sites** | Empty | The list of things you hid with Tools → Hide parts. Remove one here to see it again. |
 | **Fix sites by itself** | On | When a site doesn't open, SP tries other Private mode settings (likeliest fix first) until it does. If only a part doesn't work, like a picture, a video or a chat, SP gets that part another way. Only for that site. If nothing works, a pop-up says why. |
+| **Graphics fingerprint protection** | On | Sites can recognize your computer by how it draws, its sound, graphics card, processor and memory. On: they get common answers, and drawings that differ invisibly on each site and each time you open SP. Turn it off if a game looks wrong or runs slowly, then reload the page. |
+| **Say when a page is stuck** | On | A page that keeps loading, stays on a waiting screen, or has a part that only runs on its own site gets a small notice at the top. **Switch route** opens the site through another connection. **Open in normal tab** opens the real site, without Simple Proxy. |
 | **Fixed sites** | Empty | Sites where SP or Tools → Fix this site found a better way to load them. Click one to undo it. |
 | **Ad blocking paused on** | Empty | Sites where you paused ad blocking. |
 
@@ -96,9 +98,10 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | --- | --- | --- |
 | **Block WebRTC** | On | WebRTC is for video calls and some multiplayer games. It connects straight from your computer, so a site could see your real internet address. |
 | **Separate cookies for each site** | On | A company with a piece on many sites gets different cookies on each one, so it can't connect them. If a sign-in box or comments inside a site stop working: right-click the tab and pause ad blocking there. |
+| **Isolate tab storage** | Off | On: each new tab starts signed out, with its own cookies and site data, so sites can't connect your tabs. A tab that a page opens shares with that page, so sign-in windows work. Its logins are gone when you close it or SP, and those tabs don't use saved files or work without internet. Off: your tabs share logins. Private mode only. |
 | **Clean links** | On | Takes out the codes in links that tell a site where you came from, like fbclid and utm_source. |
 | **Ask sites not to sell your data** | On | Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. |
-| **Hide browser fingerprint** | Off | Sites can recognize your computer by how it draws, its sound, graphics card, screen, processor and memory. On: they get common answers, different on each site and each time you open Simple Proxy. Some sites may ask more often if you're a robot. Your time zone, language and fonts still show. |
+| **Hide browser fingerprint** | Off | On: sites also get common answers for your screen size, connection and battery. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Your time zone, language and fonts still show. |
 | **Sec-Fetch and Referer headers** | On | Tells a site which page you came from, as every browser does. |
 | **What other sites learn** | Normal | Normal: nothing about where you came from when you go to another site, and only the site's name for videos and pictures inside a page. Nothing at all: some videos and pictures won't load. |
 | **Only your main language** | On | Sites see just your first language, not the whole list. |
@@ -159,6 +162,7 @@ To change a key, click it and press the new one. Reset to default puts them all 
 | **Tab 1 to 9** | Alt+1 to 9 | **Zoom out** | Alt+- | **Games** | Alt+A |
 | **Split view** | Alt+H | **Normal size** | Alt+0 | **VPN** | Alt+V |
 | **Home** | Alt+R | **Full screen** | Alt+F | **Inspect the page** | Alt+I |
+| **Switch route** | Alt+; | | | | |
 | **Back to the page** | Alt+P | **Mute the tab** | Alt+M | **Hide screen** | Alt+B |
 
 On a school Chromebook: the ones worth learning are Alt+L, Alt+T, Alt+W and Alt+E. If ChromeOS already uses a key for something else, pick a different one here.
@@ -182,7 +186,7 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 | **Server** | Fastest (automatic) | Which of your own servers is used. |
 | **Private-mode relay** | Your server's | The connection Private mode goes through. |
 | **Backup relay** | On | Uses a public one when your server is asleep or down. |
-| **VPN** | Off | Set from the VPN button in the toolbar. Sites see an address in another place. Takes a SOCKS5 or HTTP server, or **My server's gateway** if you set one on your own server; write {session} in the username if your gateway keeps one address per session. **New route** gives you a new one and leaves your tabs as they are. The button says **VPN on** once your own VPN is tested and works, or **VPN not working**. |
+| **VPN** | Off | Set from the VPN button in the toolbar, or Settings, Technical. Sites see an address in another place. Takes a SOCKS5 or HTTP server, or **My server's gateway** if you set one on your own server; write {session} in the username if your gateway takes a session name, and each tab keeps one address until you close it or press **New route**. **Backups** (one on each line) are used only when the one before stops answering, and each tab keeps the one it started with. Alt+; moves a tab to the next one. **New route** gives you a new one and leaves your tabs as they are. The button says **VPN on** once your own VPN is tested and works, or **VPN not working**. |
 | **Page renderer** | None | Your own rendering service: its address and key. A ready-made one is in the `renderer` folder. A browser on that server opens the page and sends back the finished one. You are only signed in there with the ready-made one, and buttons made by scripts don't work. With the VPN on, only the ready-made one is used, and it goes through your server's gateway too. If a site's page comes back half finished, `RENDER_WAIT_FOR` on the ready-made one says what to wait for on that site. The key stays on this computer and isn't in backups. |
 | **Use it for every page** | Off | On: every page goes through your page renderer. Off: only sites where you chose it with Tools, Fix this site. |
 

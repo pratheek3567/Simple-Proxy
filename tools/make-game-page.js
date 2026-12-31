@@ -313,7 +313,7 @@ swap('  var configured = !!server && !!token;',
   '  var configured = true;');
 swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
 // A VPN set up in the main proxy file (same storage when both open from the computer) isn't used here.
-swap('  async function vpnProxy() {\n', '  async function vpnProxy() {\n    return null;\n');
+swap('  async function vpnProxy(t) {\n', '  async function vpnProxy(t) {\n    return null;\n');
 
 /* ---- fast downloads of the game's own files, kept in the browser after the first time ---- */
 swap('  async function curlFetch(url, opts) {\n',

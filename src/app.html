@@ -291,6 +291,7 @@ var spNewer = (function (APP, MINE) {
   #tryBar { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:61; max-width:600px; width:calc(100% - 32px);
     background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px 52px 12px 14px; font-size:13px; line-height:1.45;
     box-shadow:0 8px 30px rgba(0,0,0,.45); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #tryBar.top { bottom:auto; }
   #tryBar[hidden], #speedPanel[hidden] { display:none; }
   #tryBar .grow { flex:1 1 300px; min-width:180px; }
   #tryBar .btns { display:flex; gap:6px; flex-wrap:wrap; }
@@ -343,6 +344,9 @@ var spNewer = (function (APP, MINE) {
   .vpnpanel label { display:block; margin:10px 0 4px; color:var(--muted); font-size:13px; }
   .vpnpanel label.chk { display:flex; gap:8px; align-items:center; color:var(--text); }
   .vpnpanel input[type=text], .vpnpanel input[type=password], .vpnpanel select { width:100%; padding:7px 10px; font-size:14px; margin-top:4px; }
+  .vpnpanel textarea { width:100%; padding:7px 10px; font:inherit; font-size:14px; margin-top:4px; resize:vertical; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--text); outline:none; }
+  .vpnpanel textarea:focus { border-color:var(--accent); }
+  #vpnMore:not(:focus):not(:placeholder-shown) { -webkit-text-security:disc; }
   .vpnpanel .two { display:flex; gap:6px; }
   .vpnpanel .vrow { display:flex; gap:6px; margin-top:12px; }
   .vpnpanel .note { font-size:12px; margin:6px 0 0; }
@@ -778,7 +782,10 @@ var spNewer = (function (APP, MINE) {
       <input type="text" id="vpnUser" placeholder="Username (if any)" autocomplete="off" spellcheck="false">
       <input type="password" id="vpnPass" placeholder="Password (if any)" autocomplete="off">
     </div>
-    <p class="note">From your VPN's website (Mullvad, NordVPN, Private Internet Access, Surfshark and others list a SOCKS5 server). For an HTTP one, start with http://. If your gateway takes a session name, write {session} in the username: you keep one address until you press New route. Kept in this browser only.</p>
+    <label for="vpnMore">Backups, one on each line (if any)</label>
+    <textarea id="vpnMore" rows="2" placeholder="socks5://name:password@host:port" autocomplete="off" spellcheck="false" aria-describedby="vpnMoreNote"></textarea>
+    <p class="note" id="vpnMoreNote">Used only when the one before stops answering. Each tab keeps the one it started with for as long as it works.</p>
+    <p class="note">From your VPN's website (Mullvad, NordVPN, Private Internet Access, Surfshark and others list a SOCKS5 server). For an HTTP one, start with http://. If your gateway takes a session name, write {session} in the username: each tab then keeps one address until you close it or press New route. Kept in this browser only.</p>
   </div>
   <p class="note" id="vpnServerNote" hidden>The gateway set on your own server. If it stops working, pages fail: nothing goes out without it.</p>
   <p class="note" id="vpnPublicNote" hidden>Picks a working free proxy from public lists and changes to another when it stops working.
@@ -1097,6 +1104,10 @@ var spNewer = (function (APP, MINE) {
             <div class="srow"><div class="what"><b>Hidden parts of sites</b><span id="partsList"></span></div></div>
             <div class="srow"><div class="what"><b>Fix sites by itself</b><span>When a site doesn't open, or something on it doesn't work, other ways are tried. Only for that site; your settings stay as they are.</span></div>
               <label class="switch"><input type="checkbox" id="autoFixToggle" aria-label="Fix sites by itself"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Graphics fingerprint protection</b><span>Sites can recognize this computer by how it draws, its sound, graphics card, processor and memory. With this on they get common answers, and drawings that differ invisibly on each site and each time you open Simple Proxy. Turn it off if a game looks wrong or runs slowly. Private mode only.</span></div>
+              <label class="switch"><input type="checkbox" id="gfxToggle" aria-label="Graphics fingerprint protection"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Say when a page is stuck</b><span>A page that keeps loading, stays on a waiting screen or has a part that only runs on its own site gets a small notice at the top: Switch route, or open the real site in a normal tab. Private mode only.</span></div>
+              <label class="switch"><input type="checkbox" id="stallToggle" aria-label="Say when a page is stuck"><span></span></label></div>
             <div class="srow"><div class="what"><b>Fixed sites</b><span id="fixedList"></span></div></div>
             <div class="srow"><div class="what"><b>Ad blocking paused on</b><span id="adPausedList">No sites. Right-click a tab to pause ad blocking on its site.</span></div></div>
           </div>
@@ -1109,11 +1120,13 @@ var spNewer = (function (APP, MINE) {
               <label class="switch"><input type="checkbox" id="rtcToggle" aria-label="Block WebRTC"><span></span></label></div>
             <div class="srow"><div class="what"><b>Separate cookies for each site</b><span>Many companies have a piece on lots of sites and use cookies to follow you between them. With this on, they get different cookies on each site. If a sign-in box or comments inside a site stop working: right-click the tab and pause ad blocking there. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="apartToggle" aria-label="Separate cookies for each site"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Isolate tab storage</b><span>Each new tab starts signed out, with its own cookies and site data, so sites can't connect your tabs. Tabs opened from a page share with it, so sign-in windows work. A tab's logins are gone when you close it or SP. Off: tabs share logins. Private mode only.</span></div>
+              <label class="switch"><input type="checkbox" id="isoToggle" aria-label="Isolate tab storage"><span></span></label></div>
             <div class="srow"><div class="what"><b>Clean links</b><span>Takes out the codes in links that tell a site where you came from, like fbclid and utm_source. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="cleanToggle" aria-label="Clean links"><span></span></label></div>
             <div class="srow"><div class="what"><b>Ask sites not to sell your data</b><span>Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="gpcToggle" aria-label="Ask sites not to sell your data"><span></span></label></div>
-            <div class="srow"><div class="what"><b>Hide browser fingerprint</b><span>Sites can recognize this computer by how it draws, its sound, graphics card, screen size, processor and memory. With this on they get common answers instead, and different ones on each site and each time you open Simple Proxy. Some sites may ask more often if you're a robot. Private mode only.</span></div>
+            <div class="srow"><div class="what"><b>Hide browser fingerprint</b><span>Sites also get common answers for your screen size, connection and battery. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="maskToggle" aria-label="Hide browser fingerprint"><span></span></label></div>
             <div class="srow"><div class="what"><b>Sec-Fetch and Referer headers</b><span>Tells each site what kind of request it is and which page it came from, the way a browser does. Many logins check this. Off: sites don't learn where you came from, but some stop working. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="fromToggle" aria-label="Send Sec-Fetch and Referer headers"><span></span></label></div>
@@ -1236,7 +1249,8 @@ var spNewer = (function (APP, MINE) {
               <input type="text" id="relayOwnInput" placeholder="wss://example.com/wisp/" autocomplete="off" spellcheck="false" aria-label="Your relay's address"><button type="submit">Check and use</button></form>
             <div class="srow"><div class="what"><b>Backup relay</b><span>When your server is asleep and doesn't answer within 8 seconds, Private mode uses a public relay until your server is up. Pages stay encrypted; the public relay only sees which sites you open.</span></div>
               <label class="switch"><input type="checkbox" id="backupToggle" checked aria-label="Backup relay"><span></span></label></div>
-            <div class="srow"><div class="what"><b>VPN</b><span>Set from the VPN button in the toolbar (Alt+V).</span></div></div>
+            <div class="srow"><div class="what"><b>VPN</b><span>Private mode through your own SOCKS5 or HTTP server, with backups. Also from the VPN button in the toolbar (Alt+V).</span></div>
+              <button type="button" class="ghost" id="vpnSetup">Set up</button></div>
           </div>
           <div class="scard" id="wayCard"><h4>How pages are fetched</h4>
             <p class="note">For Private mode. Full mode always goes through your server.</p>
@@ -1730,7 +1744,7 @@ var spReset = (function (GAME) {
   var vpn = (function () { try { return JSON.parse(load(KEY.vpn)) || {}; } catch (e) { return {}; } })();
   var VPN_TYPES = ['socks', 'public', 'server'];
   vpn = { on: !!vpn.on, type: VPN_TYPES.indexOf(vpn.type) > 0 ? vpn.type : 'socks', addr: String(vpn.addr || ''),
-          user: String(vpn.user || ''), pass: String(vpn.pass || '') };
+          user: String(vpn.user || ''), pass: String(vpn.pass || ''), more: String(vpn.more || '') };
   // Public Wisp relays (from GUST, HORIZON and holyWisp), best first: the first three also reach
   // Reddit and Agar.io, which block the older ones. Some networks block some relays, so the file
   // checks which answer here and orders them by speed, keeping this order unless one is much slower.
@@ -2713,7 +2727,7 @@ var spReset = (function (GAME) {
         wakeUp(at); return null;
       }
       var home = homes.get(q.key), its = !!home;
-      (q.near || []).concat(q.same || []).forEach(function (k) { if (!home || up.indexOf(home) < 0) { home = typeof k === 'string' ? homes.get(k) : k; its = false; } });
+      (q.near || []).concat(q.same || [], q.tied && q.tab || []).forEach(function (k) { if (!home || up.indexOf(home) < 0) { home = typeof k === 'string' ? homes.get(k) : k; its = false; } });
       if (home && up.indexOf(home) >= 0) {
         if (room(home)) return home;
         if (q.tied && its) { if (t - q.at >= 4000) return home; wakeUp(q.at + 4000); return null; }
@@ -2779,6 +2793,7 @@ var spReset = (function (GAME) {
       pinTo(q, s, t0);
       if (homes.get(q.key) !== s) home(q.key, s);
       if (q.tied && q.host && !homes.has('h:' + q.host)) home('h:' + q.host, s);
+      if (q.tab && q.rank === 0 && homes.get(q.tab) !== s) home(q.tab, s);          // where the tab's page came through
       // Answers that go on and on (live updates, long downloads) don't keep a place.
       function watch() {
         off = env.later(function () {
@@ -3417,12 +3432,14 @@ var spReset = (function (GAME) {
   // Sites can tell computers apart by small differences (how they draw, their graphics card, screen and so on).
   // With this on, each site gets common answers, and drawings that differ a little per site and per visit.
   var KEY_MASK = 'simpleProxyCurl.mask', maskOn = load(KEY_MASK) === '1', maskSeed = crypto.getRandomValues(new Uint32Array(1))[0];
-  function pageMask(site, box) {
-    if (!maskOn) return null;
+  // The part about drawings, sound, graphics card, processor and memory has a switch of its own.
+  var KEY_GFX = 'simpleProxyCurl.graphics', gfxOn = load(KEY_GFX) !== '0';
+  function pageMask(site, box, safe) {
+    var gfx = gfxOn && HERE_APP === 'sp'; if (!maskOn && !gfx) return null;
     var h = maskSeed, k = site + ' ' + (box || ''), ua = uaText(), phone = /iPhone|iPad|Android|Mobile/.test(ua);
     for (var i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619) >>> 0;
     var big = window.innerWidth > 1920 || window.innerHeight > 1040;
-    return { seed: h, screen: phone ? null : big ? [2560, 1440] : [1920, 1080],
+    return { seed: h, mem: safe && navigator.deviceMemory || 0, gfx: gfx ? 1 : 0, all: maskOn ? 1 : 0, screen: phone || !maskOn ? null : big ? [2560, 1440] : [1920, 1080],
       gpu: phone ? null : /Macintosh/.test(ua) ? ['Google Inc. (Apple)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)'] :
         /Windows/.test(ua) ? ['Google Inc. (Intel)', 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009BA4) Direct3D11 vs_5_0 ps_5_0, D3D11)'] : ['Google Inc. (Intel)', 'ANGLE (Intel, Mesa Intel(R) UHD Graphics (CML GT2), OpenGL 4.6)'] };
   }
@@ -3536,6 +3553,9 @@ var spReset = (function (GAME) {
      origin; that of such a tab by "origin number" (keepOf), which is never written to this computer. */
   var boxes = new Map(), boxN = 0, wsWho = new Map();        // number -> its cookies; a WebSocket's address -> whose it is
   function newBox() { boxes.set(++boxN, new Map()); return boxN; }
+  // With "Isolate tab storage" on, every new tab gets such a number (t.iso). It isn't a temporary tab otherwise: it can use the other modes.
+  var KEY_ISO = 'simpleProxyCurl.isolateTabs', isoOn = load(KEY_ISO) === '1';
+  function tempOf(t) { return !!t.box && !t.iso; }
   function jarOf(box) { return box ? boxes.get(box) || new Map() : jar; }
   function boxOf(o) { return +(String(o).split(' ')[1] || 0); }
   function keepOf(doc) { return doc.origin + (doc.box ? ' ' + doc.box : ''); }
@@ -4183,7 +4203,9 @@ var spReset = (function (GAME) {
     var plain = /^(GET|HEAD)$/.test(p.method) && !h.Cookie && !h.Authorization && !h.authorization, tied = !plain || !(MEDIA.test(kind) || CODE.test(kind));
     if (ask.page) try { from = siteName(new URL(ask.page).hostname); } catch (e) {}
     var tab = opts.tab || (ask.page && kind !== 'document' ? tabs.find(function (t) { return t.url && t.url.split('#')[0] === ask.page.split('#')[0]; }) : null);
-    return { on: opts.mend && opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, box: ask.box || opts.tab && opts.tab.box || 0, tied: tied, code: CODE.test(kind),
+    // (tab: a sign-in that goes over several sites sees one address all the way, also after Switch route)
+    var kept = tab && tab.auto && tab.auto.fix.relay || '';
+    return { owner: tab || null, on: opts.mend && opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here) || kept, tab: tab ? 't:' + tab.id : '', key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, box: ask.box || opts.tab && opts.tab.box || 0, tied: tied, code: CODE.test(kind),
              odd: oddPort(u), size: MEDIA.test(kind) ? (RANKS[kind] === 3 ? 3e6 : 40000) : 80000, rank: kind in RANKS ? RANKS[kind] : 1, signal: p.signal,
              back: tab ? function () { return tabs.indexOf(tab) >= 0 && !shown(tab); } : null };
   }
@@ -4204,7 +4226,7 @@ var spReset = (function (GAME) {
       try {
         await startCurl();
         // A proxy the caller chose (opts.proxy) wins; with the VPN on and not working, nothing goes out without it.
-        proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy();
+        proxy = opts.proxy !== undefined ? opts.proxy : await vpnProxy(q.owner); st.owner = q.owner;
         if (proxy && netWay === 'bare') throw new Error('The VPN needs a Wisp relay, and Settings (Alt+S) \u2192 Technical has only Bare v3 picked. Turn the VPN off, or pick Wisp there');
         if (proxy || force) q.kind = 'wisp';
         if (proxy === GATEWAY) q.on = 'main';
@@ -4289,9 +4311,9 @@ var spReset = (function (GAME) {
       // Something that may have reached the site already (a form, an order) isn't sent twice.
       if (!/^(GET|HEAD)$/i.test(opts.method || 'GET') && !neverSent(why)) throw err;
       // A free proxy that stopped working: change to another one.
-      if (proxy && vpn.type === 'public' && (retried || 0) < 3) { dropFree(proxy); return fetchOnce(url, opts, (retried || 0) + 1); }
+      if (proxy && (retried || 0) < 4 && !(vpn.type !== 'public' && /error code 60\b/.test(why)) && await exitDead(proxy)) return fetchOnce(url, opts, (retried || 0) + 1);
       if (proxy && vpn.type !== 'public' && Date.now() - vpnTested > 30000) checkVpn();       // is it the site, or the VPN?
-      if (proxy && vpn.type !== 'public') err = new Error((err && err.message || err) + ' (through your VPN at ' + vpnHost() + ')');
+      if (proxy && vpn.type !== 'public') err = new Error((err && err.message || err) + ' (through your VPN at ' + (proxy === GATEWAY ? vpnHost() : bareHost(proxy)) + ')');
       if (st.s.u !== 'main') throw err;                 // other servers have been asked already
       // The relay's connection was cut while this was on it (it had one): again, on a new one.
       var refused = !!relayNot[routeOf(relay)];
@@ -5073,9 +5095,12 @@ var spReset = (function (GAME) {
   ).split(' ').reduce(function (m, h) { m[h] = 1; return m; }, {});
   // Parts of those companies that buttons on a site need: logging in with Facebook, and share buttons.
   var AD_USEFUL = /^https?:\/\/(connect\.facebook\.net\/([\w-]+\/)?(sdk(\/[\w.-]+)?\.js|all\.js)|(platform-api|buttons-config|platform-cdn)\.sharethis\.com\/)/i;
+  // Companies whose pieces sites need to work: sign-in boxes, checks, fonts, maps. Never taken for ads. (Google's own ad servers still are.)
+  var WIDGET_HOSTS = /^https?:\/\/([\w-]+\.)*(gstatic\.com|google\.com|recaptcha\.net|cloudflare\.com|hcaptcha\.com)(:\d+)?([\/?#]|$)/i;
   function isAdUrl(url) {
     var h;
     if (AD_USEFUL.test(url)) return false;
+    if (WIDGET_HOSTS.test(url) && !/^https?:\/\/(adservice|fundingchoicesmessages)\.google\.com/i.test(url)) return false;
     try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return false; }
     for (;;) {
       if (AD_HOSTS[h]) return true;
@@ -5208,8 +5233,10 @@ var spReset = (function (GAME) {
   // Your VPN's server as curl wants it: socks5h:// (the VPN looks up names too, so
   // nothing about the sites you visit leaks outside it), with the login if any.
   function socksUrl() {
-    if (vpn.type === 'server') return GATEWAY;
-    var a = vpn.addr.trim();
+    return vpn.type === 'server' ? GATEWAY : exitUrl(vpn.addr, vpn.user, vpn.pass);
+  }
+  function exitUrl(a, user, pass) {
+    a = String(a || '').trim();
     if (!a) return null;
     var m = /^(socks5h?|socks4a?|http):\/\//i.exec(a);
     var scheme = m ? m[1].toLowerCase() : 'socks5h';
@@ -5225,28 +5252,72 @@ var spReset = (function (GAME) {
     rest = rest.replace(/[/?#].*$/, '');
     if (!/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/i.test(rest)) return null;
     if (!/:\d{1,5}$/.test(rest)) rest += scheme === 'http' ? ':8080' : ':1080';
-    if (!login && vpn.user) login = encodeURIComponent(vpn.user) + (vpn.pass ? ':' + encodeURIComponent(vpn.pass) : '') + '@';
-    // {session} in the name: a gateway with many addresses then keeps one for this browsing session.
-    return scheme + '://' + login.replace(/%7Bsession%7D|\{session\}/gi, browsing.slice(0, 12)) + rest;
+    if (!login && user) login = encodeURIComponent(user) + (pass ? ':' + encodeURIComponent(pass) : '') + '@';
+    return scheme + '://' + login.replace(/%7Bsession%7D/gi, HOLD) + rest;
+  }
+  // {session} in the name: a gateway with many addresses then keeps one for each tab, until the tab closes or
+  // "New route". What belongs to no tab has the browsing session's. exitOf: what was sent -> the exit it's for.
+  var HOLD = '%7Bsession%7D', exitOf = {};
+  function sessOf(t) { return !t ? browsing.slice(0, 12) : t.sess || (t.sess = newBrowsing().slice(0, 12)); }
+  function withSess(p, t) {
+    if (!p || p.indexOf(HOLD) < 0) return p;
+    var out = p.split(HOLD).join(sessOf(t)); exitOf[out] = p;
+    return out;
   }
   // A name or password from an address, written safely. One that already was (p%40ss) stays the same.
   function loginPart(v) { try { v = decodeURIComponent(v); } catch (e) {} return encodeURIComponent(v); }
   // Your server's own gateway. Only its relay knows this name, so anywhere else a request fails rather than going out without it.
   var GATEWAY = 'socks5h://sp.gateway:1080';
   function gatewayOn() { return vpn.on && vpn.type === 'server'; }
-  function vpnHost() { if (vpn.type === 'server') return "your server's gateway"; var u = vpn.type !== 'public' ? socksUrl() : freeProxy; return u ? u.replace(/^[a-z0-9]+:\/\/([^@]*@)?/i, '') : ''; }
+  // Your own exits in order: the main one, then its backups. A tab keeps the one it started with until that one
+  // really stops working (exitDead); a site's own trouble is never a reason to change.
+  var exitDown = {}, exitAsks = {};
+  function ownExits() {
+    if (vpn.type === 'server') return [GATEWAY];
+    var l = [socksUrl()]; if (l[0]) vpn.more.split(/\s*\n\s*/).forEach(function (a) { l.push(exitUrl(a)); });
+    return l.filter(function (u, i) { return u && l.indexOf(u) === i; });
+  }
+  function isDown(p) { return Date.now() - (exitDown[p] || 0) < 600000; }
+  function exitFor(t) {
+    var l = ownExits(), up = l.filter(function (p) { return !isDown(p); });
+    if (t && l.indexOf(t.exit) >= 0 && (!isDown(t.exit) || !up.length)) return t.exit;
+    var p = up[0] || l[0] || null; if (t) t.exit = p;
+    return p;
+  }
+  function exitAnswers(p, ms) {
+    return exitAsks[p] = exitAsks[p] || rawCurl('https://www.cloudflare.com/cdn-cgi/trace', withSess(p), ms || 8000).catch(function () { return rawCurl('https://1.1.1.1/cdn-cgi/trace', withSess(p), 5000); }).then(function (t) { if (!traceInfo(t)) throw 0; delete exitDown[p]; return true; })
+      .catch(function () { return false; }).then(function (ok) { delete exitAsks[p]; return ok; });
+  }
+  // Something failed through this exit. True: the exit itself is gone, and there is another that works.
+  async function exitDead(p) {
+    p = exitOf[p] || p;
+    if (!p || p === GATEWAY || !vpn.on) return false;
+    if (vpn.type === 'public') { if (freeBad[p]) return true; if (await exitAnswers(p, 6000)) return false; dropFree(p); return true; }
+    if (isDown(p)) return ownExits().some(function (x) { return !isDown(x); });
+    var rest = ownExits().filter(function (x) { return x !== p && !isDown(x); });
+    if (!rest.length || await exitAnswers(p)) return false;
+    var fine = await Promise.all(rest.map(function (x) { return exitAnswers(x); }));
+    if (fine.indexOf(true) < 0) return false;                 // nothing gets through: it isn't this exit
+    rest.forEach(function (x, i) { if (!fine[i]) exitDown[x] = Date.now(); });
+    if (!isDown(p)) { exitDown[p] = Date.now(); toast('VPN: ' + bareHost(p) + ' stopped answering. Using ' + bareHost(exitFor()) + '.'); checkVpn(); }
+    return true;
+  }
+  function bareHost(u) { return u ? u.replace(/^[a-z0-9]+:\/\/([^@]*@)?/i, '') : ''; }
+  function vpnHost(t) { if (vpn.type === 'server') return "your server's gateway"; var u = vpn.type !== 'public' ? exitFor(t) : freeProxy; return u ? u.replace(/^[a-z0-9]+:\/\/([^@]*@)?/i, '') : ''; }
 
   // The proxy for the next request, or null with the VPN off. With the VPN on but not
   // usable this throws, so nothing is sent without it.
-  async function vpnProxy() {
+  async function vpnProxy(t) {
     if (!vpn.on) return null;
     if (vpn.type !== 'public') {
       var u = socksUrl();
       if (u === GATEWAY && (serverDown || !relayOnServer())) throw new Error("The VPN is on and goes through your server's gateway, but " + (serverDown ? "your server isn't answering" : 'another relay is picked in Settings, Technical') + '. Nothing was sent');
       if (!u) throw new Error("The VPN is on, but it doesn't have your VPN's server address yet. Add it with the VPN button, or turn the VPN off");
-      return u;
+      return withSess(exitFor(t), t);
     }
-    return pickFree();
+    if (t && t.exit && !freeBad[t.exit] && /^socks5h:\/\/[\d.]+:\d+$/.test(t.exit) && ownExits().indexOf(t.exit) < 0) { keepFree(); return t.exit; }
+    var free = await pickFree(); if (t) t.exit = free;
+    return free;
   }
 
   // One plain request, with or without a proxy, that gives up after ms.
@@ -5342,18 +5413,19 @@ var spReset = (function (GAME) {
     return "It couldn't be used. Check the address, port, username and password.";
   }
   function checkVpn() {
-    var p = vpn.on && vpn.type !== 'public' ? socksUrl() : null;
+    var p = vpn.on && vpn.type !== 'public' ? exitFor() : null;
     if (!p) { vpnTest = vpn.on && vpn.type !== 'public' ? { p: '', why: "That isn't a server address. Use host:port, like nl.socks.example.com:1080." } : null; return Promise.resolve(); }
     if (vpnTest && vpnTest.p === p && vpnTest.busy) return vpnTest.busy;
     var mine = vpnTest = { p: p, busy: null, info: null, why: '' };
     vpnTested = Date.now();
-    function ask(url) { return rawCurl(url, p, 12000).then(function (t) { var i = traceInfo(t); if (!i) throw new Error('No answer'); return i; }); }
+    function ask(url) { return rawCurl(url, withSess(p), 12000).then(function (t) { var i = traceInfo(t); if (!i) throw new Error('No answer'); return i; }); }
     // The second address has no name to look up: some VPNs can't look up every name.
     mine.busy = ask('https://www.cloudflare.com/cdn-cgi/trace').catch(function (e) {
       return ask('https://1.1.1.1/cdn-cgi/trace').catch(function () { throw e; });
-    }).then(function (i) { mine.info = i; }, function (e) {
+    }).then(function (i) { mine.info = i; }, async function (e) {
       if (DEBUG) console.log('[simple-proxy] VPN test: ' + (e && (e.from || e.message) || e));
       mine.why = whyNot(e);
+      if (ownExits().length > 1 && await exitDead(p)) return;          // a backup took over, and has its own test
       if (/error code (5|7|97)\b/.test(String(e && (e.from || e.message) || e)) || /no to the user/.test(mine.why)) return;       // the VPN's own answer
       // Is it the VPN, or is nothing getting through at all?
       return rawCurl('https://www.cloudflare.com/cdn-cgi/trace', null, 10000).then(function () {},
@@ -5365,7 +5437,7 @@ var spReset = (function (GAME) {
   function vpnSays() {
     var t = vpnTest, at = vpnHost();
     if (!t || t.busy) return 'Testing ' + at + '\u2026';
-    if (t.info) return 'Working. Sites see ' + t.info.ip + (t.info.loc ? ' (' + t.info.loc + ')' : '') + '.';
+    if (t.info) return (exitFor() !== socksUrl() ? 'Using your backup ' + at + '. ' : 'Working. ') + 'Sites see ' + t.info.ip + (t.info.loc ? ' (' + t.info.loc + ')' : '') + '.';
     return (t.unsure ? '' : 'Not working' + (at ? ': ' + at : '') + '. ') + t.why + " Private mode pages won't open until it works or you turn it off.";
   }
 
@@ -5373,6 +5445,7 @@ var spReset = (function (GAME) {
   function reloadPrivateTabs() {
     tabs.forEach(function (t) { if (t.frame && t.mode !== 'server' && t.pos >= 0) reload(t); });
   }
+  function freshExits() { exitDown = {}; exitOf = {}; tabs.forEach(function (t) { t.exit = t.sess = ''; }); }
   function setVpnOn(on) {
     if (on && limitOff('vpn')) { toast(limitOff('vpn')); return; }
     if (on && vpn.type !== 'public' && !socksUrl()) {
@@ -5385,7 +5458,7 @@ var spReset = (function (GAME) {
     }
     vpn.on = !!on;
     if (server) { startOver = true; ticketAt = 0; }       // the server hears which way, too
-    exitInfo = null; vpnTest = null;
+    exitInfo = null; vpnTest = null; freshExits();
     freshSession();
     store(KEY.vpn, JSON.stringify(vpn));
     if (vpn.on && vpn.type === 'public') pickFree().catch(function () {});
@@ -5411,6 +5484,7 @@ var spReset = (function (GAME) {
     if (document.activeElement !== $('vpnAddr')) $('vpnAddr').value = vpn.addr;
     if (document.activeElement !== $('vpnUser')) $('vpnUser').value = vpn.user;
     if (document.activeElement !== $('vpnPass')) $('vpnPass').value = vpn.pass;
+    if (document.activeElement !== $('vpnMore')) $('vpnMore').value = vpn.more;
     if (keepNote) return;
     $('vpnState').textContent = !vpn.on ? "Off. Sites see the relay's address, never yours."
       : vpn.type !== 'public' ? vpnSays()
@@ -5452,18 +5526,22 @@ var spReset = (function (GAME) {
     // Start looking for a free proxy now, so turning the VPN on is instant.
     if (vpn.type === 'public' && curlReady) pickFree().catch(function () {});
   });
-  ['vpnAddr', 'vpnUser', 'vpnPass'].forEach(function (id) {
+  $('vpnSetup').addEventListener('click', function () { openVpnPanel(this); });
+  ['vpnAddr', 'vpnUser', 'vpnPass', 'vpnMore'].forEach(function (id) {
     $(id).addEventListener('change', function () {
+      vpn.more = $('vpnMore').value.trim();
       vpn.addr = $('vpnAddr').value.trim(); vpn.user = $('vpnUser').value; vpn.pass = $('vpnPass').value;
       store(KEY.vpn, JSON.stringify(vpn));
       if (vpn.on && !socksUrl()) { checkVpn(); drawVpn(); reloadPrivateTabs(); return; }     // stays on: nothing goes out without it
       if (vpn.addr && !socksUrl()) { $('vpnState').textContent = "That doesn't look like a server address. Use host:port, like nl.socks.example.com:1080."; return; }
       if (vpn.on) setVpnOn(true); else drawVpn();
+      var odd = vpn.more.split('\n').filter(function (a) { return a.trim() && !exitUrl(a); });
+      if (odd.length) toast('This backup doesn\u2019t look like a server address: ' + bareHost(odd[0].trim()) + '. Use host:port.');
     });
-    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); if (!vpn.on && socksUrl()) setVpnOn(true); } });
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter' && id !== 'vpnMore') { e.preventDefault(); this.blur(); if (!vpn.on && socksUrl()) setVpnOn(true); } });
   });
   $('vpnNew').addEventListener('click', function () {
-    exitInfo = null; pool.forget();
+    exitInfo = null; pool.forget(); freshExits();
     browsing = newBrowsing(); startOver = true; bareTickets = {}; freshSession();
     $('vpnIp').textContent = 'Changing route…';
     var steps = [curlReady ? refreshTicket() : Promise.resolve()];
@@ -6076,14 +6154,15 @@ var spReset = (function (GAME) {
   function tabCopy(t) {
     var p = t.parked;
     return { url: t.pending || t.url || (p && p.url) || '', title: t.title || (p && p.title) || '', mode: t.auto ? t.auto.home.mode : t.mode, exp: (t.auto ? t.auto.home.exp : t.exp) || null, pin: t.pin, g: t.g, muted: !!t.muted, at: tabs.indexOf(t), pos: t.pos,
-      box: t.box || 0, session: t.session ? JSON.parse(JSON.stringify(t.session)) : null,
+      box: t.box || 0, iso: !!t.iso, sess: t.sess || '', session: t.session ? JSON.parse(JSON.stringify(t.session)) : null,
       hist: t.hist.map(function (e) { return { url: e.url, referrer: e.referrer, policy: e.policy, st: e.st, at: e.at, page: e.page, nk: e.nk, ni: e.ni, ns: e.ns }; }) };
   }
   function openCopy(c, at) {
     if (tabsFull()) return null;
     var t = makeTab(c.mode);
     t.exp = c.exp; t.title = c.title; t.pin = c.pin; t.muted = c.muted; t.hist = c.hist; t.pos = c.pos; t.pending = c.url;
-    if (c.box) { t.box = boxes.has(c.box) ? c.box : newBox(); t.mode = 'curl'; t.exp = null; }
+    if (c.box) { t.box = boxes.has(c.box) ? c.box : newBox(); t.iso = !!c.iso; if (!t.iso) { t.mode = 'curl'; t.exp = null; } }
+    t.sess = c.sess || '';
     if (c.session) t.session = c.session;
     t.g = groups.some(function (g) { return g.id === c.g; }) ? c.g : 0;
     tabs.splice(tabs.indexOf(t), 1); tabs.splice(Math.max(0, Math.min(at, tabs.length)), 0, t);
@@ -6268,9 +6347,9 @@ var spReset = (function (GAME) {
       ['New temporary tab', 'Alt+Q', false, tempTab],
       ['Reopen closed tab', 'Alt+U', !closedTabs.length, reopenTab],
       ['Open in Private mode', '', !t.url || wayOf(t) === 'curl', function () { openIn(t, t.url, 'curl'); }],
-      ['Open in Full mode', '', !t.url || t.box || !server || wayOf(t) === 'server' || (LIMITS && LIMITS.full === false), function () { openIn(t, t.url, 'server'); }],
-      ['Open in Ultraviolet', '', !t.url || t.box || !server || wayOf(t) === 'uv' || limitOff('exp'), function () { openIn(t, t.url, 'uv'); }],
-      ['Open in Scramjet', '', !t.url || t.box || !server || wayOf(t) === 'scramjet' || limitOff('exp'), function () { openIn(t, t.url, 'scramjet'); }],
+      ['Open in Full mode', '', !t.url || tempOf(t) || !server || wayOf(t) === 'server' || (LIMITS && LIMITS.full === false), function () { openIn(t, t.url, 'server'); }],
+      ['Open in Ultraviolet', '', !t.url || tempOf(t) || !server || wayOf(t) === 'uv' || limitOff('exp'), function () { openIn(t, t.url, 'uv'); }],
+      ['Open in Scramjet', '', !t.url || tempOf(t) || !server || wayOf(t) === 'scramjet' || limitOff('exp'), function () { openIn(t, t.url, 'scramjet'); }],
       [adsPausedOn(t.url) ? 'Turn ad blocking back on for this site' : 'Pause ad blocking on this site', '', !t.url || !adblockOn, function () { toggleAdPause(t); }],
     ]);
     popMenu(items, x, y);
@@ -6630,8 +6709,14 @@ var spReset = (function (GAME) {
     var previous = active();
     var t = makeTab(tabMode);
     // What a page (or a link) opens from a temporary tab shares its data.
+    // With tabs kept apart, one you open yourself starts with its own.
     if (input) t.box = input.box !== undefined ? input.box : previous && previous.box || 0;
-    if (t.box) t.mode = 'curl';
+    var mate = t.box && tabs.find(function (x) { return x !== t && x.box === t.box; }), byPage = !!input && typeof input === 'object';
+    t.iso = !!(mate && mate.iso);
+    if (t.iso && !byPage) { t.box = 0; t.iso = false; }
+    if (isoOn && HERE_APP === 'sp' && !byPage && !t.box) { t.box = newBox(); t.iso = true; }
+    if (byPage && previous) t.sess = sessOf(previous);
+    if (tempOf(t)) t.mode = 'curl';
     if (!input) $('urlInput').value = '';
     // A page opened from a grouped tab stays in its group.
     var g = input && previous && groupOf(previous);
@@ -6655,7 +6740,7 @@ var spReset = (function (GAME) {
     if (LIMITS && LIMITS.private === false) { toast('Temporary tabs need Private mode, and the owner turned that off for you.'); return; }
     if (tabsFull()) return;
     var t = newTab('', 'curl');
-    t.exp = null; t.box = newBox();
+    var was = t.box; t.exp = null; t.box = newBox(); t.iso = false; dropBox(was);
     render();
   }
   var dropped = false;             // a dragged tab was dropped on a group's label
@@ -6733,7 +6818,9 @@ var spReset = (function (GAME) {
     if (activeId === t.id) {
       // The other half of a split, or the next tab (one that isn't folded away, if there is one).
       var open_ = function (x) { var g = groupOf(x); return !(g && g.folded); };
-      switchTo(mate || tabs.slice(i).find(open_) || tabs.slice(0, i).reverse().find(open_) || tabs[Math.min(i, tabs.length - 1)]);
+      // (A window a page opened: back to that page.)
+      var opener = t.openedBy && t.openedBy.wid > 0 && tabs.indexOf(t.openedBy.t) >= 0 ? t.openedBy.t : null;
+      switchTo(mate || opener || tabs.slice(i).find(open_) || tabs.slice(0, i).reverse().find(open_) || tabs[Math.min(i, tabs.length - 1)]);
     } else render();
   }
 
@@ -6752,6 +6839,7 @@ var spReset = (function (GAME) {
       var o = { u: u, t: (x.title || (x.parked && x.parked.title) || '').slice(0, 120), m: x.auto ? wayOf(x.auto.home) : wayOf(x) };
       if (x.pin) o.p = 1;
       if (x.box) o.b = x.box;
+      if (x.iso) o.bi = 1;
       if (x.g) o.g = x.g;
       if (x.hist.length > 1) { var from = Math.max(0, x.pos - 9); o.h = x.hist.slice(from, x.pos + 6).map(function (e) { return e.url.slice(0, 2000); }); o.i = x.pos - from; }
       list.push(o);
@@ -6792,7 +6880,8 @@ var spReset = (function (GAME) {
       if (!s || !/^https?:\/\//i.test(s.u || '')) return;
       var t = makeTab();
       t.pending = s.u; t.title = s.t || ''; t.pin = !!s.p; t.g = +s.g || 0;
-      if (s.b) { t.box = boxNow[s.b] || (boxNow[s.b] = newBox()); t.mode = 'curl'; }      // a temporary tab comes back empty: signed out everywhere
+      if (s.b && (!s.bi || isoOn)) { t.box = boxNow[s.b] || (boxNow[s.b] = newBox()); t.iso = !!s.bi; }
+      if (tempOf(t)) t.mode = 'curl';      // a temporary tab comes back empty: signed out everywhere
       else if (s.m && s.m !== 'curl' && server) { t.mode = 'server'; t.exp = s.m === 'server' ? null : s.m; }
       if (Array.isArray(s.h) && s.h[s.i] === s.u && s.h.every(isHttp)) { t.hist = s.h.map(function (u) { return { url: String(u) }; }); t.pos = +s.i; }
       made.push(t); byAt[i] = t;
@@ -6971,7 +7060,12 @@ var spReset = (function (GAME) {
 
   function setLoading(t, text) {
     t.loading = text;
-    if (t.id === activeId) render();
+    if (t.id === activeId) {
+      render();
+      // As in any browser, a page that opens gets the keyboard, unless you're using something else here.
+      // (a moment later: the address box on the home page lets go of it only once it's out of sight)
+      if (!text && wayOf(t) === 'curl') setTimeout(function () { if (t.id === activeId && pageOpen() && document.hasFocus() && document.activeElement === document.body && t.frame) t.frame.focus({ preventScroll: true }); }, 80);
+    }
     else { t.el.querySelector('.busy').hidden = !text; if (shown(t)) layout(); }
   }
 
@@ -6990,15 +7084,15 @@ var spReset = (function (GAME) {
       if (x.id === activeId && x.doc && !x.loading) emptySoon(x);
       if (x.frame) applyDark(x);
       x.el.querySelector('.t').textContent = tabName(x);
-      x.el.classList.toggle('temp', !!x.box);
-      x.el.title = (x.box ? 'Temporary tab: ' : '') + (x.title || x.url || x.pending || 'New tab') + (x.pending ? '\nLoads when you open it' : '');
+      x.el.classList.toggle('temp', tempOf(x));
+      x.el.title = (tempOf(x) ? 'Temporary tab: ' : '') + (x.title || x.url || x.pending || 'New tab') + (x.pending ? '\nLoads when you open it' : '');
       drawTabIcon(x);
       x.el.querySelector('.busy').hidden = !x.loading;
       x.el.querySelector('.snd').hidden = !x.muted;
     });
     if (!t) return;
     var onHome = !t.frame;
-    $('homeSub').textContent = t.box ? 'Temporary tab. Logins and site data here are its own, and they are gone when you close it.' : 'Enter a web address or a search. Sites open right here in this file.';
+    $('homeSub').textContent = tempOf(t) ? 'Temporary tab. Logins and site data here are its own, and they are gone when you close it.' : 'Enter a web address or a search. Sites open right here in this file.';
     if ($('home').hidden === onHome) { $('home').hidden = !onHome; if (onHome) setTimeout(drawClock); }
     $('frames').hidden = onHome && !splitOn();
     $('loading').hidden = !t.loading;
@@ -7136,7 +7230,7 @@ var spReset = (function (GAME) {
       mode = this.value;
       store(KEY.mode, mode);
       var t = active();
-      if (t && !t.frame && !t.box) t.mode = mode;
+      if (t && !t.frame && !tempOf(t)) t.mode = mode;
       updateStatus();
       updateBar();
       if (!settingsOpen) $('urlInput').focus();
@@ -7164,7 +7258,7 @@ var spReset = (function (GAME) {
     drawBarBtn();
   }
   // passing: only for now (the one you picked is turned off).
-  function setEngine(k, passing) { engine = k; if (!passing) store(KEY.engine, k); drawEngines(); }
+  function setEngine(k, passing) { engine = k; if (!passing) { store(KEY.engine, k); wakeEngine(k); } drawEngines(); }
   $('engine').addEventListener('change', function () {
     if (this.value === 'own' && !ENGINES.own) { this.value = engine; editEngine(this); } else setEngine(this.value);
   });
@@ -7490,13 +7584,15 @@ var spReset = (function (GAME) {
     if (autoLeave(t, t.frame ? url : '')) was = '';
     if (!t.frame || (was && was !== partSite(url))) {                  // from the home screen: use the chosen mode (or engine)
       t.fixed = '';
-      t.exp = expEngine && server && !limitOff('exp') && !t.box ? expEngine : null;
-      t.mode = t.box ? 'curl' : t.exp ? 'server' : mode;
+      t.exp = expEngine && server && !limitOff('exp') && !tempOf(t) ? expEngine : null;
+      t.mode = tempOf(t) ? 'curl' : t.exp ? 'server' : mode;
     }
+    var by = isSearch && t.mode !== 'server' ? searchBy(engine, t) : engine;
+    if (by !== engine) url = searchUrl(by, input.trim());
     fixedWay(t, url);
     frameFor(t);
     render();
-    var search = isSearch ? { q: input.trim(), tried: [engine] } : null;
+    var search = isSearch ? { q: input.trim(), tried: [by] } : null;
     if (t.mode === 'server') openServer(t, url);
     else go(t, { url: url, search: search }, true);
   }
@@ -7513,6 +7609,32 @@ var spReset = (function (GAME) {
   // When a search engine answers with a robot check instead of results (they do that
   // to some relay addresses), the search moves on to the next engine by itself.
   var FALLBACK = ['ddg', 'bing', 'yahoo', 'startpage', 'brave', 'ddglite'];
+  // One that did isn't asked through the same relay (or VPN server) again for 15 minutes: searches go straight to
+  // another, one that gave results lately first. Only in memory. Picking the engine yourself ends its rest.
+  var ENGINE_REST = 15 * 60 * 1000, engRest = {}, engGood = {}, engSaid = {};      // "its host, the way out" -> until when; when it last gave results
+  function engHost(k) { return ENGINES[k] ? hostOf(searchUrl(k, 'x')) : ''; }
+  function engWay(k, t) {
+    var h = engHost(k), s;
+    if (vpn.on) return h + ' vpn ' + (vpn.type === 'public' ? t && t.exit || freeProxy || '' : withSess(exitFor(t), t));
+    s = pool.home('s:' + siteName(h.replace(/:\d+$/, '')));
+    return h + ' ' + (s && s.u !== 'main' ? s.u : routeOf(relay));
+  }
+  function engineRests(k, t) { return (engRest[engWay(k, t)] || 0) > Date.now(); }
+  function restEngine(k, t) { var w = engWay(k, t); engRest[w] = Date.now() + ENGINE_REST; delete engGood[w]; delete engSaid[w]; }
+  function wakeEngine(k) { var h = engHost(k) + ' '; Object.keys(engRest).forEach(function (w) { if (w.indexOf(h) === 0) delete engRest[w]; }); }
+  // The engines a search can still go to, best first.
+  function enginesLeft(t, tried) {
+    return FALLBACK.filter(function (k) { return tried.indexOf(k) < 0 && engineOk(k) && !engineRests(k, t) && !siteWhy(searchUrl(k, 'x')); })
+      .sort(function (a, b) { return (engGood[engWay(b, t)] || 0) - (engGood[engWay(a, t)] || 0); });
+  }
+  // The engine for a new search: the one you picked, or another while that one rests.
+  function searchBy(k, t) {
+    if (noNet() || !engineRests(k, t)) return k;
+    var by = enginesLeft(t, [k])[0], w = engWay(k, t);
+    if (!by) return k;
+    if (!engSaid[w]) { engSaid[w] = 1; toast(ENGINES[k][0] + ' is asking for a robot check, so searches use ' + ENGINES[by][0] + ' for now. Pick ' + ENGINES[k][0] + ' again to try it.'); }
+    return by;
+  }
   function looksBlocked(html, url, isPage) {
     if (url && /\/sorry\/index|\/captcha\/|search\.yahoo\.com\/_bv\//i.test(url)) return true;
     if (isPage && html.trim().length < 200) return true;   // an empty page instead of results
@@ -7605,7 +7727,7 @@ var spReset = (function (GAME) {
     if (ephemeral) return noEphemeral(t, url, 'Full mode');
     $('fullBlocked').hidden = true;
     // The owner turned off Full mode for this computer: the page opens in Private mode.
-    if (t.box || LIMITS && LIMITS.full === false) { t.mode = 'curl'; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }
+    if (tempOf(t) || LIMITS && LIMITS.full === false) { t.mode = 'curl'; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }
     if (!server) return noServer(t, url);
     if (t.exp) { pushHistory(t, { url: url }); return openExp(t, url); }
     var my = ++t.navId;
@@ -7667,7 +7789,8 @@ var spReset = (function (GAME) {
   // When a page fails in one way of loading, offer the others (Private, Full, Ultraviolet, Scramjet).
   var WAYS = [['curl', 'Private mode'], ['server', 'Full mode'], ['uv', 'Ultraviolet'], ['scramjet', 'Scramjet']];
   var tryFor = null;
-  function hideTry() { tryFor = null; $('tryBar').hidden = true; }
+  function hideTry() { tryFor = null; $('tryBar').hidden = true; tryTop(false); }
+  function tryTop(on) { $('tryBar').classList.toggle('top', on); $('tryBar').style.top = on ? Math.round($('stage').getBoundingClientRect().top) + 10 + 'px' : ''; }
   function wayOf(t) { return t.exp ? t.exp : t.mode === 'server' ? 'server' : 'curl'; }
   // ask: nothing is tried by itself (the browser or a setting here stopped it, not the site).
   function offerOthers(t, url, failed, why, ask) {
@@ -7708,7 +7831,7 @@ var spReset = (function (GAME) {
       if (wayOf(t) !== 'server' || (LIMITS && LIMITS.private === false)) return;
       t.fixed = partSite(url); t.mode = 'curl'; t.exp = null; return;
     }
-    if (!f.way || t.box || !server || (f.way === 'server' ? LIMITS && LIMITS.full === false : limitOff('exp')) || wayOf(t) !== 'curl') return;
+    if (!f.way || tempOf(t) || !server || (f.way === 'server' ? LIMITS && LIMITS.full === false : limitOff('exp')) || wayOf(t) !== 'curl') return;
     t.fixed = partSite(url); t.mode = 'server'; t.exp = f.way === 'server' ? null : f.way;
   }
   // Full mode: the site's own script lost its way there (see public/client.js). It opens in Private mode instead,
@@ -8059,14 +8182,14 @@ var spReset = (function (GAME) {
   }
   function autoSay(t, x) {
     showNote(t, (x.part ? 'Part of ' : '') + x.name + ' isn\u2019t working', x.why + '. ' + (x.tried ? 'SP tried ' + x.tried + ' other way' + (x.tried > 1 ? 's' : '') + ' too. ' : '') + 'Your settings are back to how you had them.',
-      [['Try again', function () { t.gaveUp = null; if (/^No answer/.test(x.why)) t.patient = x.url; autoOpen(t, x.url, wayOf(t)); }], ['Open this site directly', function () { openDirect(x.url); }]]);
+      [['Try again', function () { t.gaveUp = null; if (/^No answer/.test(x.why)) t.patient = x.url; autoOpen(t, x.url, wayOf(t)); }], normalTab(x.url)].concat(x.part ? [] : routeBtn(t)));
   }
   $('autoFixToggle').checked = autoOn;
   $('autoFixToggle').addEventListener('change', function () { autoOn = this.checked; store(KEY_AUTO, autoOn ? null : '0'); });
 
   // Opens the address in this tab the chosen way. (Settings stay as they are: this is just for this tab.)
   function openIn(t, url, way) {
-    if (t.box && way !== 'curl') { toast('Temporary tabs only work in Private mode.'); return; }
+    if (tempOf(t) && way !== 'curl') { toast('Temporary tabs only work in Private mode.'); return; }
     if (t.id !== activeId) switchTo(t);
     autoDrop(t);
     t.transport = '';
@@ -8119,7 +8242,7 @@ var spReset = (function (GAME) {
   // A bar under the address bar (the same one as "try another way"), with buttons of its own.
   function showNote(t, title, text, btns) {
     if (!t || t.id !== activeId) return;
-    tryFor = { t: t, url: t.url };
+    tryFor = { t: t, url: t.url }; tryTop(false);
     $('tryTitle').textContent = title;
     $('tryText').textContent = text;
     var box = $('tryBtns'); box.textContent = '';
@@ -8161,7 +8284,7 @@ var spReset = (function (GAME) {
     var k = knownNote(t.url), h = siteOf(t.url);
     if (!k || noted[h]) return;
     noted[h] = 1;
-    showNote(t, k[1], k[2], [['Open this site directly', function () { openDirect(t.url); }]]);
+    showNote(t, k[1], k[2], [normalTab(t.url)]);
   }
   // Robot checks (reCAPTCHA, hCaptcha, Cloudflare) check which site they run on, which through
   // a proxy is never the real one, so they can't pass. Say so when a page loads one.
@@ -8190,8 +8313,109 @@ var spReset = (function (GAME) {
     if (!seen || t.navId !== nav || t.id !== activeId || noted['cap:' + h]) return;
     noted['cap:' + h] = 1;
     showNote(t, 'This page has a robot check that can\u2019t pass here.', "\u201cI'm not a robot\u201d checks look at which site they're on, and through a proxy that's never the real one. Do this step on the real site; most sites only ask once.",
-      [['Open this site directly', function () { openDirect(t.url); }]]);
+      [normalTab(t.url)]);
+    if (stallOn) tryTop(true);
   }
+  /* ------------------------------------------------- pages that hang */
+  // Private mode only. A page that keeps loading, stays on a "please wait" screen, or has a piece that won't
+  // work inside another page gets a notice at the top, with two ways on. Nothing is changed unless you pick one.
+  var KEY_STALL = 'simpleProxyCurl.stalled', stallOn = load(KEY_STALL) !== '0', SLOW_AFTER = 18000, LOOK_AFTER = 6000;
+  function spStalled(W, D) {
+    var b = D.body, title = D.title || ''; if (!b) return '';
+    var text = (b.innerText || '').replace(/\s+/g, ' ').trim(), few = text.length < 700;
+    if (few && W.innerWidth > 120 && W.innerHeight > 40 &&
+      /refused to connect|(can.?t|cannot|can not|won.?t|not|n.t)( be)?( allowed| permitted| supported| displayed| shown| opened| loaded| open| run| work| load| embed\w*)*( to be)?( displayed| shown| opened| loaded| embedded| run)? (with)?in(side)? (an? |another )?(i-?frame|frame|page|website)|(does ?n.t|does not|not) (allow|support|permit)\w* (embedding|i?frames?|being (embedded|framed))|(invalid|unauthori[sz]ed|unknown|wrong) (domain|origin|referr?er)|(domain|origin|site) (is )?(not|n.t) (allowed|authori[sz]ed|supported|valid|registered|in the list)|(origin|domain)[ _]mismatch/i.test(text)) return 'frame';
+    if (W.parent !== W) return '';
+    var busy = Array.prototype.some.call(D.querySelectorAll('canvas,video'), function (e) { return e.getBoundingClientRect().width > 200; });
+    if (busy || text.length > 1500) return '';
+    if (/^(just a moment|attention required|checking your browser|verifying|security check|ddos-guard|client challenge|vercel security checkpoint)/i.test(title) ||
+      few && /checking (your browser|if the site connection)|verif(y|ying) (that )?you are|(performing|running) (a )?security|enable javascript and cookies to continue/i.test(text)) return 'check';
+    if (/^(please wait|one moment|redirecting|loading)[\s.\u2026!]*$/i.test(title) || text.length < 300 && /please wait|one moment|you (will be|are being) redirected|redirecting|^loading\b|\bloading[.\u2026 ]*$/i.test(text)) return 'wait';
+    return '';
+  }
+  // Is there another connection to try from here?
+  function canSwitch(t) {
+    if (!t || wayOf(t) !== 'curl' || !isHttp(t.url)) return false;
+    return vpn.on ? vpn.type === 'public' || ownExits().length > 1 || String(exitFor(t)).indexOf(HOLD) > 0 : netWay !== 'bare' && backupOn && relaysHere().length > 1;
+  }
+  // This tab's site through another connection, which stays until the tab goes to another site.
+  async function switchRoute(t) {
+    if (!t || !isHttp(t.url)) { toast('Open the site first.'); return; }
+    if (wayOf(t) !== 'curl') { toast('Switch route works in Private mode.'); return; }
+    if (!canSwitch(t)) { toast(vpn.on ? 'Your VPN has one address, so there is no other route.' : 'There is no other route to try. Settings \u2192 Technical has the relays.'); return; }
+    if (t.switching) return;
+    if (fixing) endFix(false);
+    var url = t.url, a, u, at;
+    t.switching = true;
+    try {
+      toast('Looking for another connection\u2026');
+      if (vpn.on && vpn.type !== 'public' && String(exitFor(t)).indexOf(HOLD) > 0) t.sess = '';           // a new address from the same gateway
+      else if (vpn.on && vpn.type !== 'public') { var l = ownExits(), n = l.indexOf(exitFor(t)), ok = false; for (var i = 1; i < l.length && !ok; i++) if (ok = await exitAnswers(l[(n + i) % l.length])) t.exit = l[(n + i) % l.length]; if (!ok) { toast('No other VPN server answers right now.'); return; } }
+      else if (vpn.on) { await pickFree(true); t.exit = ''; }
+      if (vpn.on) { if (tabs.indexOf(t) >= 0 && t.url === url) { hideTry(); autoOpen(t, url, 'curl'); } return; }
+      autoLeave(t, url);
+      a = autoHold(t, url); a.on = false; a.run++; a.url = url; a.kind = 'route'; at = a.run;
+      if (!a.used) a.used = [];
+      if (a.fix.relay && a.used.indexOf(a.fix.relay) < 0) a.used.push(a.fix.relay);
+      u = await autoRelay(a);
+      if (!u && a.used.length) { a.used = a.fix.relay ? [a.fix.relay] : []; u = await autoRelay(a); }         // all of them had a turn: from the start
+      if (t.auto !== a || a.run !== at || tabs.indexOf(t) < 0 || t.url !== url) return;
+      if (!u) { toast('No other connection answers right now.'); return; }
+      a.fix.relay = u; fillPool(); t.gaveUp = null;
+      hideTry(); autoOpen(t, url, 'curl');
+      toast(autoName(t) + ' now goes through ' + hostOf(u) + '.');
+    } catch (e) { toast(e && e.message || String(e)); }
+    finally { t.switching = false; }
+  }
+  function normalTab(url) { return ['Open in normal tab', function () { openDirect(url); }]; }
+  function routeBtn(t) { return canSwitch(t) ? [['Switch route', function () { switchRoute(t); }]] : []; }
+  function sayStalled(t, why) {
+    var name = siteOf(t.url).replace(/^www\./, ''), out = 'A normal tab opens the real site, not through the proxy.', other = canSwitch(t) ? 'Another route may be quicker. ' : '';
+    t.stallSaid = true;
+    if (why === 'frame') showNote(t, 'Part of this page won\u2019t work here.', 'It only runs on its own site. ' + out, [normalTab(t.url)].concat(routeBtn(t)));
+    else if (why === 'check') { noted['cap:' + siteOf(t.url)] = 1; showNote(t, name + ' is checking your browser.', 'These checks usually don\u2019t pass through a proxy. ' + out, [normalTab(t.url)].concat(routeBtn(t))); }
+    else showNote(t, why === 'slow' ? name + ' is taking a long time.' : 'Is ' + name + ' stuck?', other + out, routeBtn(t).concat([normalTab(t.url)]));
+    tryTop(true);
+  }
+  async function stallLook() {
+    var t = active(), nav, now = Date.now(), why = '';
+    if (!stallOn || HERE_APP !== 'sp' || document.hidden || !t || !t.frame || !isHttp(t.url) || wayOf(t) !== 'curl') return;
+    nav = t.navId;
+    if (t.stallNav !== nav) { t.stallNav = nav; t.stallAt = now; t.stallOpen = 0; t.stallSaw = 0; t.stallNext = 0; t.stallSaid = false; }
+    // It went on by itself: the notice goes too.
+    if (t.stallSaid) {
+      if (tryFor && tryFor.t === t && $('tryBar').classList.contains('top') && !t.loading && t.doc && t.doc.alive && !t.stallBusy) {
+        t.stallBusy = true;
+        why = await stallAsk(t).catch(function () { return '?'; }); t.stallBusy = false;
+        if (why === '' && t.navId === nav && tryFor && tryFor.t === t && $('tryBar').classList.contains('top')) hideTry();
+      }
+      return;
+    }
+    if (t.stallBusy || fixing || noNet() || t.switching || (t.auto && t.auto.on) || !$('tryBar').hidden || knownNote(t.url)) return;
+    if (t.loading) { if (now - t.stallAt > SLOW_AFTER) sayStalled(t, 'slow'); return; }
+    if (!t.doc || !t.doc.alive) return;
+    if (!t.stallOpen) { t.stallOpen = now; t.stallNext = now + LOOK_AFTER; return; }
+    if (now < t.stallNext || now - t.stallOpen > 60000) return;
+    t.stallNext = now + 4000; t.stallBusy = true;
+    try { why = await stallAsk(t); } catch (e) {}
+    t.stallBusy = false;
+    if (t.navId !== nav || t.id !== activeId || t.loading || !$('tryBar').hidden) return;
+    // Seen twice: many pages show such words for a moment.
+    if (!why) { t.stallSaw = 0; return; }
+    if (++t.stallSaw >= (why === 'wait' ? 4 : 2)) sayStalled(t, why);
+  }
+  // The page itself, then the frames in it.
+  async function stallAsk(t) {
+    var top = t.doc, code = spStalled.toString(), why = await runInPage(t, spStalled, null, 4000), kids = [];
+    if (why) return why;
+    (function all(d) { d.children.forEach(function (c) { if (c.alive && c.send && kids.length < 12) { kids.push(c); all(c); } }); })(top);
+    var said = await Promise.all(kids.map(function (c) { return waitTool(t, 2500, function (id) { c.send({ sp: c.token, op: 'tool', tid: id, code: code, arg: null }); }, c).catch(function () { return ''; }); }));
+    return said.indexOf('frame') >= 0 ? 'frame' : '';
+  }
+  setInterval(function () { stallLook(); }, 2000);
+  $('stallToggle').checked = stallOn;
+  $('stallToggle').addEventListener('change', function () { stallOn = this.checked; store(KEY_STALL, stallOn ? null : '0'); if (!stallOn && $('tryBar').classList.contains('top')) hideTry(); });
+
   // A page that stays empty says nothing about why, so this does. Checked once it has had time to draw.
   function spLooksEmpty(W, D) {
     var b = D.body; if (!b) return false;
@@ -8208,7 +8432,7 @@ var spReset = (function (GAME) {
       runInPage(t, spLooksEmpty, null, 4000).then(function (yes) {
         if (yes !== true || t.navId !== nav || t.id !== activeId || autoGave(t, url)) return;
         if (!knownNote(url) && !(t.capLook && noted['cap:' + siteOf(url)]) && autoTry(t, url, EMPTY_WHY, 'empty')) return;
-        var btns = [['Open this site directly', function () { openDirect(t.url); }], ['Load it again', function () { reload(t); }]];
+        var btns = [normalTab(t.url), ['Load it again', function () { reload(t); }]];
         if (server && !limitOff('full')) btns.push(['Try Full mode', function () { openIn(t, t.url, 'server'); }]);
         showNote(t, siteOf(url).replace(/^www\./, '') + ' sent an empty page.', 'Usually the site is checking for robots, or it blocks the relay\u2019s address, and shows nothing instead of saying so.', btns);
         // It was only slow: the note goes once there's something to see.
@@ -8256,7 +8480,7 @@ var spReset = (function (GAME) {
     var p = $('speedPanel'); if (p.hidden) return;
     var t = active(), way = t ? wayOf(t) : 'curl', at = way === 'curl' && !oneRelay() && t && t.url ? pool.home('s:' + siteName(hostOf(t.url).replace(/:\d+$/, ''))) : null;
     var route = way === 'curl' && !oneRelay() && !vpn.on ? (at ? (at.kind === 'bare' ? 'Bare server ' + hostOf(at.u) + ' (it opens the site itself)' : 'Wisp relay ' + serverOf(at) + ' (encrypted in this tab)') + ', one of ' + pool.list().length : poolText())
-      : way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type !== 'public' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost() : 'Wisp relay ' + (t && t.auto && t.auto.fix.relay ? hostOf(t.auto.fix.relay) + ', for this site only' : relayHost()) + ' (encrypted in this tab)')
+      : way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type !== 'public' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost(t) : 'Wisp relay ' + (t && t.auto && t.auto.fix.relay ? hostOf(t.auto.fix.relay) + ', for this site only' : relayHost()) + ' (encrypted in this tab)')
       : way === 'server' ? 'The server loads and rewrites each page'
       : t.transport === 'bare' ? 'Bare (ordinary requests)' + (netWay === 'bare' ? '' : ", because the relay's live connection didn't open")
       : t.transport === 'wisp' ? 'Wisp (one live connection)' : "Wisp, or Bare when Wisp's live connection doesn't open";
@@ -8342,7 +8566,7 @@ var spReset = (function (GAME) {
     (copies ? copies.ready() : Promise.resolve()).then(function () {
       if (n !== siteDraw) return;
       var c = copies && !t.box ? copies.total(site) : null;
-      $('siteCopies').textContent = t.box ? 'None, this is a temporary tab' : !c ? 'Turned off in Settings' : c.files ? c.files + (c.files === 1 ? ' file, ' : ' files, ') + fileSize(c.size) : 'None';
+      $('siteCopies').textContent = t.box ? (t.iso ? 'None, this tab keeps its own data' : 'None, this is a temporary tab') : !c ? 'Turned off in Settings' : c.files ? c.files + (c.files === 1 ? ' file, ' : ' files, ') + fileSize(c.size) : 'None';
       $('siteCopiesClear').hidden = !c || !c.files;
     });
     $('siteOffRow').hidden = !!t.box || !offWorks();
@@ -8581,9 +8805,11 @@ var spReset = (function (GAME) {
     if (total && done >= total) setTimeout(function () { $('progress').style.width = '0'; }, 400);
   }
 
-  // Moves a search on to the next engine it hasn't tried. False when all were tried.
-  function nextSearch(t, srch) {
-    var next = FALLBACK.filter(function (k) { return srch.tried.indexOf(k) < 0 && engineOk(k); })[0];
+  // Moves a search on to the next engine it hasn't tried. False when all were tried. blocked: the last one
+  // answered with a robot check (and wasn't only slow), so it rests.
+  function nextSearch(t, srch, blocked) {
+    if (blocked) restEngine(srch.tried[srch.tried.length - 1], t);
+    var next = enginesLeft(t, srch.tried)[0];
     if (!next) return false;
     srch.tried.push(next);
     t.lastSearch = null;
@@ -8650,9 +8876,9 @@ var spReset = (function (GAME) {
     if (DEBUG) console.log('[simple-proxy] go', req.url, req.search ? 'search tried=' + req.search.tried.join(',') : '');
     if (req.search) t.lastSearch = { search: req.search, at: Date.now(), host: hostOf(req.url) };
     else if (t.lastSearch && Date.now() - t.lastSearch.at < 60000 && hostOf(req.url) === t.lastSearch.host) srch = t.lastSearch.search;
-    if (srch && !req.search && /^https:\/\/(www\.)?google\.[^/]+\/(sorry\/|httpservice\/retry\/enablejs)/i.test(req.url) && nextSearch(t, srch)) return;
+    if (srch && !req.search && /^https:\/\/(www\.)?google\.[^/]+\/(sorry\/|httpservice\/retry\/enablejs)/i.test(req.url) && nextSearch(t, srch, true)) return;
     // The owner turned off Private mode for this computer: pages open in Full mode.
-    if (t.box && LIMITS && LIMITS.private === false) { ++t.navId; setLoading(t, ''); renderMessage(t, 'Temporary tabs are off', 'They need Private mode, and the owner turned that off for you. Open the site in another tab.'); return; }
+    if (tempOf(t) && LIMITS && LIMITS.private === false) { ++t.navId; setLoading(t, ''); renderMessage(t, 'Temporary tabs are off', 'They need Private mode, and the owner turned that off for you. Open the site in another tab.'); return; }
     if (LIMITS && LIMITS.private === false && LIMITS.full !== false && server && t.mode !== 'server') { t.mode = 'server'; frameFor(t); render(); return openServer(t, req.url); }
     if ((!req.method || /^GET$/i.test(req.method)) && !req.search && t.hist[t.pos] !== req) {
       var bare = cleanLink(req.url);
@@ -8739,13 +8965,14 @@ var spReset = (function (GAME) {
           if (my !== t.navId) return;
           if (!srch && autoTry(t, finalUrl, 'It blocks the relay\u2019s address. Many sites block the addresses of hosting companies, which relays use', 'blocked')) return;
           if (!autoGave(t, finalUrl)) setTimeout(function () { showNote(t, hostOf(finalUrl).replace(/^www\./, '') + ' blocks the relay\u2019s address.', 'Some sites block the addresses of hosting companies, which every relay uses. Try again later, or open it directly.',
-            [['Open this site directly', function () { openDirect(finalUrl); }]]); }, 600);
+            [normalTab(finalUrl)].concat(routeBtn(t))); }, 600);
         }
         else if (!srch && siteBroke(r, html) && autoTry(t, finalUrl, 'The site sent an error (' + r.status + '), so it may be down or busy', 'error')) return;
         if (srch && looksBlocked(html, finalUrl, !!req.search)) {
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
-          if (nextSearch(t, srch)) return;
+          if (nextSearch(t, srch, true)) return;
         }
+        else if (req.search && r.ok) engGood[engWay(req.search.tried[req.search.tried.length - 1], t)] = Date.now();
         if (runScripts) await renderScripted(t, html, finalUrl, my, referrer && fromHeaders ? refTo(refererFor(referrer, finalUrl, req.policy), finalUrl, 'document', req.method) : '', cleanPolicy(r.headers.get('referrer-policy')), false,
           { charset: said.charset, refresh: r.headers.get('refresh'), st: push ? '' : here.st, at: push ? null : here.at });
         else await renderHtml(t, html, finalUrl, my);
@@ -8757,7 +8984,7 @@ var spReset = (function (GAME) {
         // A search engine answering with something that isn't a page is blocking the search.
         if (req.search && blob.size < 400000) {
           if (DEBUG) console.log('[simple-proxy] search blocked (not a page)', finalUrl, type);
-          if (nextSearch(t, req.search)) return;
+          if (nextSearch(t, req.search, true)) return;
         }
         // Plain text and JSON show on the page, like in a browser.
         var shown = isTextType(type, finalUrl) && blob.size < 3000000 ? textIn(await blob.arrayBuffer(), type, 'text', '', finalUrl).text : undefined;
@@ -11061,12 +11288,12 @@ var spReset = (function (GAME) {
                 storage: (!docInfo.lone && siteStore[keepOf(docInfo)]) || {}, session: (!docInfo.lone && t.session && t.session[docInfo.origin]) || {}, sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
                 charset: docInfo.charset && docInfo.charset !== 'utf-8' ? docInfo.charset : '', hist: [Math.max(0, t.pos), Math.max(1, t.hist.length)], st: docInfo.st || '', scroll: docInfo.at || null, navs: par ? null : nearIn(t, base),
                 frags: frags, pics: frags.from, written: written, shadow: trees.length > 1 ? 1 : 0, site: siteName(hostOf(base)), at: filesAtOnce(), ahead: atOnce.ahead,
-                name: (par ? docInfo.fname : t.winName) || '', opener: by ? { url: by.origin === docInfo.origin ? by.url : null, can: by.origin === docInfo.origin ? t.openedBy.can : [] } : null,
+                name: (par ? docInfo.fname : t.winName) || '', opener: by ? { url: by.origin === docInfo.origin ? by.url : null, can: by.origin === docInfo.origin ? t.openedBy.can : [] } : null, back: cameBack(t, by, docInfo),
                 depth: docInfo.depth, srcdoc: docInfo.srcdoc ? 1 : 0, quiet: docInfo.quiet ? 1 : 0, lone: docInfo.lone ? 1 : 0, parentUrl: par ? par.url : '', parentOrigin: par ? par.origin : '',
                 topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, rtc: rtcOk ? 1 : 0, keys: boundKeys(), boot: bootKind === 'url' ? BOOT_URL : '', built: BUILT_IN,
                 dark: darkFor(t) ? { known: darkKnown[siteOf(base)] || '', inside: !!par && top.darkState === 'inv' } : null,
                 around: around, ctype: docInfo.ctype || '', shown: docInfo.shown || '', away: docInfo.seen ? 0 : 1,
-                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), gpc: gpcOn ? 1 : 0, langs: oneLang ? siteLangs() : null, apart: keptApart(siteName(hostOf(base).split(':')[0]), siteName(hostOf(top.url || base).split(':')[0])) ? 1 : 0, mask: pageMask(top.origin, t.box), still: still && bootKind === 'url' ? 1 : 0 };
+                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), gpc: gpcOn ? 1 : 0, langs: oneLang ? siteLangs() : null, apart: keptApart(siteName(hostOf(base).split(':')[0]), siteName(hostOf(top.url || base).split(':')[0])) ? 1 : 0, mask: pageMask(top.origin, t.box, /^https:/.test(base) || secureUrl(new URL(top.origin))), still: still && bootKind === 'url' ? 1 : 0 };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -11172,7 +11399,7 @@ var spReset = (function (GAME) {
         var headers = d.headers;
         if (d.method && !/^(GET|HEAD)$/i.test(d.method)) headers = withHeaders({ Origin: originFor(from, d.url, rule) }, headers);
         // (given: its page as the site's service worker made it)
-        var gave = d.given, r = gave ? new Response(gave.body, { status: gave.status >= 200 && gave.status <= 599 ? gave.status : 200, headers: gave.headers }) : await curlFetch(d.url, { method: d.method || 'GET', body: d.body, headers: headers, ask: { kind: 'iframe', page: from, policy: rule, user: d.user, around: pagesAround(parent), box: t.box } });
+        var gave = d.given, r = gave ? new Response(gave.body, { status: gave.status >= 200 && gave.status <= 599 ? gave.status : 200, headers: gave.headers }) : await curlFetch(d.url, { method: d.method || 'GET', body: d.body, headers: headers, tab: t, ask: { kind: 'iframe', page: from, policy: rule, user: d.user, around: pagesAround(parent), box: t.box } });
         base = (gave ? gave.url : r.url) || d.url;
         policy = cleanPolicy(r.headers.get('referrer-policy'));
         var type = (r.headers.get('content-type') || '').toLowerCase();
@@ -11225,7 +11452,7 @@ var spReset = (function (GAME) {
   async function openMade(from, doc, blob, name) {
     var type = (blob.type || '').split(';')[0], ext = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'image/svg+xml': '.svg', 'text/csv': '.csv', 'text/plain': '.txt' }[type] || '';
     var text = isTextType(type, '') && blob.size < 3000000 ? await blob.text() : undefined, t = newTab('', 'curl'), my = ++t.navId;
-    if (t !== from) t.box = from.box || 0;
+    if (t !== from) { var was = t.box; t.box = from.box || 0; t.iso = !!from.iso; dropBox(was); }
     if (type === 'text/html') await renderScripted(t, await blob.text(), doc.url, my, '', '');
     else await renderFile(t, blob, type, (cleanName(name) || 'File') + ext, text);
     if (my === t.navId) setLoading(t, '');
@@ -11411,7 +11638,7 @@ var spReset = (function (GAME) {
       // A search engine whose page asks its server for data and gets a robot check
       // back (Brave does this): the search moves on to the next engine.
       if (!d.asset && !doc.parent && t.lastSearch && Date.now() - t.lastSearch.at < 60000 && hostOf(d.url) === t.lastSearch.host &&
-          buf.byteLength < 400000 && looksBlocked(new TextDecoder().decode(buf), r.url || d.url) && nextSearch(t, t.lastSearch.search)) return;
+          buf.byteLength < 400000 && looksBlocked(new TextDecoder().decode(buf), r.url || d.url) && nextSearch(t, t.lastSearch.search, true)) return;
       reply(doc, d.id, Object.assign({ body: buf, cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }, head), [buf]);
     } catch (err) {
       if (ctrl.signal.aborted) return;
@@ -11562,7 +11789,7 @@ var spReset = (function (GAME) {
       var want = (d.protocols || []).map(String), headers = { Origin: pageAt(doc, d.page).origin };
       if (netWay === 'bare') { noLive(t, d.url); failed(); return; }
       await startCurl();
-      var proxy = await vpnProxy(), u = new URL(d.url), site = siteName(u.hostname), srv = null;
+      var proxy = await vpnProxy(t), u = new URL(d.url), site = siteName(u.hostname), srv = null;
       var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, box: doc.box || 0, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
       if (proxy === GATEWAY) q.on = 'main';
       var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box, partOf(null, rootDoc(doc).url)); if (ck) headers.Cookie = ck;
@@ -11598,6 +11825,7 @@ var spReset = (function (GAME) {
         if (gone || !doc.alive || s.single) break;
         q.not.push(s.u);
       }
+      if (proxy && srv && !gone && doc.alive && await exitDead(proxy)) { proxy = await vpnProxy(t); if (!gone && doc.alive && await attempt(eng, srv)) return; }
       if (!srv || gone || !doc.alive || proxy || !engineHere(other) || !(await attempt(other, srv))) {
         if (HERE_APP === 'sp' && autoOn && backupOn && !proxy && !gone && doc.alive) {
           var far = await mendRelay(site);
@@ -11616,6 +11844,14 @@ var spReset = (function (GAME) {
     if (!o || tabs.indexOf(o.t) < 0) return null;
     var d = o.doc.alive ? o.doc : o.doc.parent ? null : o.t.doc;
     return d && d.alive ? d : null;
+  }
+  // A window a page opened that went to another site (to sign in) and is back on the page's own with the answer in
+  // its address. The page in it closes it once it has told the first one (see CFG.back).
+  var ANSWER = /[?&#](code|state|token|access_token|id_token|oauth_token|oauth_verifier|error)=/;
+  function cameBack(t, by, doc) {
+    if (!by || !(t.openedBy.wid > 0)) return 0;
+    if (by.origin !== doc.origin) { t.wentOut = 1; return 0; }
+    return t.wentOut && ANSWER.test(doc.url) ? 1 : 0;
   }
   function tellOpener(t, m) {
     var o = t.openedBy;
@@ -14702,11 +14938,11 @@ var spReset = (function (GAME) {
       return info.w;
     };
     // The window that opened this one.
-    var openerWin = CFG.opener ? farWin({ url: CFG.opener.url, send: function (m, tr) { m.op = 'win'; m.wid = 0; post(m, tr); } }) : null;
+    var toldAt = 0, openerWin = CFG.opener ? farWin({ url: CFG.opener.url, send: function (m, tr) { toldAt = Date.now(); m.op = 'win'; m.wid = 0; post(m, tr); } }) : null;
     if (openerWin) {
       (CFG.opener.can || []).forEach(function (n) {
         var p = n.split('.'), on = p[1] ? openerWin[p[0]] || (openerWin[p[0]] = {}) : openerWin, k = p[1] || p[0];
-        if (!(k in on)) on[k] = function () { post({ op: 'win', wid: 0, do: 'call', name: n, args: Array.from(arguments) }); };
+        if (!(k in on)) on[k] = function () { toldAt = Date.now(); post({ op: 'win', wid: 0, do: 'call', name: n, args: Array.from(arguments) }); };
       });
       // Another site's page can't be looked into.
       if (!CFG.opener.url) defProp(openerWin, 'document', { configurable: true, get: function () { throw noEntry('document'); } });
@@ -14736,6 +14972,17 @@ var spReset = (function (GAME) {
       }
     }
     W.close = function () { if (!depth) post({ op: 'close' }); };
+    // A sign-in window that's done and doesn't close itself: a moment after it told the page that opened it, or
+    // when there's nothing on it. Not once you've clicked or typed in it, or with something to fill in.
+    if (CFG.back && !depth) W.addEventListener('load', function () {
+      var from = Date.now(), every = setInterval(function () {
+        var b = D.body, seen = function (e) { return e.getClientRects().length > 0; };
+        if (pressedAt || Date.now() - from > 20000) return clearInterval(every);
+        if (!toldAt ? Date.now() - from < 4000 || (b && (b.innerText.trim() || Array.prototype.some.call(seek.call(b, 'img,svg,canvas,video,iframe,button'), seen))) : Date.now() - toldAt < 1500) return;
+        if (b && Array.prototype.some.call(seek.call(b, 'input:not([type=hidden]),select,textarea'), seen)) return;
+        clearInterval(every); post({ op: 'close' });
+      }, 500);
+    });
     var winName = String(CFG.name || '');
     defProp(W, 'name', { configurable: true, enumerable: true, get: function () { return winName; }, set: function (v) { winName = String(v); post({ op: 'name', v: winName.slice(0, 200000) }); } });
 
@@ -15678,7 +15925,7 @@ var spReset = (function (GAME) {
         var more = { architecture: h.mobile ? '' : 'x86', bitness: h.mobile ? '' : '64', model: '', platformVersion: { Windows: '15.0.0', macOS: '15.6.0', Android: '15.0.0' }[h.platform] || '', uaFullVersion: full[0].version, fullVersionList: full, wow64: false, formFactors: [h.mobile ? 'Mobile' : 'Desktop'] };
         if (h.more) more = h.more;
         Array.from(want || []).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(more, k)) out[k] = more[k]; });
-        return Promise.resolve(out);
+        return Promise.resolve(Object.keys(out).sort().reduce(function (o, k) { o[k] = out[k]; return o; }, {}));      // (in the browser's own order)
       });
       likeNative(NP, 'userAgentData', function () { return u; });
     }
@@ -15691,11 +15938,16 @@ var spReset = (function (GAME) {
         real.value = new Proxy(real.value, { apply: f }); Object.defineProperty(p, k, real);
       }
       var N = P('Navigator') || P('WorkerNavigator'), S = P('Screen'), I = P('NetworkInformation'), G = P('GPUAdapterInfo');
-      give(N, 'hardwareConcurrency', 4); give(N, 'deviceMemory', 4);
-      if (N) delete N.getBattery;
+      var me = win.navigator, common = function (n) { return n >= 8 ? 8 : 4; };         // the two most common answers
+      if (m.gfx) { give(N, 'hardwareConcurrency', common(me.hardwareConcurrency)); give(N, 'deviceMemory', common(me.deviceMemory)); }
+      if (m.gfx && m.mem && N && !('deviceMemory' in N)) Object.defineProperty(N, 'deviceMemory', { configurable: true, enumerable: true, get: function () { return common(m.mem); } });      // (missing when this is a file on the computer)
+      if (m.all && N) delete N.getBattery;
       if (m.screen) { give(S, 'width', m.screen[0]); give(S, 'height', m.screen[1]); give(S, 'availWidth', m.screen[0]); give(S, 'availHeight', m.screen[1] - 40); ['availLeft', 'availTop'].forEach(function (k) { give(S, k, 0); }); }
-      give(S, 'colorDepth', 24); give(S, 'pixelDepth', 24);
-      give(I, 'effectiveType', '4g'); give(I, 'rtt', 50); give(I, 'downlink', 10); give(I, 'saveData', false);
+      if (m.all) {
+        give(S, 'colorDepth', 24); give(S, 'pixelDepth', 24);
+        give(I, 'effectiveType', '4g'); give(I, 'rtt', 50); give(I, 'downlink', 10); give(I, 'saveData', false);
+      }
+      if (!m.gfx) return;
       ['vendor', 'architecture', 'device', 'description'].forEach(function (k) { give(G, k, ''); });
       // One step up or down in some colors, never in flat areas, and always the same way for the same drawing.
       // Big pictures (photo editors, whole-screen games) are left exactly as they are.
@@ -17977,6 +18229,7 @@ var spReset = (function (GAME) {
     ['apple', 'c', 'Play Apple Catcher (while a page loads)'],
     ['settings', 's', 'Settings'],
     ['vpn', 'v', 'VPN on or off'],
+    ['route', ';', 'Switch route: this site through another connection (Private mode)'],
     ['full', 'f', 'Full screen'],
     ['inspect', 'i', 'Inspect the page'],
     ['find', 'k', 'Find in page (Ctrl+F works too)'],
@@ -19903,6 +20156,7 @@ var spReset = (function (GAME) {
     navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).then(function () { toast('Picture copied.', true); }, function () { toast("Couldn't copy this picture. Save it instead."); });
   }
   function searchTab(q, eng, t) {
+    if (t.mode !== 'server') eng = searchBy(eng, t);
     var u = searchUrl(eng, q);
     newTab({ url: u, search: { q: q, tried: [eng] }, user: true }, t.mode, false, t.exp);
   }
@@ -21001,6 +21255,15 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 15, day: '2026-12-30', line: 'New: pages that get stuck say so.', what: [
+      ['Stuck pages', 'A page that keeps loading or stays on a waiting screen shows a small notice at the top, with two buttons.'],
+      ['Switch route', 'Opens the site through another connection. Alt+; does it any time, and you can change the key.'],
+      ['Graphics fingerprint protection', 'Sites can\u2019t recognize this computer by how it draws or its graphics card. If a game looks wrong, turn it off in Settings, General.'],
+      ['VPN backups', 'Add more of your own VPN servers. A tab keeps the one it started with, and changes only when that one stops answering.'],
+      ['Faster searches', 'A search engine that asks for a robot check is skipped for 15 minutes.'],
+      ['Sign-in windows', 'One that\u2019s done closes by itself and takes you back to the page.'],
+      ['Isolate tab storage', 'Off at first. Each new tab gets its own logins and site data. In Settings, Privacy and data.'],
+      ['Signing in over several sites', 'A tab keeps the same connection from one site to the next.']] },
     { n: 14, day: '2026-12-30', line: 'New: a session that leaves nothing on this computer.', what: [
       ['Ephemeral session mode', 'Logins, history, tabs and sites\u2019 data stay in memory and are gone when you close this page. In Settings, General.'],
       ['What other sites learn', 'A site you go to no longer sees which site you came from.'],
@@ -21129,6 +21392,7 @@ var spReset = (function (GAME) {
     apple: function () { if (!$('gameBox').hidden) closeGame(true); else if (gameOn) openGame(); else toast('Apple Catcher is off. Turn it on in Settings → Keyboard shortcuts.'); },
     settings: function () { if (settingsOpen) closeSettings(); else openSettings(); },
     vpn: function () { setVpnOn(!vpn.on); },
+    route: function () { leaveOverlays(); switchRoute(active()); },
     full: function () { toggleFull(); },
     inspect: function () { inspect(); },
     find: function () { openFind(); },
@@ -21955,6 +22219,16 @@ var spReset = (function (GAME) {
   });
   $('onceReset').addEventListener('click', function () { setOnce(null); });
 
+  $('isoToggle').checked = isoOn;
+  $('isoToggle').addEventListener('change', function () {
+    isoOn = this.checked; store(KEY_ISO, isoOn ? '1' : null);
+    toast(isoOn ? 'Tabs you open from now on keep their own logins and site data.' : 'Tabs you open from now on share logins again.');
+  });
+  $('gfxToggle').checked = gfxOn;
+  $('gfxToggle').addEventListener('change', function () {
+    gfxOn = this.checked; store(KEY_GFX, gfxOn ? null : '0');
+    toast((gfxOn ? 'Graphics fingerprint protection is on.' : 'Sites see your real graphics card and drawings.') + ' Reload open pages for it to count.');
+  });
   $('maskToggle').checked = maskOn;
   $('maskToggle').addEventListener('change', function () {
     maskOn = this.checked; store(KEY_MASK, maskOn ? '1' : null);
@@ -23453,7 +23727,7 @@ var spReset = (function (GAME) {
   var ALSO = { skins: 'theme color colour background dark light mode appearance', darkToggle: 'dark mode night theme black', lettersPick: 'font text typeface',
     engine: 'google bing duckduckgo default', adToggle: 'adblock adblocker ublock popups', menuToggle: 'context', spellToggle: 'spelling spellcheck autocorrect', trSet: 'language',
     keepTabsToggle: 'restore session startup', lightToggle: 'fast faster lag laggy performance battery memory ram', tabCacheToggle: 'performance memory ram sleep',
-    autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', apartToggle: 'third party cookies tracking trackers block cross site', cleanToggle: 'url tracking parameters utm fbclid gclid links', ephToggle: 'incognito memory ram private session temporary wipe', refPick: 'referrer referer policy', langToggle: 'accept-language fingerprint', gpcToggle: 'gpc global privacy control do not track sell share', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
+    autoFixToggle: 'broken automatic repair', gfxToggle: 'canvas webgl gpu audio noise tracking privacy', stallToggle: 'stalled frozen hanging slow loading switch route banner captcha', rtcToggle: 'ip leak', isoToggle: 'separate container partition cookies login localstorage sessionstorage tracking', apartToggle: 'third party cookies tracking trackers block cross site', cleanToggle: 'url tracking parameters utm fbclid gclid links', ephToggle: 'incognito memory ram private session temporary wipe', refPick: 'referrer referer policy', langToggle: 'accept-language fingerprint', gpcToggle: 'gpc global privacy control do not track sell share', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
     logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', offToggle: 'offline wifi no internet games', forgetData: 'clear delete cookies cache history log out logout',
     ocrToggle: 'ocr scan', backupSave: 'export import', backupSaves: 'game progress', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
     hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',
