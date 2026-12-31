@@ -1152,7 +1152,7 @@ var spNewer = (function (APP, MINE) {
               <label class="switch"><input type="checkbox" id="cleanToggle" aria-label="Clean links"><span></span></label></div>
             <div class="srow"><div class="what"><b>Ask sites not to sell your data</b><span>Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="gpcToggle" aria-label="Ask sites not to sell your data"><span></span></label></div>
-            <div class="srow"><div class="what"><b>Hide browser fingerprint</b><span>Sites also get common answers for your screen size, connection and battery. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Private mode only.</span></div>
+            <div class="srow"><div class="what"><b>Hide browser fingerprint</b><span>Sites also get common answers for your screen size, connection and battery, and not the exact version of your browser and system. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="maskToggle" aria-label="Hide browser fingerprint"><span></span></label></div>
             <div class="srow"><div class="what"><b>Sec-Fetch and Referer headers</b><span>Tells each site what kind of request it is and which page it came from, the way a browser does. Many logins check this. Off: sites don't learn where you came from, but some stop working. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="fromToggle" aria-label="Send Sec-Fetch and Referer headers"><span></span></label></div>
@@ -3402,7 +3402,8 @@ var spReset = (function (GAME) {
     navigator.userAgentData.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion', 'uaFullVersion', 'fullVersionList', 'wow64', 'formFactors']).then(function (v) { realHints.more = v; }, function () {});
   }
   function pageNav() {
-    var ua = uaText(); if (ua === navigator.userAgent) return realHints && { given: {}, hints: realHints };
+    // (Hide browser fingerprint: without the exact version of the browser, the system and the phone. navFor gives common ones.)
+    var ua = uaText(); if (ua === navigator.userAgent) return realHints && { given: {}, hints: maskOn ? { brands: realHints.brands, mobile: realHints.mobile, platform: realHints.platform } : realHints };
     var v = (/Chrome\/(\d+)/.exec(ua) || [])[1], phone = /iPhone|Mobile/.test(ua);
     var sys = /iPhone|iPad/.exec(ua) || /Android/.exec(ua) || /Macintosh/.exec(ua) || /Windows/.exec(ua) || /CrOS/.exec(ua) || ['Linux'];
     var x = { iPhone: ['iPhone', 'iOS'], iPad: ['iPad', 'iOS'], Android: ['Linux armv81', 'Android'], Macintosh: ['MacIntel', 'macOS'], Windows: ['Win32', 'Windows'], CrOS: ['Linux x86_64', 'Chrome OS'], Linux: ['Linux x86_64', 'Linux'] }[sys[0]];
@@ -16426,7 +16427,7 @@ var spReset = (function (GAME) {
       own('toJSON', function toJSON() { return { brands: h.brands, mobile: h.mobile, platform: h.platform }; });
       own('getHighEntropyValues', function getHighEntropyValues(want) {
         var full = h.brands.map(function (b) { return { brand: b.brand, version: b.version + '.0.0.0' }; }), out = u.toJSON();
-        var more = { architecture: h.mobile ? '' : 'x86', bitness: h.mobile ? '' : '64', model: '', platformVersion: { Windows: '15.0.0', macOS: '15.6.0', Android: '15.0.0' }[h.platform] || '', uaFullVersion: full[0].version, fullVersionList: full, wow64: false, formFactors: [h.mobile ? 'Mobile' : 'Desktop'] };
+        var more = { architecture: h.mobile ? '' : 'x86', bitness: h.mobile ? '' : '64', model: '', platformVersion: { Windows: '15.0.0', macOS: '15.6.0', Android: '15.0.0' }[h.platform] || '', uaFullVersion: (full.filter(function (b) { return !/^Chromium$|Not.*Brand/.test(b.brand); })[0] || full[0]).version, fullVersionList: full, wow64: false, formFactors: [h.mobile ? 'Mobile' : 'Desktop'] };
         if (h.more) more = h.more;
         Array.from(want || []).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(more, k)) out[k] = more[k]; });
         return Promise.resolve(Object.keys(out).sort().reduce(function (o, k) { o[k] = out[k]; return o; }, {}));      // (in the browser's own order)
@@ -17679,14 +17680,17 @@ var spReset = (function (GAME) {
         }
         return c;
       };
+      // (A Proxy keeps the function's own name and shape: jQuery up to 3.6 looks at these, and with any other shape it
+      // searches by itself, about ten times slower and without the newer selectors, :is() and such.)
+      var call = Reflect.apply;
       [w.Document, w.DocumentFragment, w.Element].forEach(function (C) {
         ['querySelector', 'querySelectorAll', 'matches', 'closest'].forEach(function (k) {
           var real = C && C.prototype[k];
           if (!real) return;
-          defProp(C.prototype, k, { configurable: true, enumerable: true, writable: true, value: function (sel) {
-            var r = typeof sel !== 'string' || sel.indexOf('[') < 0 ? real.apply(this, arguments) : real.call(this, selFor(sel));
+          defProp(C.prototype, k, { configurable: true, enumerable: true, writable: true, value: new Proxy(real, { apply: function (f, el, a) {
+            var r = call(f, el, typeof a[0] !== 'string' || a[0].indexOf('[') < 0 ? a : [selFor(a[0])]);
             return r === baseMine && r ? null : r;
-          } });
+          } }) });
         });
       });
       var inner = Object.getOwnPropertyDescriptor(EP, 'innerHTML'), outer = Object.getOwnPropertyDescriptor(EP, 'outerHTML');
@@ -21927,6 +21931,9 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 21, day: '2026-12-31', line: 'Faster pages on many older sites.', what: [
+      ['Older sites', 'Many sites use a part called jQuery. It now finds things on a page about ten times faster here, and pages that showed an error because of it work.'],
+      ['Hide browser fingerprint', 'With this on, sites also no longer get the exact version of your browser and system. It\u2019s in Settings, Privacy and data, and starts off.']] },
     { n: 20, day: '2026-12-31', line: 'New: bring a sign-in over from another browser.', what: [
       ['Import session', 'Click the lock in the address bar, then \u201cImport session\u201d. Besides cookies, it now takes localStorage, where many newer sites keep their sign-in. It goes to that one address only. It works like a password: only use your own.']] },
     { n: 19, day: '2026-12-31', line: 'New: paste cookies for one site, and no more passkey boxes.', what: [

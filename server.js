@@ -10,6 +10,7 @@
  * Settings come from environment variables (see README.md):
  *   PORT, HOST, PROXY_PASSWORD, ADMIN_PASSWORD, ALLOW_PRIVATE
  *   ENCRYPTED_DNS: on (default), only (never the ordinary way), off
+ *   IPV6: on (default: used first wherever this server can), off
  */
 
 const http = require('http');
@@ -411,12 +412,26 @@ async function egressOnce(ip, port, user) {
 }
 /** The address of a name. way: 'vpn' (through the exit, or it fails) or 'direct'. */
 const addressOf = (h, way) => net.isIP(h) ? h : new Promise((ok, no) => asking.run({ ...asking.getStore(), way }, () => dns.lookup(h, (e, x) => e ? no(e) : ok(x))));
+/** A connection to a number. name: the site's. When its IPv6 address doesn't answer soon, its IPv4 one is used, and stays so for a while. */
+async function dial(ip, port, name) {
+  const to = async (host, most) => {
+    const sock = net.connect({ host, port: Number(port) }), late = most && setTimeout(() => sock.destroy(new Error('too slow')), most);
+    try { await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); }); return sock; } catch (e) { sock.destroy(); throw e; } finally { clearTimeout(late); }
+  };
+  const site = String(name || '').toLowerCase().replace(/\.$/, '');
+  if (!net.isIPv6(ip) || !site || net.isIP(site.replace(/^\[|\]$/g, ''))) return to(ip);
+  if (sixFine(site)) try { return await to(ip, 1000); } catch { /* the other one */ }
+  const four = await new Promise((ok) => asking.run({ ...asking.getStore(), way: 'direct' }, () => dns.lookup(site, { family: 4 }, (e, x) => ok(e ? '' : x))));
+  if (!four || isBlockedHost(four)) return to(ip);       // (it only has the one)
+  if (noSix.size > 4000) noSix.clear();
+  noSix.set(site, Date.now() + SIX_AGAIN);
+  return to(four);
+}
 async function straightTo(host, port) {
   const h = String(host).replace(/^\[|\]$/g, '');
   const ip = await addressOf(h, 'direct');
   if (isBlockedHost(ip)) throw Object.assign(new Error('blocked address'), { code: 'EACCES' });
-  const sock = net.connect({ host: ip, port: Number(port) });
-  try { await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); }); } catch (e) { sock.destroy(); throw e; }
+  const sock = await dial(ip, port, h);
   sock.setNoDelay(true); sock.setKeepAlive(true, 30000);
   return sock;
 }
@@ -469,7 +484,8 @@ const liveAgentFor = (u) => EGRESS ? (/^wss:/.test(String(u)) ? liveHttps : live
 const ADAPTER_URL = process.env.ADAPTER_URL || '', ADAPTER_KEY = process.env.ADAPTER_KEY || '';
 const ADAPTER_HOSTS = (process.env.ADAPTER_HOSTS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
 const adapterLib = /^https:/i.test(ADAPTER_URL) ? https : http;
-const adapterAgent = new adapterLib.Agent({ keepAlive: true, maxSockets: 128 });
+// (The adapter is the owner's own, so its name may lead to a private address.)
+const adapterAgent = new adapterLib.Agent({ keepAlive: true, maxSockets: 128, lookup: (h, o, done) => safeLookup(h, { ...o, own: true }, done) });
 let adapterState = ADAPTER_HOSTS.length ? 'not tried yet' : 'off';
 const NO_ADAPTER = "the adapter isn't working, and nothing goes to this site without it";
 if (ADAPTER_HOSTS.length && (!/^https?:\/\/[^/]/i.test(ADAPTER_URL) || !ADAPTER_KEY)) {
@@ -539,6 +555,9 @@ async function adapterFetch(url, o) {
   if (none) res.resume();
   return new Response(none ? null : Readable.toWeb(res), { status, statusText: statusText.replace(/[^\x20-\x7e]/g, ''), headers: out });
 }
+// How long a connection waits for its next request (a site that says less is believed). No allowH2: in the undici of
+// Node 22 it opens as many connections as without, and requests hang after one was lost.
+const KEEP_OPEN = 30000;
 let plainDispatcher = null, siteDispatcher = null;
 /** fetch, through the exit if there is one. Node's fetch takes no agent, only a dispatcher of its own kind. */
 async function outFetch(url, o) {
@@ -550,7 +569,7 @@ async function outFetch(url, o) {
   const now = plainDispatcher;
   const exit = EGRESS && exitNow();
   if (exit && !exit.dispatcher) {
-    exit.dispatcher = new now.constructor({ connections: PER_SITE, connect(c, done) {
+    exit.dispatcher = new now.constructor({ connections: PER_SITE, keepAliveTimeout: KEEP_OPEN, connect(c, done) {
       const safe = c.protocol === 'https:';
       egressTo(c.hostname, c.port || (safe ? 443 : 80), exit).then((sock) => {
         if (!safe) return done(null, sock);
@@ -559,7 +578,7 @@ async function outFetch(url, o) {
       }, done);
     } });
   }
-  if (now && !EGRESS && !siteDispatcher) siteDispatcher = new now.constructor({ connections: PER_SITE, connect: { ...TLS_NOW } });
+  if (now && !EGRESS && !siteDispatcher) siteDispatcher = new now.constructor({ connections: PER_SITE, keepAliveTimeout: KEEP_OPEN, connect: { ...TLS_NOW } });
   // Node's fetch says "cors" for everything; the site should hear what the browser said (a form or a link: "navigate").
   const base = (exit && exit.dispatcher) || siteDispatcher || now, mode = o && o.headers && o.headers['sec-fetch-mode'];
   if (!base) return fetch(url, o);
@@ -627,28 +646,62 @@ function dohFind(name, type, by) {
   return work;
 }
 
+// IPv6 first, wherever this server can use it. That's found out by trying: a server can have such an address and still
+// reach nothing with it. Tried again now and then, but only while names are being looked up, so it can sleep.
+const SIX_ON = !/^(off|false|0|no)$/i.test(process.env.IPV6 || '') && !!net.setDefaultAutoSelectFamily, SIX_AGAIN = 10 * 60 * 1000;
+const noSix = new Map(); // site -> until: its IPv6 address didn't answer
+let sixWorks = false, sixTried = 0;
+if (SIX_ON) net.setDefaultAutoSelectFamily(true);       // (both kinds are tried in turn: always so from Node 20 on)
+function trySix() {
+  sixTried = Date.now();
+  const tries = ['2606:4700:4700::1111', '2001:4860:4860::8888'].map((host) => new Promise((ok, no) => {
+    const sock = net.connect({ host, port: 443 }), late = setTimeout(() => sock.destroy(new Error('too slow')), 3000);
+    sock.once('connect', () => { ok(); sock.destroy(); }); sock.on('error', no); sock.once('close', () => { clearTimeout(late); no(new Error('closed')); });
+  }));
+  return Promise.any(tries).then(() => true, () => false).then((works) => {
+    if (works !== sixWorks) console.log(works ? 'IPv6 works here: used first.' : 'IPv6 stopped working: IPv4 only.');
+    sixWorks = works;
+    try { dns.setDefaultResultOrder(works ? 'ipv6first' : 'verbatim'); } catch { /* an older Node: its own order */ }
+  });
+}
+const sixFine = (site) => sixWorks && !((noSix.get(site) || 0) > Date.now());
+
 // Names only this computer or its own network knows.
 const ownName = (h) => !h.includes('.') || /\.(localhost|local|internal|lan|home|arpa)$/.test(h);
 
-/** Like dns.lookup, which everything here that opens a connection uses. */
+/** Like dns.lookup, which everything here that opens a connection uses. A site's name that leads to a private address
+    isn't followed (ALLOW_PRIVATE, or o.own: the server's own things). */
 function safeLookup(hostname, options, done) {
   if (typeof options === 'function') { done = options; options = {}; }
   const o = typeof options === 'number' ? { family: options } : options || {};
   const h = String(hostname || '').toLowerCase().replace(/\.$/, '');
-  const plain = () => { dohLast = 'plain'; return plainLookup.call(dns, hostname, options, done); };
+  const answer = (list) => {
+    const fine = o.own ? list : list.filter((x) => !isBlockedHost(x.address));
+    if (list.length && !fine.length) return done(Object.assign(new Error('blocked address'), { code: 'EACCES', syscall: 'getaddrinfo', hostname }));
+    if (!list.length) return done(Object.assign(new Error('getaddrinfo ENOTFOUND ' + hostname), { code: 'ENOTFOUND', errno: -3008, syscall: 'getaddrinfo', hostname }));
+    if (o.all) return done(null, fine.map((x) => ({ ...x })));
+    done(null, fine[0].address, fine[0].family);
+  };
   if (!h || net.isIP(h) || ownName(h)) return plainLookup.call(dns, hostname, options, done);
+  const plain = () => { dohLast = 'plain'; return plainLookup.call(dns, hostname, options, (e, a, f) => e ? done(e) : answer(Array.isArray(a) ? a : [{ address: a, family: f }])); };
+  if (SIX_ON && Date.now() - sixTried > SIX_AGAIN) trySix();
+  if (DNS_WAY === 'off') return plain();
   const by = throughExit(h, (asking.getStore() || {}).way), only = DNS_WAY === 'only' || by;
   if (dohRest > Date.now() && !only) return plain();
   const family = o.family === 'IPv6' ? 6 : o.family === 'IPv4' ? 4 : Number(o.family) || 0;
   (async () => {
+    // (Through an exit it's the exit that has to have IPv6, which nobody knows here: the usual way.)
+    if (!family && !by && sixFine(h)) {
+      const [six, four] = await Promise.allSettled([dohFind(h, 'AAAA', by), dohFind(h, 'A', by)]);
+      if (four.status === 'rejected' && (six.status === 'rejected' || !six.value.list.length)) throw four.reason;
+      return [six, four].flatMap((x) => x.value ? x.value.list : []);
+    }
     let r = family === 6 ? { list: [] } : await dohFind(h, 'A', by);
     if (!r.list.length && family !== 4) r = await dohFind(h, 'AAAA', by);
     return r.list;
   })().then((list) => {
     dohLast = 'encrypted';
-    if (!list.length) return done(Object.assign(new Error('getaddrinfo ENOTFOUND ' + hostname), { code: 'ENOTFOUND', errno: -3008, syscall: 'getaddrinfo', hostname }));
-    if (o.all) return done(null, list.map((x) => ({ ...x })));
-    done(null, list[0].address, list[0].family);
+    answer(list);
   }, () => {
     if (only) { dohLast = 'failing'; return done(Object.assign(new Error('getaddrinfo EAI_AGAIN ' + hostname), { code: 'EAI_AGAIN', syscall: 'getaddrinfo', hostname, gateway: by })); }
     dohRest = Date.now() + 60000;
@@ -656,7 +709,7 @@ function safeLookup(hostname, options, done) {
     plain();
   });
 }
-if (DNS_WAY !== 'off') dns.lookup = safeLookup;
+dns.lookup = safeLookup;
 
 // Private mode used to put its password-derived key in the relay's web address,
 // where hosting logs can record it. Now the file sends the key in a request body
@@ -693,8 +746,9 @@ function isBlockedHost(hostname) {
       (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
   }
   if (net.isIPv6(h)) {
-    return h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') ||
-      h.startsWith('fe80') || h.startsWith('::ffff:');
+    const b = ip6Bytes(h.replace(/%.*/, ''));
+    if (h.startsWith('64:ff9b::')) return isBlockedHost(b.subarray(12).join('.'));      // (an IPv4 address, on networks that only have IPv6)
+    return (b[0] & 0xe0) !== 0x20;            // everything public starts with 2 or 3
   }
   return false;
 }
@@ -1280,7 +1334,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/client.js') {
     return sendText(res, 200, CLIENT_JS, 'application/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
   }
-  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet', 'x-exit': egressState, 'x-adapter': adapterState });
+  if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet', 'x-exit': egressState, 'x-adapter': adapterState, 'x-ipv6': SIX_ON && sixWorks ? 'on' : 'off' });
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
@@ -2660,9 +2714,10 @@ try {
       if (this.hostname === GATEWAY) { this.exit = EGRESS && exitNow('vpn'); this.person = (asking.getStore() || {}).user; this.asked = Buffer.alloc(0); this.step = 0; return; }
       const to = ip || this.hostname;
       const x = EGRESS && exitNow(), straight = !x || !throughExit(this.hostname, x.way);
-      const sock = this.sock = !straight ? await egressTo(to, this.port, x, this.hostname) : net.connect({ host: to, port: this.port });
+      const sock = !straight ? await egressTo(to, this.port, x, this.hostname) : await dial(to, this.port, this.hostname);
       sock.on('error', () => {});
-      if (straight) await new Promise((ok, no) => { sock.once('connect', ok); sock.once('error', no); });
+      if (this.over) return sock.destroy();             // (closed in the meantime)
+      this.sock = sock;
       sock.setNoDelay(true);
       this.pass(sock);
     }
@@ -3042,6 +3097,7 @@ server.listen(PORT, HOST, () => {
   console.log(wisp ? '  Private-mode relay: on (/wisp/)' : '  Private-mode relay: off (run "npm install" to turn it on)');
   console.log(WS ? '  WebSockets in Full mode: on' : '  WebSockets in Full mode: off (run "npm install" to turn them on)');
   console.log('  Encrypted DNS: ' + DNS_WAY);
+  if (SIX_ON) trySix().then(() => { if (!sixWorks) console.log('  IPv6: not here, IPv4 only'); }); else console.log('  IPv6: off');
   console.log(PASSWORD ? '  Password protection is ON.' : '  No password set. Set PROXY_PASSWORD before putting this online.');
   stayAwake();
 });

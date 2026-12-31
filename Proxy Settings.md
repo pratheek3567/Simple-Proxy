@@ -103,7 +103,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Isolate tab storage** | Off | On: each new tab starts signed out, with its own cookies and site data, so sites can't connect your tabs. A tab that a page opens shares with that page, so sign-in windows work. Its logins are gone when you close it or SP, and those tabs don't use saved files or work without internet. Off: your tabs share logins. Private mode only. |
 | **Clean links** | On | Takes out the codes in links that tell a site where you came from, like fbclid and utm_source. |
 | **Ask sites not to sell your data** | On | Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. |
-| **Hide browser fingerprint** | Off | On: sites also get common answers for your screen size, connection and battery. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Your time zone, language and fonts still show. |
+| **Hide browser fingerprint** | Off | On: sites also get common answers for your screen size, connection and battery, and not the exact version of your browser and system. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Your time zone, language and fonts still show. |
 | **Sec-Fetch and Referer headers** | On | Tells a site which page you came from, as every browser does. |
 | **What other sites learn** | Normal | Normal: nothing about where you came from when you go to another site, and only the site's name for videos and pictures inside a page. Nothing at all: some videos and pictures won't load. |
 | **Only your main language** | On | Sites see just your first language, not the whole list. |
@@ -244,6 +244,7 @@ Many gateways give out a new address for every connection, unless the username h
 
 - Turn the VPN on and set it to **My server's gateway**: then every site goes through it. With the VPN off, only the sites in `UPSTREAM_PROXY_HOSTS` do.
 - **On Railway,** put the adapter in the same project as your SP server and set `ADAPTER_URL` to its private address: `http://<service>.railway.internal:<PORT>`, for example `http://adapter.railway.internal:8765`. Write `http`, not `https`, and always the port (the adapter's `PORT`). What the two send each other then stays inside Railway and doesn't count as [network egress](https://docs.railway.com/pricing/cost-control#use-private-networking). What the adapter gets from websites still counts as usual.
+- **IPv6 on Railway:** open your SP service, **Settings**, **Networking**, turn on **Enable Outbound IPv6** and apply the change. Your server finds out by itself whether IPv6 works and then uses it first, with IPv4 for sites that don't have it or don't answer. Hosts without it stay on IPv4. It can help with sites that limit an address many people share, but some sites trust a server's IPv6 address less: if you get more robot checks, turn it off again there, or set `IPV6` to `off` on your server. To see which it is, open `/__proxy/health` on your server and look at the answer's headers: `x-ipv6` says `on` or `off`.
 - The adapter speaks HTTP/2 and today's TLS as itself. It doesn't pose as Chrome, so a site that only lets real browsers in can still refuse it.
 
 ### Calls through a TURN server

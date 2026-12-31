@@ -1,6 +1,6 @@
 // Makes dist/Simple-Proxy-gz.html from index.html: the same page in one file, about a quarter smaller.
 // It unpacks itself when it's opened and needs nothing from the internet for that.
-// Run it after "npm run build":  node tools/make-alts.js [index.html] [output folder]
+// "npm run build" does this too. By itself:  node tools/make-alts.js [index.html] [output folder]
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
