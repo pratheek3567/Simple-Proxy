@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;1eb0dc4d6ffa&quot;,&quot;date&quot;:&quot;2026-12-30&quot;,&quot;time&quot;:&quot;2026-12-30T23:46Z&quot;});
+})('', {&quot;id&quot;:&quot;6f7f2c02ed28&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T00:48Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -5049,7 +5049,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;1eb0dc4d6ffa&quot;,&quot;date&quot;:&quot;2026-12-30&quot;,&quot;time&quot;:&quot;2026-12-30T23:46Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;6f7f2c02ed28&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T00:48Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -8302,7 +8302,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   function offBad(html) {
     var h = html.slice(0, 300000);
-    return /_cf_chl_opt|\/cdn-cgi\/challenge-platform\/h\/|px-captcha|captcha-delivery\.com|blocked by network security/i.test(h) &amp;&amp; h.length &lt; 120000 ||
+    return /_cf_chl_opt|px-captcha|captcha-delivery\.com|blocked by network security/i.test(h) &amp;&amp; h.length &lt; 120000 ||
       /&lt;title&gt;\s*(captcha|client challenge|robot check|are you a robot\??|human verification|pardon our interruption[^&lt;]*|attention required![^&lt;]*|just a moment\.*|access denied|403 forbidden|429 too many requests)\s*&lt;\/title&gt;/i.test(h);
   }
   async function offFetch(p, url, opts) {
@@ -8343,8 +8343,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         got = await saved(); if (got) return got;
         throw e;
       }
+      if (p) came(got);      // also a page that came as the answer to a form: its files are kept too
       if (!p || !get) return got;
-      came(got);
       if (a.kind === 'document' &amp;&amp; got.ok) p.page = true;
       return offKeep(p, notes, url, range, got, a.kind);
     } finally { if (p) { p.busy--; p.last = Date.now(); offQuiet(p); } }
@@ -8353,19 +8353,21 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // page never had an address of its own to load, or when it stays empty without internet.
   function offSeen(p, notes, url) {
     var n = notes.get(offKey(p, url, 'seen')); if (n) return n;
-    var u = offPlain(url); notes.forEach(function (x) { if (x.range === 'seen' &amp;&amp; offPlain(x.u) === u &amp;&amp; (!n || x.a &gt; n.a)) n = x; });
+    var u = offPlain(url); notes.forEach(function (x) { if ((x.range === 'seen' || x.o) &amp;&amp; (offPlain(x.u) === u || (x.o &amp;&amp; offPlain(x.o) === u)) &amp;&amp; (!n || x.a &gt; n.a)) n = x; });
     return n;
   }
   function spPageCopy(W, D, only) {
     var b = D.body, n = b ? (b.innerText || '').length : 0;
-    if (only) return { n: n, title: D.title || '' };
-    if (!b || n &lt; 20 || D.querySelector('input[type=password]')) return null;
+    var m = b &amp;&amp; (D.querySelector('main,[role=main],article') || b), text = m ? (m.innerText || '') : ''; if (text.length &lt; 200 &amp;&amp; b) text = b.innerText || '';
+    text = text.replace(/\s+/g, ' ').slice(0, 15000);
+    if (only) return { n: n, title: D.title || '', text: text };
+    if (!b || n &lt; 20 || n &lt; 3000 &amp;&amp; Array.prototype.some.call(D.querySelectorAll('input[type=password]'), function (e) { return e.offsetWidth &gt; 0 &amp;&amp; e.offsetHeight &gt; 0; })) return null;
     var css = [];
     function sheet(x) { try { var t = Array.prototype.map.call(x.cssRules, function (q) { return q.cssText; }).join('\n'); if (t) css.push(t); } catch (e) {} }
     Array.prototype.forEach.call(D.querySelectorAll('style'), function (e) { if (e.sheet &amp;&amp; !e.textContent.trim()) sheet(e.sheet); });
     try { Array.prototype.forEach.call(D.adoptedStyleSheets || [], sheet); } catch (e) {}
     var h = D.documentElement.outerHTML;
-    return h.length &gt; 8e6 ? null : { n: n, html: h, css: css.join('\n').slice(0, 3e6), title: D.title || '' };
+    return h.length &gt; 8e6 ? null : { n: n, text: text, html: h, css: css.join('\n').slice(0, 3e6), title: D.title || '' };
   }
   function offLook(t, again) {
     clearTimeout(t.lookAt);
@@ -8385,15 +8387,16 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           var is = await runInPage(t, spPageCopy, true, 8000), file0 = await offDo('readonly', function (a, b, c) { return c.get(own.k); });
           var words = file0 ? (await file0.text()).replace(/&lt;(script|style|svg)[\s\S]*?&lt;\/\1&gt;|&lt;[^&gt;]*&gt;/gi, '').length : 0;
           if (!same()) return;
-          if (is &amp;&amp; words &gt; is.n * 0.9) { own.m = String(is.title).slice(0, 160); offPut(own, file0).catch(function () {}); return; }
+          if (is &amp;&amp; words &gt; is.n * 0.9) { own.m = String(is.title).slice(0, 160); own.s = String(is.text); own.o = t.asked || ''; offPut(own, file0).catch(function () {}); return; }
         }
-        var v = await runInPage(t, spPageCopy, null, 8000); if (!v || !v.html || !same() || offBad('&lt;title&gt;' + v.title + '&lt;/title&gt;')) return;
+        var v = await runInPage(t, spPageCopy, null, 8000); if (!v || !v.html || !same() || offBad(v.html)) return;
         var d = new DOMParser().parseFromString(v.html, 'text/html');
         d.querySelectorAll('script, noscript, link[rel~=&quot;modulepreload&quot;], link[rel~=&quot;preload&quot;], link[rel~=&quot;prefetch&quot;], meta[http-equiv=&quot;refresh&quot; i], meta[http-equiv=&quot;content-security-policy&quot; i]').forEach(function (e) { e.remove(); });
+        d.querySelectorAll('input[type=password]').forEach(function (e) { e.removeAttribute('value'); });
         d.querySelectorAll('*').forEach(function (e) { Array.from(e.attributes).forEach(function (x) { if (/^on/i.test(x.name)) e.removeAttribute(x.name); }); });
         if (v.css) { var st = d.createElement('style'); st.textContent = v.css; d.head.appendChild(st); }
         var file = new Blob(['&lt;!DOCTYPE html&gt;' + d.documentElement.outerHTML]);
-        var e = { k: k, p: p.id, u: url.split('#')[0], range: 'seen', t: 200, x: '', h: [['content-type', 'text/html; charset=utf-8']], at: url, moved: false, tag: '', n: file.size, a: Date.now(), w: v.n, m: v.title.slice(0, 160) };
+        var e = { k: k, p: p.id, u: url.split('#')[0], range: 'seen', t: 200, x: '', h: [['content-type', 'text/html; charset=utf-8']], at: url, moved: false, tag: '', n: file.size, a: Date.now(), w: v.n, m: v.title.slice(0, 160), s: v.text, o: t.asked || '' };
         was = notes.get(k); await offPut(e, file); if (p.gone) return;
         notes.set(k, e); p.size += e.n - (was ? was.n : 0); p.ok = true; offSave(p);
       } catch (e) { if (DEBUG) console.log('[simple-proxy] no copy of this page: ' + (e &amp;&amp; e.message || e)); }
@@ -8410,20 +8413,46 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       t.plainAt = url; go(t, t.hist[t.pos] || { url: url }, false, 'traverse');
     }, 4500);
   }
-  // What can be opened without internet, the last ones first; the ones with a word of what was asked for on top.
+  // The words of a search in an address of a search engine, or ''.
+  function offQuery(url) {
+    try { var u = new URL(url); if (!/(^|\.)(google|bing|duckduckgo|yahoo|startpage|ecosia|qwant|mojeek|brave)\.[a-z.]+$/i.test(u.hostname)) return ''; return (u.searchParams.get('q') || u.searchParams.get('p') || u.searchParams.get('query') || '').toLowerCase().replace(/\s+/g, ' ').trim(); } catch (e) { return ''; }
+  }
+  // What can be opened without internet, the last ones first. With words to look for: { hits, rest }, the best first.
   async function offList(url) {
     await offLoad();
-    var site = siteName(hostOf(url)), q = ''; try { q = new URL(url).searchParams.get('q') || new URL(url).searchParams.get('p') || ''; } catch (e) {}
-    var words = q.toLowerCase().split(/\s+/).filter(function (w) { return w.length &gt; 2; }), all = new Map();
-    (await Promise.all(Array.from(offPacks.values()).filter(function (p) { return p.site; }).map(offNotes))).forEach(function (l) { l.forEach(function (x) { if (x.range !== 'seen' &amp;&amp; !x.d) return; var u = offPlain(x.u), y = all.get(u); if (!y || (!y.m &amp;&amp; x.m) || (!y.m === !x.m &amp;&amp; x.a &gt; y.a)) all.set(u, x); }); });
-    function rank(x) { var m = ((x.m || '') + ' ' + x.u).toLowerCase(); return words.filter(function (w) { return m.indexOf(w) &gt;= 0; }).length * 2 + (!words.length &amp;&amp; siteName(hostOf(x.u)) === site ? 1 : 0); }
-    return Array.from(all.values()).sort(function (a, b) { return rank(b) - rank(a) || b.a - a.a; }).slice(0, 60);
+    var site = siteName(hostOf(url)), q = offQuery(url), all = new Map(), asked = new Map(), hits = [], rest = [];
+    var words = q.split(/[^\p{L}\p{N}]+/u).filter(function (w, i, l) { return w &amp;&amp; l.indexOf(w) === i; }), big = words.filter(function (w) { return !/^(a|an|the|of|in|on|to|is|are|was|and|or|for|what|who|how|why|when|where|do|does|did|i|my|me)$/.test(w); }); if (big.length) words = big;
+    (await Promise.all(Array.from(offPacks.values()).filter(function (p) { return p.site; }).map(offNotes))).forEach(function (l) {
+      l.forEach(function (x) {
+        if (x.range !== 'seen' &amp;&amp; !x.d) return;
+        var k = offQuery(x.u), to = k ? asked : all; k = k || offPlain(x.u);
+        var y = to.get(k); if (!y || (!y.m &amp;&amp; x.m) || (!y.m === !x.m &amp;&amp; x.a &gt; y.a)) to.set(k, x);
+      });
+    });
+    all.forEach(function (x) {
+      var name = ' ' + ((x.m || '') + ' ' + x.u).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' '), text = ' ' + (x.s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ' '), n = 0;
+      words.forEach(function (w) { if (name.indexOf(' ' + w) &gt;= 0) n += 3; else if (text.indexOf(' ' + w) &gt;= 0) n += 1; });
+      (n ? hits : rest).push({ x: x, n: n || (!q &amp;&amp; siteName(hostOf(x.u)) === site ? 1 : 0), at: n ? words.map(function (w) { return text.indexOf(' ' + w); }).filter(function (i) { return i &gt;= 0; })[0] : undefined });
+    });
+    function best(a, b) { return b.n - a.n || b.x.a - a.x.a; }
+    return { q: q, same: q ? asked.get(q) : null, hits: hits.sort(best).slice(0, 40), rest: rest.sort(best).slice(0, 60), asked: Array.from(asked).sort(function (a, b) { return b[1].a - a[1].a; }).slice(0, 15) };
   }
   async function offPage(t) {
-    var my = t.navId, kept = offTotal(), l = await offList(t.url).catch(function () { return []; }); if (my !== t.navId) return;
-    freeBlobs(t); t.title = 'No internet'; t.sorry = my; render();
-    setFrame(t, slipPage('No internet', '&lt;p&gt;This page isn\u2019t kept on this computer.' + (kept.games ? ' The Games page (Alt+A) has a row of games that work without internet.' : '') + '&lt;/p&gt;' +
-      (l.length ? '&lt;p&gt;These pages open without internet:&lt;/p&gt;&lt;ul&gt;' + l.map(function (x) { return '&lt;li&gt;&lt;a href=&quot;' + esc(x.u) + '&quot;&gt;' + esc(x.m || x.u) + '&lt;/a&gt; &lt;small&gt;' + esc(hostOf(x.u).replace(/^www\./, '')) + '&lt;/small&gt;&lt;/li&gt;'; }).join('') + '&lt;/ul&gt;' : '&lt;p&gt;Pages you open while you have internet are kept for times like this.&lt;/p&gt;')), null);
+    var my = t.navId, kept = offTotal(), l = await offList(t.url).catch(function () { return { q: '', hits: [], rest: [], asked: [] }; }); if (my !== t.navId) return;
+    // The same search from before, written a little differently or on another search engine.
+    if (l.same &amp;&amp; t.sameAt !== l.same.u) { t.sameAt = l.same.u; go(t, { url: l.same.u }, false, 'replace'); return; }
+    t.sameAt = '';
+    function rows(list) {
+      return '&lt;ul&gt;' + list.map(function (h) {
+        var x = h.x, some = h.at &gt;= 0 ? x.s.slice(Math.max(0, h.at - 40), h.at + 110).trim() : '';
+        return '&lt;li&gt;&lt;a href=&quot;' + esc(x.u) + '&quot;&gt;' + esc(x.m || x.u) + '&lt;/a&gt; &lt;small&gt;' + esc(hostOf(x.u).replace(/^www\./, '')) + '&lt;/small&gt;' + (some ? '&lt;br&gt;&lt;small&gt;\u2026' + esc(some) + '\u2026&lt;/small&gt;' : '') + '&lt;/li&gt;';
+      }).join('') + '&lt;/ul&gt;';
+    }
+    freeBlobs(t); t.title = l.q ? l.q + ' - No internet' : 'No internet'; t.sorry = my; render();
+    setFrame(t, slipPage('No internet', '&lt;p&gt;' + (l.q ? 'Searching the web needs internet. ' + (l.hits.length ? 'These kept pages have your words:' : 'No kept page has your words.') : 'This page isn\u2019t kept on this computer.' + (kept.games ? ' The Games page (Alt+A) has a row of games that work without internet.' : '')) + '&lt;/p&gt;' +
+      (l.hits.length ? rows(l.hits) : '') +
+      (l.rest.length ? '&lt;p&gt;' + (l.q ? 'Other pages that open without internet:' : 'These pages open without internet:') + '&lt;/p&gt;' + rows(l.rest) : l.hits.length ? '' : '&lt;p&gt;Pages you open while you have internet are kept for times like this.&lt;/p&gt;') +
+      (l.asked.length ? '&lt;p&gt;Searches you did before:&lt;/p&gt;&lt;ul&gt;' + l.asked.map(function (x) { return '&lt;li&gt;&lt;a href=&quot;' + esc(x[1].u) + '&quot;&gt;' + esc(x[0]) + '&lt;/a&gt;&lt;/li&gt;'; }).join('') + '&lt;/ul&gt;' : '')), null);
   }
   function offSaid(t, p, n) { if (t.id === activeId) toast((noNet() || offGone &gt; Date.now() ? 'No internet' : p.name + ' didn\u2019t answer') + ': this is the copy from ' + new Date(n.a).toLocaleDateString() + '.'); }
   // Asks for something: from the internet, or from what is kept here when there is none.
@@ -12207,6 +12236,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         t.hist[t.pos].url = finalUrl;
       }
       var here = t.hist[t.pos] || {};
+      // The address that was asked for finds the page too, also when the site had a check of its own in between.
+      if (push &amp;&amp; !t.byForm) t.asked = req.url; else if (t.byForm &amp;&amp; !t.notOk) t.asked = '';
       t.url = finalUrl; t.notOk = r.ok ? 0 : my;
       t.title = '';
       render();
@@ -15252,6 +15283,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (!isTop) break;
         if (d.push) { var was = t.hist[t.pos] || {}; pushHistory(t, { url: d.url, doc: doc.id, key: d.key, st: d.st, referrer: was.referrer, policy: was.policy, nk: d.nk, ni: d.ni, ns: d.ns }); addVisit(d.url, t.title); }
         else if (t.hist[t.pos]) { var on = t.hist[t.pos]; on.url = d.url; on.key = d.key; on.st = d.st; if (d.nk) { on.nk = d.nk; on.ni = d.ni; on.ns = d.ns; } }
+        if (d.push) t.asked = '';
         t.url = d.url;
         render(); offLook(t);
         break;
@@ -24467,6 +24499,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var NEWS = [
     { n: 12, day: '2026-12-30', line: 'New: almost every page you open also works without internet.', what: [
       ['Pages without internet', 'Pages you open are kept on this computer, on every site. With no internet, type the address again, or any address to see a list of what you can open.'],
+      ['Search without internet', 'Searching looks through the pages you have kept. A search you did before opens its results again.'],
       ['What isn\u2019t kept', 'Sign-in, bank and mail pages, temporary tabs, and videos. One site can be turned off with the button left of the address, everything in Settings, Privacy and data.']] },
     { n: 11, day: '2026-12-30', line: 'New: games and some sites work without internet.', what: [
       ['Games without internet', 'Open a game once while you have internet, and it also starts without it. The Games page (Alt+A) lists them under Works offline. Online games still need internet.'],
