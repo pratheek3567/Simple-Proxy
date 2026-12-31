@@ -742,47 +742,80 @@ function decodeText(bytes, type) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
-const WIDE_COOKIE = '__sd';
+// A site's cookie is kept as "__sc~d~example.com~%2F=sl~name=value": d for a whole site or h for one host, whose,
+// its path, then s (https only), l or t (SameSite=Lax or Strict). (__sd and plain ones are from before.)
+const WIDE_COOKIE = '__sd', KEPT_COOKIE = '__sc';
 /** Whether a page of this host may have cookies for this whole domain: its own or one above it, but not "com". */
 function domainOk(host, domain) {
   const h = host.toLowerCase(), site = siteName(h);
   return (h === domain || h.endsWith('.' + domain)) && !/^[\d.]+$|:/.test(h) && site.includes('.') && (domain === site || domain.endsWith('.' + site));
 }
 /** The cookies the browser sent that are for this address, under their own names. */
-function siteCookies(header, target) {
-  const wide = [], own = [], path = target.pathname, safe = /^(https|wss):$/.test(target.protocol) || /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(target.hostname);
+function siteCookies(header, target, reach = 2) {
+  const wide = [], own = [], kept = [], names = new Set(), path = target.pathname, safe = /^(https|wss):$/.test(target.protocol) || /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(target.hostname);
   for (const c of String(header || '').split(/;\s*/)) {
     if (!c || c.startsWith('__proxy_')) continue;
+    if (c.startsWith(KEPT_COOKIE + '~')) {
+      const k = keptCookie(c), h = target.hostname;
+      if (!k || (k.flags.includes('s') && !safe) || (k.flags.includes('t') && reach < 2) || (k.flags.includes('l') && reach < 1)) continue;
+      if (k.whole ? !domainOk(h, k.domain) : k.domain !== h) continue;
+      if (path === k.path || (path.startsWith(k.path) && (k.path.endsWith('/') || path[k.path.length] === '/'))) { kept.push(k); names.add(k.name); }
+      continue;
+    }
     if (!c.startsWith(WIDE_COOKIE + '~')) { own.push(c); continue; }
     const p = c.split('~');
     let at = '/'; try { at = decodeURIComponent(p[3] || '/'); } catch { continue; }
     if (p.length < 5 || (p[2] && !safe) || !domainOk(target.hostname, p[1])) continue;
     if (path === at || (path.startsWith(at) && (at.endsWith('/') || path[at.length] === '/'))) wide.push(p.slice(4).join('~'));
   }
-  return own.concat(wide).join('; ');
+  const old = own.concat(wide).filter((c) => !names.has(c.split('=')[0]));
+  return kept.sort((a, b) => b.path.length - a.path.length).map((k) => k.name + '=' + k.value).concat(old).join('; ');
+}
+/** The parts of a cookie kept under a longer name, or null. */
+function keptCookie(c) {
+  const m = /^__sc~([dh])~([^~=]*)~([^~=]*)~([^=]*)=([slt]*)~([\s\S]*)$/.exec(c);
+  try { return m && { whole: m[1] === 'd', domain: m[2], path: decodeURIComponent(m[3]), name: m[4], flags: m[5], value: m[6] }; } catch { return null; }
+}
+/** The path a cookie gets when the site names none: the folder of the page that set it. */
+function defaultPath(p) { const i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : '/'; }
+/** Which cookies a request may carry: 2 all, 1 not the SameSite=Strict ones (a link from another site), 0 not the Lax ones either. */
+function cookieReach(req, target, page) {
+  if (!page || siteName(page.hostname) === siteName(target.hostname)) return 2;
+  return req.headers['sec-fetch-mode'] === 'navigate' && /^(GET|HEAD)$/i.test(req.method) ? 1 : 0;
 }
 
-function rewriteSetCookie(cookie, target, attrs) {
+/** One Set-Cookie of a site, for the browser: a list, as one from before under another name has to go. had: the cookies it sent. */
+function rewriteSetCookie(cookie, target, attrs, had = '', reach = 2) {
   const parts = cookie.split(';').map((p) => p.trim()).filter(Boolean);
   const out = [parts[0]];
-  let cookiePath = '/', domain = '', secure = false;
+  let cookiePath = defaultPath(target.pathname), domain = '', secure = false, same = '';
   for (const p of parts.slice(1)) {
     const key = p.split('=')[0].trim().toLowerCase();
     if (key === 'domain') domain = p.slice(p.indexOf('=') + 1).trim().replace(/^\./, '').toLowerCase();
     if (key === 'secure') secure = true;
+    if (key === 'samesite') same = { lax: 'l', strict: 't' }[p.slice(p.indexOf('=') + 1).trim().toLowerCase()] || '';
     if (key === 'domain' || key === 'secure' || key === 'samesite' || key === 'partitioned') continue;
-    if (key === 'path') { cookiePath = p.slice(p.indexOf('=') + 1) || '/'; continue; }
+    if (key === 'path') { const said = p.slice(p.indexOf('=') + 1).trim(); cookiePath = said.startsWith('/') ? said : defaultPath(target.pathname); continue; }
     out.push(p);
   }
-  if (!cookiePath.startsWith('/')) cookiePath = '/' + cookiePath;
-  // For a whole site (Domain=example.com, set by login.example.com): kept for every page here under a longer
-  // name, and siteCookies picks out the ones that belong to the site that's asked.
-  if (domain && parts[0].indexOf('=') > 0 && domainOk(target.hostname, domain)) {
-    out[0] = [WIDE_COOKIE, domain, secure ? 's' : '', encodeURIComponent(cookiePath), parts[0]].join('~');
-    out.push(`Path=${PREFIX}`);
-  } else if (domain && domain !== target.hostname) return '';                // not this site's to set
-  else out.push(`Path=${PREFIX}${target.origin}${cookiePath}`);
-  return out.join('; ') + attrs;
+  const host = target.hostname, eq = parts[0].indexOf('='), name = eq < 0 ? '' : parts[0].slice(0, eq).trim(), value = parts[0].slice(eq + 1).trim();
+  const safe = target.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(host);
+  if (domain && domain !== host && !domainOk(host, domain)) return [];              // not this site's to set
+  if (secure && !safe) return [];
+  if (/^__(secure|host)-/i.test(name) && !secure) return [];
+  if (/^__host-/i.test(name) && (domain || cookiePath !== '/')) return [];
+  if (same && reach === 0) return [];                                               // another site's page can't have these set
+  const whole = !!domain && domainOk(host, domain), at = `Path=${PREFIX}${target.origin}${cookiePath}`;
+  if (!name) { out.push(at); return [out.join('; ') + attrs]; }
+  const rest = out.slice(1), old = [];
+  // For a whole site (Domain=example.com, set by login.example.com): sent with every page here, and siteCookies
+  // picks out the ones that belong to the site that's asked.
+  out[0] = [KEPT_COOKIE, whole ? 'd' : 'h', whole ? domain : host, encodeURIComponent(cookiePath).replace(/~/g, '%7E'), name].join('~') + '=' + (secure ? 's' : '') + same + '~' + value;
+  for (const c of String(had).split(/;\s*/)) {
+    const n = c.split('=')[0];
+    if (whole ? n.startsWith(WIDE_COOKIE + '~' + domain + '~') && n.split('~').slice(4).join('~') === name : n === name) old.push(n + '=; Max-Age=0; ' + (whole ? 'Path=' + PREFIX : at) + attrs);
+  }
+  return [...new Set(old), [out[0], ...rest, whole ? `Path=${PREFIX}` : at].join('; ') + attrs];
 }
 
 /**
@@ -1001,10 +1034,12 @@ async function handleWebProxy(req, res, target) {
     if (HOP_HEADERS.has(key) || HOST_HEADERS.test(key) || key === 'accept-encoding') continue;
     headers[key] = Array.isArray(v) ? v.join(', ') : v;
   }
+  const reach = cookieReach(req, target, headers.referer ? refererTarget(headers.referer) : null);
   if (headers.cookie) {
-    const kept = siteCookies(headers.cookie, target);
+    const kept = siteCookies(headers.cookie, target, reach);
     if (kept) headers.cookie = kept; else delete headers.cookie;
   }
+  if (headers['accept-language']) headers['accept-language'] = mainLanguage(headers['accept-language']);
   fromHeaders(req, headers, target);
   // Asked for without cookies (client.js says so; the browser has to send this server's own).
   const bare = headers['x-sp-omit'] === '1';
@@ -1044,9 +1079,12 @@ async function handleWebProxy(req, res, target) {
 
   const setCookies = typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [];
   // A site can't set the proxy's own cookies.
-  const cookies = (bare ? [] : setCookies).filter((c) => !/^\s*(__proxy_|__sd~)/i.test(c)).map((c) => rewriteSetCookie(c, target, attrs)).filter(Boolean);
+  const cookies = (bare ? [] : setCookies).filter((c) => !/^\s*(__proxy_|__s[cd]~)/i.test(c)).flatMap((c) => rewriteSetCookie(c, target, attrs, req.headers.cookie, reach));
   cookies.push(`${LAST_COOKIE}=${encodeURIComponent(target.origin)}; Path=/${attrs}`);
   outHeaders['set-cookie'] = cookies;
+  // The address of a page here (with the site's own in it) is only for this server, never for another one. This
+  // server needs it, to tell the site who asks (fromHeaders).
+  if (!/(^|,)\s*no-referrer\s*$/i.test(outHeaders['referrer-policy'] || '')) outHeaders['referrer-policy'] = 'same-origin';
 
   // A header isn't HTML (no &amp; to undo), and a path of the site's own can start with /p/ too.
   if (outHeaders.location) {
@@ -1095,11 +1133,18 @@ function fromHeaders(req, headers, target) {
   else if (get) delete headers.origin;
   else if (headers.origin) headers.origin = page && !(plain && nav) ? page.origin : 'null';
   // The whole address stays on the page's own site; others only get the site's name.
-  if (own) headers.referer = page.href.replace(/#.*$/, ''); else if (page && !plain) headers.referer = page.origin + '/'; else delete headers.referer;
+  // A link to another site you clicked says nothing.
+  if (own) headers.referer = page.href.replace(/#.*$/, ''); else if (page && !plain && !(nav && get && req.headers['sec-fetch-user'])) headers.referer = page.origin + '/'; else delete headers.referer;
   if (headers['sec-fetch-site']) {
     headers['sec-fetch-site'] = !page ? (nav && get ? 'none' : 'cross-site') : own ? 'same-origin'
       : page.protocol === target.protocol && siteName(page.hostname) === siteName(target.hostname) ? 'same-site' : 'cross-site';
   }
+}
+
+/** Only the main language, as most browsers send it: a longer list tells people apart. */
+function mainLanguage(v) {
+  const l = String(v).split(',')[0].split(';')[0].trim(), base = l.split('-')[0];
+  return !/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(l) ? 'en-US,en;q=0.9' : l === base ? l : l + ',' + base + ';q=0.9';
 }
 
 const leftBehind = new Map();
@@ -2672,8 +2717,9 @@ function proxyWebSocket(req, socket, head) {
   const protocols = String(req.headers['sec-websocket-protocol'] || '').split(',').map((s) => s.trim()).filter(Boolean);
   const headers = { origin: from || target.origin.replace(/^ws/, 'http') };
   if (req.headers['user-agent']) headers['user-agent'] = req.headers['user-agent'];
-  if (req.headers['accept-language']) headers['accept-language'] = req.headers['accept-language'];
-  const cookie = siteCookies(req.headers.cookie, target);
+  if (req.headers['accept-language']) headers['accept-language'] = mainLanguage(req.headers['accept-language']);
+  let asker = null; try { asker = from ? new URL(from) : null; } catch { /* unknown */ }
+  const cookie = siteCookies(req.headers.cookie, target, cookieReach(req, target, asker));
   if (cookie) headers.cookie = cookie;
 
   const upstream = new WS.WebSocket(target.href, protocols, { headers, handshakeTimeout: 15000, agent: liveAgentFor(target), ...TLS_NOW });

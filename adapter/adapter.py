@@ -54,6 +54,8 @@ MAX_HEAD = 256 * 1024
 # These belong to one connection, or change once the body is unpacked.
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection",
        "te", "trailer", "transfer-encoding", "upgrade", "content-length", "host"}
+# These would tell a site whose request it is. (server.js takes them off too.)
+ABOUT_YOU = re.compile(r"^(via|forwarded|x-forwarded(-.*)?|x-real-ip|(x-|true-|x-cluster-|fastly-)client-ip|cf-connecting-ip)$", re.I)
 
 
 env, yes = os.environ.get, lambda name: os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
@@ -180,7 +182,7 @@ async def forward(request):
     try:
         ask = json.loads(base64.b64decode(request.headers["x-adapter-ask"]))
         url, method, ip = urlsplit(ask["url"]), ask["method"], ask["ip"]
-        headers = {k: v for k, v in ask["headers"].items() if k.lower() not in HOP}
+        headers = {k: v for k, v in ask["headers"].items() if k.lower() not in HOP and not ABOUT_YOU.match(k)}
         if url.scheme not in ("http", "https") or not url.hostname or not ip:
             raise ValueError
     except (KeyError, ValueError, TypeError, AttributeError):

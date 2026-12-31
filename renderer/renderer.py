@@ -42,6 +42,8 @@ SKIP = {"media", "font"}
 # What a robot check gives to the browser that passed it. That was this one, so these stay here.
 CHECKS = re.compile(r"^(cf_clearance|__cf_bm|_cfuvid|cf_chl_.*|datadome|_abck|bm_.*|ak_bmsc|_px.*|reese84|incap_ses_.*|visid_incap_.*|aws-waf-token)$", re.I)
 
+# WebRTC and WebTransport don't go through the proxy. (Runs first in every page and frame.)
+NO_WAY_AROUND = """for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport']) delete globalThis[k];"""
 # Done when nothing in the page has changed, and it has kept its height, for `quiet` ms.
 # Two drawn frames: what just came into view has asked for its content by then, and what just arrived is on the page.
 FRAMES = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))"
@@ -113,6 +115,7 @@ class Browser:
             browser = await self.ready()
             if context is None:
                 context = await browser.new_context(**options)
+                await context.add_init_script(NO_WAY_AROUND)
                 await context.route("**/*", self.sift)
             yield context
             keep = bool(who[0]) and browser.is_connected()

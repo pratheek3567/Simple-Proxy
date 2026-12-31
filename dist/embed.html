@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;1241bce83a32&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T01:11Z&quot;});
+})('', {&quot;id&quot;:&quot;36c7c47f10a8&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T01:45Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -1089,6 +1089,8 @@ var spNewer = (function (APP, MINE) {
               &lt;select id=&quot;trSet&quot; aria-label=&quot;Language to translate to&quot;&gt;&lt;/select&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Reopen my tabs&lt;/b&gt;&lt;span&gt;The tabs you had open come back next time you open this file.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;keepTabsToggle&quot; aria-label=&quot;Reopen my tabs&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Ephemeral session mode&lt;/b&gt;&lt;span&gt;Cookies, logins, sites' data, game saves, history and tabs stay in memory only, and are gone when you close or reload this page. What you saved before isn't touched, and comes back when you turn this off. Settings, bookmarks and notes are kept. Private mode only.&lt;/span&gt;&lt;/div&gt;
+              &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;ephToggle&quot; aria-label=&quot;Ephemeral session mode&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Lighter mode&lt;/b&gt;&lt;span&gt;For Chromebooks and slow computers. Tabs you leave are unloaded after a few seconds and come back at the same place, less loads at the same time, silent videos wait until you start them, and the app's own animations are off.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;lightToggle&quot; aria-label=&quot;Lighter mode&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Keep background tabs loaded&lt;/b&gt;&lt;span&gt;Going back to a tab is instant. Off: a tab you leave is unloaded after a few seconds to save memory, and comes back at the same place. Pinned tabs, tabs that play sound and tabs you typed something in stay loaded.&lt;/span&gt;&lt;/div&gt;
@@ -1116,6 +1118,10 @@ var spNewer = (function (APP, MINE) {
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;maskToggle&quot; aria-label=&quot;Hide browser fingerprint&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Sec-Fetch and Referer headers&lt;/b&gt;&lt;span&gt;Tells each site what kind of request it is and which page it came from, the way a browser does. Many logins check this. Off: sites don't learn where you came from, but some stop working. Private mode only.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;fromToggle&quot; aria-label=&quot;Send Sec-Fetch and Referer headers&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;What other sites learn&lt;/b&gt;&lt;span&gt;Whether a site can see which site you came from. Normal: not when you go to it. Videos and pictures inside a page still see the page's site name, as many don't load without it. Private mode only.&lt;/span&gt;&lt;/div&gt;
+              &lt;select id=&quot;refPick&quot; aria-label=&quot;What other sites learn&quot;&gt;&lt;option value=&quot;&quot;&gt;Normal&lt;/option&gt;&lt;option value=&quot;none&quot;&gt;Nothing at all&lt;/option&gt;&lt;option value=&quot;all&quot;&gt;What the page allows&lt;/option&gt;&lt;/select&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Only your main language&lt;/b&gt;&lt;span&gt;A long list of languages helps sites recognize you. With this on they see just the first one. Private mode only.&lt;/span&gt;&lt;/div&gt;
+              &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;langToggle&quot; aria-label=&quot;Only your main language&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Site icons&lt;/b&gt;&lt;span&gt;The little pictures on tabs and site buttons, fetched through your Wisp relay. Off: letters instead.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;iconsToggle&quot; aria-label=&quot;Site icons&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Browser that sites see&lt;/b&gt;&lt;span&gt;Some sites show a different page to phones or other browsers. Sites get this name, and their scripts read it too. Private mode only.&lt;/span&gt;&lt;/div&gt;
@@ -5055,7 +5061,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;1241bce83a32&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T01:11Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;36c7c47f10a8&quot;,&quot;date&quot;:&quot;2026-12-31&quot;,&quot;time&quot;:&quot;2026-12-31T01:45Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -5095,6 +5101,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     try { localStorage.setItem('simpleProxyCurl.test', '1'); localStorage.removeItem('simpleProxyCurl.test'); return true; }
     catch (e) { return false; }
   })();
+  // Ephemeral session: cookies, sites' data, history, tabs and the like stay in memory and are gone when this
+  // page closes. What was saved before isn't read or changed, and is back when it's turned off. Your own
+  // settings, bookmarks and notes are kept as ever. It's read once: turning it on or off loads the page again.
+  var KEY_EPH = 'simpleProxyCurl.ephemeral', ephemeral = (function () { try { return localStorage.getItem(KEY_EPH) === '1'; } catch (e) { return false; } })();
+  var SESSION_KEYS = /^simpleProxyCurl\.(history|openTabs|downloads|zoom|darkKnown|fixes|played|votes)$/;
+  function onlyMemory(k) { return ephemeral &amp;&amp; SESSION_KEYS.test(k); }
   // A reload only starts the app again if this page was loaded from a normal file or
   // web address. A page the app was written into (about:blank) takes the address of
   // the page that wrote it, and a blob: link dies with the page that made it, so a
@@ -5118,10 +5130,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (wasReset()) return;
     if (typeof syncSoon === 'function') syncSoon(k);
     if (v == null) delete memory[k]; else memory[k] = String(v);
+    if (onlyMemory(k)) return;
     try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {}
   }
   function load(k) {
-    if (!canStore) return k in memory ? memory[k] : null;
+    if (!canStore || onlyMemory(k)) return k in memory ? memory[k] : null;
     try { return localStorage.getItem(k); } catch (e) { return null; }
   }
   function loadJson(k) { try { return JSON.parse(load(k)) || []; } catch (e) { return []; } }
@@ -5148,6 +5161,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
   var token = load(KEY.token);               // null = not set up yet, '' = no password
   var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
+  if (ephemeral) mode = 'curl';
   // Your own engine: %s in its address is where the words go.
   var KEY_OWN = 'simpleProxyCurl.ownEngine', ownEngine = null;
   function cleanEngine(o) {
@@ -6867,8 +6881,15 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       hints: v ? { brands: [{ brand: 'Chromium', version: v }, { brand: /Edg\//.test(ua) ? 'Microsoft Edge' : 'Google Chrome', version: v }, { brand: 'Not_A Brand', version: '99' }], mobile: phone, platform: x[1] } : null };
   }
   // The languages navigator.languages gives, as a browser writes them: en-US,en;q=0.9,fr;q=0.8
+  var KEY_LANG = 'simpleProxyCurl.oneLanguage', oneLang = load(KEY_LANG) !== '0';
+  // Only the main one, as most browsers send it: a longer list tells people apart.
+  function siteLangs() {
+    var l = Array.from(navigator.languages &amp;&amp; navigator.languages.length ? navigator.languages : [navigator.language || 'en-US']).slice(0, 10);
+    if (!oneLang) return l;
+    var base = l[0].split('-')[0]; return l[0] === base ? [base] : [l[0], base];
+  }
   function langHeader() {
-    var l = (navigator.languages &amp;&amp; navigator.languages.length ? navigator.languages : [navigator.language || 'en-US']).slice(0, 10);
+    var l = siteLangs();
     return l.map(function (x, i) { return i ? x + ';q=' + Math.max(1, 10 - i) / 10 : x; }).join(',');
   }
   var BROWSER_HEADERS = {
@@ -6904,6 +6925,16 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
      are worked out here, from the real page and the real address, like a browser does it.
      Settings, Privacy and data turns them off: then sites don't learn which page you came from. */
   var fromHeaders = load('simpleProxyCurl.fromHeaders') !== 'off';
+  // What another site learns about where you came from: '' nothing when you go there, and only the site's name for
+  // what a page has inside it (videos and pictures check that); 'none' never anything; 'all' as the page asks.
+  var KEY_REF = 'simpleProxyCurl.otherSites', refTold = load(KEY_REF) || '';
+  function refTo(ref, url, kind, method) {
+    if (!ref || refTold === 'all') return ref;
+    try {
+      var p = new URL(ref); if (siteName(p.hostname) === siteName(new URL(url).hostname)) return ref;
+      return refTold === 'none' || (kind === 'document' &amp;&amp; /^(GET|HEAD)$/.test(method || 'GET')) ? '' : p.origin + '/';
+    } catch (e) { return ''; }
+  }
   // WebRTC (calls, some online games) connects straight from this computer, past the relay, so a
   // site could learn its real address from it. Blocked unless Settings, Privacy and data allows it.
   // Sites can tell computers apart by small differences (how they draw, their graphics card, screen and so on).
@@ -6982,7 +7013,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // ask: { kind, page: the page asking ('' = you typed the address), ref: the file asking, if it
   // isn't the page itself (a stylesheet), mode, user: you clicked, policy }. was: the
   // Sec-Fetch-Site of the address that redirected here.
-  function askHeaders(ask, url, was) {
+  function askHeaders(ask, url, was, method) {
     var k = ASKS[ask.kind] || ASKS.empty, u = new URL(url), h = { Accept: k[2] || '*/*' }, page = k[1] === 'navigate';
     if (page) h['Upgrade-Insecure-Requests'] = '1';
     if (!fromHeaders) return h;
@@ -6994,7 +7025,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (page &amp;&amp; (ask.user || !ask.page)) h['Sec-Fetch-User'] = '?1';
       h['Sec-Fetch-Dest'] = k[0];
     }
-    var ref = ask.page ? refererFor(ask.ref || ask.page, url, ask.policy) : '';
+    var ref = ask.page ? refTo(refererFor(ask.ref || ask.page, url, ask.policy), url, ask.kind, method) : '';
     if (ref) h.Referer = ref;
     return h;
   }
@@ -7199,7 +7230,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* Sites' data in Private mode: cookies, localStorage and IndexedDB. Kept in this file's own
      storage on this computer (Settings → Browsing → Keep sites' data), so logins and game saves
      are still there next time. Off: kept only while this file is open. */
-  var keepData = load('simpleProxyCurl.keepData') !== '0';
+  var keepData = !ephemeral &amp;&amp; load('simpleProxyCurl.keepData') !== '0';
   function openDb(name, store) {
     return new Promise(function (ok, no) {
       try {
@@ -7552,7 +7583,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     }
     var at = new URL(url).href, been = new Set([at]);
     for (var hop = 0; ; hop++) {
-      var h = withHeaders(BROWSER_HEADERS, ask &amp;&amp; ask.kind === 'worker' ? null : hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was) : null, ask &amp;&amp; gpcOn ? { 'Sec-GPC': '1' } : null, own);
+      var h = withHeaders(BROWSER_HEADERS, ask &amp;&amp; ask.kind === 'worker' ? null : hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was, method) : null, ask &amp;&amp; gpcOn ? { 'Sec-GPC': '1' } : null, own);
       was = h['Sec-Fetch-Site'] || '';
       if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box, partOf(ask, at)); if (ck) h.Cookie = ck; }
       var here = at.split('#')[0], r = await step(here, h);
@@ -9361,7 +9392,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var NOT_SYNCED = /\.(server|servers|serverPin|relay|openTabs|history|downloads|copies|seenMsgs|votes|debug|test|netLog|netWorker|boot|light|mode|transport|way|full|helpersFrom|photosFrom|pieces|updateGit|exp|vpn|atOnce|darkKnown|notesWidth|splitAt|mediaTest|keepData|updateCheck)$/;
   var syncTimer = 0, syncing = null, syncLast = 0, syncAgain = false, syncQuiet = false;
   function syncCode() { return load(KEY_SYNC) || ''; }
-  function syncable(k) { return /^simpleProxyCurl\./.test(k) &amp;&amp; !NOT_BACKED_UP.test(k) &amp;&amp; !NOT_SYNCED.test(k); }
+  function syncable(k) { return /^simpleProxyCurl\./.test(k) &amp;&amp; !NOT_BACKED_UP.test(k) &amp;&amp; !NOT_SYNCED.test(k) &amp;&amp; !onlyMemory(k); }
   function syncSoon(k) {
     if (syncQuiet || !NOT_BACKED_UP || !syncable(k) || !syncCode()) return;
     clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 4000);
@@ -9402,7 +9433,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function syncNow() {
     clearTimeout(syncTimer);
     if (syncing) { syncAgain = true; return syncing; }
-    if (!syncCode() || !server || !canStore || restored) return Promise.resolve();
+    if (!syncCode() || !server || !canStore || restored || ephemeral) return Promise.resolve();      // (it goes on when that's off)
     return (syncing = syncRun().then(function () { syncLast = Date.now(); drawSync(); }, function (e) { syncLast = Date.now(); drawSync(&quot;Couldn't sync: &quot; + String(e &amp;&amp; e.message || e).replace(/^TypeError: /, '') + '.'); })
       .then(function () { syncing = null; if (syncAgain) { syncAgain = false; syncTimer = setTimeout(syncNow, 2000); } }));
   }
@@ -9506,6 +9537,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     inp.onchange = function () {
       var file = inp.files &amp;&amp; inp.files[0];
       if (!file) return;
+      if (ephemeral) { toast('Turn off Ephemeral session mode first: a backup is saved on this computer.'); return; }
       file.text().then(async function (text) {
         var j = JSON.parse(text);
         if (!j || j.app !== 'simple-proxy-backup' || typeof j.data !== 'object') throw new Error('not a backup');
@@ -10261,7 +10293,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // The file loads itself again, as a newer version for example: the tabs come back, whatever the settings say.
   function reloadWithTabs() {
     saveTabsNow();
-    try { sessionStorage.setItem('spCarryTabs', JSON.stringify(tabsNow())); } catch (e) {}
+    if (!ephemeral) try { sessionStorage.setItem('spCarryTabs', JSON.stringify(tabsNow())); } catch (e) {}
     location.reload();
   }
   function saveTabsSoon() { if (tabsRestored &amp;&amp; !tabsTimer) tabsTimer = setTimeout(saveTabsNow, 800); }
@@ -11088,7 +11120,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
 
   // The server loads and rewrites the page; it is shown in a frame here, so the
   // tab stays on this file. Pages report their real address back for the bar.
+  function noEphemeral(t, url, what) {
+    ++t.navId; t.url = url; setLoading(t, '');
+    renderMessage(t, 'Not in an ephemeral session', what + ' keeps cookies in your browser, not in memory. Open this site in Private mode, or turn off Ephemeral session mode in Settings, General.');
+  }
   function openServer(t, url) {
+    if (ephemeral) return noEphemeral(t, url, 'Full mode');
     $('fullBlocked').hidden = true;
     // The owner turned off Full mode for this computer: the page opens in Private mode.
     if (t.box || LIMITS &amp;&amp; LIMITS.full === false) { t.mode = 'curl'; t.exp = null; frameFor(t); render(); return go(t, { url: url }, true); }
@@ -11403,7 +11440,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function renderMore(url) {
     if (!ownRender()) return undefined;
     var zone = ''; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
-    return { session: browsing, use_vpn: gatewayOn(), external: (fixOf(url) || {}).render === 2, cookies: cookieHeader(url, 2), userAgent: BROWSER_HEADERS['User-Agent'] || navigator.userAgent, languages: (navigator.languages || ['en-US']).join(','), timezone: zone };
+    return { session: browsing, use_vpn: gatewayOn(), external: (fixOf(url) || {}).render === 2, cookies: cookieHeader(url, 2), userAgent: BROWSER_HEADERS['User-Agent'] || navigator.userAgent, languages: siteLangs().join(','), timezone: zone };
   }
   // The finished page, as an answer like any other: from here on it's treated like every page. Its scripts
   // have run already, so they're left out.
@@ -11668,7 +11705,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   var coiOffered = {};
   function needCoi(t, sure) {
-    if (COI_ON || !t || HERE_APP !== 'sp') return;   // the game and joke pages' own games don't need it
+    if (COI_ON || !t || HERE_APP !== 'sp' || ephemeral) return;      // (it has to load this page again: everything in memory would go)   // the game and joke pages' own games don't need it
     var h = siteOf(t.url);
     if (h === 'scratch.mit.edu' &amp;&amp; !sure) return;                       // it asks, but plays the same without
     if (!coiPossible()) {
@@ -11991,6 +12028,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   document.addEventListener('mousedown', function (e) { if (!$('sitePanel').hidden &amp;&amp; !$('sitePanel').contains(e.target) &amp;&amp; !$('barBtn').contains(e.target)) closeSite(); }, true);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' &amp;&amp; !$('sitePanel').hidden) { e.stopPropagation(); closeSite(); } }, true);
   function openExp(t, url) {
+    if (ephemeral) return noEphemeral(t, url, EXP_NAMES[t.exp]);
     var id = ++t.navId;
     t.url = url; t.title = ''; t.expect = null;
     setLoading(t, 'Starting ' + EXP_NAMES[t.exp] + '…');
@@ -12316,7 +12354,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
           if (nextSearch(t, srch)) return;
         }
-        if (runScripts) await renderScripted(t, html, finalUrl, my, referrer &amp;&amp; fromHeaders ? refererFor(referrer, finalUrl, req.policy) : '', cleanPolicy(r.headers.get('referrer-policy')), false,
+        if (runScripts) await renderScripted(t, html, finalUrl, my, referrer &amp;&amp; fromHeaders ? refTo(refererFor(referrer, finalUrl, req.policy), finalUrl, 'document', req.method) : '', cleanPolicy(r.headers.get('referrer-policy')), false,
           { charset: said.charset, refresh: r.headers.get('refresh'), st: push ? '' : here.st, at: push ? null : here.at });
         else await renderHtml(t, html, finalUrl, my);
         if (my === t.navId) noteKnown(t);
@@ -14636,7 +14674,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
                 topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, rtc: rtcOk ? 1 : 0, keys: boundKeys(), boot: bootKind === 'url' ? BOOT_URL : '', built: BUILT_IN,
                 dark: darkFor(t) ? { known: darkKnown[siteOf(base)] || '', inside: !!par &amp;&amp; top.darkState === 'inv' } : null,
                 around: around, ctype: docInfo.ctype || '', shown: docInfo.shown || '', away: docInfo.seen ? 0 : 1,
-                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), gpc: gpcOn ? 1 : 0, apart: keptApart(siteName(hostOf(base).split(':')[0]), siteName(hostOf(top.url || base).split(':')[0])) ? 1 : 0, mask: pageMask(top.origin, t.box), still: still &amp;&amp; bootKind === 'url' ? 1 : 0 };
+                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), gpc: gpcOn ? 1 : 0, langs: oneLang ? siteLangs() : null, apart: keptApart(siteName(hostOf(base).split(':')[0]), siteName(hostOf(top.url || base).split(':')[0])) ? 1 : 0, mask: pageMask(top.origin, t.box), still: still &amp;&amp; bootKind === 'url' ? 1 : 0 };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -14781,7 +14819,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     child.fid = d.fid; child.fname = d.name || '';
     child.quiet = !!d.quiet; child.lone = !!d.lone;
     parent.children.set(d.fid, child);
-    var out = await buildDoc(t, html, base, function () { return !child.alive; }, fromHeaders ? refererFor(from, base, rule) : '', child);
+    var out = await buildDoc(t, html, base, function () { return !child.alive; }, fromHeaders ? refTo(refererFor(from, base, rule), base, 'iframe') : '', child);
     if (!out || !child.alive) return;
     var ch = new MessageChannel();
     child.port = ch.port1;
@@ -16234,6 +16272,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       }
     });
     likeNative(Navigator.prototype, 'cookieEnabled', function () { return true; });
+    if (CFG.langs) defProp(Navigator.prototype, 'languages', { configurable: true, enumerable: true, get: (function (l) { return function () { return l; }; })(Object.freeze(CFG.langs.slice())) });
     if (CFG.gpc) defProp(Navigator.prototype, 'globalPrivacyControl', { configurable: true, enumerable: true, get: function () { return true; } });
     // Sign-in boxes inside other sites ask whether they may use their cookies before they try. The browser
     // says no, as it knows nothing of the page's cookies; the right answer is yes, except for a sealed
@@ -19657,6 +19696,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (NP) {
           defProp(NP, 'locks', { configurable: true, enumerable: true, get: function () { return locks; } });
           if (d.nav) navFor(NP, d.nav, d.navSafe);
+          if (d.langs) defProp(NP, 'languages', { configurable: true, enumerable: true, get: (function (l) { return function () { return l; }; })(Object.freeze(d.langs.slice())) });
           if (d.gpc) defProp(NP, 'globalPrivacyControl', { configurable: true, enumerable: true, get: function () { return true; } });
           if (d.mask) maskFor(S, d.mask);
         }
@@ -19973,7 +20013,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     }
     function hand(st) {
       if (mayWait(st)) st.line = newLine();
-      st.port.postMessage({ op: 'code', url: st.base, shown: st.from ? '' : st.u.replace(/^blob:null\//, 'blob:' + cur.origin + '/'), line: st.line, shared: st.shared, code: st.code, scripts: st.files, entry: st.isMod ? st.linked[st.u] : '', mods: st.linked, safe: W.isSecureContext, keys: keys.used(), nav: CFG.nav, gpc: CFG.gpc, navSafe: navSafe, mask: CFG.mask, sw: st.sw ? st.sw.info() : null });
+      st.port.postMessage({ op: 'code', url: st.base, shown: st.from ? '' : st.u.replace(/^blob:null\//, 'blob:' + cur.origin + '/'), line: st.line, shared: st.shared, code: st.code, scripts: st.files, entry: st.isMod ? st.linked[st.u] : '', mods: st.linked, safe: W.isSecureContext, keys: keys.used(), nav: CFG.nav, gpc: CFG.gpc, langs: CFG.langs, navSafe: navSafe, mask: CFG.mask, sw: st.sw ? st.sw.info() : null });
     }
     function endWorker(st, again) {
       workerEnd.call(st.now);
@@ -20142,7 +20182,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // learn this computer's real address from it (Settings, Privacy and data, Block WebRTC).
     function noRtc(win) {
       if (CFG.rtc) return;
-      ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate'].forEach(function (n) {
+      ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate', 'WebTransport'].forEach(function (n) {
         try { if (n in win) defProp(win, n, { value: undefined, writable: true, configurable: true }); } catch (e) {}
       });
 
@@ -20212,11 +20252,15 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         defProp(hp, 'state', { configurable: true, get: function () { return curState; } });
         defProp(win, 'localStorage', { configurable: true, get: function () { return ls; } });
         defProp(win, 'sessionStorage', { configurable: true, get: function () { return ss; } });
-        if (win.Navigator) { defProp(win.Navigator.prototype, 'sendBeacon', { value: beacon, writable: true, enumerable: true, configurable: true }); if (CFG.nav) navFor(win.Navigator.prototype, CFG.nav, navSafe); if (CFG.gpc) defProp(win.Navigator.prototype, 'globalPrivacyControl', { configurable: true, enumerable: true, get: function () { return true; } }); }
+        if (win.Navigator) { defProp(win.Navigator.prototype, 'sendBeacon', { value: beacon, writable: true, enumerable: true, configurable: true }); if (CFG.nav) navFor(win.Navigator.prototype, CFG.nav, navSafe); if (CFG.langs) defProp(win.Navigator.prototype, 'languages', Object.getOwnPropertyDescriptor(Navigator.prototype, 'languages')); if (CFG.gpc) defProp(win.Navigator.prototype, 'globalPrivacyControl', { configurable: true, enumerable: true, get: function () { return true; } }); }
       } catch (e) {}
     }
     // The empty page a frame shows before it has one, or for good.
     function tend(el) { var w = realWin(el); try { if (w &amp;&amp; docUrl.call(w.document) === 'about:blank') patchBlank(w); } catch (e) {} }
+    // Pages also take a blank frame from window[0]: it's made ready as soon as it's there.
+    function tendAll(w) {
+      for (var i = 0; i &lt; w.length; i++) try { var x = w[i]; if (!x.__sp$patched &amp;&amp; docUrl.call(x.document) === 'about:blank') patchBlank(x); } catch (e) {}
+    }
     function frameWin(el) {
       var real = realWin(el);
       tend(el);
@@ -20440,7 +20484,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           return inner.get.call(box);
         } catch (e) { return text; }
       }
-      if (inner &amp;&amp; inner.set) defProp(EP, 'innerHTML', { configurable: true, enumerable: true, set: inner.set, get: function () { return own(inner.get.call(this)); } });
+      if (inner &amp;&amp; inner.set) defProp(EP, 'innerHTML', { configurable: true, enumerable: true, set: function (v) { inner.set.call(this, v); if (w.length) tendAll(w); }, get: function () { return own(inner.get.call(this)); } });
       var root = w.ShadowRoot &amp;&amp; Object.getOwnPropertyDescriptor(w.ShadowRoot.prototype, 'innerHTML');
       if (root &amp;&amp; root.set) defProp(w.ShadowRoot.prototype, 'innerHTML', { configurable: true, enumerable: true, set: root.set, get: function () { return own(root.get.call(this)); } });
       if (outer &amp;&amp; outer.set) defProp(EP, 'outerHTML', { configurable: true, enumerable: true, set: outer.set, get: function () { return own(outer.get.call(this)); } });
@@ -20475,15 +20519,21 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (typeof real !== 'function') return;
         C.prototype[name] = at === 'all' ? function () {
           for (var i = 0; i &lt; arguments.length; i++) beforeInsert(arguments[i], this);
-          return real.apply(this, arguments);
+          var n = w.length, out = real.apply(this, arguments);
+          if (w.length &gt; n) tendAll(w);
+          return out;
         } : function () {
           beforeInsert(arguments[at], this);
-          return real.apply(this, arguments);
+          var n = w.length, out = real.apply(this, arguments);
+          if (w.length &gt; n) tendAll(w);
+          return out;
         };
       }
       ['appendChild', 'insertBefore', 'replaceChild'].forEach(function (k) { wrapInsert(w.Node, k, 0); });
       ['append', 'prepend', 'before', 'after', 'replaceWith', 'replaceChildren'].forEach(function (k) { wrapInsert(w.Element, k, 'all'); });
       wrapInsert(w.Element, 'insertAdjacentElement', 1);
+      var beside = EP.insertAdjacentHTML;
+      if (beside) EP.insertAdjacentHTML = { insertAdjacentHTML: function (at, html) { beside.call(this, at, html); if (w.length) tendAll(w); } }.insertAdjacentHTML;
       ['append', 'prepend', 'replaceChildren'].forEach(function (k) { wrapInsert(w.DocumentFragment, k, 'all'); wrapInsert(w.Document, k, 'all'); });
       wrapInsert(w.Range, 'insertNode', 0);
       var shadow = EP.attachShadow;
@@ -20811,6 +20861,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (nd.tagName === 'IFRAME') { if (!nd.isConnected) dropFrame(nd); }
       else if (nd.firstElementChild) seek.call(nd, 'iframe').forEach(gone);
     }
+    var blanksSeen = 0;
     var watcher = new MutationObserver(function (records) {
       var styled = null;                       // (one that moves changes its style many times: one look is enough)
       records.forEach(function (r) {
@@ -20831,6 +20882,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         }
       });
       if (styled) styled.forEach(fixStyleAttr);
+      if (W.length &gt; blanksSeen) tendAll(W);
+      blanksSeen = W.length;
       if (lastTitle !== null) titleCheck();
     });
     watcher.observe(D, WATCH);
@@ -24556,6 +24609,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 14, day: '2026-12-30', line: 'New: a session that leaves nothing on this computer.', what: [
+      ['Ephemeral session mode', 'Logins, history, tabs and sites\u2019 data stay in memory and are gone when you close this page. In Settings, General.'],
+      ['What other sites learn', 'A site you go to no longer sees which site you came from.'],
+      ['Only your main language', 'Sites see one language, not your whole list. Both are in Settings, Privacy and data.']] },
     { n: 13, day: '2026-12-30', line: 'New: companies can\u2019t follow you from site to site as easily.', what: [
       ['Separate cookies for each site', 'A company with a piece on many sites gets different cookies on each one, so it can\u2019t connect them.'],
       ['Clean links', 'Codes in links that tell a site where you came from are taken out.'],
@@ -25515,6 +25572,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   $('apartToggle').addEventListener('change', function () { cookiesApart = this.checked; store(KEY_APART, cookiesApart ? null : '0'); toast((cookiesApart ? 'Each site has its own cookies now.' : 'Companies can use the same cookies on every site.') + ' Reload open pages for it to count.'); });
   $('cleanToggle').addEventListener('change', function () { cleanLinks = this.checked; store(KEY_CLEAN, cleanLinks ? null : '0'); toast(cleanLinks ? 'Links are cleaned from now on.' : 'Links stay as they are.'); });
   $('gpcToggle').addEventListener('change', function () { gpcOn = this.checked; store(KEY_GPC, gpcOn ? null : '0'); toast((gpcOn ? 'Sites are asked not to sell your data.' : 'Sites aren\u2019t asked any more.') + ' Reload open pages for it to count.'); });
+  $('refPick').value = /^(none|all)$/.test(refTold) ? refTold : '';
+  $('refPick').addEventListener('change', function () { refTold = this.value; store(KEY_REF, refTold || null); toast('Saved. Reload open pages for it to count.'); });
+  $('langToggle').checked = oneLang;
+  $('langToggle').addEventListener('change', function () { oneLang = this.checked; store(KEY_LANG, oneLang ? null : '0'); BROWSER_HEADERS['Accept-Language'] = langHeader(); toast('Saved. Reload open pages for it to count.'); });
   $('rtcToggle').checked = !rtcOk;
   $('rtcToggle').addEventListener('change', function () {
     rtcOk = !this.checked; store(KEY_RTC, rtcOk ? 'allow' : null);
@@ -25575,6 +25636,15 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   $('tabCacheToggle').disabled = light;
   $('tabCacheToggle').addEventListener('change', function () { tabCache = this.checked; store(KEY_CACHE, tabCache ? null : '0'); restSoon(); });
+  $('ephToggle').checked = ephemeral; $('ephToggle').disabled = !canReload;
+  $('ephToggle').addEventListener('change', function () {
+    var on = this.checked;
+    if (!confirm(on ? 'Start an ephemeral session? This page loads again, signed out of every site. What is saved now comes back when you turn this off.'
+      : 'End this ephemeral session? This page loads again. The tabs, logins and history of this session are deleted.')) { this.checked = !on; return; }
+    if (!on) $('urlInput').value = '';
+    store(KEY_EPH, on ? '1' : null); location.reload();
+  });
+  if (ephemeral) ['keepDataToggle', 'offToggle', 'keepTabsToggle'].forEach(function (id) { $(id).disabled = true; $(id).title = 'Off during an ephemeral session'; });
   $('keepDataToggle').checked = keepData;
   $('keepDataToggle').addEventListener('change', function () {
     keepData = this.checked;
@@ -26991,7 +27061,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var ALSO = { skins: 'theme color colour background dark light mode appearance', darkToggle: 'dark mode night theme black', lettersPick: 'font text typeface',
     engine: 'google bing duckduckgo default', adToggle: 'adblock adblocker ublock popups', menuToggle: 'context', spellToggle: 'spelling spellcheck autocorrect', trSet: 'language',
     keepTabsToggle: 'restore session startup', lightToggle: 'fast faster lag laggy performance battery memory ram', tabCacheToggle: 'performance memory ram sleep',
-    autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', apartToggle: 'third party cookies tracking trackers block cross site', cleanToggle: 'url tracking parameters utm fbclid gclid links', gpcToggle: 'gpc global privacy control do not track sell share', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
+    autoFixToggle: 'broken automatic repair', rtcToggle: 'ip leak', apartToggle: 'third party cookies tracking trackers block cross site', cleanToggle: 'url tracking parameters utm fbclid gclid links', ephToggle: 'incognito memory ram private session temporary wipe', refPick: 'referrer referer policy', langToggle: 'accept-language fingerprint', gpcToggle: 'gpc global privacy control do not track sell share', maskToggle: 'fingerprinting spoof spoofing canvas webgl audio tracking', fromToggle: 'referrer', iconsToggle: 'favicon', uaPick: 'user agent useragent mobile desktop',
     logToggle: 'debug console', keepDataToggle: 'cookies logins save', copiesToggle: 'cache storage', offToggle: 'offline wifi no internet games', forgetData: 'clear delete cookies cache history log out logout',
     ocrToggle: 'ocr scan', backupSave: 'export import', backupSaves: 'game progress', syncStart: 'account devices', keysToggle: 'hotkeys keybinds', keysReset: 'hotkeys keybinds',
     hideSlot: 'panic key boss blackout', suggText: 'feedback contact bug report help', wayPick: 'websocket', transportPick: 'tls curl', techServerPick: 'railway render',

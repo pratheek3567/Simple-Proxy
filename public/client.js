@@ -3,10 +3,11 @@
 (function () {
   if (window.__simpleProxy) return;
   window.__simpleProxy = {};
+  var PARENT = window.parent;                // (a page's own scripts see another one: the end of this file)
 
   // The page around this one, when it's one of ours too: only the outermost page's messages reach index.html.
   var outer = null;
-  try { if (window.parent !== window) outer = window.parent.__simpleProxy || null; } catch (e) { /* another site's page */ }
+  try { if (PARENT !== window) outer = PARENT.__simpleProxy || null; } catch (e) { /* another site's page */ }
   // act: what index.html's answer to a right-click goes to. from: the frame it comes from.
   var acting = null;
   function tell(m, act, from) {
@@ -16,7 +17,7 @@
     }
     if (outer) { outer.tell(m, act, window.frameElement); return; }
     if (act) acting = act;
-    if (window.parent !== window) window.parent.postMessage(m, '*');
+    if (PARENT !== window) PARENT.postMessage(m, '*');
   }
   window.__simpleProxy.tell = tell;
 
@@ -414,7 +415,27 @@
     ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate'].forEach(function (n) {
       try { if (n in win) Object.defineProperty(win, n, { value: undefined, writable: true, configurable: true }); } catch (e) { /* leave it */ }
     });
+    // This one connects past the server too, and cameras are for calls.
+    try { delete win.WebTransport; } catch (e) { /* leave it */ }
+    var no = function () { return Promise.reject(new DOMException('Permission denied', 'NotAllowedError')); };
+    ['getUserMedia', 'getDisplayMedia'].forEach(function (n) { try { if (win.MediaDevices && n in win.MediaDevices.prototype) win.MediaDevices.prototype[n] = no; } catch (e) { /* leave it */ } });
+    ['getUserMedia', 'webkitGetUserMedia'].forEach(function (n) { try { if (n in win.Navigator.prototype) win.Navigator.prototype[n] = function (o, ok, bad) { if (bad) bad(new DOMException('Permission denied', 'NotAllowedError')); }; } catch (e) { /* leave it */ } });
   }
+  // A blank frame is there as soon as it's in the page, also as window[0].
+  function bareFrames() {
+    for (var i = 0; i < window.length; i++) try { if (window[i].RTCPeerConnection || window[i].WebTransport) noRtc(window[i]); } catch (e) { /* another site's frame */ }
+  }
+  [[Node, ['appendChild', 'insertBefore', 'replaceChild']], [Element, ['append', 'prepend', 'before', 'after', 'replaceWith', 'replaceChildren', 'insertAdjacentHTML', 'insertAdjacentElement']], [Document, ['write', 'writeln']], [DocumentFragment, ['append', 'prepend']]].forEach(function (x) {
+    x[1].forEach(function (k) {
+      var f = x[0].prototype[k]; if (typeof f !== 'function') return;
+      x[0].prototype[k] = { f: function () { var n = window.length, r = f.apply(this, arguments); if (window.length !== n) bareFrames(); return r; } }.f;
+    });
+  });
+  ['innerHTML', 'outerHTML'].forEach(function (k) {
+    var d = Object.getOwnPropertyDescriptor(Element.prototype, k); if (!d || !d.set) return;
+    Object.defineProperty(Element.prototype, k, { configurable: true, enumerable: d.enumerable, get: d.get, set: function (v) { d.set.call(this, v); if (window.length) bareFrames(); } });
+  });
+  new MutationObserver(function () { if (window.length) bareFrames(); }).observe(document, { childList: true, subtree: true });
   noRtc(window);
   // Blank frames a page makes have a WebRTC of their own.
   ['contentWindow', 'contentDocument'].forEach(function (k) {
@@ -422,7 +443,7 @@
     if (!d || !d.get) return;
     Object.defineProperty(HTMLIFrameElement.prototype, k, { configurable: true, enumerable: d.enumerable, get: function () {
       var v = d.get.call(this);
-      try { var w = k === 'contentWindow' ? v : v && v.defaultView; if (w && w.RTCPeerConnection) noRtc(w); } catch (e) { /* another site's frame */ }
+      try { var w = k === 'contentWindow' ? v : v && v.defaultView; if (w && (w.RTCPeerConnection || w.WebTransport)) noRtc(w); } catch (e) { /* another site's frame */ }
       return v;
     } });
   });
@@ -434,7 +455,14 @@
     Object.defineProperty(Document.prototype, 'cookie', {
       configurable: true, enumerable: cookieDesc.enumerable,
       get: Object.getOwnPropertyDescriptor({ get cookie() {
-        var at = new URL(unwrap(location.href) || base), wide = [], own = cookieDesc.get.call(this).split(/;\s*/).filter(function (c) {
+        var at = new URL(unwrap(location.href) || base), wide = [], kept = [], names = Object.create(null), own = cookieDesc.get.call(this).split(/;\s*/).filter(function (c) {
+          var kc = /^__sc~([dh])~([^~=]*)~([^~=]*)~([^=]*)=([slt]*)~([\s\S]*)$/.exec(c);
+          if (kc) {
+            var kh = at.hostname, kp = '/'; try { kp = decodeURIComponent(kc[3]); } catch (e) {}
+            if ((kh === kc[2] || (kc[1] === 'd' && kh.slice(-kc[2].length - 1) === '.' + kc[2])) && (kc[5].indexOf('s') < 0 || at.protocol === 'https:' || /(^|\.)localhost$|^127\.0\.0\.1$/.test(kh)) &&
+                (at.pathname === kp || (at.pathname.indexOf(kp) === 0 && (kp.slice(-1) === '/' || at.pathname.charAt(kp.length) === '/')))) { kept.push([kp.length, kc[4] + '=' + kc[6]]); names[kc[4]] = 1; }
+            return false;
+          }
           if (c.indexOf('__sd~') !== 0) return c && c.indexOf('__proxy_') !== 0;
           // One for the whole site (see siteCookies in server.js).
           var p = c.split('~'), h = at.hostname, way = '/'; try { way = decodeURIComponent(p[3] || '/'); } catch (e) {}
@@ -442,27 +470,37 @@
               (at.pathname === way || (at.pathname.indexOf(way) === 0 && (way.slice(-1) === '/' || at.pathname.charAt(way.length) === '/')))) wide.push(p.slice(4).join('~'));
           return false;
         });
-        return own.concat(wide).join('; ');
+        return kept.sort(function (a, b) { return b[0] - a[0]; }).map(function (k) { return k[1]; }).concat(own.concat(wide).filter(function (c) { return !names[c.split('=')[0]]; })).join('; ');
       } }, 'cookie').get,
       set: function (v) {
         var parts = String(v).split(';').map(function (s) { return s.trim(); }).filter(Boolean);
-        if (/^(__proxy_|__sd~)/i.test(parts[0] || '')) return;       // the proxy's own
+        if (/^(__proxy_|__s[cd]~)/i.test(parts[0] || '')) return;       // the proxy's own
         var out = [parts[0]];
-        var path = '/', domain = '', safe = '', host = new URL(siteOrigin).hostname;
+        var here = new URL(unwrap(location.href) || base).pathname, cut = here.lastIndexOf('/'), path = cut > 0 ? here.slice(0, cut) : '/', domain = '', safe = '', same = '', host = new URL(siteOrigin).hostname;
         parts.slice(1).forEach(function (p) {
           var key = p.split('=')[0].toLowerCase();
           if (key === 'domain') domain = p.slice(p.indexOf('=') + 1).trim().replace(/^\./, '').toLowerCase();
           if (key === 'secure') safe = 's';
+          if (key === 'samesite') same = { lax: 'l', strict: 't' }[p.slice(p.indexOf('=') + 1).trim().toLowerCase()] || '';
+          if (key === 'httponly') same = 'x';
           if (key === 'domain' || key === 'secure' || key === 'samesite' || key === 'partitioned') return;
-          if (key === 'path') { path = p.slice(p.indexOf('=') + 1) || '/'; return; }
+          if (key === 'path') { var said = p.slice(p.indexOf('=') + 1).trim(); if (said.charAt(0) === '/') path = said; return; }
           out.push(p);
         });
-        if (path.charAt(0) !== '/') path = '/' + path;
+        if (same === 'x') return;                                    // (a script can't set those)
         var above = domain && host.slice(-domain.length - 1) === '.' + domain;
         if (domain && domain !== host && !above) return;
-        if (domain && domain.indexOf('.') > 0 && parts[0].indexOf('=') > 0 && !/^[\d.]+$|:/.test(host)) {
-          out[0] = ['__sd', domain, safe, encodeURIComponent(path), parts[0]].join('~');
-          out.push('Path=' + P);
+        var eq = parts[0].indexOf('='), name = parts[0].slice(0, eq).trim(), whole = domain && domain.indexOf('.') > 0 && !/^[\d.]+$|:/.test(host), end = secure ? '; Secure; SameSite=None; Partitioned' : '; SameSite=Lax';
+        if (safe && !/^https:/.test(siteOrigin) && !/(^|\.)localhost$|^127\.0\.0\.1$/.test(host)) return;
+        if (eq > 0 && ((/^__(secure|host)-/i.test(name) && !safe) || (/^__host-/i.test(name) && (domain || path !== '/')))) return;
+        if (eq > 0) {
+          // One from before, under its other name, goes.
+          cookieDesc.get.call(this).split(/;\s*/).forEach(function (c) {
+            var n = c.split('=')[0];
+            if (whole ? n.indexOf('__sd~' + domain + '~') === 0 && n.split('~').slice(4).join('~') === name : n === name) cookieDesc.set.call(document, n + '=; Max-Age=0; Path=' + (whole ? P : P + siteOrigin + path) + end);
+          });
+          out[0] = ['__sc', whole ? 'd' : 'h', whole ? domain : host, encodeURIComponent(path).replace(/~/g, '%7E'), name].join('~') + '=' + safe + same + '~' + parts[0].slice(eq + 1).trim();
+          out.push('Path=' + (whole ? P : P + siteOrigin + path));
         } else out.push('Path=' + P + siteOrigin + path);
         cookieDesc.set.call(this, out.join('; ') + (secure ? '; Secure; SameSite=None; Partitioned' : '; SameSite=Lax'));
       },
@@ -476,12 +514,12 @@
   // "replace" means the address changed without a new page (replaceState), so
   // index.html shouldn't add a back-button step for it.
   function report(replace) {
-    if (window.parent === window) return;
+    if (PARENT === window) return;
     // A frame inside another site's page: that page isn't the app, and its scripts shouldn't get this.
-    try { if (window.parent.location.pathname.indexOf(P) === 0) return; } catch (e) { /* the app itself */ }
+    try { if (PARENT.location.pathname.indexOf(P) === 0) return; } catch (e) { /* the app itself */ }
     try {
       var u = location.pathname.slice(P.length).replace(/^(https?):\/*/i, '$1://') + location.search + location.hash;
-      window.parent.postMessage({ type: 'simple-proxy:location', url: u, title: document.title, replace: replace === true }, '*');
+      PARENT.postMessage({ type: 'simple-proxy:location', url: u, title: document.title, replace: replace === true }, '*');
     } catch (e) { /* ignore */ }
   }
   document.addEventListener('DOMContentLoaded', function () { report(); });
@@ -494,7 +532,7 @@
     function lost() { var x = words(); return x.length < 600 && LOST.test(x); }
     // Everything it had is gone, and nothing came instead.
     function wiped() { return !words() && !document.querySelector('canvas, video, iframe, img, svg, input'); }
-    if (window.parent === window) return;
+    if (PARENT === window) return;
     document.addEventListener('DOMContentLoaded', function () {
       var had = words().length > 200, empty = 0, nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0], here = function () { return location.href.replace(/(https?):\/+/g, '$1:/'); }, from = here(), n = 0;
       if (lost() || (nav && nav.responseStatus >= 400)) return;            // the site itself says so
@@ -503,7 +541,7 @@
         empty = had && wiped() ? empty + 1 : 0;
         if (!lost() && empty < 4) return;
         clearInterval(look);
-        try { if (window.parent.location.pathname.indexOf(P) === 0) return; } catch (e) { /* the app itself */ }
+        try { if (PARENT.location.pathname.indexOf(P) === 0) return; } catch (e) { /* the app itself */ }
         tell({ type: 'simple-proxy:failed', lost: had ? 2 : 1, text: 'This site got lost in Full mode' });
       }, 1000);
     });
@@ -533,11 +571,11 @@
   var appKeys = ['l', 'ArrowLeft', 'ArrowRight', 't', 'w', 'u', 'm', 'r', 'p', 'a', 'c', 's', 'v', 'f', 'i', 'k', 'b', 'e', 'o', 'd', 'g', 'n', 'z', 'x', 'j', 'y', 'h', '=', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (e.source === window.parent && d && d.type === 'simple-proxy:keys' && Array.isArray(d.keys)) appKeys = d.keys.map(String);
+    if (e.source === PARENT && d && d.type === 'simple-proxy:keys' && Array.isArray(d.keys)) appKeys = d.keys.map(String);
     // (Frames get them with what else the app says about its tab.)
   });
   document.addEventListener('keydown', function (e) {
-    if (window.parent === window) return;
+    if (PARENT === window) return;
     var k = e.key;
     if (typeof k !== 'string') return;
     var low = k.length === 1 ? k.toLowerCase() : k;
@@ -578,8 +616,8 @@
   var spTools = spToolsFor(window);
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (e.source !== window.parent || !d) return;
-    if (d.type === 'simple-proxy:find') window.parent.postMessage({ type: 'simple-proxy:found', r: spTools.find(String(d.q || ''), !!d.back) }, '*');
+    if (e.source !== PARENT || !d) return;
+    if (d.type === 'simple-proxy:find') PARENT.postMessage({ type: 'simple-proxy:found', r: spTools.find(String(d.q || ''), !!d.back) }, '*');
   });
 
   // What this page does while its tab is in the background, muting, and index.html's question before
@@ -1190,13 +1228,13 @@
   window.__simpleProxy.busy = function () { return spTab.busy() || inside(function (x) { return x.busy(); }); };
   window.__simpleProxy.tab = function (d) {
     tabIs = d; spTab.mute(!!d.mute); spTab.away(!!d.away);
-    spMenu({ what: 'set', on: !!d.menu, spell: d.spell !== false, hide: window.parent === window.top && Array.isArray(d.hide) ? d.hide : [] }); if (Array.isArray(d.keys)) appKeys = d.keys.map(String);
+    spMenu({ what: 'set', on: !!d.menu, spell: d.spell !== false, hide: PARENT === window.top && Array.isArray(d.hide) ? d.hide : [] }); if (Array.isArray(d.keys)) appKeys = d.keys.map(String);
     inside(function (x) { x.tab(d); });
   };
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (e.source !== window.parent || window.parent === window || !d) return;
-    if (d.type === 'simple-proxy:rest') window.parent.postMessage({ type: 'simple-proxy:rest', id: d.id, v: window.__simpleProxy.busy() }, '*');
+    if (e.source !== PARENT || PARENT === window || !d) return;
+    if (d.type === 'simple-proxy:rest') PARENT.postMessage({ type: 'simple-proxy:rest', id: d.id, v: window.__simpleProxy.busy() }, '*');
     if (d.type === 'simple-proxy:tab') window.__simpleProxy.tab(d);
     if (d.type === 'simple-proxy:do') (/^(print|pick|hide)$/.test(d.what) ? act : acting || act)(d);
     if (d.type === 'simple-proxy:words') window.__simpleProxy.words(d);
@@ -1310,7 +1348,7 @@
   var darkState = '';
   var spDark = spDarkFor(window, function (v) {
     darkState = v;
-    if (window.parent !== window) window.parent.postMessage({ type: 'simple-proxy:dark', v: v }, '*');
+    if (PARENT !== window) PARENT.postMessage({ type: 'simple-proxy:dark', v: v }, '*');
     darkInside();
   });
   var darkIs = false;
@@ -1319,7 +1357,7 @@
   }
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (e.source !== window.parent || window.parent === window || !d || d.type !== 'simple-proxy:dark' || typeof d.on !== 'boolean') return;
+    if (e.source !== PARENT || PARENT === window || !d || d.type !== 'simple-proxy:dark' || typeof d.on !== 'boolean') return;
     darkIs = d.on;
     spDark(d.on, String(d.known || ''), !!d.inside);
     darkInside();
@@ -1330,11 +1368,11 @@
   var eruda = 0, erudaShown = false;
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (e.source !== window.parent || !d || d.type !== 'simple-proxy:inspect' || String(d.src).indexOf('https://') !== 0) return;
+    if (e.source !== PARENT || !d || d.type !== 'simple-proxy:inspect' || String(d.src).indexOf('https://') !== 0) return;
     if (eruda === 1) return;
     if (eruda === 2 && window.eruda) { erudaShown = !erudaShown; try { if (erudaShown) window.eruda.show(); else window.eruda.hide(); } catch (err) {} return; }
     eruda = 1;
-    var note = function (text) { try { window.parent.postMessage({ type: 'simple-proxy:note', text: text }, '*'); } catch (err) {} };
+    var note = function (text) { try { PARENT.postMessage({ type: 'simple-proxy:note', text: text }, '*'); } catch (err) {} };
     note('Loading inspect tools…');
     // In a sandboxed frame, just reading navigator.serviceWorker throws and stops the tools.
     try { navigator.serviceWorker; } catch (err) { try { delete Navigator.prototype.serviceWorker; } catch (x) {} }
@@ -1394,4 +1432,18 @@
     childList: true, subtree: true, attributes: true,
     attributeFilter: ['src', 'href', 'action', 'poster', 'formaction', 'srcset'],
   });
+
+  // The app is around the page, but to the page it's the outermost one, as it would be in a tab.
+  if (PARENT !== window && !outer) ['parent', 'frameElement'].forEach(function (k) {
+    var v = k === 'parent' ? window : null;
+    try { Object.defineProperty(window, k, { configurable: true, enumerable: true, get: function () { return v; }, set: function (x) { v = x; } }); } catch (e) { /* leave it */ }
+  });
+  // The page you came from, by its own address: the whole of it on the same site, else only the site's name.
+  var refDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'referrer');
+  if (refDesc && refDesc.get) Object.defineProperty(Document.prototype, 'referrer', { configurable: true, enumerable: true, get: Object.getOwnPropertyDescriptor({ get referrer() {
+    var r = refDesc.get.call(this), u;
+    if (!r || r.indexOf(location.origin + P) !== 0) return '';
+    try { u = new URL(unwrap(r)); } catch (e) { return ''; }
+    return u.origin === siteOrigin ? u.href : /^https:/.test(u.href) && /^http:/.test(siteOrigin) ? '' : u.origin + '/';
+  } }, 'referrer').get });
 })();

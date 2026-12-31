@@ -78,6 +78,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Spell check** | On | Underlines misspelled words. |
 | **Translate to** | English | The language that Alt+G translates pages into. |
 | **Reopen my tabs** | On | Your tabs come back next time. |
+| **Ephemeral session mode** | Off | Cookies, logins, sites' data, game saves, history and tabs stay in memory only, and are gone when you close or reload the page. What you saved before isn't touched, and comes back when you turn it off. Settings, bookmarks and notes are kept. Private mode only. |
 | **Lighter mode** | Off | Unloads tabs you leave (they come back at the same place), loads fewer things at once, makes silent videos wait until you press play, and turns off the app's animations. |
 | **Keep background tabs loaded** | On | Going back to a tab is instant, but every open tab uses memory. |
 | **Hidden parts of sites** | Empty | The list of things you hid with Tools → Hide parts. Remove one here to see it again. |
@@ -99,6 +100,8 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Ask sites not to sell your data** | On | Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. |
 | **Hide browser fingerprint** | Off | Sites can recognize your computer by how it draws, its sound, graphics card, screen, processor and memory. On: they get common answers, different on each site and each time you open Simple Proxy. Some sites may ask more often if you're a robot. Your time zone, language and fonts still show. |
 | **Sec-Fetch and Referer headers** | On | Tells a site which page you came from, as every browser does. |
+| **What other sites learn** | Normal | Normal: nothing about where you came from when you go to another site, and only the site's name for videos and pictures inside a page. Nothing at all: some videos and pictures won't load. |
+| **Only your main language** | On | Sites see just your first language, not the whole list. |
 | **Site icons** | On | The little pictures on tabs and buttons. |
 | **Browser that sites see** | This browser | Lets a site think you use another browser or a phone. |
 | **Connection log** | Off | Writes every request to the browser's console, for finding problems. |
