@@ -4306,8 +4306,8 @@ var spReset = (function (GAME) {
   }
   // Several relays at once: a page with a form, a password box or a check in it keeps its tab at one relay for ten
   // minutes, so that the page, its frames and what the form sends all show one address, also before there are cookies.
-  var STAY_FRAME = /^https?:\/\/([\w-]+\.)*(google\.com|recaptcha\.net|hcaptcha\.com|cloudflare\.com)(:\d+)?(\/|$)/i;
-  var STAY_PAGE = /<form[\s>]|<input\b[^>]*\btype\s*=\s*["']?password|<iframe\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\/([\w-]+\.)*(google\.com|recaptcha\.net|hcaptcha\.com|cloudflare\.com)[\/?"']|\/\/((www\.)?(google\.com|recaptcha\.net)\/recaptcha|([\w-]+\.)?hcaptcha\.com|challenges\.cloudflare\.com)\//i;
+  var STAY_FRAME = /^https?:\/\/([\w-]+\.)*(google\.com|recaptcha\.net|hcaptcha\.com|cloudflare\.com|arkoselabs\.com|funcaptcha\.com|arkoselabs\.roblox\.com)(:\d+)?(\/|$)/i;
+  var STAY_PAGE = /<form[\s>]|<input\b[^>]*\btype\s*=\s*["']?password|<iframe\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\/([\w-]+\.)*(google\.com|recaptcha\.net|hcaptcha\.com|cloudflare\.com|arkoselabs\.com|funcaptcha\.com|arkoselabs\.roblox\.com)[\/?"']|\/\/((www\.)?(google\.com|recaptcha\.net)\/recaptcha|([\w-]+\.)?hcaptcha\.com|challenges\.cloudflare\.com|([\w-]+\.)*(arkoselabs|funcaptcha)\.com|arkoselabs\.roblox\.com)\//i;
   function stayPut(t) { if (several && !oneRelay()) pool.stay('t:' + t.id, 600000); }
   // What a robot check inside a page asks for: it stays with the relay of the page (see lockOf). Where that can't be,
   // the check's requests keep together. It doesn't change which relay other tabs use for the same company.
@@ -5218,7 +5218,7 @@ var spReset = (function (GAME) {
   // Parts of those companies that buttons on a site need: logging in with Facebook, and share buttons.
   var AD_USEFUL = /^https?:\/\/(connect\.facebook\.net\/([\w-]+\/)?(sdk(\/[\w.-]+)?\.js|all\.js)|(platform-api|buttons-config|platform-cdn)\.sharethis\.com\/)/i;
   // Companies whose pieces sites need to work: sign-in boxes, checks, fonts, maps. Never taken for ads. (Google's own ad servers still are.)
-  var WIDGET_HOSTS = /^https?:\/\/([\w-]+\.)*(gstatic\.com|google\.com|recaptcha\.net|cloudflare\.com|hcaptcha\.com)(:\d+)?([\/?#]|$)/i;
+  var WIDGET_HOSTS = /^https?:\/\/([\w-]+\.)*(gstatic\.com|google\.com|recaptcha\.net|cloudflare\.com|hcaptcha\.com|arkoselabs\.com|funcaptcha\.com)(:\d+)?([\/?#]|$)/i;
   function isAdUrl(url) {
     var h;
     if (AD_USEFUL.test(url)) return false;
@@ -8301,7 +8301,7 @@ var spReset = (function (GAME) {
   function autoFailed(t, why) { if (!t.auto || !t.auto.on) return false; t.auto.failed = String(why || 'It didn\u2019t load'); return true; }
   // The site's own error page (not a robot check: nothing here gets past those).
   function siteBroke(r, html) {
-    return r.status >= 500 && !r.headers.get('cf-mitigated') && html.length < 150000 && !/challenge-platform|cf-chl|cf_chl|g-recaptcha|h-captcha|hcaptcha\.com|recaptcha\/api|turnstile/i.test(html.slice(0, 80000));
+    return r.status >= 500 && !r.headers.get('cf-mitigated') && html.length < 150000 && !/challenge-platform|cf-chl|cf_chl|g-recaptcha|h-captcha|hcaptcha\.com|recaptcha\/api|turnstile|arkoselabs\.|funcaptcha/i.test(html.slice(0, 80000));
   }
   // The likeliest cause first. All of them are Private mode: Full mode and the other engines are only yours to pick.
   function autoSteps(t, kind, why, url) {
@@ -8603,14 +8603,14 @@ var spReset = (function (GAME) {
     noted[h] = 1;
     showNote(t, k[1], k[2], [normalTab(t.url)].concat(/DRM|WebRTC, which/.test(k[2]) ? [] : liveBtn(t.url)));
   }
-  // Robot checks (reCAPTCHA, hCaptcha, Cloudflare) check which site they run on, which through
+  // Robot checks (reCAPTCHA, hCaptcha, Cloudflare, Arkose Labs, which was FunCaptcha) check which site they run on, which through
   // a proxy is never the real one, so they can't pass. Say so when a page loads one.
-  var CAPTCHA_URL = /^https:\/\/((www\.)?google\.com\/recaptcha\/|(www\.)?recaptcha\.net\/recaptcha\/|([\w-]+\.)?hcaptcha\.com\/|challenges\.cloudflare\.com\/)/i;
+  var CAPTCHA_URL = /^https:\/\/((www\.)?google\.com\/recaptcha\/|(www\.)?recaptcha\.net\/recaptcha\/|([\w-]+\.)?hcaptcha\.com\/|challenges\.cloudflare\.com\/|([\w-]+\.)*(arkoselabs|funcaptcha)\.com\/|arkoselabs\.roblox\.com\/)/i;
   function spCaptchaSeen(W, D) {
     function big(e) { var r = e.getBoundingClientRect(), s = W.getComputedStyle(e); return r.width > 120 && r.height > 50 && s.visibility !== 'hidden' && +s.opacity > 0.1; }
     return Array.prototype.some.call(D.querySelectorAll('iframe,.g-recaptcha,.h-captcha,.cf-turnstile,#cf-turnstile,[data-sitekey]'), function (e) {
       if (e.closest('.grecaptcha-badge') || /invisible/.test(e.getAttribute('data-size') || '')) return false;
-      if (e.tagName === 'IFRAME' && !/recaptcha|hcaptcha|turnstile|challenges\.cloudflare|captcha/i.test((e.getAttribute('src') || '') + ' ' + (e.title || '') + ' ' + (e.name || ''))) return false;
+      if (e.tagName === 'IFRAME' && !/recaptcha|hcaptcha|turnstile|challenges\.cloudflare|captcha|arkose/i.test((e.getAttribute('src') || '') + ' ' + (e.title || '') + ' ' + (e.name || ''))) return false;
       return big(e);
     }) || /^just a moment|prove your humanity|are you a robot/i.test(D.title);
   }
@@ -9316,7 +9316,7 @@ var spReset = (function (GAME) {
   function relayBlockedUs(r, html) {
     if (!/^(403|429|451)$/.test(String(r.status)) || r.headers.get('cf-mitigated')) return false;
     var head = html.slice(0, 80000);
-    if (/challenge-platform|cf-chl|cf_chl|g-recaptcha|h-captcha|hcaptcha\.com|recaptcha\/api|turnstile/i.test(head)) return false;
+    if (/challenge-platform|cf-chl|cf_chl|g-recaptcha|h-captcha|hcaptcha\.com|recaptcha\/api|turnstile|arkoselabs\.|funcaptcha/i.test(head)) return false;
     return html.length < 150000 && /access denied|blocked|forbidden|your ip|ip address|not allowed|unusual traffic|too many requests|rate limit|vpn|proxy|datacenter|data center|hosting/i.test(head);
   }
   // Moves to another relay: the next public one, or a public one instead of your server's.
