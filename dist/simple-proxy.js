@@ -15510,10 +15510,10 @@ var spReset = (function (GAME) {
     // Messages to this page's own window: the real address of this frame is a blank
     // one, so a message for the page's address would be dropped.
     var realPostMessage = W.postMessage;
-    W.postMessage = function (msg, o, tr) {
+    W.postMessage = standIn(realPostMessage, function (msg, o, tr) {
       if (o && typeof o === 'object' && !Array.isArray(o)) tr = o.transfer;
       return realPostMessage.call(W, msg, '*', tr || []);
-    };
+    });
     defProp(W, 'origin', { configurable: true, get: function () { return CFG.lone ? 'null' : cur.origin; } });
     if (cur.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(cur.hostname)) defProp(W, 'isSecureContext', { configurable: true, get: function () { return true; } });
     var DP = Document.prototype;
@@ -16606,12 +16606,13 @@ var spReset = (function (GAME) {
       var D = Object.defineProperty;
       function ES(url, opts) {
         if (!new.target) throw new TypeError("Failed to construct 'EventSource': Please use the 'new' operator, this DOM object constructor cannot be called as a function.");
+        if (!arguments.length) throw new TypeError("Failed to construct 'EventSource': 1 argument required, but only 0 present.");
         var es = new EventTarget(), ctrl = null, lastId = '', retry = 3000, closed = false, u = env.url(url);
         if (!u) throw new DOMException("Failed to construct 'EventSource': Cannot open an EventSource to '" + url + "'. The URL is invalid.", 'SyntaxError');
         Object.setPrototypeOf(es, new.target.prototype);
         D(es, 'url', { value: u, enumerable: true });
         D(es, 'withCredentials', { value: !!(opts && opts.withCredentials), enumerable: true });
-        es.readyState = 0;
+        D(es, 'readyState', { value: 0, writable: true, enumerable: true });
         D(es, '_end', { value: function () { closed = true; es.readyState = 2; if (ctrl) ctrl.abort(); } });
         function tell(ev) { es.dispatchEvent(ev); }
         function fail(again) {
@@ -16673,7 +16674,7 @@ var spReset = (function (GAME) {
       ['CONNECTING', 'OPEN', 'CLOSED'].forEach(function (k, i) { ES[k] = i; ES.prototype[k] = i; });
       handlers(ES.prototype, ['open', 'message', 'error']);
       ES.prototype.close = function () { this._end(); };
-      return ES;
+      return standInClass(G.EventSource, ES);
     }
     function spFetch(input, init) { return ask(input, init); }
     // A body as it is this moment, so it still goes out when the page is closed right after (saving on
@@ -16754,7 +16755,7 @@ var spReset = (function (GAME) {
       });
     }
     // Small reports a page sends off, often as it's being closed.
-    var beacon = function sendBeacon(u, data) {
+    var beacon = standIn(Navigator.prototype.sendBeacon, function sendBeacon(u, data) {
       var T = "Failed to execute 'sendBeacon' on 'Navigator': ", to = arguments.length ? absU(u) : null, body, type = '';
       if (!arguments.length) throw new TypeError(T + '1 argument required, but only 0 present.');
       if (!to) throw new TypeError(T + "The URL argument is ill-formed or unsupported.");
@@ -16769,7 +16770,7 @@ var spReset = (function (GAME) {
       var simple = !type || /^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)\b/i.test(type);
       call('fetch', { url: to, method: 'POST', headers: type ? { 'content-type': type } : {}, body: body || null, credentials: 'include', page: cur.href, mode: simple ? 'no-cors' : 'cors', redirect: 'follow', policy: '', ref: '', kind: 'empty' }, body instanceof ArrayBuffer ? [body] : []).catch(function () {});
       return true;
-    };
+    });
     defProp(Navigator.prototype, 'sendBeacon', { value: beacon, writable: true, enumerable: true, configurable: true });
     // XMLHttpRequest on top of the page's (or worker's) own fetch. env: url(address), fetch(url, init),
     // now(request): the answer, waited for (null when that can't be done). (Also copied into workers,
@@ -16777,6 +16778,7 @@ var spReset = (function (GAME) {
     function xhrFor(G, env, handlers) {
       'use strict';
       var D = Object.defineProperty, EVENTS = ['loadstart', 'progress', 'load', 'error', 'abort', 'timeout', 'loadend'];
+      var real = G.XMLHttpRequest ? G.XMLHttpRequest.prototype : {};
       var UP = Object.create((G.XMLHttpRequestUpload || EventTarget).prototype);
       handlers(UP, EVENTS);
       function up() { return Object.setPrototypeOf(new EventTarget(), UP); }
@@ -16801,7 +16803,7 @@ var spReset = (function (GAME) {
       [['responseType', function (v, was) { v = String(v); return ['', 'arraybuffer', 'blob', 'document', 'json', 'text'].indexOf(v) < 0 ? was : v; }], ['timeout', function (v) { return v >>> 0; }], ['withCredentials', Boolean]].forEach(function (p) {
         D(XP, p[0], { configurable: true, enumerable: true, get: function () { return this._v ? this._v[p[0]] : undefined; }, set: function (v) { if (this._v) this._v[p[0]] = p[1](v, this._v[p[0]]); } });
       });
-      XP.open = function (m, u, async) {
+      XP.open = standIn(real.open, function (m, u, async) {
         if (arguments.length < 2) throw new TypeError("Failed to execute 'open' on 'XMLHttpRequest': 2 arguments required, but only " + arguments.length + ' present.');
         var to = env.url(u);
         if (!to) throw new DOMException("Failed to execute 'open' on 'XMLHttpRequest': Invalid URL", 'SyntaxError');
@@ -16810,7 +16812,7 @@ var spReset = (function (GAME) {
         this._h = {}; this._rh = null; this._gen = (this._gen || 0) + 1; this._sent = false;
         this._v.status = 0; this._v.statusText = ''; this._v.response = ''; this._v.responseText = ''; this._v.responseURL = ''; this._xml = undefined;
         this._set(1);
-      };
+      });
       // An XML answer as a document (or an HTML one, when that's what was asked for).
       D(XP, 'responseXML', { configurable: true, enumerable: true, get: function () {
         if (this._v.readyState !== 4 || !this._rh || !G.DOMParser || (this._v.responseType && this._v.responseType !== 'document')) return null;
@@ -16892,7 +16894,7 @@ var spReset = (function (GAME) {
         answer(x, c.buf.slice(0), c.headers.get('content-type') || '');
         x._set(4); fire(x, 'load', c.buf.byteLength); fire(x, 'loadend', c.buf.byteLength);
       }
-      XP.send = function (body) {
+      XP.send = standIn(real.send, function (body) {
         var x = this, gen = this._gen, done = false;
         if (this._v.readyState !== 1 || this._sent) throw new DOMException("Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.", 'InvalidStateError');
         if (!this._async) return atOnce(this, body);
@@ -16941,7 +16943,7 @@ var spReset = (function (GAME) {
           x._v.status = 0; x._v.statusText = ''; x._rh = null;
           x._set(4); fire(x, 'error'); fire(x, 'loadend');
         });
-      };
+      });
       return XHR;
     }
     /* Standing still for an answer: old pages, and some games, ask for something and wait right there.
@@ -17223,7 +17225,7 @@ var spReset = (function (GAME) {
       pushState(data, unused) { changeState(data, arguments[2], true); },
       replaceState(data, unused) { changeState(data, arguments[2], false); }
     };
-    Object.keys(doHist).forEach(function (k) { defProp(HP, k, { value: doHist[k], writable: true, enumerable: true, configurable: true }); });
+    Object.keys(doHist).forEach(function (k) { defProp(HP, k, { value: standIn(HP[k], doHist[k]), writable: true, enumerable: true, configurable: true }); });
     // The page's new address, for the tab's history (and window.navigation). r: what it said to that.
     function placed(push, r) {
       var m = { op: 'state', url: cur.href, push: push, key: curKey, st: stateText() };
@@ -17600,7 +17602,7 @@ var spReset = (function (GAME) {
       try { look(W, ''); } catch (e) { /* none */ }
       return out;
     }
-    W.open = function (u, name, how) {
+    W.open = standIn(W.open, function (u, name, how) {
       name = name == null ? '' : String(name); how = String(how || '');
       var a = u == null || u === '' ? 'about:blank' : absU(u), aim = name.toLowerCase();
       if (!a) throw new DOMException("Failed to execute 'open' on 'Window': Unable to open a window with invalid URL '" + u + "'.", 'SyntaxError');
@@ -17624,7 +17626,7 @@ var spReset = (function (GAME) {
       farDoc(info.w, info);
       pops.set(id, info);
       return info.w;
-    };
+    });
     // The window that opened this one.
     var toldAt = 0, openerWin = CFG.opener ? farWin({ url: CFG.opener.url, send: function (m, tr) { toldAt = Date.now(); m.op = 'win'; m.wid = 0; post(m, tr); } }) : null;
     if (openerWin) {
@@ -18637,6 +18639,27 @@ var spReset = (function (GAME) {
       var g = { get [k]() { if (!Object.prototype.isPrototypeOf.call(P, this)) throw new TypeError('Illegal invocation'); return f(); } };
       Object.defineProperty(P, k, { configurable: true, enumerable: true, get: Object.getOwnPropertyDescriptor(g, k).get, set: undefined });
     }
+    // What Private mode puts in the place of the browser's own functions: ours runs, and the browser's gives its name,
+    // length and everything else about it. Some libraries look at those. real: none in this browser, then ours as it is.
+    // (Also in workers.)
+    function standIn(real, ours) {
+      return typeof real === 'function' ? new Proxy(real, { apply: function (f, self, a) { return Reflect.apply(ours, self, a); } }) : ours;
+    }
+    // The same for a class. What ours has on its prototype goes onto the browser's, because a Proxy has to show that one.
+    function standInClass(Real, Ours) {
+      if (typeof Real !== 'function') return Ours;
+      var RP = Real.prototype, P = Ours.prototype, def = Object.defineProperty;
+      if (P !== RP) {
+        Reflect.ownKeys(P).forEach(function (k) { var d = Object.getOwnPropertyDescriptor(RP, k); if (!d || d.configurable) def(RP, k, Object.getOwnPropertyDescriptor(P, k)); });
+        Ours.prototype = RP;
+      }
+      var Our = new Proxy(Real, {
+        apply: function (f, self, a) { return Reflect.apply(Ours, self, a); },
+        construct: function (f, a, by) { return Reflect.construct(Ours, a, by === Our ? Ours : by); }
+      });
+      def(RP, 'constructor', { value: Our, writable: true, configurable: true });
+      return Our;
+    }
     function navFor(NP, nav, safe) {
       function give(k, v) { if (k in NP) likeNative(NP, k, function () { return v; }); }
       Object.keys(nav.given).forEach(function (k) { give(k, nav.given[k]); });
@@ -18883,6 +18906,7 @@ var spReset = (function (GAME) {
       Chan.prototype._got = function (d) { hears(this, new MessageEvent('message', { data: d, origin: cur.origin })); };
       // A worker of this worker's: the page makes it, and passes on what the two say.
       function Nested(url, opts) {
+        if (!arguments.length) throw new TypeError("Failed to construct 'Worker': 1 argument required, but only 0 present.");
         var o = new EventTarget(), ch = new MessageChannel(), u;
         Object.setPrototypeOf(o, new.target.prototype);
         try { u = abs(url); } catch (e) { throw new DOMException("Failed to construct 'Worker': The URL '" + url + "' is invalid.", 'SyntaxError'); }
@@ -18895,7 +18919,7 @@ var spReset = (function (GAME) {
         return o;
       }
       speaks(Nested, 'Worker', ['message', 'error', 'messageerror']);
-      Nested.prototype.postMessage = function (d, t) { t = t ? Array.from(Array.isArray(t) ? t : t.transfer || []) : []; this._port.postMessage({ d: d }, t); };
+      Nested.prototype.postMessage = standIn(S.Worker && S.Worker.prototype.postMessage, function (d, t) { t = t ? Array.from(Array.isArray(t) ? t : t.transfer || []) : []; this._port.postMessage({ d: d }, t); });
       Nested.prototype.terminate = function () { this._port.postMessage({ end: 1 }); };
 
       /* Waiting in place: a worker can't wait for a message, but it can ask for a blob: address again and
@@ -19042,7 +19066,7 @@ var spReset = (function (GAME) {
         S.Request = new Proxy(RealRequest, { construct: function (T, a, N) { if (a.length && !(a[0] instanceof RealRequest)) a[0] = abs(a[0]); return Reflect.construct(T, a, N === S.Request ? T : N); } });
         S.WebSocket = WSock;
         S.BroadcastChannel = Chan;
-        if (S.Worker) hide('Worker', Nested);
+        if (S.Worker) hide('Worker', standInClass(S.Worker, Nested));
         S.XMLHttpRequest = xhrFor(S, { url: function (u) { try { return abs(u); } catch (e) { return null; } }, fetch: wfetch, now: xhrNow }, handlers);
         S.EventSource = streamFor(S, { url: function (u) { try { return abs(u); } catch (e) { return null; } }, fetch: wfetch }, handlers);
         var realTo = S.Response.redirect;
@@ -19361,7 +19385,7 @@ var spReset = (function (GAME) {
     // The browser's worker behind it, with a channel for what it asks. (The first one is what the site
     // has in hand; when it had to start again, that one passes on what the new one says.)
     function launch(st) {
-      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(function(' + CFG.built + '){' + likeNative + '\n(' + workerBoot + ')(' + [spRewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor, maskFor].join(',\n') + ')})(' + CFG.built + ')'], { type: 'text/javascript' }));
+      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(function(' + CFG.built + '){' + [likeNative, standIn, standInClass].join('\n') + '\n(' + workerBoot + ')(' + [spRewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor, maskFor].join(',\n') + ')})(' + CFG.built + ')'], { type: 'text/javascript' }));
       var w = st.now = new RealWorker(workerUrl, { name: st.name }), ch = new MessageChannel();
       if (!st.w) st.w = w;
       workerSay.call(w, { __spWorker: 1 }, [ch.port2]);
@@ -19496,6 +19520,7 @@ var spReset = (function (GAME) {
         default: if (st.sw) st.sw.got(d, ports, answer);
       }
     }
+    var OurWorker = null;
     function SpWorker(url, opts) {
       if (!new.target) throw new TypeError("Failed to construct 'Worker': Please use the 'new' operator, this DOM object constructor cannot be called as a function.");
       if (!arguments.length) throw new TypeError("Failed to construct 'Worker': 1 argument required, but only 0 present.");
@@ -19510,18 +19535,16 @@ var spReset = (function (GAME) {
     }
     if (RealWorker) {
       SpWorker.prototype = RealWorker.prototype;
-      defProp(SpWorker.prototype, 'constructor', { value: SpWorker, writable: true, configurable: true });
-      defProp(SpWorker, 'name', { value: 'Worker', configurable: true }); defProp(SpWorker, 'length', { value: 1, configurable: true });
-      defProp(SpWorker.prototype, 'postMessage', { configurable: true, enumerable: true, writable: true, value: function postMessage(m, t) {
+      defProp(SpWorker.prototype, 'postMessage', { configurable: true, enumerable: true, writable: true, value: standIn(workerSay, function postMessage(m, t) {
         var st = workerOf.get(this);
         if (!arguments.length) throw new TypeError("Failed to execute 'postMessage' on 'Worker': 1 argument required, but only 0 present.");
         if (st && st.dead) return;
         // Before its script has run: kept in a channel that's handed over then.
         if (st && st.early) return st.early.port1.postMessage(m, t || []);
         return workerSay.call(st ? st.now : this, m, t || []);
-      } });
+      }) });
       defProp(SpWorker.prototype, 'terminate', { configurable: true, enumerable: true, writable: true, value: function terminate() { var st = workerOf.get(this); if (st && !st.dead) endWorker(st); else workerEnd.call(this); } });
-      W.Worker = SpWorker;
+      W.Worker = OurWorker = standInClass(RealWorker, SpWorker);
     }
     // SharedWorker: a worker of this page's own (pages here can't share one), connected the
     // way a shared one is, so sites that use one still work.
@@ -19672,14 +19695,15 @@ var spReset = (function (GAME) {
         ['cookie', 'referrer'].forEach(function (k) { defProp(BD, k, Object.getOwnPropertyDescriptor(DP, k)); });
         ['URL', 'documentURI'].forEach(function (k) { defProp(BD, k, { configurable: true, enumerable: true, get: function () { return this.defaultView ? blankUrl(this) : docUrl.call(this); } }); });
         defProp(win, 'origin', { configurable: true, get: function () { return cur.origin; } });
-        win.postMessage = function (msg, o, tr) { if (o && typeof o === 'object' && !Array.isArray(o)) tr = o.transfer; realPostMessage.call(win, msg, '*', tr || []); };
+        win.postMessage = standIn(win.postMessage, function (msg, o, tr) { if (o && typeof o === 'object' && !Array.isArray(o)) tr = o.transfer; realPostMessage.call(win, msg, '*', tr || []); });
         ['source', 'origin'].forEach(function (k) { defProp(win.MessageEvent.prototype, k, Object.getOwnPropertyDescriptor(MessageEvent.prototype, k)); });
         ['indexedDB', 'caches', 'crypto'].forEach(function (k) { defProp(win, k, { configurable: true, get: function () { return W[k]; } }); });
         hookElements(win);
         ownSheet(win.document);
         watchBlank(win);
         win.fetch = spFetch; win.XMLHttpRequest = XHR; win.WebSocket = WS; win.open = W.open;
-        if (RealWorker) { win.Worker = SpWorker; win.SharedWorker = SpSharedWorker; }
+        if (win.EventSource) win.EventSource = ES;
+        if (RealWorker) { win.Worker = OurWorker; win.SharedWorker = SpSharedWorker; }
         win.BroadcastChannel = SpBroadcastChannel;
         var hp = win.History.prototype;
         ['pushState', 'replaceState', 'back', 'forward', 'go'].forEach(function (k) { hp[k] = HP[k]; });
@@ -19846,7 +19870,8 @@ var spReset = (function (GAME) {
       var rel = w.HTMLLinkElement && Object.getOwnPropertyDescriptor(w.HTMLLinkElement.prototype, 'rel');
       if (rel && rel.set) defProp(w.HTMLLinkElement.prototype, 'rel', { configurable: true, enumerable: true, get: rel.get, set: function (v) { rel.set.call(this, v); if (this.isConnected) linkConnected(this); } });
 
-      EP.setAttribute = function (name, value) {
+      EP.setAttribute = standIn(EP.setAttribute, function (name, value) {
+        if (arguments.length < 2) return setAttr.apply(this, arguments);      // (the browser says what's wrong)
         var n = String(name).toLowerCase();
         if (MIRROR[n] && isUrlAttr(this, n) && handleAttr(this, n, value)) return;
         if (n === 'sandbox' && hasAttr.call(this, 'data-sp-box')) removeAttr.call(this, 'data-sp-box');
@@ -19855,7 +19880,7 @@ var spReset = (function (GAME) {
         setAttr.call(this, name, value);
         if (n === 'rel' && this.tagName === 'LINK' && this.isConnected) linkConnected(this);
         else if (n === 'href' && this.tagName === 'BASE') { removeAttr.call(this, 'data-sp-raw'); if (this.isConnected) fixBase(this); }
-      };
+      });
       EP.getAttribute = function (name) {
         var n = typeof name === 'string' ? name : String(name), m = MIRROR[n] || MIRROR[n = n.toLowerCase()];
         if (m && (isUrlAttr(this, n) || (n === 'href' && this.tagName === 'BASE'))) { var r = getAttr.call(this, m); if (r !== null) return r; }
