@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;779504af06eb&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T03:41Z&quot;});
+})('', {&quot;id&quot;:&quot;33dcd381d148&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T04:02Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -5112,7 +5112,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;779504af06eb&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T03:41Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;33dcd381d148&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T04:02Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -21069,12 +21069,52 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       } catch (e) {}
     }
     noPasskeys(W);
+    // Copy protection (Widevine and the like) works in no page here, and the browser takes the whole thing away from
+    // pages like these. Players that ask for it first get a plain no at once and go on with an ordinary stream. The parts
+    // that belong with it are there too: players look for them as soon as they see that it can be asked.
+    function noKeys(win) {
+      try {
+        var N = win.Navigator.prototype, M = win.HTMLMediaElement &amp;&amp; win.HTMLMediaElement.prototype;
+        var no = function () { return win.Promise.reject(new win.DOMException('Key system unsupported', 'NotSupportedError')); };
+        var own = { requestMediaKeySystemAccess(keySystem, supportedConfigurations) { return no(); }, setMediaKeys(mediaKeys) { return mediaKeys ? no() : win.Promise.resolve(); } };
+        defProp(N, 'requestMediaKeySystemAccess', { configurable: true, enumerable: true, writable: true, value: standIn(N.requestMediaKeySystemAccess, own.requestMediaKeySystemAccess) });
+        var parts = { MediaKeySystemAccess: ['getConfiguration', 'createMediaKeys'], MediaKeys: ['createSession', 'setServerCertificate', 'getStatusForPolicy'], MediaKeySession: ['generateRequest', 'load', 'update', 'close', 'remove'], MediaKeyStatusMap: ['has', 'get'] };
+        Object.keys(parts).forEach(function (name) {
+          if (win[name]) return;
+          var C = function () { throw new win.TypeError('Illegal constructor'); };
+          if (name === 'MediaKeySession') C.prototype = Object.create(win.EventTarget.prototype, { constructor: { value: C, writable: true, configurable: true } });
+          defProp(C, 'name', { value: name, configurable: true }); defProp(C.prototype, win.Symbol.toStringTag, { value: name, configurable: true });
+          parts[name].forEach(function (k) { defProp(C.prototype, k, { configurable: true, enumerable: true, writable: true, value: { [k]() { throw new win.TypeError('Illegal invocation'); } }[k] }); });
+          defProp(win, name, { value: C, writable: true, configurable: true });
+        });
+        if (M &amp;&amp; !('setMediaKeys' in M)) {
+          defProp(M, 'setMediaKeys', { configurable: true, enumerable: true, writable: true, value: own.setMediaKeys });
+          defProp(M, 'mediaKeys', { configurable: true, enumerable: true, get: function () { return null; } });
+        }
+      } catch (e) {}
+    }
+    noKeys(W);
+    // Blank and sandboxed frames have no service worker of their own (the page's is further down). Registering one there
+    // works and does nothing, so what's inside doesn't stop over it.
+    function idleReg(win) {
+      var done = function (v) { return function () { return win.Promise.resolve(v); }; }, none = function () {};
+      return { scope: cur.origin + '/', active: null, installing: null, waiting: null, update: done(), unregister: done(true), addEventListener: none, removeEventListener: none };
+    }
+    function idleWorkers(win) {
+      var N = win.Navigator &amp;&amp; win.Navigator.prototype, reg = idleReg(win), given = function (v) { return function () { return win.Promise.resolve(v()); }; }, none = function () {};
+      if (!N) return;
+      var sw = { controller: null, ready: win.Promise.resolve(reg), register: given(function () { return reg; }), getRegistration: given(none), getRegistrations: given(function () { return []; }),
+        startMessages: none, addEventListener: none, removeEventListener: none, oncontrollerchange: null, onmessage: null, onmessageerror: null };
+      try { likeNative(N, 'serviceWorker', function () { return sw; }); } catch (e) {}
+    }
     function patchBlank(win) {
       try {
         if (!win || win === W || win.__sp$patched || win.__sp$kin) return;
         hide(win, '__sp$patched', true);
         noRtc(win);
         noPasskeys(win);
+        noKeys(win);
+        idleWorkers(win);
         if (CFG.mask) maskFor(win, CFG.mask);
         var bl = blankLoc(win), BD = win.Document.prototype;
         names(win, bl[0], bl[1]);
@@ -22115,7 +22155,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           catch (e) { return no('TypeError', T + &quot;The URL '&quot; + url + &quot;' is invalid.&quot;); }
           if (!isHttp(u.href)) return no('TypeError', T + &quot;The URL protocol of the script ('&quot; + u.href + &quot;') is not supported.&quot;);
           if (!isHttp(scope.href)) return no('TypeError', T + &quot;The URL protocol of the scope ('&quot; + scope.href + &quot;') is not supported.&quot;);
-          if (CFG.lone) return no('SecurityError', T + 'The document is in an invalid state.');
+          if (CFG.lone) { var idle = idleReg(W); if (readyRes) { readyRes(idle); readyRes = null; } return Promise.resolve(idle); }
           if (u.origin !== cur.origin) return no('SecurityError', T + &quot;The origin of the provided scriptURL ('&quot; + u.origin + &quot;') does not match the current origin ('&quot; + cur.origin + &quot;').&quot;);
           if (scope.origin !== cur.origin) return no('SecurityError', T + &quot;The origin of the provided scope ('&quot; + scope.origin + &quot;') does not match the current origin ('&quot; + cur.origin + &quot;').&quot;);
           return swh.register(u.href, scope.href, isMod ? 'module' : '').then(regView);
@@ -22197,10 +22237,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     }
     noRtc(W);
     // Spotify (Settings, General, &quot;Spotify songs from YouTube&quot;): its own music needs copy protection that no page in here
-    // has, so that is said at once, and its play buttons and player bar work a song from YouTube instead. See songPlay().
+    // has (noKeys says so), and its play buttons and player bar work a song from YouTube instead. See songPlay().
     if (CFG.songs) (function () {
-      if (W.Navigator) defProp(W.Navigator.prototype, 'requestMediaKeySystemAccess', { configurable: true, enumerable: true, writable: true, value: function requestMediaKeySystemAccess() {
-        return Promise.reject(new DOMException('Unsupported keySystem or supportedConfigurations.', 'NotSupportedError')); } });
       var q = function (sel, from) { return (from || D).querySelector('[data-testid=&quot;' + sel + '&quot;]'); }, words = function (e) { return e ? String(e.textContent || '').replace(/\s+/g, ' ').trim() : ''; };
       var now = null, watching = 0;
       function artists(e) { return e ? Array.from(e.querySelectorAll('a[href*=&quot;/artist/&quot;]')).map(words).filter(Boolean).slice(0, 3).join(', ') : ''; }
