@@ -5881,6 +5881,8 @@ var spReset = (function (GAME) {
   /* Links without the codes that tell a site where you came from, and without the stop at a counting page in between. */
   var KEY_CLEAN = 'simpleProxyCurl.cleanLinks', cleanLinks = load(KEY_CLEAN) !== '0', KEY_GPC = 'simpleProxyCurl.gpc', gpcOn = load(KEY_GPC) !== '0';
   var LINK_CODES = /^(utm_[\w-]+|fbclid|gclid|gclsrc|gbraid|wbraid|dclid|msclkid|twclid|ttclid|yclid|igshid|igsh|li_fat_id|epik|srsltid|mc_eid|mkt_tok|_hsenc|_hsmi|__hssc|__hstc|__hsfp|hsctatracking|vero_id|vero_conv|oly_enc_id|oly_anon_id|rb_clickid|wickedid|_openstat|s_kwcid|ef_id|ml_subscriber|ml_subscriber_hash|_branch_match_id)$/i;
+  // A link with a signature counts for the whole address: one code less, and the site says it's not valid. Those stay as they are.
+  var LINK_SIGNED = /^([\w-]+[-_])?(sig|signature|hmac)$/i;
   function cleanLink(url) {
     if (!cleanLinks) return url;
     try {
@@ -5893,7 +5895,9 @@ var spReset = (function (GAME) {
         url = to;
       }
       var m = /^([^?#]*)\?([^#]*)(#.*)?$/.exec(url); if (!m) return url;
-      var all = m[2].split('&'), some = all.filter(function (x) { var k = x.split('=')[0]; try { k = decodeURIComponent(k); } catch (e) {} return !LINK_CODES.test(k); });
+      var all = m[2].split('&'), name = function (x) { var k = x.split('=')[0]; try { k = decodeURIComponent(k); } catch (e) {} return k; };
+      if (all.some(function (x) { return LINK_SIGNED.test(name(x)); })) return url;
+      var some = all.filter(function (x) { return !LINK_CODES.test(name(x)); });
       return some.length === all.length ? url : m[1] + (some.length ? '?' + some.join('&') : '') + (m[3] || '');
     } catch (e) { return url; }
   }
@@ -14143,7 +14147,7 @@ var spReset = (function (GAME) {
     });
     Object.keys(written).forEach(function (u) { if (written[u] === null) delete written[u]; });
     var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: baseTag ? rbase : '', baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base, docInfo.box, docInfo.parent ? rootDoc(docInfo).url : base),
-                storage: (!docInfo.lone && siteStore[keepOf(docInfo)]) || {}, session: (!docInfo.lone && t.session && t.session[docInfo.origin]) || {}, sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
+                storage: kept(), session: kept(true), sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
                 charset: docInfo.charset && docInfo.charset !== 'utf-8' ? docInfo.charset : '', hist: [Math.max(0, t.pos), Math.max(1, t.hist.length)], st: docInfo.st || '', scroll: docInfo.at || null, navs: par ? null : nearIn(t, base),
                 frags: frags, pics: frags.from, written: written, shadow: trees.length > 1 ? 1 : 0, site: siteName(hostOf(base)), at: filesAtOnce(), ahead: atOnce.ahead,
                 name: (par ? docInfo.fname : t.winName) || '', opener: by ? { url: by.origin === docInfo.origin ? by.url : null, can: by.origin === docInfo.origin ? t.openedBy.can : [] } : null, back: cameBack(t, by, docInfo),
@@ -14160,7 +14164,8 @@ var spReset = (function (GAME) {
     if (baseTag) baseEl.setAttribute('data-sp-raw', baseTag.getAttribute('href'));   // as the page wrote it: Angular reads its folder from it
     var rt = doc.createElement('script');
     var own = pagePieces();
-    rt.textContent = aside(own[0]) + safeJson(cfg) + aside(own[1]);
+    var cfgAt = aside(safeJson(cfg));
+    rt.textContent = aside(own[0]) + cfgAt + aside(own[1]);
     doc.head.insertBefore(rt, doc.head.firstChild);
     modTags.forEach(function (s) { doc.head.insertBefore(s, rt); });
     doc.head.insertBefore(baseEl, doc.head.firstChild);
@@ -14174,7 +14179,11 @@ var spReset = (function (GAME) {
     var out = [], re = new RegExp('/\\*' + mark + '(\\d+)\\*/', 'g'), from = 0, m;
     while ((m = re.exec(page))) { if (m.index > from) out.push(page.slice(from, m.index)); out.push(pieces[m[1]]); from = re.lastIndex; }
     out.push(page.slice(from));
-    return { pieces: out, title: doc.title || '', old: doc.compatMode === 'BackCompat' && !docInfo.srcdoc };
+    return { pieces: out, title: doc.title || '', old: doc.compatMode === 'BackCompat' && !docInfo.srcdoc,
+      // The same, with what the page before it stored on its way out.
+      anew: function () { var i = out.indexOf(pieces[/\d+/.exec(cfgAt.slice(mark.length + 2))[0]]); cfg.storage = kept(); cfg.session = kept(true); out[i] = safeJson(cfg); return out; } };
+    // What the site has in localStorage (or, for this tab, in sessionStorage).
+    function kept(ses) { return docInfo.lone ? {} : (ses ? t.session && t.session[docInfo.origin] : siteStore[keepOf(docInfo)]) || {}; }
   }
 
   // Runs jobs at most `limit` at a time; returns a promise for each job.
@@ -14211,8 +14220,10 @@ var spReset = (function (GAME) {
     var out = await buildDoc(t, html, base, function () { return my !== t.navId; }, referrer, doc);
     if (!out || my !== t.navId) return;
     var frame = frameFor(t, 'curl-js');
+    var left = t.leaving = t.doc ? { doc: t.doc } : null;
+    if (left) setTimeout(function () { if (t.leaving === left) t.leaving = null; }, 5000);
     closeDoc(t);
-    t.doc = doc;
+    t.doc = doc; t.pendingNew = null;
     doc.send = function (m, transfer) { try { frame.contentWindow.postMessage(m, '*', transfer || []); } catch (e) {} };
     if (t.hist[t.pos]) { t.hist[t.pos].doc = doc.id; t.hist[t.pos].key = 0; }
     t.title = out.title;
@@ -14222,6 +14233,7 @@ var spReset = (function (GAME) {
     if (bootKind === 'srcdoc') { frame.srcdoc = pageText(out.pieces); return; }
     frame.removeAttribute('srcdoc');
     t.pendingDoc = pageBlob(out.pieces);           // sent when the start page says it's ready
+    t.pendingNew = out.anew;
     frame.src = BOOT_URL;
   }
 
@@ -14961,11 +14973,26 @@ var spReset = (function (GAME) {
     var d = e.data;
     if (d && d.spBoot) {
       var bt = tabForWindow(e.source);
-      if (bt && bt.pendingDoc != null) { e.source.postMessage({ spDoc: bt.pendingDoc }, '*'); bt.pendingDoc = null; }
+      if (!bt || bt.pendingDoc == null) return;
+      var old = bt.leaving, to = e.source, made = bt.pendingDoc, anew = bt.pendingNew;
+      // (What the page before it stores on its way out arrives a moment after this. It says when it's done.)
+      if (!old || !old.doc.up || old.done) start(); else { old.then = start; setTimeout(start, 40); }
       return;
     }
     if (!d || typeof d !== 'object' || !d.sp || !d.op) return;
+    // A page that is being left still gets to store something (pagehide, beforeunload), as in a browser. It's known by
+    // its token: by then its messages come from no window.
+    if (d.op === 'store' || d.op === 'left') {
+      var from = tabs.find(function (x) { return x.leaving && x.leaving.doc.token === d.sp; }), gone = from && from.leaving;
+      if (gone && d.op === 'store') { gone.wrote = true; storeFrom(from, gone.doc, d); return; }
+      if (gone) { gone.done = true; if (gone.then) setTimeout(gone.then); return; }
+    }
     var t = tabForWindow(e.source);
+    function start() {
+      if (bt.pendingDoc !== made) return;
+      bt.pendingDoc = bt.pendingNew = null;
+      to.postMessage({ spDoc: old && old.wrote && anew ? pageBlob(anew()) : made }, '*');
+    }
     if (t && t.doc) handleDoc(t, t.doc, d, e.ports);
   });
 
@@ -17210,7 +17237,10 @@ var spReset = (function (GAME) {
     function sideWorks(u) { var x = new RealXHR(); try { x.open('GET', u, false); x.send(); return true; } catch (e) { return false; } }
     // While a page is being left, browsers refuse such requests at once. (It would keep the next page waiting.)
     var leaving = false, soonAfter = W.setTimeout;
-    listen.call(W, 'pagehide', function () { leaving = true; }, true);
+    listen.call(W, 'pagehide', function () {
+      leaving = true;
+      if (!depth) listen.call(W, 'pagehide', function () { post({ op: 'left' }); }, { once: true });       // (added now: after the page's own)
+    }, true);
     listen.call(W, 'beforeunload', function () { leaving = true; soonAfter.call(W, function () { leaving = false; }, 0); }, true);
     listen.call(W, 'pageshow', function () { leaving = false; }, true);
     // null: this can't be done here (or not yet).
