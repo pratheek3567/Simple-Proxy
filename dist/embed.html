@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;33dcd381d148&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T04:02Z&quot;});
+})('', {&quot;id&quot;:&quot;b34908176b43&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T04:10Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -1153,13 +1153,13 @@ var spNewer = (function (APP, MINE) {
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;cleanToggle&quot; aria-label=&quot;Clean links&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Ask sites not to sell your data&lt;/b&gt;&lt;span&gt;Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. Private mode only.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;gpcToggle&quot; aria-label=&quot;Ask sites not to sell your data&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
-            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Hide browser fingerprint&lt;/b&gt;&lt;span&gt;Sites also get common answers for your screen size, connection and battery, and not the exact version of your browser and system. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Private mode only.&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Hide browser fingerprint&lt;/b&gt;&lt;span&gt;Sites also get common answers for your screen size, connection and battery, and not the exact version of your browser and system. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Robot checks themselves get the real answers. Private mode only.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;maskToggle&quot; aria-label=&quot;Hide browser fingerprint&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
-            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Sec-Fetch and Referer headers&lt;/b&gt;&lt;span&gt;Tells each site what kind of request it is and which page it came from, the way a browser does. Many logins check this. Off: sites don't learn where you came from, but some stop working. Private mode only.&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Sec-Fetch and Referer headers&lt;/b&gt;&lt;span&gt;Tells each site what kind of request it is and which page it came from, the way a browser does. Many logins check this. Off: sites don't learn where you came from, but some stop working. A robot check inside a page still gets the page's site name. Private mode only.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;fromToggle&quot; aria-label=&quot;Send Sec-Fetch and Referer headers&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
-            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;What other sites learn&lt;/b&gt;&lt;span&gt;Whether a site can see which site you came from. Normal: not when you go to it. Videos and pictures inside a page still see the page's site name, as many don't load without it. Private mode only.&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;What other sites learn&lt;/b&gt;&lt;span&gt;Whether a site can see which site you came from. Normal: not when you go to it. Videos and pictures inside a page still see the page's site name, as many don't load without it. Robot checks inside a page always see it. Private mode only.&lt;/span&gt;&lt;/div&gt;
               &lt;select id=&quot;refPick&quot; aria-label=&quot;What other sites learn&quot;&gt;&lt;option value=&quot;&quot;&gt;Normal&lt;/option&gt;&lt;option value=&quot;none&quot;&gt;Nothing at all&lt;/option&gt;&lt;option value=&quot;all&quot;&gt;What the page allows&lt;/option&gt;&lt;/select&gt;&lt;/div&gt;
-            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Only your main language&lt;/b&gt;&lt;span&gt;A long list of languages helps sites recognize you. With this on they see just the first one. Private mode only.&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Only your main language&lt;/b&gt;&lt;span&gt;A long list of languages helps sites recognize you. With this on they see just the first one. Robot checks see all of them. Private mode only.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;langToggle&quot; aria-label=&quot;Only your main language&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Site icons&lt;/b&gt;&lt;span&gt;The little pictures on tabs and site buttons, fetched through your Wisp relay. Off: letters instead.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;iconsToggle&quot; aria-label=&quot;Site icons&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
@@ -1287,7 +1287,7 @@ var spNewer = (function (APP, MINE) {
               &lt;button type=&quot;button&quot; data-way=&quot;bare&quot;&gt;&lt;b&gt;Bare v3 only&lt;/b&gt;&lt;i&gt;Experimental&lt;/i&gt;&lt;span&gt;Ordinary HTTPS requests and no WebSockets at all. When a server fails, the next one takes over. Live chats and online games don't work.&lt;/span&gt;&lt;/button&gt;
             &lt;/div&gt;
             &lt;p class=&quot;note&quot; id=&quot;wayNote&quot; aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
-            &lt;div class=&quot;srow&quot; id=&quot;severalRow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Several relays at once&lt;/b&gt;&lt;span&gt;Uses the ten public relays that do best here instead of one, and gives each as much as it can take. One that's slow gets less, and one that says &quot;too many requests&quot; gets a rest. A site you're signed in to stays with its relay.&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;srow&quot; id=&quot;severalRow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Several relays at once&lt;/b&gt;&lt;span&gt;Uses the ten public relays that do best here instead of one, and gives each as much as it can take. One that's slow gets less, and one that says &quot;too many requests&quot; gets a rest. A site you're signed in to stays with its relay, and a robot check uses the relay of the page it's on.&lt;/span&gt;&lt;/div&gt;
               &lt;label class=&quot;switch&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;severalToggle&quot; aria-label=&quot;Several relays at once&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/label&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Keep the same address&lt;/b&gt;&lt;span&gt;Sites see one address for as long as you keep using Simple Proxy, and for this long after, also when you reload it. Helps sites that sign you out when your address changes. It only changes sooner if the server stops working. Slower with several relays, because everything goes through one of them.&lt;/span&gt;&lt;/div&gt;
               &lt;select id=&quot;stickPick&quot; aria-label=&quot;Keep the same address&quot;&gt;&lt;option value=&quot;0&quot;&gt;Off&lt;/option&gt;&lt;option value=&quot;10&quot;&gt;10 minutes&lt;/option&gt;&lt;option value=&quot;30&quot;&gt;30 minutes&lt;/option&gt;&lt;option value=&quot;60&quot;&gt;1 hour&lt;/option&gt;&lt;option value=&quot;240&quot;&gt;4 hours&lt;/option&gt;&lt;/select&gt;&lt;/div&gt;
@@ -5112,7 +5112,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;33dcd381d148&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T04:02Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;b34908176b43&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T04:10Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -6247,6 +6247,14 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       var now = pinOf(box, t); if (now &amp;&amp; now !== s) return;
       var p = { u: s.u, until: t + long }; pins.set(box, p); if (!box) env.pinned(p);
     }
+    // A robot check inside a page goes through the relay that page came through (from: its site, tab: its tab), so
+    // that the check and the page show one address. Another one takes its place only when that one can't be used.
+    function lockOf(q, t) {
+      return [q.from, q.tab].map(function (k) { return k ? homes.get(k) : null; }).find(function (s) {
+        if (!s || s.fails &gt;= 3 || !fits(s, q)) return false;
+        var x = s.sites.get(q.site); return !(x &amp;&amp; x.no &gt; t);
+      }) || null;
+    }
     function room(s) { return s.single || s.busy &lt; Math.max(1, Math.floor(s.lim)); }
     // The time a request of this size would take there, about: lower is better. One that hasn't been used
     // yet is judged by its test, on the scale the others show, or else as if it were as good as the best.
@@ -6260,13 +6268,20 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // q: { key (what keeps its server), near (other keys whose server would do), same (the server it was at
     //      before a redirect), site, host, tied (the site knows you), code (a script: whoever passes it on could
     //      change it), kind (only these servers), on (only this one),
-    //      odd (a port other than 80 and 443), size, back() (is it for a tab in the background?), rank (0: a
+    //      lock (a robot check inside a page: see lockOf), odd (a port other than 80 and 443), size, back() (is it for a tab in the background?), rank (0: a
     //      page you're waiting for; higher ones come later), not: [addresses], signal }
     // A server, null when it has to wait, or undefined when there's none for it.
     function pick(q, t) {
       if (busy &gt;= env.most() || (q.back &amp;&amp; behind &gt;= env.behind() &amp;&amp; q.back())) return null;
       var can = all.filter(function (s) { return fits(s, q); });
       if (!can.length) return undefined;
+      var own = q.lock ? lockOf(q, t) : null;
+      if (own) {
+        var free = Math.min(restsUntil(own, q.site, t), q.at + 12000);
+        if (free &gt; t) { wakeUp(free); return null; }
+        if (room(own) || t - q.at &gt;= 4000) return own;
+        wakeUp(q.at + 4000); return null;
+      }
       var pin = q.on ? null : pinOf(q.box || 0, t);
       if (pin &amp;&amp; can.indexOf(pin) &gt;= 0) { var px = pin.sites.get(q.site); if (!px || !(px.no &gt; t)) can = [pin]; }
       else if (!q.on &amp;&amp; env.stick &amp;&amp; env.stick()) {
@@ -6335,7 +6350,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       });
     }
     // The server a live socket goes through. It takes no place.
-    function choose(q) { q.at = env.now(); var s = pick(q, q.at + 1e6); if (s) { pinTo(q, s, q.at); if (homes.get(q.key) !== s) home(q.key, s); s.at = env.now(); } return s || null; }
+    function choose(q) { q.at = env.now(); var s = pick(q, q.at + 1e6); if (s) { pinTo(q, s, q.at); if (homes.get(q.key) !== s &amp;&amp; !(q.lock &amp;&amp; lockOf(q, q.at))) home(q.key, s); s.at = env.now(); } return s || null; }
 
     // Halved once for what went wrong together: only requests made since the last time count.
     function slower(s, t0) { if (t0 &lt; s.cut) return; s.top = s.lim; s.topAt = s.cut = env.now(); s.lim = Math.max(1, s.lim / 2); }
@@ -6351,9 +6366,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       s.busy++; s.n++; s.at = t0;
       x.hits.push(t0); while (x.hits.length &gt; 600 || t0 - x.hits[0] &gt; MIN) x.hits.shift();
       pinTo(q, s, t0);
-      if (homes.get(q.key) !== s) home(q.key, s);
+      if (homes.get(q.key) !== s &amp;&amp; !(q.lock &amp;&amp; lockOf(q, t0))) home(q.key, s);       // (a check's own key is only for when it can't stay with its page)
       if (q.tied &amp;&amp; q.host &amp;&amp; !homes.has('h:' + q.host)) home('h:' + q.host, s);
-      if (q.tab &amp;&amp; q.rank === 0 &amp;&amp; homes.get(q.tab) !== s) home(q.tab, s);          // where the tab's page came through
+      if (q.tab &amp;&amp; (q.rank === 0 ? homes.get(q.tab) !== s : q.lock &amp;&amp; !homes.has(q.tab))) home(q.tab, s);          // where the tab's page came through
       // Answers that go on and on (live updates, long downloads) don't keep a place.
       function watch() {
         off = env.later(function () {
@@ -6418,6 +6433,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       };
     }
     function others(q, t) {
+      if (q.lock &amp;&amp; lockOf(q, t)) return false;
       return all.some(function (s) { return fits(s, q) &amp;&amp; !s.single &amp;&amp; !restsUntil(s, q.site, t); });
     }
     function rest(s, ms, why) {
@@ -6924,9 +6940,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     realHints = { brands: navigator.userAgentData.brands, mobile: navigator.userAgentData.mobile, platform: navigator.userAgentData.platform };
     navigator.userAgentData.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion', 'uaFullVersion', 'fullVersionList', 'wow64', 'formFactors']).then(function (v) { realHints.more = v; }, function () {});
   }
-  function pageNav() {
+  // real: for a robot check's own frame, which gets what the browser itself says.
+  function pageNav(real) {
     // (Hide browser fingerprint: without the exact version of the browser, the system and the phone. navFor gives common ones.)
-    var ua = uaText(); if (ua === navigator.userAgent) return realHints &amp;&amp; { given: {}, hints: maskOn ? { brands: realHints.brands, mobile: realHints.mobile, platform: realHints.platform } : realHints };
+    var ua = uaText(); if (ua === navigator.userAgent) return realHints &amp;&amp; { given: {}, hints: maskOn &amp;&amp; !real ? { brands: realHints.brands, mobile: realHints.mobile, platform: realHints.platform } : realHints };
     var v = (/Chrome\/(\d+)/.exec(ua) || [])[1], phone = /iPhone|Mobile/.test(ua);
     var sys = /iPhone|iPad/.exec(ua) || /Android/.exec(ua) || /Macintosh/.exec(ua) || /Windows/.exec(ua) || /CrOS/.exec(ua) || ['Linux'];
     var x = { iPhone: ['iPhone', 'iOS'], iPad: ['iPad', 'iOS'], Android: ['Linux armv81', 'Android'], Macintosh: ['MacIntel', 'macOS'], Windows: ['Win32', 'Windows'], CrOS: ['Linux x86_64', 'Chrome OS'], Linux: ['Linux x86_64', 'Linux'] }[sys[0]];
@@ -6936,13 +6953,13 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // The languages navigator.languages gives, as a browser writes them: en-US,en;q=0.9,fr;q=0.8
   var KEY_LANG = 'simpleProxyCurl.oneLanguage', oneLang = load(KEY_LANG) !== '0';
   // Only the main one, as most browsers send it: a longer list tells people apart.
-  function siteLangs() {
+  function siteLangs(real) {
     var l = Array.from(navigator.languages &amp;&amp; navigator.languages.length ? navigator.languages : [navigator.language || 'en-US']).slice(0, 10);
-    if (!oneLang) return l;
+    if (!oneLang || real) return l;
     var base = l[0].split('-')[0]; return l[0] === base ? [base] : [l[0], base];
   }
-  function langHeader() {
-    var l = siteLangs();
+  function langHeader(real) {
+    var l = siteLangs(real);
     return l.map(function (x, i) { return i ? x + ';q=' + Math.max(1, 10 - i) / 10 : x; }).join(',');
   }
   var BROWSER_HEADERS = {
@@ -6985,6 +7002,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (!ref || refTold === 'all') return ref;
     try {
       var p = new URL(ref); if (siteName(p.hostname) === siteName(new URL(url).hostname)) return ref;
+      // (A robot check inside a page has to know which site it's on, so it gets that site's name whatever is set here. Its cookies stay apart.)
+      if (kind === 'iframe' &amp;&amp; CAPTCHA_URL.test(url)) return p.origin + '/';
       return refTold === 'none' || (kind === 'document' &amp;&amp; /^(GET|HEAD)$/.test(method || 'GET')) ? '' : p.origin + '/';
     } catch (e) { return ''; }
   }
@@ -6996,6 +7015,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // The part about drawings, sound, graphics card, processor and memory has a switch of its own.
   var KEY_GFX = 'simpleProxyCurl.graphics', gfxOn = load(KEY_GFX) !== '0';
   // (A robot check's own frame gets the real drawings: it's there to look at the browser, so it isn't told a story.)
+  // inCheck: is this request for such a frame, or from inside one?
+  function inCheck(ask, url) { return !!ask &amp;&amp; CAPTCHA_URL.test(/^(document|iframe)$/.test(ask.kind) ? url : ask.page || ''); }
   function pageMask(site, box, safe, url) {
     if (CAPTCHA_URL.test(url)) return null;
     var gfx = gfxOn &amp;&amp; HERE_APP === 'sp'; if (!maskOn &amp;&amp; !gfx) return null;
@@ -7080,8 +7101,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function askHeaders(ask, url, was, method) {
     var k = ASKS[ask.kind] || ASKS.empty, u = new URL(url), h = { Accept: k[2] || '*/*' }, page = k[1] === 'navigate';
     if (page) h['Upgrade-Insecure-Requests'] = '1';
-    if (!fromHeaders) return h;
-    if (secureUrl(u)) {
+    var told = fromHeaders || (ask.kind === 'iframe' &amp;&amp; CAPTCHA_URL.test(url));
+    if (fromHeaders &amp;&amp; secureUrl(u)) {
       var s = ask.page ? fetchSite(ask.page, url) : 'none';
       if (was &amp;&amp; SITE_RANK[was] &gt; SITE_RANK[s]) s = was;
       h['Sec-Fetch-Site'] = s;
@@ -7089,7 +7110,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (page &amp;&amp; (ask.user || !ask.page)) h['Sec-Fetch-User'] = '?1';
       h['Sec-Fetch-Dest'] = k[0];
     }
-    var ref = ask.page ? refTo(refererFor(ask.ref || ask.page, url, ask.policy), url, ask.kind, method) : '';
+    var ref = ask.page &amp;&amp; told ? refTo(refererFor(ask.ref || ask.page, url, ask.policy), url, ask.kind, method) : '';
     if (ref) h.Referer = ref;
     return h;
   }
@@ -7650,7 +7671,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     }
     var at = new URL(url).href, been = new Set([at]);
     for (var hop = 0; ; hop++) {
-      var h = withHeaders(BROWSER_HEADERS, ask &amp;&amp; ask.kind === 'worker' ? null : hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was, method) : null, ask &amp;&amp; gpcOn ? { 'Sec-GPC': '1' } : null, own);
+      var h = withHeaders(BROWSER_HEADERS, inCheck(ask, at) ? { 'Accept-Language': langHeader(true) } : null, ask &amp;&amp; ask.kind === 'worker' ? null : hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was, method) : null, ask &amp;&amp; gpcOn ? { 'Sec-GPC': '1' } : null, own);
       was = h['Sec-Fetch-Site'] || '';
       if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box, partOf(ask, at)); if (ck) h.Cookie = ck; }
       var here = at.split('#')[0], r = await step(here, h);
@@ -7768,13 +7789,27 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // What the scheduler needs to know about a request. st: about the one before it that led here.
   var MEDIA = /^(image|font|audio|video|track)$/, CODE = /^(script|module|style|worker)$/, RANKS = { document: 0, image: 2, font: 2, audio: 3, video: 3, track: 3 };
   function oddPort(u) { var p = +u.port || (/^(wss|https):$/.test(u.protocol) ? 443 : 80); return p !== 80 &amp;&amp; p !== 443; }
+  // The tab that has a frame with this address in its page.
+  function tabOfFrame(u) {
+    function has(d) { return !!d &amp;&amp; (d.url === u || Array.from(d.children.values()).some(has)); }
+    return tabs.find(function (t) { return has(t.doc); }) || null;
+  }
+  // What a robot check inside a page asks for: it stays with the relay of the page (see lockOf). Where that can't be,
+  // the check's requests keep together. It doesn't change which relay other tabs use for the same company.
+  function checkPlace(tab, kept, q, page) {
+    var from = ''; try { from = siteName(new URL(tab &amp;&amp; tab.url || page).hostname); } catch (e) {}
+    return Object.assign(q, { owner: tab, on: kept || autoOnly(tab &amp;&amp; tab.url || page), lock: true, tab: tab ? 't:' + tab.id : '', from: from ? 's:' + from : '', key: 'c:' + (tab ? tab.id : from), near: [], tied: true });
+  }
   function placeFor(here, p, opts, st) {
     var u = new URL(here), host = u.hostname.toLowerCase(), site = siteName(host), ask = opts.ask || {}, kind = ask.kind || '', from = '', h = p.headers || {};
     var plain = /^(GET|HEAD)$/.test(p.method) &amp;&amp; !h.Cookie &amp;&amp; !h.Authorization &amp;&amp; !h.authorization, tied = !plain || !(MEDIA.test(kind) || CODE.test(kind));
     if (ask.page) try { from = siteName(new URL(ask.page).hostname); } catch (e) {}
     var tab = opts.tab || (ask.page &amp;&amp; kind !== 'document' ? tabs.find(function (t) { return t.url &amp;&amp; t.url.split('#')[0] === ask.page.split('#')[0]; }) : null);
     // (tab: a sign-in that goes over several sites sees one address all the way, also after Switch route)
+    var lock = kind !== 'document' &amp;&amp; inCheck(ask, here); if (lock &amp;&amp; !tab) tab = tabOfFrame(ask.page);
     var kept = tab &amp;&amp; tab.auto &amp;&amp; tab.auto.fix.relay || '';
+    if (lock) return checkPlace(tab, kept, { site: site, host: host, same: st.s || null, box: ask.box || tab &amp;&amp; tab.box || 0, code: CODE.test(kind), odd: oddPort(u),
+      size: MEDIA.test(kind) ? 40000 : 80000, rank: 1, signal: p.signal, back: tab ? function () { return tabs.indexOf(tab) &gt;= 0 &amp;&amp; !shown(tab); } : null }, (ask.around || []).slice(-1)[0] || ask.page);
     return { owner: tab || null, on: opts.mend &amp;&amp; opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here) || kept, tab: tab ? 't:' + tab.id : '', key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from &amp;&amp; from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, box: ask.box || opts.tab &amp;&amp; opts.tab.box || 0, tied: tied, code: CODE.test(kind),
              odd: oddPort(u), size: MEDIA.test(kind) ? (RANKS[kind] === 3 ? 3e6 : 40000) : 80000, rank: kind in RANKS ? RANKS[kind] : 1, signal: p.signal,
              back: tab ? function () { return tabs.indexOf(tab) &gt;= 0 &amp;&amp; !shown(tab); } : null };
@@ -7788,7 +7823,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     console[came instanceof Error || came === 'failed' ? 'warn' : 'log']('[Simple Proxy] ' + what + ' ' + String(url).slice(0, 400) + '  ' + (came instanceof Error ? 'failed: ' + came.message.slice(0, 200) : came) + '  ' + (Date.now() - t0) + ' ms, ' + (eng === 'bare' ? 'Bare v3' : TRANSPORTS[eng] || eng) + ' through ' + hostOf(s &amp;&amp; s.u !== 'main' ? s.u : relay) + (proxy ? ' and the VPN' : ''));
   }
   async function sendOne(here, p, st, opts) {
-    var not = [], force = '', first = null, renewed = false, host = hostOf(here), safe = /^(GET|HEAD)$/.test(p.method);
+    var not = [], force = '', first = null, renewed = false, twice = false, host = hostOf(here), safe = /^(GET|HEAD)$/.test(p.method);
     var ascii = !Object.keys(p.headers).some(function (k) { return /[^\t\x20-\x7e]/.test(p.headers[k]); });
     for (;;) {
       var q = placeFor(here, p, opts, st), l = null, eng = '', to = null, proxy = null, r, t0 = 0;
@@ -7827,6 +7862,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (DEBUG) console.log('[simple-proxy] ' + (TRANSPORTS[eng] || 'Bare') + ' could not load ' + here.slice(0, 120) + (l.s.single ? '' : ' from ' + l.s.u) + ': ' + why.slice(0, 220) + ' (' + l.how + ')');
         // The ticket for your Bare server ran out (they last 15 minutes, or until it restarts): a new one.
         if (eng === 'bare' &amp;&amp; l.s.own &amp;&amp; !renewed &amp;&amp; /refused \(401/.test(why)) { renewed = true; first = first || e; continue; }
+        // A robot check stays with its page's relay: once more there before another one is asked.
+        if (again &amp;&amp; q.lock &amp;&amp; l.how &amp;&amp; l.how !== 'site' &amp;&amp; !l.s.single &amp;&amp; !twice) { twice = true; first = first || e; continue; }
         // The trouble is with this server, or with the way from it to the site: another server.
         if (again &amp;&amp; l.how &amp;&amp; !l.s.single &amp;&amp; not.length &lt; 2) { first = first || e; not.push(l.s.u); continue; }
         // The relay is fine, but this engine and this site don't get along: the other engine, once.
@@ -7922,7 +7959,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function canMend(url, opts) {
     var a = opts.ask;
     return HERE_APP === 'sp' &amp;&amp; autoOn &amp;&amp; !fixing &amp;&amp; backupOn &amp;&amp; !vpn.on &amp;&amp; netWay !== 'bare' &amp;&amp; !opts.mend &amp;&amp; !opts.helper &amp;&amp; opts.proxy === undefined &amp;&amp;
-      !!a &amp;&amp; !!a.page &amp;&amp; a.kind !== 'document' &amp;&amp; /^(GET|HEAD)$/i.test(opts.method || 'GET') &amp;&amp; opts.cache !== 'only-if-cached' &amp;&amp; /^https?:/i.test(url) &amp;&amp; !CAPTCHA_URL.test(url);
+      !!a &amp;&amp; !!a.page &amp;&amp; a.kind !== 'document' &amp;&amp; /^(GET|HEAD)$/i.test(opts.method || 'GET') &amp;&amp; opts.cache !== 'only-if-cached' &amp;&amp; /^https?:/i.test(url) &amp;&amp; !CAPTCHA_URL.test(url) &amp;&amp; !CAPTCHA_URL.test(a.page);
   }
   // Would another relay help? A &quot;no&quot; that belongs to the site (not found, sign in first, a robot check) is an answer.
   function mendable(r, kind) {
@@ -15061,9 +15098,17 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     doc.querySelectorAll('meta[name=&quot;referrer&quot; i]').forEach(function (m) { docInfo.refPolicy = cleanPolicy(m.getAttribute('content')) || docInfo.refPolicy; });
     // What an element says about its request: referrerpolicy=&quot;&quot; and crossorigin=&quot;&quot;.
     function elAsk(el) {
-      var co = el.getAttribute('crossorigin'), o = { policy: cleanPolicy(el.getAttribute('referrerpolicy')) || docInfo.refPolicy, box: docInfo.box, around: pagesAround(docInfo.parent) };
+      var co = el.hasAttribute('data-sp-co') ? el.getAttribute('data-sp-co') : el.getAttribute('crossorigin'), o = { policy: cleanPolicy(el.getAttribute('referrerpolicy')) || docInfo.refPolicy, box: docInfo.box, around: pagesAround(docInfo.parent) };
       if (co != null) { o.mode = 'cors'; if (/^use-credentials$/i.test(co)) o.credentials = 'include'; }
       return o;
+    }
+    // integrity=&quot;&quot;: the text is changed on the way, so the browser's check would fail. The crossorigin=&quot;&quot; that goes
+    // with it goes too; how the file is asked for (and whether cookies go along) stays the same.
+    function noCheck(el) {
+      if (!/^(script|link)$/i.test(el.localName) || !el.hasAttribute('integrity')) return;
+      var co = el.getAttribute('crossorigin');
+      if (co != null) { el.setAttribute('data-sp-co', co || 'anonymous'); el.removeAttribute('crossorigin'); }
+      el.removeAttribute('integrity');
     }
     // The page's own &lt;base href&gt; (often protocol-relative: //host/path/) is where its relative addresses
     // point; the page itself keeps its real address.
@@ -15089,7 +15134,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     all('link[rel~=&quot;preload&quot; i], link[rel~=&quot;modulepreload&quot; i], link[rel~=&quot;prefetch&quot; i], link[rel~=&quot;preconnect&quot; i], ' +
       'link[rel~=&quot;dns-prefetch&quot; i], link[rel~=&quot;prerender&quot; i]').forEach(function (el) {
       var h = el.getAttribute('href'), r = el.getAttribute('rel'), as = el.getAttribute('as') || '';
-      el.removeAttribute('integrity'); el.removeAttribute('imagesrcset');
+      noCheck(el); el.removeAttribute('imagesrcset');
       if (h == null || /(^|\s)stylesheet(\s|$)/i.test(r)) return;
       el.setAttribute('data-sp-raw', h);
       el.setAttribute('href', /modulepreload/i.test(r) || /^(script|worker)$/i.test(as) ? 'data:text/javascript,' : /^style$/i.test(as) ? 'data:text/css,' : 'data:,');
@@ -15152,6 +15197,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     doc.querySelectorAll('applet').forEach(function (el) { el.replaceWith.apply(el, Array.from(el.childNodes)); });
     all('*').forEach(function (el) {
       var own = null;                      // onclick=&quot;...&quot; as the page wrote it
+      noCheck(el);
       for (var i = el.attributes.length - 1; i &gt;= 0; i--) {
         var at = el.attributes[i], n = at.name.toLowerCase();
         if (n === 'integrity' || n === 'ping') el.removeAttribute(at.name);          // (nonce stays: pages' scripts copy it to the ones they add)
@@ -15365,7 +15411,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
                 topUrl: top.url, topOrigin: top.origin, muted: !!t.muted, songs: songOn &amp;&amp; !par &amp;&amp; isSpotify(base) ? 1 : 0, rtc: rtcOk ? 1 : 0, turn: rtcOk ? turnServer() : null, keys: boundKeys(), boot: bootKind === 'url' ? BOOT_URL : '', built: BUILT_IN,
                 dark: darkFor(t) ? { known: darkKnown[siteOf(base)] || '', inside: !!par &amp;&amp; top.darkState === 'inv' } : null,
                 around: around, ctype: docInfo.ctype || '', shown: docInfo.shown || '', away: docInfo.seen ? 0 : 1,
-                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(), gpc: gpcOn ? 1 : 0, langs: oneLang ? siteLangs() : null, apart: keptApart(siteName(hostOf(base).split(':')[0]), siteName(hostOf(top.url || base).split(':')[0])) ? 1 : 0, mask: pageMask(top.origin, t.box, /^https:/.test(base) || secureUrl(new URL(top.origin)), base), still: still &amp;&amp; bootKind === 'url' ? 1 : 0 };
+                still1: light ? 1 : 0, hide: hiddenFor(base, !!par, top), menu: menuOn ? 1 : 0, spell: spellOn ? 1 : 0, pieces: pieceSizes(), nav: pageNav(CAPTCHA_URL.test(base)), gpc: gpcOn ? 1 : 0, langs: oneLang &amp;&amp; !CAPTCHA_URL.test(base) ? siteLangs() : null, apart: keptApart(siteName(hostOf(base).split(':')[0]), siteName(hostOf(top.url || base).split(':')[0])) ? 1 : 0, mask: pageMask(top.origin, t.box, /^https:/.test(base) || secureUrl(new URL(top.origin)), base), still: still &amp;&amp; bootKind === 'url' ? 1 : 0 };
     var csp = doc.createElement('meta');
     csp.setAttribute('http-equiv', 'Content-Security-Policy');
     csp.setAttribute('content', PAGE_CSP);
@@ -15510,7 +15556,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     child.fid = d.fid; child.fname = d.name || '';
     child.quiet = !!d.quiet; child.lone = !!d.lone;
     parent.children.set(d.fid, child);
-    var out = await buildDoc(t, html, base, function () { return !child.alive; }, fromHeaders ? refTo(refererFor(from, base, rule), base, 'iframe') : '', child);
+    var out = await buildDoc(t, html, base, function () { return !child.alive; }, fromHeaders || CAPTCHA_URL.test(base) ? refTo(refererFor(from, base, rule), base, 'iframe') : '', child);
     if (!out || !child.alive) return;
     var ch = new MessageChannel();
     child.port = ch.port1;
@@ -15863,6 +15909,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       await startCurl();
       var proxy = await vpnProxy(t), u = new URL(d.url), site = siteName(u.hostname), srv = null;
       var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, box: doc.box || 0, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
+      if (CAPTCHA_URL.test(doc.url)) q = checkPlace(t, t.auto &amp;&amp; t.auto.fix.relay || '', { site: site, box: doc.box || 0, kind: 'wisp', odd: q.odd, not: [] }, rootDoc(doc).url);
       if (proxy === GATEWAY) q.on = 'main';
       var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box, partOf(null, rootDoc(doc).url)); if (ck) headers.Cookie = ck;
       var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
@@ -15873,7 +15920,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (s.u === 'main') { if (q.odd) await relayForPort(d.url); await ensureRelay(e); }
         if (gone || !doc.alive) return true;
         return new Promise(function (ok) {
-          var to = relayTo(s.u === 'main' ? '' : s.u), open = false, shut = false, t0 = Date.now(), ws = cur = (wsFrom(d.url, doc.box), engineSocket)(e, to, d.url, want, headers, proxy);
+          var to = Object.assign(relayTo(s.u === 'main' ? '' : s.u), q.lock ? { lang: langHeader(true) } : null), open = false, shut = false, t0 = Date.now(), ws = cur = (wsFrom(d.url, doc.box), engineSocket)(e, to, d.url, want, headers, proxy);
           if (DEBUG) console.log('[simple-proxy] websocket', d.url.slice(0, 200), 'via', hostOf(to.url), TRANSPORTS[e]);
           var opened = function () { if (open || shut) return; open = true; logNet('WebSocket', d.url, 'open', e, s, proxy, t0); if (DEBUG) console.log('[simple-proxy] websocket open', d.url.slice(0, 120)); send({ type: 'open', protocol: ws.protocol }); };
           ws.onopen = function () { if (sure) setTimeout(opened, 600); else opened(); };
@@ -15894,12 +15941,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       for (var n = 0, s; n &lt; 3 &amp;&amp; (s = pool.choose(q)); n++) {
         srv = s;
         if (await attempt(eng, s)) return;
-        if (gone || !doc.alive || s.single) break;
+        if (gone || !doc.alive || s.single || q.lock) break;
         q.not.push(s.u);
       }
       if (proxy &amp;&amp; srv &amp;&amp; !gone &amp;&amp; doc.alive &amp;&amp; await exitDead(proxy)) { proxy = await vpnProxy(t); if (!gone &amp;&amp; doc.alive &amp;&amp; await attempt(eng, srv)) return; }
       if (!srv || gone || !doc.alive || proxy || !engineHere(other) || !(await attempt(other, srv))) {
-        if (HERE_APP === 'sp' &amp;&amp; autoOn &amp;&amp; backupOn &amp;&amp; !proxy &amp;&amp; !gone &amp;&amp; doc.alive) {
+        if (HERE_APP === 'sp' &amp;&amp; autoOn &amp;&amp; backupOn &amp;&amp; !proxy &amp;&amp; !q.lock &amp;&amp; !gone &amp;&amp; doc.alive) {
           var far = await mendRelay(site);
           if (far &amp;&amp; !(srv &amp;&amp; srv.u === far) &amp;&amp; !(q.odd &amp;&amp; WEB_PORTS_ONLY.indexOf(far) &gt;= 0) &amp;&amp; !gone &amp;&amp; doc.alive &amp;&amp; await attempt(eng, { u: far }, true)) return;
         }
@@ -16790,9 +16837,17 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // What an element says about its request: referrerpolicy=&quot;&quot;, rel=&quot;noreferrer&quot; and crossorigin=&quot;&quot;.
     function elAsk(el) {
       var o = { policy: getAttr.call(el, 'referrerpolicy') || '' }, co = getAttr.call(el, 'crossorigin');
+      if (co == null) co = getAttr.call(el, 'data-sp-co');
       if (/(^|\s)noreferrer(\s|$)/i.test(getAttr.call(el, 'rel') || '')) o.policy = 'no-referrer';
       if (co != null) { o.mode = 'cors'; o.credentials = /^use-credentials$/i.test(co) ? 'include' : 'same-origin'; }
       return o;
+    }
+    // integrity=&quot;&quot; and the crossorigin=&quot;&quot; that goes with it: see noCheck in buildDoc.
+    function noCheck(el) {
+      if (!hasAttr.call(el, 'integrity')) return;
+      var co = getAttr.call(el, 'crossorigin');
+      if (co != null) { setAttr.call(el, 'data-sp-co', co || 'anonymous'); removeAttr.call(el, 'crossorigin'); }
+      removeAttr.call(el, 'integrity');
     }
     function runJs(code) {
       var v, was = navN;
@@ -19649,7 +19704,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       linkSeen(el);
       var u = original(el, 'href'), rel = getAttr.call(el, 'rel') || '';
       if (!u) return;
-      if (hasAttr.call(el, 'integrity')) removeAttr.call(el, 'integrity');     // (the text is changed on the way, so its check would fail)
+      noCheck(el);
       if (!/(^|\s)stylesheet(\s|$)/i.test(rel)) {
         if (!ANNOUNCE.test(rel) || /^data:/.test(getAttr.call(el, 'href') || '')) return;
         var as = getAttr.call(el, 'as') || '';
@@ -21495,6 +21550,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (src === undefined &amp;&amp; hasAttr.call(s, 'src')) { src = getAttr.call(s, 'src'); remember(s, 'src', src); src = absU(src); }
       if (!src &amp;&amp; !getText(s) &amp;&amp; !hasAttr.call(s, 'data-sp-raw')) return;          // nothing in it yet: it may come later
       handled.add(s);
+      noCheck(s);
       if (src) removeAttr.call(s, 'src');
       if (type === 'module') {
         if (src) {

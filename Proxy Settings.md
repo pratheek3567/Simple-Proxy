@@ -103,10 +103,10 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Isolate tab storage** | Off | On: each new tab starts signed out, with its own cookies and site data, so sites can't connect your tabs. A tab that a page opens shares with that page, so sign-in windows work. Its logins are gone when you close it or SP, and those tabs don't use saved files or work without internet. Off: your tabs share logins. Private mode only. |
 | **Clean links** | On | Takes out the codes in links that tell a site where you came from, like fbclid and utm_source. |
 | **Ask sites not to sell your data** | On | Sends every site the Global Privacy Control signal. Some have to follow it by law, others ignore it. |
-| **Hide browser fingerprint** | Off | On: sites also get common answers for your screen size, connection and battery, and not the exact version of your browser and system. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot. Your time zone, language and fonts still show. |
-| **Sec-Fetch and Referer headers** | On | Tells a site which page you came from, as every browser does. |
-| **What other sites learn** | Normal | Normal: nothing about where you came from when you go to another site, and only the site's name for videos and pictures inside a page. Nothing at all: some videos and pictures won't load. |
-| **Only your main language** | On | Sites see just your first language, not the whole list. |
+| **Hide browser fingerprint** | Off | On: sites also get common answers for your screen size, connection and battery, and not the exact version of your browser and system. Drawings, sound and graphics card have their own switch in General. Some sites may ask more often if you're a robot; robot checks themselves get the real answers. Your time zone, language and fonts still show. |
+| **Sec-Fetch and Referer headers** | On | Tells a site which page you came from, as every browser does. Off: a robot check inside a page still gets the page's site name. |
+| **What other sites learn** | Normal | Normal: nothing about where you came from when you go to another site, and only the site's name for videos and pictures inside a page. Nothing at all: some videos and pictures won't load. Robot checks inside a page always get its site name. |
+| **Only your main language** | On | Sites see just your first language, not the whole list. Robot checks see all of them. |
 | **Site icons** | On | The little pictures on tabs and buttons. |
 | **Browser that sites see** | This browser | Lets a site think you use another browser or a phone. |
 | **Connection log** | Off | Writes every request to the browser's console, for finding problems. |
@@ -288,7 +288,7 @@ denied-peer-ip=192.168.0.0-192.168.255.255
 | **Wisp (chosen)** | One steady connection for everything. The fastest and best tested. |
 | **Hybrid** | Pictures and videos can come from extra servers. Experimental. |
 | **Bare v3 only** | No steady connection at all. Live chats and online games don't work. |
-| **Several relays at once (off)** | Spreads the work over ten public relays. |
+| **Several relays at once (off)** | Spreads the work over ten public relays. A robot check uses the relay of the page it's on. |
 | **Keep the same address (off)** | Sites see one address while you use Simple Proxy and for 10 minutes, 30 minutes, 1 hour or 4 hours after. Helps with sites that keep signing you out. It only changes sooner if the server stops working. |
 
 Servers is the list those two experimental choices use. You can add your own, import a list, or test them again.
