@@ -5,7 +5,8 @@
 
 It uses the library's own TLS and HTTP/2 defaults and doesn't pose as a browser. User-Agent, Accept and
 Accept-Language are passed on as the person's browser sent them.
-Settings: ADAPTER_KEY (required), ADAPTER_HOST, ADAPTER_PORT, ADAPTER_PER_SITE, ADAPTER_CA (extra certificate file).
+Settings: ADAPTER_KEY (required), ADAPTER_HOST, ADAPTER_PORT, ADAPTER_PER_SITE, ADAPTER_CA (extra certificate file),
+ADAPTER_MAX_SESSIONS: how many AsyncSessions are kept, 32 if not set (see Pool).
 Way out: UPSTREAM_PROXY_URL (http://host:port or socks5://host:port), PROXY_AUTH_USER, PROXY_AUTH_PASS. The same as server.js has,
 also PROXY_APPEND_SESSION_ID: true puts the browsing session's id in the user name, false sends the login exactly as it is.
 Not set: false for socks5:// and socks5h://. Every browsing session has its own AsyncSessions, whatever it is set to.
@@ -45,7 +46,7 @@ HOST = os.environ.get("ADAPTER_HOST", "127.0.0.1")
 PORT = int(os.environ.get("ADAPTER_PORT", "8765"))
 PER_SITE = int(os.environ.get("ADAPTER_PER_SITE", "32"))
 CA = os.environ.get("ADAPTER_CA", "")
-MAX_SITES = 128
+MAX_SESSIONS = max(1, int(os.environ.get("ADAPTER_MAX_SESSIONS") or "32"))
 # The ciphers, curves and HTTP/2 settings are the library's own. Only the oldest version allowed is set here;
 # TLS 1.3 is used wherever the site has it.
 TLS_1_2_OR_NEWER = 6
@@ -115,15 +116,31 @@ def pack(value):
 
 
 class Pool:
-    """AsyncSessions with their open connections: each browsing session has its own, one for each site it uses."""
+    """AsyncSessions with their open connections: each browsing session has its own, one for each site it uses.
+
+    MAX_SESSIONS are kept. For a new one, the idle one that was used longest ago makes room. One with a request under way
+    is never closed: if all of them have one, there are more for that long, and give_back brings them down again.
+    """
 
     def __init__(self):
-        self.sites = OrderedDict()      # key -> [session, requests under way, over]
+        self.sites = OrderedDict()      # key -> [session, requests under way, over], used longest ago first
+
+    def drop(self, most):
+        """Takes out idle ones until there are this many, for shut. (No await in here: nobody can start using one meanwhile.)"""
+        idle = [k for k, s in self.sites.items() if not s[1]]
+        return [self.sites.pop(k)[0] for k in idle[:max(0, len(self.sites) - most)]]
+
+    @staticmethod
+    async def shut(sessions):
+        for session in sessions:
+            await session.close()
 
     def take(self, url, ip, who, use_vpn):
+        """(the site, what to shut before asking it anything)"""
         port = url.port or (443 if url.scheme == "https" else 80)
-        key = (url.scheme, url.hostname, port, ip, use_vpn, who)
+        key, gone = (url.scheme, url.hostname, port, ip, use_vpn, who), []
         if key not in self.sites:
+            gone = self.drop(MAX_SESSIONS - 1)
             options = {
                 # The address server.js looked up and checked: no second lookup that could say something else.
                 CurlOpt.CONNECT_TO: ffi.gc(
@@ -145,27 +162,25 @@ class Pool:
                 trust_env=False, verify=CA or True, allow_redirects=False, timeout=(10, 3600)), 0, False]
         self.sites.move_to_end(key)
         self.sites[key][1] += 1
-        return self.sites[key]
+        return self.sites[key], gone
 
     async def give_back(self, site):
         site[1] -= 1
         if site[2] and not site[1]:
             await site[0].close()
-        for key in [k for k, s in self.sites.items() if not s[1]][:max(0, len(self.sites) - MAX_SITES)]:
-            await self.sites.pop(key)[0].close()
+        await self.shut(self.drop(MAX_SESSIONS))
 
     async def forget(self, who):
         """This browsing session is over. What is still loading finishes first."""
-        for key in [k for k in self.sites if k[-1] == who]:
-            site = self.sites.pop(key)
+        over = [self.sites.pop(k) for k in [k for k in self.sites if k[-1] == who]]
+        for site in over:
             site[2] = True
-            if not site[1]:
-                await site[0].close()
+        await self.shut([s[0] for s in over if not s[1]])
 
     async def close(self, _app=None):
-        for session, *_ in self.sites.values():
-            await session.close()
+        over = [s[0] for s in self.sites.values()]
         self.sites.clear()
+        await self.shut(over)
 
 
 POOL = web.AppKey("pool", Pool)
@@ -205,8 +220,9 @@ async def forward(request):
     headers = {k: v for k, v in headers.items() if k.lower() != "accept-encoding"}
 
     pool = request.app[POOL]
-    site, reply, out = pool.take(url, ip, str(ask.get("session", "")), use_vpn), None, None
+    (site, gone), reply, out = pool.take(url, ip, str(ask.get("session", "")), use_vpn), None, None
     try:
+        await pool.shut(gone)
         reply = await site[0].request(method, ask["url"], headers=headers, data=body or None,
                                       accept_encoding=encodings, stream=True)
         pairs = [[k, v] for k, v in reply.headers.multi_items() if v is not None and k.lower() not in HOP]
