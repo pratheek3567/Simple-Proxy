@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"b34908176b43","date":"2027-01-01","time":"2027-01-01T04:10Z"});
+})('', {"id":"abe19f78a2e2","date":"2027-01-01","time":"2027-01-01T04:48Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -654,6 +654,7 @@ var spNewer = (function (APP, MINE) {
   #siteCkList li + li { border-top:1px solid var(--line); }
   #siteCkList div { flex:1; min-width:0; }
   #siteCkList b, #siteCkList small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
+  #siteCopySes { display:inline-block; padding:1px 8px; border:1px solid var(--line); border-radius:6px; color:var(--text); text-decoration:none; cursor:grab; }
   #siteCkList small { color:var(--muted); font-size:11.5px; }
   /* bookmarks and history */
   .list .headbtns { display:flex; gap:6px; }
@@ -831,6 +832,8 @@ var spNewer = (function (APP, MINE) {
     <ul id="siteCkList" hidden></ul>
     <div class="vrow"><button type="button" class="ghost" id="siteCkPaste" aria-expanded="false" aria-controls="siteCkForm">Import session (cookies or localStorage)</button></div>
     <form id="siteCkForm" hidden>
+      <p class="note">Quickest: drag <a id="siteCopySes" draggable="true" title="Drag this to your bookmarks bar">Copy Session</a> to your bookmarks bar (Ctrl+Shift+B shows it). Click it in a normal tab where you're signed in to this site, then paste here. It brings cookies and localStorage together.</p>
+      <p class="note">Cookies marked HttpOnly can't be copied that way. If you still have to sign in, paste the Cookie header too: F12, Network, a request to the site, Request Headers.</p>
       <label for="siteCkKind">What to paste</label>
       <select id="siteCkKind"><option value="ck">Cookies</option><option value="ls">localStorage, as JSON</option></select>
       <label for="siteCkText" id="siteCkLabel"></label>
@@ -1287,7 +1290,7 @@ var spNewer = (function (APP, MINE) {
               <button type="button" data-way="bare"><b>Bare v3 only</b><i>Experimental</i><span>Ordinary HTTPS requests and no WebSockets at all. When a server fails, the next one takes over. Live chats and online games don't work.</span></button>
             </div>
             <p class="note" id="wayNote" aria-live="polite"></p>
-            <div class="srow" id="severalRow"><div class="what"><b>Several relays at once</b><span>Uses the ten public relays that do best here instead of one, and gives each as much as it can take. One that's slow gets less, and one that says "too many requests" gets a rest. A site you're signed in to stays with its relay, and a robot check uses the relay of the page it's on.</span></div>
+            <div class="srow" id="severalRow"><div class="what"><b>Several relays at once</b><span>Uses the ten public relays that do best here instead of one, and gives each as much as it can take. One that's slow gets less, and one that says "too many requests" gets a rest. A site you're signed in to stays with its relay. A page with a form, a password box or a robot check keeps its whole tab at one relay for 10 minutes.</span></div>
               <label class="switch"><input type="checkbox" id="severalToggle" aria-label="Several relays at once"><span></span></label></div>
             <div class="srow"><div class="what"><b>Keep the same address</b><span>Sites see one address for as long as you keep using Simple Proxy, and for this long after, also when you reload it. Helps sites that sign you out when your address changes. It only changes sooner if the server stops working. Slower with several relays, because everything goes through one of them.</span></div>
               <select id="stickPick" aria-label="Keep the same address"><option value="0">Off</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option></select></div>
@@ -5112,7 +5115,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"b34908176b43","date":"2027-01-01","time":"2027-01-01T04:10Z"};
+  var BUILD = {"id":"abe19f78a2e2","date":"2027-01-01","time":"2027-01-01T04:48Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -5156,7 +5159,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // page closes. What was saved before isn't read or changed, and is back when it's turned off. Your own
   // settings, bookmarks and notes are kept as ever. It's read once: turning it on or off loads the page again.
   var KEY_EPH = 'simpleProxyCurl.ephemeral', ephemeral = (function () { try { return localStorage.getItem(KEY_EPH) === '1'; } catch (e) { return false; } })();
-  var SESSION_KEYS = /^simpleProxyCurl\.(history|openTabs|downloads|zoom|darkKnown|fixes|played|votes)$/;
+  var SESSION_KEYS = /^simpleProxyCurl\.(history|openTabs|downloads|zoom|darkKnown|fixes|played|votes|siteTransport)$/;
   function onlyMemory(k) { return ephemeral && SESSION_KEYS.test(k); }
   // A reload only starts the app again if this page was loaded from a normal file or
   // web address. A page the app was written into (about:blank) takes the address of
@@ -5515,9 +5518,22 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var transport = load(KEY_TRANSPORT) === 'openssl' || !hasEngine('epoxy') ? 'openssl' : 'epoxy';
   var engineReady = {};                      // name -> promise: unpacked and started
   var hostEngine = {}, hostBad = {};         // sites that only loaded with the other engine, or with neither
+  // Sites that refused Epoxy and opened with OpenSSL: they start with it the next time (site -> day).
+  var KEY_SITETR = 'simpleProxyCurl.siteTransport', siteTr = Object.assign(Object.create(null), (function () { var o = loadJson(KEY_SITETR); return Array.isArray(o) ? null : o; })());
+  function siteForTr(url) { try { return siteName(new URL(url).hostname); } catch (e) { return ''; } }
+  function keepSiteTr() { var l = Object.keys(siteTr); while (l.length > 300) delete siteTr[l.shift()]; store(KEY_SITETR, l.length ? JSON.stringify(siteTr) : null); }
+  function learnTr(url, eng, box) {
+    hostEngine[hostOf(url)] = eng;
+    var s = siteForTr(url);
+    if (!s || transport !== 'epoxy' || box || !keepData) return;                 // (a temporary tab leaves nothing behind)
+    if (eng === 'openssl' ? siteTr[s] : !siteTr[s]) return;
+    if (eng === 'openssl') siteTr[s] = new Date().toISOString().slice(0, 10); else delete siteTr[s];
+    keepSiteTr();
+  }
+  function siteEngine(url) { return transport === 'epoxy' && hasEngine('openssl') && siteTr[siteForTr(url)] ? 'openssl' : ''; }
   function mainEngine() { return vpn.on ? 'openssl' : transport; }
   // page: the page that asks. A site fixed with "Fix this site" keeps the engine that worked, for all its files.
-  function engineFor(url, page) { return vpn.on ? 'openssl' : autoEngine(page || url) || hostEngine[hostOf(url)] || fixedEngine(page || url) || transport; }
+  function engineFor(url, page) { return vpn.on ? 'openssl' : autoEngine(page || url) || hostEngine[hostOf(url)] || fixedEngine(page || url) || siteEngine(url) || transport; }
   function fixedEngine(u) { var f = typeof siteFix === 'object' && fixOf(u), e = f && f.eng; return e && hasEngine(e) ? e : ''; }
   // Is it here to be used straight away (not one that has to come from the server first)?
   function engineHere(n) { return hasEngine(n) && (typeof ENGINE_DATA[n] === 'string' || !!engineReady[n]); }
@@ -6192,7 +6208,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   //        trust() may anything go through Bare servers that aren't yours?,
   //        alive(lease, since) -> promise: has its server been heard from since then?, lost(lease)
   function serverPool(env) {
-    var all = [], line = [], busy = 0, behind = 0, homes = new Map(), pins = new Map(), wake = null, wakeAt = Infinity, due = false;
+    var all = [], line = [], busy = 0, behind = 0, homes = new Map(), pins = new Map(), stays = new Map(), wake = null, wakeAt = Infinity, due = false;
     var MIN = 60000, LONGEST = 15 * MIN;
 
     // list: [{ u: address, kind: 'wisp' or 'bare', own: yours, spare: only when no other is left,
@@ -6255,6 +6271,17 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         var x = s.sites.get(q.site); return !(x && x.no > t);
       }) || null;
     }
+    // A tab whose page has a form or a check in it: everything it asks for goes through the relay its page came
+    // through, for a while, also what a form sends to another site. A link to a site that knows you still opens through that site's own.
+    function stay(tab, ms) { var t = env.now(); stays.forEach(function (until, k) { if (!(until > t)) stays.delete(k); }); stays.set(tab, t + ms); }
+    function well(s, q, t) { var x = s && s.sites.get(q.site); return !!s && s.fails < 3 && fits(s, q) && !standIn(s, q) && !(x && x.no > t) && !restsUntil(s, q.site, t); }
+    function stayOf(q, t) {
+      if (!q.tab || q.on || !(stays.get(q.tab) > env.now())) return null;
+      var s = homes.get(q.tab), its = q.rank === 0 && !q.form ? homes.get(q.key) : null;
+      return well(s, q, t) && !(its && its !== s && well(its, q, t)) ? s : null;
+    }
+    // Does this request leave alone which relay its site has? (It goes along with the page it's on.)
+    function guest(q, s, t) { var h = homes.get(q.key); return !!(q.lock && lockOf(q, t)) || (q.rank !== 0 && !!h && h !== s && well(h, q, t) && stayOf(q, t) === s); }
     function room(s) { return s.single || s.busy < Math.max(1, Math.floor(s.lim)); }
     // The time a request of this size would take there, about: lower is better. One that hasn't been used
     // yet is judged by its test, on the scale the others show, or else as if it were as good as the best.
@@ -6268,7 +6295,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // q: { key (what keeps its server), near (other keys whose server would do), same (the server it was at
     //      before a redirect), site, host, tied (the site knows you), code (a script: whoever passes it on could
     //      change it), kind (only these servers), on (only this one),
-    //      lock (a robot check inside a page: see lockOf), odd (a port other than 80 and 443), size, back() (is it for a tab in the background?), rank (0: a
+    //      tab (the tab it's for: see stayOf), form (it's what a form sends), lock (a robot check inside a page: see lockOf), odd (a port other than 80 and 443), size, back() (is it for a tab in the background?), rank (0: a
     //      page you're waiting for; higher ones come later), not: [addresses], signal }
     // A server, null when it has to wait, or undefined when there's none for it.
     function pick(q, t) {
@@ -6284,7 +6311,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       }
       var pin = q.on ? null : pinOf(q.box || 0, t);
       if (pin && can.indexOf(pin) >= 0) { var px = pin.sites.get(q.site); if (!px || !(px.no > t)) can = [pin]; }
-      else if (!q.on && env.stick && env.stick()) {
+      var with1 = pin ? null : stayOf(q, t);
+      if (with1) {
+        if (room(with1) || t - q.at >= 4000) return with1;
+        wakeUp(q.at + 4000); return null;
+      }
+      if (!pin && !q.on && env.stick && env.stick()) {
         // The one to keep is a relay when there is one: live connections can't go through the others.
         var live = can.filter(function (s) { return s.kind === 'wisp'; }); if (live.length) can = live;
       }
@@ -6350,7 +6382,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       });
     }
     // The server a live socket goes through. It takes no place.
-    function choose(q) { q.at = env.now(); var s = pick(q, q.at + 1e6); if (s) { pinTo(q, s, q.at); if (homes.get(q.key) !== s && !(q.lock && lockOf(q, q.at))) home(q.key, s); s.at = env.now(); } return s || null; }
+    function choose(q) { q.at = env.now(); var s = pick(q, q.at + 1e6); if (s) { pinTo(q, s, q.at); if (homes.get(q.key) !== s && !guest(q, s, q.at)) home(q.key, s); s.at = env.now(); } return s || null; }
 
     // Halved once for what went wrong together: only requests made since the last time count.
     function slower(s, t0) { if (t0 < s.cut) return; s.top = s.lim; s.topAt = s.cut = env.now(); s.lim = Math.max(1, s.lim / 2); }
@@ -6366,7 +6398,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       s.busy++; s.n++; s.at = t0;
       x.hits.push(t0); while (x.hits.length > 600 || t0 - x.hits[0] > MIN) x.hits.shift();
       pinTo(q, s, t0);
-      if (homes.get(q.key) !== s && !(q.lock && lockOf(q, t0))) home(q.key, s);       // (a check's own key is only for when it can't stay with its page)
+      if (homes.get(q.key) !== s && !guest(q, s, t0)) home(q.key, s);       // (a check's own key is only for when it can't stay with its page)
       if (q.tied && q.host && !homes.has('h:' + q.host)) home('h:' + q.host, s);
       if (q.tab && (q.rank === 0 ? homes.get(q.tab) !== s : q.lock && !homes.has(q.tab))) home(q.tab, s);          // where the tab's page came through
       // Answers that go on and on (live updates, long downloads) don't keep a place.
@@ -6453,9 +6485,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // A site turns this server's address away: another one is asked from now on.
     function avoid(u, site) { all.forEach(function (s) { if (s.u === u) siteOf(s, site).no = env.now() + 30 * MIN; }); homes.forEach(function (s, k) { if (s.u === u && k === 's:' + site) homes.delete(k); }); }
     // Its server for a site is no longer the one that was used (another one was picked in Settings).
-    function forget() { homes.clear(); pins.clear(); if (env.pinned) env.pinned(null); }
+    function forget() { homes.clear(); pins.clear(); stays.clear(); if (env.pinned) env.pinned(null); }
     function unpin(box) { pins.delete(box); }
-    return { set: set, take: take, choose: choose, avoid: avoid, forget: forget, unpin: unpin, pin: function (box) { return pinOf(box || 0, env.now()); }, home: function (key) { return homes.get(key) || null; }, list: function () { return all; }, waiting: function () { return line.length; },
+    return { set: set, take: take, choose: choose, avoid: avoid, stay: stay, forget: forget, unpin: unpin, pin: function (box) { return pinOf(box || 0, env.now()); }, home: function (key) { return homes.get(key) || null; }, list: function () { return all; }, waiting: function () { return line.length; },
              rests: function (s) { return Math.max(0, s.rest - env.now()); }, count: function () { return busy; }, again: soon };
   }
 
@@ -7642,6 +7674,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     Object.keys(siteStore).forEach(function (k) { delete siteStore[k]; });
     clearTimeout(dataTimer); dataTimer = 0; dataOps = []; dataDirty.clear();
     idbSites = {}; csSites = {}; swSites = {};
+    hostEngine = {}; siteTr = Object.create(null); store(KEY_SITETR, null);
     if (copies) copies.clear();
     offClear();
     return dataBusy.then(function () { return kvDo('readwrite', function (st) { return st.clear(); }); });
@@ -7794,6 +7827,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     function has(d) { return !!d && (d.url === u || Array.from(d.children.values()).some(has)); }
     return tabs.find(function (t) { return has(t.doc); }) || null;
   }
+  // Several relays at once: a page with a form, a password box or a check in it keeps its tab at one relay for ten
+  // minutes, so that the page, its frames and what the form sends all show one address, also before there are cookies.
+  var STAY_FRAME = /^https?:\/\/([\w-]+\.)*(google\.com|recaptcha\.net|hcaptcha\.com|cloudflare\.com)(:\d+)?(\/|$)/i;
+  var STAY_PAGE = /<form[\s>]|<input\b[^>]*\btype\s*=\s*["']?password|<iframe\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\/([\w-]+\.)*(google\.com|recaptcha\.net|hcaptcha\.com|cloudflare\.com)[\/?"']|\/\/((www\.)?(google\.com|recaptcha\.net)\/recaptcha|([\w-]+\.)?hcaptcha\.com|challenges\.cloudflare\.com)\//i;
+  function stayPut(t) { if (several && !oneRelay()) pool.stay('t:' + t.id, 600000); }
   // What a robot check inside a page asks for: it stays with the relay of the page (see lockOf). Where that can't be,
   // the check's requests keep together. It doesn't change which relay other tabs use for the same company.
   function checkPlace(tab, kept, q, page) {
@@ -7807,10 +7845,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var tab = opts.tab || (ask.page && kind !== 'document' ? tabs.find(function (t) { return t.url && t.url.split('#')[0] === ask.page.split('#')[0]; }) : null);
     // (tab: a sign-in that goes over several sites sees one address all the way, also after Switch route)
     var lock = kind !== 'document' && inCheck(ask, here); if (lock && !tab) tab = tabOfFrame(ask.page);
-    var kept = tab && tab.auto && tab.auto.fix.relay || '';
+    var kept = tab && tab.auto && tab.auto.fix.relay || '', whose = tab || (several && ask.page && kind !== 'document' ? tabOfFrame(ask.page) : null);
     if (lock) return checkPlace(tab, kept, { site: site, host: host, same: st.s || null, box: ask.box || tab && tab.box || 0, code: CODE.test(kind), odd: oddPort(u),
       size: MEDIA.test(kind) ? 40000 : 80000, rank: 1, signal: p.signal, back: tab ? function () { return tabs.indexOf(tab) >= 0 && !shown(tab); } : null }, (ask.around || []).slice(-1)[0] || ask.page);
-    return { owner: tab || null, on: opts.mend && opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here) || kept, tab: tab ? 't:' + tab.id : '', key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, box: ask.box || opts.tab && opts.tab.box || 0, tied: tied, code: CODE.test(kind),
+    return { owner: tab || null, on: opts.mend && opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here) || kept, tab: whose ? 't:' + whose.id : '', form: kind === 'document' && !/^(GET|HEAD)$/.test(p.method), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, box: ask.box || opts.tab && opts.tab.box || 0, tied: tied, code: CODE.test(kind),
              odd: oddPort(u), size: MEDIA.test(kind) ? (RANKS[kind] === 3 ? 3e6 : 40000) : 80000, rank: kind in RANKS ? RANKS[kind] : 1, signal: p.signal,
              back: tab ? function () { return tabs.indexOf(tab) >= 0 && !shown(tab); } : null };
   }
@@ -7837,7 +7875,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (proxy === GATEWAY) q.on = 'main';
         q.not = not;
         l = await pool.take(q);
-        eng = l.s.kind === 'bare' ? 'bare' : force || (proxy ? 'openssl' : engineFor(here, opts.ask && opts.ask.kind !== 'document' && opts.ask.page));
+        eng = l.s.kind === 'bare' ? 'bare' : force || (proxy ? 'openssl' : opts.engine || engineFor(here, opts.ask && opts.ask.kind !== 'document' && opts.ask.page));
         if (eng === 'epoxy' && !ascii && engineHere('openssl')) eng = 'openssl';       // Epoxy only takes plain ASCII in headers
         if (eng === 'bare') await netStart(); else await startEngine(eng);
       } catch (e) { if (l) l.drop(); if (!first) st.eng = ''; throw first || e; }
@@ -7872,8 +7910,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (force) hostBad[host] = Date.now();
         throw first || e;
       }
-      logNet(p.method, here, r.status, eng, l.s, proxy, t0);
-      if (force && !hostEngine[host]) { hostEngine[host] = force; if (DEBUG) console.log('[simple-proxy] ' + host + ' works with ' + TRANSPORTS[force]); }
+      logNet(p.method, here, r.status, eng, l.s, proxy, t0); opts.used = eng;
+      if (force && hostEngine[host] !== force) { if (q.rank === 0 && r.status < 400) learnTr(here, force, q.box); else hostEngine[host] = force; if (DEBUG) console.log('[simple-proxy] ' + host + ' works with ' + TRANSPORTS[force]); }
       if (l.s.u === 'main') relayUsed = true;
       // The site has had enough requests from this server (429): another one.
       if (r.elsewhere && safe && not.length < 2) { if (r.body && r.body.cancel) r.body.cancel().catch(function () {}); not.push(l.s.u); continue; }
@@ -9551,7 +9589,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // locked in this browser with a key made from the sync code before they leave it, so the server only holds
   // text nobody can read without the code. Not in it: logins, history, open tabs, and what's about this computer.
   var KEY_SYNC = 'simpleProxyCurl.syncCode', KEY_SYNCED = 'simpleProxyCurl.syncState';
-  var NOT_SYNCED = /\.(server|servers|serverPin|relay|openTabs|history|downloads|copies|seenMsgs|votes|debug|test|netLog|netWorker|boot|light|mode|transport|way|full|helpersFrom|photosFrom|pieces|updateGit|exp|vpn|atOnce|darkKnown|notesWidth|splitAt|mediaTest|keepData|updateCheck)$/;
+  var NOT_SYNCED = /\.(server|servers|serverPin|relay|openTabs|history|downloads|copies|seenMsgs|votes|debug|test|netLog|netWorker|boot|light|mode|transport|siteTransport|way|full|helpersFrom|photosFrom|pieces|updateGit|exp|vpn|atOnce|darkKnown|notesWidth|splitAt|mediaTest|keepData|updateCheck)$/;
   var syncTimer = 0, syncing = null, syncLast = 0, syncAgain = false, syncQuiet = false;
   function syncCode() { return load(KEY_SYNC) || ''; }
   function syncable(k) { return /^simpleProxyCurl\./.test(k) && !NOT_BACKED_UP.test(k) && !NOT_SYNCED.test(k) && !onlyMemory(k); }
@@ -11484,7 +11522,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var h = partSite(t.url), had = siteFix[h];
     if (fixing) endFix(false);
     delete siteFix[h];
-    fixing = { t: t, url: t.url, site: h, had: had, way: wayOf(t), steps: fixSteps(t), at: -1, backup: backupUntil, eng: had && had.eng || hostEngine[hostOf(t.url)] || transport, run: 0 };
+    fixing = { t: t, url: t.url, site: h, had: had, way: wayOf(t), steps: fixSteps(t), at: -1, backup: backupUntil, eng: had && had.eng || hostEngine[hostOf(t.url)] || siteEngine(t.url) || transport, run: 0 };
     nextFix();
   }
   // Puts back what the last step changed.
@@ -11915,7 +11953,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     autoLeave(t, url);
     var a = autoHold(t, url);
     a.url = url; a.kind = kind; a.why = String(why || 'It didn\u2019t load').replace(/[\s.]+$/, ''); a.at = -1; a.on = true; a.fix = {}; a.tried = 0; a.used = [];
-    a.eng = hostEngine[hostOf(url)] || fixedEngine(url) || transport;
+    a.eng = hostEngine[hostOf(url)] || fixedEngine(url) || siteEngine(url) || transport;
     a.steps = navigator.onLine === false ? [] : autoSteps(t, kind, a.why, url);
     // What worked here before goes first.
     a.steps.sort(function (x, y) { var w = (autoWon[a.site] || {}).step; return (y[0] === w) - (x[0] === w); });
@@ -12547,6 +12585,27 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     });
     return size > 5242880 ? null : out;             // (as much as a browser gives one site)
   }
+  // What the "Copy Session" bookmark copies: { cookies: 'a=b; c=d', localStorage: {...} }. (A site's own localStorage only has
+  // text in it, so the two can't be mixed up.)
+  function readBoth(text) {
+    var o = String(text).trim();
+    for (var i = 0; i < 2 && typeof o === 'string'; i++) try { o = JSON.parse(o); } catch (e) { return null; }
+    if (!o || typeof o !== 'object' || typeof o.cookies !== 'string' || !o.localStorage || typeof o.localStorage !== 'object') return null;
+    return { list: readCookies(o.cookies), set: readStored(JSON.stringify(o.localStorage)) || {} };
+  }
+  // The bookmark itself. It runs on the site, in a normal tab, and only copies.
+  function copySession() {
+    var o = { cookies: document.cookie, localStorage: {} }, x, ok = false, s;
+    try { o.localStorage = Object.assign({}, localStorage); } catch (e) {}
+    s = JSON.stringify(o);
+    function done() { alert('Session copied. In Simple Proxy, open this site, click the lock, then Import session, and paste. It works like a password: never give it to anyone.'); }
+    function ask() { prompt('Copy this:', s); }
+    try { x = document.createElement('textarea'); x.value = s; x.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(x); x.select(); ok = document.execCommand('copy'); } catch (e) {}
+    if (x) x.remove();
+    if (ok) done(); else if (navigator.clipboard) navigator.clipboard.writeText(s).then(done, ask); else ask();
+  }
+  $('siteCopySes').href = 'javascript:' + encodeURIComponent('(' + copySession + ')()');
+  $('siteCopySes').addEventListener('click', function (e) { e.preventDefault(); toast('Drag it to your bookmarks bar, then click it there on the site\u2019s own tab.'); });
   // The open page stops first, so it can't write its old values over the new ones. The site's other tabs hear of it as usual.
   function pasteStored(t, set) {
     var at = { origin: new URL(t.url).origin, box: t.doc ? t.doc.box : t.box || 0, url: t.url };
@@ -12591,6 +12650,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     });
     again.forEach(closeDoc);
     dropCookies(cks, box);
+    if (!box && siteTr[siteForTr(t.url)]) { delete siteTr[siteForTr(t.url)]; keepSiteTr(); }
     var list = box ? [] : Object.keys(await siteKeeps(site));
     await dataFlush();
     [siteStore, idbSites, csSites, swSites].forEach(function (all) { Object.keys(all).forEach(function (o) { if (boxOf(o) === box && mine(o)) delete all[o]; }); });
@@ -12619,6 +12679,15 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var t = active(), list = readCookies($('siteCkText').value), n, host;
     if (!t || siteFor !== t.id + ' ' + t.url || wayOf(t) !== 'curl' || !isHttp(t.url)) { closeSite(); toast('The page changed, so nothing was saved. Open it again and paste once more.', true); return; }
     host = hostOf(t.url).split(':')[0];
+    var both = readBoth($('siteCkText').value);
+    if (both) {
+      var lone = !!(t.doc && t.doc.lone), m = lone ? 0 : Object.keys(both.set).length, many = function (x, one) { return x + ' ' + one + (x === 1 ? '' : 's'); };
+      n = both.list.length ? pasteCookies(t, both.list) : 0;
+      if (!n && !m) { $('siteCkNote').textContent = 'There was nothing to save in it. The site may keep its sign-in in HttpOnly cookies: paste the Cookie header instead.'; return; }
+      closeSite(); if (m) pasteStored(t, both.set); reload(t, true);
+      toast(many(n, 'cookie') + ' and ' + many(m, 'localStorage item') + ' saved for ' + host + (n < both.list.length ? ', ' + (both.list.length - n) + ' refused' : '') + '.', true);
+      return;
+    }
     if ($('siteCkKind').value === 'ls') {
       var set = readStored($('siteCkText').value); n = set ? Object.keys(set).length : 0;
       if (!n) { $('siteCkNote').textContent = 'That isn\u2019t it. It looks like this: {"name":"value"}. On the site in a normal tab, the console gives it with JSON.stringify(localStorage).'; return; }
@@ -12873,6 +12942,21 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     return r;
   }
 
+  // A page that Epoxy got a 403 for is asked for once more with OpenSSL, before anything is shown. When that opens it,
+  // the site starts with OpenSSL from then on. What a form sends isn't sent twice.
+  async function otherTransport(t, my, req, nav, r) {
+    if (!r || r.status !== 403 || my !== t.navId || nav.used !== 'epoxy' || !hasEngine('openssl') || vpn.on || fixing || noNet() || !/^(GET|HEAD)$/i.test(req.method || 'GET') || (t.auto && t.auto.fix.eng) || fixedEngine(req.url)) return r;
+    var stop = new AbortController(), late = setTimeout(function () { stop.abort(); }, 9000), a = null;
+    try { a = await curlFetch(req.url, Object.assign({}, nav, { engine: 'openssl', stop: stop.signal })); } catch (e) {}
+    clearTimeout(late);
+    var drop = a && a.ok ? r : a;
+    if (drop && drop.body) try { drop.body.cancel().catch(function () {}); } catch (e) {}
+    if (!a || !a.ok) return r;
+    if (DEBUG) console.log('[simple-proxy] ' + hostOf(r.url || req.url) + ' refused Epoxy and opened with OpenSSL');
+    learnTr(r.url || req.url, 'openssl', t.box);
+    return a;
+  }
+
   // how: a page of the tab's history again ('reload', or 'traverse' for Back and Forward).
   async function go(t, req, push, how) {
     if (push && req && !req.body && liveFirst(req.url)) { openInteractiveBrowser(req.url, t); return; }
@@ -12898,6 +12982,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // Leaving a site that was opened with other settings: yours again. (What a form sends stays with it.)
     t.adsAt = adsBlocked;
     t.byForm = !!req.method && !/^(GET|HEAD)$/i.test(req.method);
+    if (t.byForm) stayPut(t);
     if (!t.byForm && autoLeave(t, req.url) && t.mode === 'server') { frameFor(t); render(); return openServer(t, req.url); }
     var my = ++t.navId;
     t.navAt = Date.now(); t.how = how || (push ? 'push' : 'replace');
@@ -12921,7 +13006,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       var nav = { method: req.method, body: req.body, headers: req.headers, cache: how === 'reload' ? 'no-cache' : how === 'traverse' ? 'force-cache' : '', tab: t, ask: { kind: 'document', page: referrer, policy: req.policy, user: req.user !== false } };
       if (referrer && req.method && !/^(GET|HEAD)$/i.test(req.method)) nav.headers = withHeaders({ Origin: originFor(referrer, req.url, req.policy) }, req.headers);
       var r = rendersPage(t, req) ? await renderedPage(t, my, req) : undefined;
-      if (r === undefined) r = await pageFetch(t, my, req, nav);
+      if (r === undefined) r = await otherTransport(t, my, req, nav, await pageFetch(t, my, req, nav));
       if (!r) return;                    // moved on to another search engine
       t.came = my;
       if (my !== t.navId) return;
@@ -12964,6 +13049,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         }
         // A site that blocks the relay's address (many block hosting companies' addresses):
         // try another relay, up to twice. Robot checks aren't this: another relay won't help them.
+        if (STAY_PAGE.test(html)) stayPut(t);
         if (relayBlockedUs(r, html)) {
           if (!(autoOn && HERE_APP === 'sp') && (req.relayTry || 0) < 2 && await otherRelay(finalUrl)) {
             if (DEBUG) console.log('[simple-proxy] ' + hostOf(finalUrl) + ' blocks this relay; trying another');
@@ -15490,6 +15576,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   async function loadChild(t, parent, d) {
     if (!parent.alive) return;
     var turn = parent.turns[d.fid] = (parent.turns[d.fid] || 0) + 1;
+    if (STAY_FRAME.test(d.url)) stayPut(t);
     // The page it shows stays until the next one is here (a download or an empty answer doesn't replace it).
     function leave() { var old = parent.children.get(d.fid); if (old) { killDoc(old); parent.children.delete(d.fid); } }
     function late() { return !parent.alive || parent.turns[d.fid] !== turn; }
@@ -15549,6 +15636,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     }
     if (late()) return;
     leave();
+    if (STAY_PAGE.test(html)) stayPut(t);
     var child = newDoc(t, base, parent);
     child.refPolicy = policy; child.ctype = ctype;
     if (said) { child.charset = said.charset; child.refresh = said.refresh; }
@@ -15908,7 +15996,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (netWay === 'bare') { noLive(t, d.url); failed(); return; }
       await startCurl();
       var proxy = await vpnProxy(t), u = new URL(d.url), site = siteName(u.hostname), srv = null;
-      var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, box: doc.box || 0, tied: true, kind: 'wisp', odd: oddPort(u), not: [] };
+      var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, box: doc.box || 0, tied: true, kind: 'wisp', odd: oddPort(u), not: [], tab: 't:' + t.id };
       if (CAPTCHA_URL.test(doc.url)) q = checkPlace(t, t.auto && t.auto.fix.relay || '', { site: site, box: doc.box || 0, kind: 'wisp', odd: q.odd, not: [] }, rootDoc(doc).url);
       if (proxy === GATEWAY) q.on = 'main';
       var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box, partOf(null, rootDoc(doc).url)); if (ck) headers.Cookie = ck;
@@ -16086,6 +16174,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       case 'dark': if (isTop) darkTold(t, doc, d.v); break;
       case 'err': if ((t.errs = t.errs || []).length < 8) t.errs.push(String(d.text || '').slice(0, 300)); break;
       case 'broke': partBroke(t, d); break;
+      case 'form': stayPut(t); break;
       case 'nav': {
         var to = { url: String(d.url), method: d.method, body: d.body, headers: d.headers, referrer: doc.url, policy: cleanPolicy(d.policy) || doc.refPolicy, user: !!d.user };
         if (d.reload && isTop && t.hist[t.pos]) { t.hist[t.pos].referrer = doc.url; t.hist[t.pos].policy = doc.refPolicy; reload(t); break; }   // (a reload by the page itself comes from the page)
@@ -21753,10 +21842,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
 
     // Elements written into the page's HTML (by the parser or innerHTML).
     var HANDLERS = 'onclick,onload,onerror,onchange,onsubmit,oninput,onkeydown,onkeyup,onkeypress,onmousedown,onmouseup,onmouseover,onmouseout,ontouchstart,ontouchend,ondblclick,onfocus,onblur'.split(',');
-    var LOOK_FOR = 'img,source,video,audio,link,input,track,iframe,frame,object,embed,style,[style],use,image,base,' + HANDLERS.map(function (h) { return '[' + h + ']'; }).join(',');
+    var LOOK_FOR = 'img,source,video,audio,link,input,track,iframe,frame,object,embed,style,[style],use,image,base,form,' + HANDLERS.map(function (h) { return '[' + h + ']'; }).join(',');
     var HANDLER_NEEDS = /\b(?:location|top|eval|setTimeout|setInterval|window|self|document)\b/;
+    var formTold = false;
     function check(el) {
       var tag = el.tagName, attrs = URL_ATTRS[tag], i, an, v, names;
+      if (!formTold && (tag === 'FORM' || (tag === 'INPUT' && /^password$/i.test(getAttr.call(el, 'type') || '')))) { formTold = true; post({ op: 'form' }); }
       if (attrs) {
         if (tag === 'EMBED' || tag === 'OBJECT') { embedded(el); return; }
         if (tag === 'SCRIPT') return;
@@ -25658,6 +25749,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 24, day: '2026-12-31', line: 'New: copy a sign-in with one click.', what: [
+      ['Copy Session', 'Click the lock in the address bar, then \u201cImport session\u201d, and drag Copy Session to your bookmarks bar. One click on a site where you\u2019re signed in copies its cookies and localStorage, and you paste both at once. It works like a password: only use your own.'],
+      ['Sites that refuse', 'A page that is refused in Private mode is tried once more with the other transport, and the site remembers what worked.'],
+      ['Several relays at once', 'A page with a form or a robot check keeps its tab at one relay for 10 minutes.']] },
     { n: 22, day: '2026-12-31', line: 'Sites start a little sooner.', what: [
       ['Sooner', 'The first time you open a site through the server, it starts a little sooner.'],
       ['Downloads', 'In Full mode, a video or download stops as soon as you leave the page. In Private mode, a file that was cut off halfway no longer counts as finished.']] },
@@ -26329,6 +26424,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   function drawTransport(msg) {
     var both = hasEngine('epoxy') && hasEngine('openssl'), odd = Object.keys(hostEngine).filter(function (h) { return hostEngine[h] !== transport; });
+    if (transport === 'epoxy') Object.keys(siteTr).reverse().forEach(function (h) { if (!odd.some(function (o) { return siteForTr('https://' + o) === h; })) odd.push(h); });
     $('transportCard').hidden = !both;
     $('transportPick').querySelectorAll('button').forEach(function (b) {
       var n = b.dataset.transport;
@@ -26336,12 +26432,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     });
     $('transportNote').textContent = msg || (vpn.on ? 'The VPN is on, and it always uses OpenSSL. ' : '') +
       (odd.length ? 'Loaded with ' + TRANSPORTS[transport === 'epoxy' ? 'openssl' : 'epoxy'] + ' by itself, because ' + TRANSPORTS[transport] + " couldn't: " + odd.slice(0, 6).map(function (h) { return h.replace(/^www\./, ''); }).join(', ') + '. ' : '') +
-      'If a site refuses the one you picked, the other one is tried by itself.';
+      'If a site refuses the one you picked, the other one is tried by itself. A site that only opens with OpenSSL starts with it the next time.';
   }
   async function pickTransport(n) {
     if (!TRANSPORTS[n] || !hasEngine(n)) return;
     transport = n; store(KEY_TRANSPORT, n === 'openssl' ? n : null);
-    hostEngine = {}; hostBad = {};
+    hostEngine = {}; hostBad = {}; siteTr = Object.create(null); store(KEY_SITETR, null);
     drawTransport('Starting ' + TRANSPORTS[n] + '…');
     try {
       await startEngine(n);

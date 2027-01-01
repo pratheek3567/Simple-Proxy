@@ -106,7 +106,7 @@ let buildTime = new Date().toISOString().slice(0, 16) + 'Z';
 try { const old = JSON.parse(fs.readFileSync(verFile, 'utf8')); if (old.build === buildId && old.time) buildTime = old.time; } catch (e) {}
 const buildDate = buildTime.slice(0, 10);
 const stamp = (text) => text.split(BUILD_MARK).join(JSON.stringify({ id: buildId, date: buildDate, time: buildTime }));
-const out = stamp(unstamped), shortOut = stamp(app.split(MARK).join(shortLib));
+const out = stamp(unstamped);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const header = '<!DOCTYPE html>\n<!-- Built from src/app.html by tools/build.js. Edit src/app.html, then run `npm run build`. -->';
 const index = Buffer.from(out.replace(/^<!DOCTYPE html>/i, header));
@@ -193,7 +193,14 @@ console.log(`dist/simple-proxy.js written (${mb(js)})`);
 // A data: link has to stay under 2 MB for Chrome, and the app is bigger than that,
 // so the link holds the app gzipped, plus a few lines that unpack it and write it
 // into the page. The launcher carries the same packed copy.
-const packed = zlib.gzipSync(Buffer.from(shortOut), { level: 9 }).toString('base64');
+// Comments of the app on lines of their own stay out of it: they take room and do nothing. The engines go in as they
+// are. (It's only safe while no text in the app runs over several lines, so the build stops if a `template` does.)
+const lean = stamp(app.replace(/(<script>)([\s\S]*?)(<\/script>)/g, (all, open, code, close) => {
+  const left = code.replace(/^[ \t]*\/\/.*\r?\n/gm, '');
+  if (/[=(,:+?\s]`[^`\n]*\n/.test(left)) throw new Error('src/app.html has a template over several lines: see "lean" in tools/build.js');
+  return open + left + close;
+}).split(MARK).join(shortLib));
+const packed = zlib.gzipSync(Buffer.from(lean), { level: 9 }).toString('base64');
 const UNPACK = 'function __spUnpack(z){var b=atob(z),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);' +
   "return new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text();}";
 const loaderHead = '<!DOCTYPE html><meta charset="utf-8"><title>' + title + '</title>' + icon +

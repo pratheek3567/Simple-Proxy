@@ -216,7 +216,11 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 
 ### Bring a sign-in over
 
-If you're signed in to a site in a normal tab, you can use that sign-in in Private mode too. Open the site, click the lock in the address bar, then **Import session (cookies or localStorage)**, and pick what you paste:
+If you're signed in to a site in a normal tab, you can use that sign-in in Private mode too. Open the site, click the lock in the address bar, then **Import session (cookies or localStorage)**, and paste it there.
+
+**The quick way:** drag **Copy Session** from that form to your bookmarks bar. Click it in a normal tab where you're signed in to the site, then paste. It brings the cookies and localStorage in one step. Cookies marked HttpOnly can't be copied that way: if you still have to sign in, paste the `Cookie` header too (F12, **Network**, a request to the site, **Request Headers**).
+
+**By hand:** pick what you paste:
 
 - **Cookies:** `name=value; name2=value2`. They last 30 days.
 - **localStorage, as JSON:** many newer sites keep their sign-in there. In the normal tab, open the browser's console (F12) and run `JSON.stringify(localStorage)`, then paste what it shows. What the site had stored here already stays, unless it has the same name.
@@ -288,7 +292,7 @@ denied-peer-ip=192.168.0.0-192.168.255.255
 | **Wisp (chosen)** | One steady connection for everything. The fastest and best tested. |
 | **Hybrid** | Pictures and videos can come from extra servers. Experimental. |
 | **Bare v3 only** | No steady connection at all. Live chats and online games don't work. |
-| **Several relays at once (off)** | Spreads the work over ten public relays. A robot check uses the relay of the page it's on. |
+| **Several relays at once (off)** | Spreads the work over ten public relays. A page with a form, a password box or a robot check keeps its whole tab at one relay for 10 minutes. |
 | **Keep the same address (off)** | Sites see one address while you use Simple Proxy and for 10 minutes, 30 minutes, 1 hour or 4 hours after. Helps with sites that keep signing you out. It only changes sooner if the server stops working. |
 
 Servers is the list those two experimental choices use. You can add your own, import a list, or test them again.
@@ -309,7 +313,7 @@ Turning on Lighter mode sets all five for you. Back to normal undoes your own ch
 
 | Choice | What it does |
 | --- | --- |
-| **Epoxy (chosen)** | How the app makes its secure connection to a site. The faster one. |
+| **Epoxy (chosen)** | How the app makes its secure connection to a site. The faster one. A page it's refused for (403, or the connection is cut) is tried once more with OpenSSL. If that opens it, the site starts with OpenSSL the next time. |
 | **OpenSSL** | A second way of doing the same. |
 | **Work on a thread of its own (on)** | Downloads don't make the page stutter. |
 
