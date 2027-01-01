@@ -24176,8 +24176,6 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
-    { n: 23, day: '2026-12-31', line: 'New on the games page: a link to Rocket League.', what: [
-      ['Rocket League', 'The games page links to its official site. You have to install the game, it doesn\u2019t run in a browser.']] },
     { n: 22, day: '2026-12-31', line: 'Sites start a little sooner.', what: [
       ['Sooner', 'The first time you open a site through the server, it starts a little sooner.'],
       ['Downloads', 'In Full mode, a video or download stops as soon as you leave the page. In Private mode, a file that was cut off halfway no longer counts as finished.']] },
@@ -25584,11 +25582,7 @@ var spReset = (function (GAME) {
       text: 'A low-poly racing game with ranked leaderboards, daily and weekly events, ghosts, extra tracks and a route planner.' },
     { name: 'Rocketpult', by: 'qwerty-website (a small contributor)', repo: 'https://github.com/qwerty-website/rocket-pult',
       site: 'https://rocket-pult.netlify.app/', proxy: true,
-      text: 'Launch a rocket as far as it can go, then upgrade it and try again.' },
-    // Only a link: it has to be installed, and it isn't on GitHub.
-    { name: 'Rocket League', by: 'Psyonix', site: 'https://www.rocketleague.com/', proxy: false, button: 'Official site',
-      best: 'You have to install this one. It doesn\u2019t run in a browser.',
-      text: 'Soccer with rocket-powered cars. Free for Windows, PlayStation, Xbox and Switch.' }
+      text: 'Launch a rocket as far as it can go, then upgrade it and try again.' }
   ];
   // A game with more than one address opens at the first one, in that order, that answers as it should.
   function pickSite(g) {
@@ -25614,7 +25608,7 @@ var spReset = (function (GAME) {
       var by = document.createElement('p'); by.className = 'by'; by.textContent = 'By ' + g.by;
       var p = document.createElement('p'); p.textContent = g.text;
       var btns = document.createElement('div'); btns.className = 'gbtns';
-      var play = document.createElement('button'); play.type = 'button'; play.textContent = g.button || 'Link';
+      var play = document.createElement('button'); play.type = 'button'; play.textContent = 'Link';
       play.addEventListener('click', function () { window.open(g.site, '_blank', 'noopener'); });
       btns.appendChild(play);
       if (g.proxy) {
@@ -25629,9 +25623,8 @@ var spReset = (function (GAME) {
         dl.addEventListener('click', function () { downloadGame(g, dl); });
         btns.appendChild(dl);
       }
-      if (g.repo) card.appendChild(a);
-      card.appendChild(h); card.appendChild(by); card.appendChild(p);
-      // Which of the Madalin games to use, or that it has to be installed.
+      card.appendChild(a); card.appendChild(h); card.appendChild(by); card.appendChild(p);
+      // Which of the Madalin games to use.
       if (g.best || g.old) { var tip = document.createElement('p'), b = document.createElement('b'); b.textContent = g.best || g.old; tip.appendChild(b); card.appendChild(tip); }
       card.appendChild(btns);
       list.appendChild(card);
