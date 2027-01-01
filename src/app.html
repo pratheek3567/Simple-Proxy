@@ -8986,19 +8986,35 @@ var spReset = (function (GAME) {
     return { list: readCookies(o.cookies), set: readStored(JSON.stringify(o.localStorage)) || {} };
   }
   // The bookmark itself. It runs on the site, in a normal tab, and only copies.
+  // What it says is a box on the page: alert() stays silent on a tab where messages were turned off.
   function copySession() {
-    var o = { cookies: '', localStorage: {} }, x, ok = false, s, n, m;
-    if (document.getElementById('siteCopySes')) { alert('This tab is Simple Proxy itself, so nothing was copied. Open the site in a normal browser tab, sign in there, and click Copy Session on that tab.'); return; }
+    var o = { cookies: '', localStorage: {} }, s = '', n, m, ok = false, over = false, put;
+    function say(text, value) {
+      var was = document.getElementById('sp-copied'), d = document.createElement('div'), b = document.createElement('button'), t;
+      if (was) was.remove();
+      d.id = 'sp-copied'; d.textContent = text;
+      d.style.cssText = 'all:initial;position:fixed;inset:16px 16px auto auto;z-index:2147483647;box-sizing:border-box;width:340px;max-width:calc(100vw - 32px);padding:14px 16px;background:#161b22;color:#e6edf3;font:14px/1.5 system-ui,sans-serif;border:1px solid #4d7cff;border-radius:10px';
+      if (value) { t = document.createElement('textarea'); t.value = value; t.readOnly = true; t.style.cssText = 'display:block;box-sizing:border-box;width:100%;height:80px;margin:10px 0 0'; d.appendChild(t); }
+      b.textContent = 'Close'; b.style.cssText = 'display:block;margin:10px 0 0;padding:4px 12px;font:13px system-ui,sans-serif;cursor:pointer'; b.onclick = function () { d.remove(); };
+      d.appendChild(b); (document.body || document.documentElement).appendChild(d);
+      try { d.popover = 'manual'; d.showPopover(); } catch (e) {}
+      if (t) { t.focus(); t.select(); }
+    }
+    function done() { if (over) return; over = true; say('Copied from ' + location.hostname + ': ' + n + ' cookies and ' + m + ' localStorage items. In Simple Proxy, open this site, click the lock, then Import session, and paste. It works like a password: never give it to anyone.'); }
+    function ask() { if (over) return; over = true; say('The browser did not allow copying. Press Ctrl+C to copy this, then paste it in Simple Proxy, in Import session. It works like a password: never give it to anyone.', s); }
+    if (document.getElementById('siteCopySes')) { say('This tab is Simple Proxy itself, so nothing was copied. Open the site in a normal browser tab, sign in there, and click Copy Session on that tab.'); return; }
     try { o.cookies = document.cookie; } catch (e) {}
     try { o.localStorage = Object.assign({}, localStorage); } catch (e) {}
     n = o.cookies ? o.cookies.split(';').length : 0; m = Object.keys(o.localStorage).length;
-    if (!n && !m) { alert('Nothing to copy here: ' + (location.hostname || 'this page') + ' has no cookies or localStorage that a bookmark can read. Its sign-in may be in HttpOnly cookies. For those, paste the Cookie header from F12, Network.'); return; }
+    if (!n && !m) { say('Nothing to copy here: ' + (location.hostname || 'this page') + ' has no cookies or localStorage that a bookmark can read. Its sign-in may be in HttpOnly cookies. For those, paste the Cookie header from F12, Network.'); return; }
     s = JSON.stringify(o);
-    function done() { alert('Copied from ' + location.hostname + ': ' + n + ' cookies and ' + m + ' localStorage items. In Simple Proxy, open this site, click the lock, then Import session, and paste. It works like a password: never give it to anyone.'); }
-    function ask() { prompt('Copy this:', s); }
-    try { x = document.createElement('textarea'); x.value = s; x.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(x); x.select(); ok = document.execCommand('copy'); } catch (e) {}
-    if (x) x.remove();
-    if (ok) done(); else if (navigator.clipboard) navigator.clipboard.writeText(s).then(done, ask); else ask();
+    put = function (e) { e.clipboardData.setData('text/plain', s); e.preventDefault(); e.stopImmediatePropagation(); ok = true; };
+    window.addEventListener('copy', put, true);
+    try { ok = document.execCommand('copy') && ok; } catch (e) { ok = false; }
+    window.removeEventListener('copy', put, true);
+    if (ok) { done(); return; }
+    setTimeout(ask, 1500);
+    try { navigator.clipboard.writeText(s).then(done, ask); } catch (e) { ask(); }
   }
   $('siteCopySes').href = 'javascript:' + encodeURIComponent('(' + copySession + ')()');
   $('siteCopySes').addEventListener('click', function (e) {
