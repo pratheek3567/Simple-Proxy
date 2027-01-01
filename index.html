@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"abe19f78a2e2","date":"2027-01-01","time":"2027-01-01T04:48Z"});
+})('', {"id":"adf1d913810a","date":"2027-01-01","time":"2027-01-01T05:19Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -832,7 +832,7 @@ var spNewer = (function (APP, MINE) {
     <ul id="siteCkList" hidden></ul>
     <div class="vrow"><button type="button" class="ghost" id="siteCkPaste" aria-expanded="false" aria-controls="siteCkForm">Import session (cookies or localStorage)</button></div>
     <form id="siteCkForm" hidden>
-      <p class="note">Quickest: drag <a id="siteCopySes" draggable="true" title="Drag this to your bookmarks bar">Copy Session</a> to your bookmarks bar (Ctrl+Shift+B shows it). Click it in a normal tab where you're signed in to this site, then paste here. It brings cookies and localStorage together.</p>
+      <p class="note">Quickest: drag <a id="siteCopySes" title="Drag this to your bookmarks bar">Copy Session</a> to your bookmarks bar (Ctrl+Shift+B shows it). Can't drag it? Click it for another way. Then open this site in a normal tab where you're signed in, click the bookmark there, and paste here.</p>
       <p class="note">Cookies marked HttpOnly can't be copied that way. If you still have to sign in, paste the Cookie header too: F12, Network, a request to the site, Request Headers.</p>
       <label for="siteCkKind">What to paste</label>
       <select id="siteCkKind"><option value="ck">Cookies</option><option value="ls">localStorage, as JSON</option></select>
@@ -5115,7 +5115,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"abe19f78a2e2","date":"2027-01-01","time":"2027-01-01T04:48Z"};
+  var BUILD = {"id":"adf1d913810a","date":"2027-01-01","time":"2027-01-01T05:19Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -12595,17 +12595,28 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   // The bookmark itself. It runs on the site, in a normal tab, and only copies.
   function copySession() {
-    var o = { cookies: document.cookie, localStorage: {} }, x, ok = false, s;
+    var o = { cookies: '', localStorage: {} }, x, ok = false, s, n, m;
+    if (document.getElementById('siteCopySes')) { alert('This tab is Simple Proxy itself, so nothing was copied. Open the site in a normal browser tab, sign in there, and click Copy Session on that tab.'); return; }
+    try { o.cookies = document.cookie; } catch (e) {}
     try { o.localStorage = Object.assign({}, localStorage); } catch (e) {}
+    n = o.cookies ? o.cookies.split(';').length : 0; m = Object.keys(o.localStorage).length;
+    if (!n && !m) { alert('Nothing to copy here: ' + (location.hostname || 'this page') + ' has no cookies or localStorage that a bookmark can read. Its sign-in may be in HttpOnly cookies. For those, paste the Cookie header from F12, Network.'); return; }
     s = JSON.stringify(o);
-    function done() { alert('Session copied. In Simple Proxy, open this site, click the lock, then Import session, and paste. It works like a password: never give it to anyone.'); }
+    function done() { alert('Copied from ' + location.hostname + ': ' + n + ' cookies and ' + m + ' localStorage items. In Simple Proxy, open this site, click the lock, then Import session, and paste. It works like a password: never give it to anyone.'); }
     function ask() { prompt('Copy this:', s); }
     try { x = document.createElement('textarea'); x.value = s; x.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(x); x.select(); ok = document.execCommand('copy'); } catch (e) {}
     if (x) x.remove();
     if (ok) done(); else if (navigator.clipboard) navigator.clipboard.writeText(s).then(done, ask); else ask();
   }
   $('siteCopySes').href = 'javascript:' + encodeURIComponent('(' + copySession + ')()');
-  $('siteCopySes').addEventListener('click', function (e) { e.preventDefault(); toast('Drag it to your bookmarks bar, then click it there on the site\u2019s own tab.'); });
+  $('siteCopySes').addEventListener('click', function (e) {
+    e.preventDefault();
+    var b = $('siteCkText'), was = b.value, ok = false;
+    b.value = this.href; b.focus(); b.select();
+    try { ok = document.execCommand('copy'); } catch (x) {}
+    if (ok) b.value = was;                                      // (if not, it stays there, selected, for Ctrl+C)
+    $('siteCkNote').textContent = (ok ? 'The bookmark\u2019s address is copied.' : 'Press Ctrl+C to copy the bookmark\u2019s address from the box.') + ' Right-click your bookmarks bar, choose \u201cAdd page\u201d, name it Copy Session, and paste the address as the URL.';
+  });
   // The open page stops first, so it can't write its old values over the new ones. The site's other tabs hear of it as usual.
   function pasteStored(t, set) {
     var at = { origin: new URL(t.url).origin, box: t.doc ? t.doc.box : t.box || 0, url: t.url };
@@ -12681,6 +12692,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     host = hostOf(t.url).split(':')[0];
     var both = readBoth($('siteCkText').value);
     if (both) {
+      if (Object.keys(both.set).some(function (k) { return /^simpleProxyCurl\./.test(k); })) { $('siteCkNote').textContent = 'That was copied from Simple Proxy itself, not from ' + host + '. Open ' + host + ' in a normal browser tab, and click the bookmark there.'; return; }
       var lone = !!(t.doc && t.doc.lone), m = lone ? 0 : Object.keys(both.set).length, many = function (x, one) { return x + ' ' + one + (x === 1 ? '' : 's'); };
       n = both.list.length ? pasteCookies(t, both.list) : 0;
       if (!n && !m) { $('siteCkNote').textContent = 'There was nothing to save in it. The site may keep its sign-in in HttpOnly cookies: paste the Cookie header instead.'; return; }
