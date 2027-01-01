@@ -493,13 +493,13 @@ if (ADAPTER_HOSTS.length && (!/^https?:\/\/[^/]/i.test(ADAPTER_URL) || !ADAPTER_
   console.error('ADAPTER_HOSTS needs ADAPTER_URL (http://... or https://...) and ADAPTER_KEY too. Until then its sites can\'t be opened.');
 }
 // ADAPTER_FALLBACK_STATUSES ("502,503,504", not set: off): when a site's server answers with one of these, that one
-// request is made once more through the adapter, and its answer is used if it's below 400. Only for trouble on the way
-// or at the site (408 and 500 to 599): a site that refuses somebody (401, 403, 429...) is never a reason.
+// request is made once more through the adapter, and its answer is used if it's below 400. Any code from 400 to 599:
+// which ones is up to whoever runs the server.
 const FALLBACK = new Set();
 {
   const said = (process.env.ADAPTER_FALLBACK_STATUSES || '').split(/[\s,]+/).filter(Boolean);
-  const fits = said.filter((x) => /^(408|5\d\d)$/.test(x)), not = said.filter((x) => !fits.includes(x));
-  if (not.length) console.error('ADAPTER_FALLBACK_STATUSES takes 408 and 500 to 599 only. Left out: ' + not.join(', '));
+  const fits = said.filter((x) => /^[45]\d\d$/.test(x)), not = said.filter((x) => !fits.includes(x));
+  if (not.length) console.error('ADAPTER_FALLBACK_STATUSES takes codes from 400 to 599 only. Left out: ' + not.join(', '));
   if (fits.length && (!/^https?:\/\/[^/]/i.test(ADAPTER_URL) || !ADAPTER_KEY)) console.error('ADAPTER_FALLBACK_STATUSES needs ADAPTER_URL (http://... or https://...) and ADAPTER_KEY too. Until then it is off.');
   else for (const x of fits) FALLBACK.add(+x);
   if (FALLBACK.size && adapterState === 'off') adapterState = 'not tried yet';
