@@ -218,7 +218,7 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 
 If you're signed in to a site in a normal tab, you can use that sign-in in Private mode too. Open the site, click the lock in the address bar, then **Import session (cookies or localStorage)**, and paste it there.
 
-**The quick way:** drag **Copy Session** from that form to your bookmarks bar. If you can't drag it, click it: that copies its address, and you add a bookmark by hand with that as the URL. Then open the site in a normal browser tab where you're signed in, not inside Simple Proxy, click the bookmark there, and paste. It brings the cookies and localStorage in one step. Cookies marked HttpOnly can't be copied that way: if you still have to sign in, paste the `Cookie` header too (F12, **Network**, a request to the site, **Request Headers**).
+**The quick way:** drag **Copy Session** from that form to your bookmarks bar. If you can't drag it, click it: that copies its address, and you add a bookmark by hand with that as the URL. Then open the site in a normal browser tab where you're signed in, not inside Simple Proxy, click the bookmark there, and paste. It brings the cookies, localStorage and sessionStorage in one step. Cookies marked HttpOnly can't be copied that way: if you still have to sign in, paste the `Cookie` header too (F12, **Network**, a request to the site, **Request Headers**).
 
 **By hand:** pick what you paste:
 
