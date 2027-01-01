@@ -1369,6 +1369,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/client.js') {
     return sendText(res, 200, CLIENT_JS, 'application/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
   }
+  if (pathname === '/__proxy/health' && gamePageAsks(req)) return sendText(res, 503, 'no games here', undefined, { 'access-control-allow-origin': '*' });
   if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet', 'x-exit': egressState, 'x-adapter': adapterState, 'x-ipv6': SIX_ON && sixWorks ? 'on' : 'off' });
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
@@ -1377,7 +1378,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/here') return handleHere(req, res);
   if (pathname === '/__proxy/sync') return handleSync(req, res);
   if (pathname === '/download') return handleDownload(req, res);
-  if (pathname === '/msc') return handleMsc(req, res);
+  if (pathname === '/msc') return GAMES_OFF ? sendText(res, 404, 'The games are on the main server.') : handleMsc(req, res);
   if (pathname === '/__proxy/update' || pathname === '/__proxy/engine') return handleUpdate(req, res);
   if (pathname === '/x' || pathname.startsWith('/x/')) return serveEngine(req, res, pathname);
   if (pathname.startsWith('/bare/')) {
@@ -2539,11 +2540,15 @@ function gameOriginOk(req) {
 // next month). Game downloads are the biggest use, so they stop at GAME_MONTHLY_GB (default 3,
 // 0 = no limit) and the game page uses a public relay instead. Counted since the server started.
 const GAME_MONTHLY_GB = Number(process.env.GAME_MONTHLY_GB === undefined ? 3 : process.env.GAME_MONTHLY_GB) || 0;
+// GAMES=off: no game downloads here at all. Usual on Render, whose 5 GB are for browsing; GAMES=on allows them there too.
+const GAMES_OFF = /^(off|false|0|no)$/i.test(process.env.GAMES || (process.env.RENDER ? 'off' : ''));
+// The game's own sites leave such a server out when they look for one.
+const gamePageAsks = (req) => GAMES_OFF && /^https:\/\/madalin/i.test(String(req.headers.origin || ''));
 const gameUse = { month: new Date().toISOString().slice(0, 7), bytes: 0 };
 function gameOverLimit() {
   const m = new Date().toISOString().slice(0, 7);
   if (m !== gameUse.month) { gameUse.month = m; gameUse.bytes = 0; }
-  return GAME_MONTHLY_GB > 0 && gameUse.bytes >= GAME_MONTHLY_GB * 1073741824;
+  return GAMES_OFF || GAME_MONTHLY_GB > 0 && gameUse.bytes >= GAME_MONTHLY_GB * 1073741824;
 }
 const refuse = (socket, code, text) => socket.end(`HTTP/1.1 ${code} ${text}\r\nContent-Length: 0\r\n\r\n`);
 
