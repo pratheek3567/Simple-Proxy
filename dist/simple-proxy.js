@@ -5596,8 +5596,17 @@ var spReset = (function (GAME) {
     navigator.userAgentData.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion', 'uaFullVersion', 'fullVersionList', 'wow64', 'formFactors']).then(function (v) { realHints.more = v; }, function () {});
   }
   // real: for a robot check's own frame, which gets what the browser itself says.
+  // (more: what a site has to ask for, by script or with Accept-CH. Both get it from here, so they always say the same.)
   function pageNav(real) {
-    // (Hide browser fingerprint: without the exact version of the browser, the system and the phone. navFor gives common ones.)
+    var n = navOf(real), h = n && n.hints; if (!h || h.more) return n;
+    var full = h.brands.map(function (b) { return { brand: b.brand, version: b.version + '.0.0.0' }; });
+    n.hints = { brands: h.brands, mobile: h.mobile, platform: h.platform, more: {
+      architecture: h.mobile ? '' : 'x86', bitness: h.mobile ? '' : '64', model: '', platformVersion: { Windows: '15.0.0', macOS: '15.6.0', Android: '15.0.0' }[h.platform] || '',
+      uaFullVersion: (full.filter(function (b) { return !/^Chromium$|Not.*Brand/.test(b.brand); })[0] || full[0]).version, fullVersionList: full, wow64: false, formFactors: [h.mobile ? 'Mobile' : 'Desktop'] } };
+    return n;
+  }
+  function navOf(real) {
+    // (Hide browser fingerprint: without the exact version of the browser, the system and the phone. pageNav gives common ones.)
     var ua = uaText(); if (ua === navigator.userAgent) return realHints && { given: {}, hints: maskOn && !real ? { brands: realHints.brands, mobile: realHints.mobile, platform: realHints.platform } : realHints };
     var v = (/Chrome\/(\d+)/.exec(ua) || [])[1], phone = /iPhone|Mobile/.test(ua);
     var sys = /iPhone|iPad/.exec(ua) || /Android/.exec(ua) || /Macintosh/.exec(ua) || /Windows/.exec(ua) || /CrOS/.exec(ua) || ['Linux'];
@@ -5624,10 +5633,52 @@ var spReset = (function (GAME) {
 
   // The same browser once more, in the short form Chrome and Edge send to https sites. It has to say what
   // User-Agent and navigator.userAgentData say. Safari and Firefox have none, so with those nothing is sent.
-  function hintHeaders(url) {
-    var n = pageNav(), h = n && n.hints; if (!h || !secureUrl(new URL(url))) return null;
-    var q = function (v) { return '"' + String(v).replace(/["\\]/g, '\\$&') + '"'; };
-    return { 'sec-ch-ua': h.brands.map(function (b) { return q(b.brand) + ';v=' + q(b.version); }).join(', '), 'sec-ch-ua-mobile': h.mobile ? '?1' : '?0', 'sec-ch-ua-platform': q(h.platform) };
+  // real: it's for a robot check's own frame.
+  function hintHeaders(url, real, box) {
+    var u = new URL(url), n = pageNav(real), h = n && n.hints; if (!h || !secureUrl(u)) return null;
+    var q = function (v) { return '"' + String(v).replace(/["\\]/g, '\\$&') + '"'; }, yes = function (v) { return v ? '?1' : '?0'; };
+    var list = function (l) { return l.map(function (b) { return typeof b === 'string' ? q(b) : q(b.brand) + ';v=' + q(b.version); }).join(', '); };
+    var out = { 'sec-ch-ua': list(h.brands), 'sec-ch-ua-mobile': yes(h.mobile), 'sec-ch-ua-platform': q(h.platform) };
+    (toldOf(box).hints.get(u.origin) || []).forEach(function (k) {
+      var v = h.more[MORE_HINTS[k]]; if (v === undefined) return;
+      out[k] = Array.isArray(v) ? list(v) : typeof v === 'boolean' ? yes(v) : q(v);
+    });
+    return out;
+  }
+
+  /* What sites asked for in their answers, until this file is closed (a temporary tab's goes with it): to be opened
+     with https only (Strict-Transport-Security), and to be told more about the browser (Accept-CH). Nothing of it is saved. */
+  var MORE_HINTS = { 'sec-ch-ua-arch': 'architecture', 'sec-ch-ua-bitness': 'bitness', 'sec-ch-ua-model': 'model', 'sec-ch-ua-platform-version': 'platformVersion',
+    'sec-ch-ua-full-version': 'uaFullVersion', 'sec-ch-ua-full-version-list': 'fullVersionList', 'sec-ch-ua-wow64': 'wow64', 'sec-ch-ua-form-factors': 'formFactors' };
+  var told = new Map();            // a temporary tab's number, or 0 -> { safe: site's name -> { until, sub: also its subdomains }, hints: origin -> names }
+  function toldOf(box) { box = box || 0; if (!told.has(box)) told.set(box, { safe: new Map(), hints: new Map() }); return told.get(box); }
+  function noteTold(url, headers, box) {
+    var u = new URL(url), all = toldOf(box), host = u.hostname, sts = null, ch = null; if (u.protocol !== 'https:') return;
+    headers.forEach(function (x) {
+      if (/^strict-transport-security$/i.test(x[0])) { if (sts === null) sts = String(x[1]); }        // (only the first counts)
+      else if (/^accept-ch$/i.test(x[0])) ch = (ch === null ? '' : ch + ',') + x[1];
+    });
+    var put = function (m, k, v) { m.delete(k); if (v) m.set(k, v); if (m.size > 1000) m.delete(m.keys().next().value); };
+    var age = sts !== null && !/^[\d.]+$|^\[/.test(host) && /(?:^|;)\s*max-age\s*=\s*"?(\d+)"?\s*(?:;|$)/i.exec(sts);
+    if (age) put(all.safe, host, +age[1] > 0 && { until: Date.now() + age[1] * 1000, sub: /(?:^|;)\s*includeSubDomains\s*(?:;|$)/i.test(sts) });
+    if (ch !== null) { var l = ch.toLowerCase().split(',').map(function (k) { return k.trim(); }).filter(function (k, i, a) { return Object.prototype.hasOwnProperty.call(MORE_HINTS, k) && a.indexOf(k) === i; }); put(all.hints, u.origin, l.length && l); }
+  }
+  // The address to ask for: https where the site said so, or a site it's part of said so for all of its subdomains.
+  function httpsFor(url, box) {
+    if (!/^(http|ws):/i.test(url)) return url;
+    var all = told.get(box || 0), u; if (!all || !all.safe.size) return url;
+    try { u = new URL(url); } catch (e) { return url; }
+    for (var h = u.hostname, own = true; h; h = h.indexOf('.') < 0 ? '' : h.slice(h.indexOf('.') + 1), own = false) {
+      var x = all.safe.get(h);
+      if (x && x.until <= Date.now()) { all.safe.delete(h); x = null; }
+      if (x && (own || x.sub)) { u.protocol = u.protocol === 'ws:' ? 'wss:' : 'https:'; return u.href; }
+    }
+    return url;
+  }
+  function forgetTold(site, box) {
+    var all = told.get(box || 0); if (!all) return;
+    all.safe.forEach(function (v, h) { if (siteName(h) === site) all.safe.delete(h); });
+    all.hints.forEach(function (v, o) { if (siteName(new URL(o).hostname) === site) all.hints.delete(o); });
   }
 
   // Later ones win, however their names are capitalized.
@@ -5807,7 +5858,7 @@ var spReset = (function (GAME) {
   function keepOf(doc) { return doc.origin + (doc.box ? ' ' + doc.box : ''); }
   function dropBox(n) {
     if (!n || tabs.some(function (x) { return x.box === n; })) return;
-    boxes.delete(n); pool.unpin(n);
+    boxes.delete(n); told.delete(n); pool.unpin(n);
     [siteStore, idbSites, csSites, swSites].forEach(function (all) { Object.keys(all).forEach(function (o) { if (boxOf(o) === n) delete all[o]; }); });
   }
   function wsKey(u) { try { return new URL(String(u).replace(/^ws/i, 'http')).href; } catch (e) { return String(u); } }
@@ -6297,7 +6348,7 @@ var spReset = (function (GAME) {
   document.addEventListener('visibilitychange', function () { if (document.hidden) { saveSiteData(); saveLocalNow(); dataFlush(); } });
   window.addEventListener('pagehide', function () { saveSiteData(); saveLocalNow(); dataFlush(); });
   function forgetSiteData() {
-    jar.clear(); jarChanged = false; boxes.forEach(function (b) { b.clear(); });
+    jar.clear(); jarChanged = false; boxes.forEach(function (b) { b.clear(); }); told.clear();
     Object.keys(siteStore).forEach(function (k) { delete siteStore[k]; });
     clearTimeout(dataTimer); dataTimer = 0; dataOps = []; dataDirty.clear();
     idbSites = {}; csSites = {}; swSites = {};
@@ -6329,9 +6380,9 @@ var spReset = (function (GAME) {
       if (!body.length) body = null;
       if (type) own = withHeaders({ 'Content-Type': type }, own);
     }
-    var at = new URL(url).href, been = new Set([at]);
+    var at = httpsFor(new URL(url).href, box), been = new Set([at]);
     for (var hop = 0; ; hop++) {
-      var h = withHeaders(BROWSER_HEADERS, inCheck(ask, at) ? { 'Accept-Language': langHeader(true) } : null, ask && ask.kind === 'worker' ? null : hintHeaders(at), { Accept: '*/*' }, ask ? askHeaders(ask, at, was, method) : null, ask && gpcOn ? { 'Sec-GPC': '1' } : null, own);
+      var h = withHeaders(BROWSER_HEADERS, inCheck(ask, at) ? { 'Accept-Language': langHeader(true) } : null, ask && ask.kind === 'worker' ? null : hintHeaders(at, inCheck(ask, at), box), { Accept: '*/*' }, ask ? askHeaders(ask, at, was, method) : null, ask && gpcOn ? { 'Sec-GPC': '1' } : null, own);
       was = h['Sec-Fetch-Site'] || '';
       if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box, partOf(ask, at)); if (ck) h.Cookie = ck; }
       var here = at.split('#')[0], r = await step(here, h);
@@ -6353,6 +6404,7 @@ var spReset = (function (GAME) {
       }
       // A sign-in meant for one site isn't handed to another.
       if (next.origin !== new URL(at).origin) own = pickHeaders(own, function (k) { return !/^authorization$/i.test(k); });
+      next = new URL(httpsFor(next.href, box));
       var bare = ask && ask.kind === 'document' && method === 'GET' ? cleanLink(next.href) : next.href;
       at = been.has(bare) ? next.href : bare; been.add(at);      // (a site that insists on its codes gets them)
     }
@@ -6389,6 +6441,7 @@ var spReset = (function (GAME) {
         if (hit && !(signal && signal.aborted) && copies.standIn(hit.e) && (r = await copies.answer(hit.e))) return r;
         throw e;
       }
+      if (ask) noteTold(at, r.headers, box);
       if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method), box, partOf(ask, at)); });
       if (hit && r.status === 304) {
         if (r.body && r.body.cancel) try { r.body.cancel(); } catch (e) {}
@@ -11306,7 +11359,7 @@ var spReset = (function (GAME) {
       return x.doc && mine(x.url);
     });
     again.forEach(closeDoc);
-    dropCookies(cks, box);
+    dropCookies(cks, box); forgetTold(site, box);
     if (!box && siteTr[siteForTr(t.url)]) { delete siteTr[siteForTr(t.url)]; keepSiteTr(); }
     var list = box ? [] : Object.keys(await siteKeeps(site));
     await dataFlush();
@@ -11662,7 +11715,7 @@ var spReset = (function (GAME) {
 
     try {
       var nav = { method: req.method, body: req.body, headers: req.headers, cache: how === 'reload' ? 'no-cache' : how === 'traverse' ? 'force-cache' : '', tab: t, ask: { kind: 'document', page: referrer, policy: req.policy, user: req.user !== false } };
-      if (referrer && req.method && !/^(GET|HEAD)$/i.test(req.method)) nav.headers = withHeaders({ Origin: originFor(referrer, req.url, req.policy) }, req.headers);
+      if (referrer && req.method && !/^(GET|HEAD)$/i.test(req.method)) nav.headers = withHeaders({ Origin: originFor(referrer, httpsFor(req.url, t.box), req.policy) }, req.headers);
       var r = rendersPage(t, req) ? await renderedPage(t, my, req) : undefined;
       if (r === undefined) r = await otherTransport(t, my, req, nav, await pageFetch(t, my, req, nav));
       if (!r) return;                    // moved on to another search engine
@@ -14268,7 +14321,7 @@ var spReset = (function (GAME) {
     else {
       try {
         var headers = d.headers;
-        if (d.method && !/^(GET|HEAD)$/i.test(d.method)) headers = withHeaders({ Origin: originFor(from, d.url, rule) }, headers);
+        if (d.method && !/^(GET|HEAD)$/i.test(d.method)) headers = withHeaders({ Origin: originFor(from, httpsFor(d.url, t.box), rule) }, headers);
         // (given: its page as the site's service worker made it)
         var gave = d.given, r = gave ? new Response(gave.body, { status: gave.status >= 200 && gave.status <= 599 ? gave.status : 200, headers: gave.headers }) : await curlFetch(d.url, { method: d.method || 'GET', body: d.body, headers: headers, tab: t, ask: { kind: 'iframe', page: from, policy: rule, user: d.user, around: pagesAround(parent), box: t.box } });
         base = (gave ? gave.url : r.url) || d.url;
@@ -14431,6 +14484,7 @@ var spReset = (function (GAME) {
     var ctrl = new AbortController();
     doc.asks.set(d.id, ctrl);
     try {
+      d.url = httpsFor(d.url, doc.box);
       var page = pageAt(doc, d.page), target = new URL(d.url), cross = page.origin !== target.origin;
       var kind = ASKS[d.kind] && !/^(document|iframe)$/.test(d.kind) ? d.kind : d.asset ? 'image' : 'empty';
       var mode = /^(cors|no-cors|same-origin)$/.test(d.mode || '') ? d.mode : ASKS[kind][1];
@@ -14650,6 +14704,7 @@ var spReset = (function (GAME) {
   }
   async function frameSocket(t, doc, d) {
     var cur = null, gone = false;
+    d.url = httpsFor(d.url, doc.box);
     function send(m) {
       if (!doc.alive) return;
       m.sp = doc.token; m.op = 'ws'; m.wid = d.wid;
@@ -18908,9 +18963,7 @@ var spReset = (function (GAME) {
       Object.keys(low).forEach(function (k) { own(k, low[k]); });
       own('toJSON', function toJSON() { return { brands: h.brands, mobile: h.mobile, platform: h.platform }; });
       own('getHighEntropyValues', function getHighEntropyValues(want) {
-        var full = h.brands.map(function (b) { return { brand: b.brand, version: b.version + '.0.0.0' }; }), out = u.toJSON();
-        var more = { architecture: h.mobile ? '' : 'x86', bitness: h.mobile ? '' : '64', model: '', platformVersion: { Windows: '15.0.0', macOS: '15.6.0', Android: '15.0.0' }[h.platform] || '', uaFullVersion: (full.filter(function (b) { return !/^Chromium$|Not.*Brand/.test(b.brand); })[0] || full[0]).version, fullVersionList: full, wow64: false, formFactors: [h.mobile ? 'Mobile' : 'Desktop'] };
-        if (h.more) more = h.more;
+        var more = h.more, out = u.toJSON();
         Array.from(want || []).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(more, k)) out[k] = more[k]; });
         return Promise.resolve(Object.keys(out).sort().reduce(function (o, k) { o[k] = out[k]; return o; }, {}));      // (in the browser's own order)
       });
