@@ -23,7 +23,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const zlib = require('zlib');
-const { Readable, Transform, pipeline } = require('stream');
+const { PassThrough, Readable, Transform, pipeline } = require('stream');
 
 // Hosts that can't set environment variables (game-server panels): a .env file next to this
 // one, with lines like PROXY_PASSWORD=..., fills in whatever isn't already set.
@@ -492,6 +492,32 @@ if (ADAPTER_HOSTS.length && (!/^https?:\/\/[^/]/i.test(ADAPTER_URL) || !ADAPTER_
   adapterState = 'not set up';
   console.error('ADAPTER_HOSTS needs ADAPTER_URL (http://... or https://...) and ADAPTER_KEY too. Until then its sites can\'t be opened.');
 }
+// ADAPTER_FALLBACK_STATUSES ("502,503,504", not set: off): when a site's server answers with one of these, that one
+// request is made once more through the adapter, and its answer is used if it's below 400. Only for trouble on the way
+// or at the site (408 and 500 to 599): a site that refuses somebody (401, 403, 429...) is never a reason.
+const FALLBACK = new Set();
+{
+  const said = (process.env.ADAPTER_FALLBACK_STATUSES || '').split(/[\s,]+/).filter(Boolean);
+  const fits = said.filter((x) => /^(408|5\d\d)$/.test(x)), not = said.filter((x) => !fits.includes(x));
+  if (not.length) console.error('ADAPTER_FALLBACK_STATUSES takes 408 and 500 to 599 only. Left out: ' + not.join(', '));
+  if (fits.length && (!/^https?:\/\/[^/]/i.test(ADAPTER_URL) || !ADAPTER_KEY)) console.error('ADAPTER_FALLBACK_STATUSES needs ADAPTER_URL (http://... or https://...) and ADAPTER_KEY too. Until then it is off.');
+  else for (const x of fits) FALLBACK.add(+x);
+  if (FALLBACK.size && adapterState === 'off') adapterState = 'not tried yet';
+}
+const FALLBACK_WAIT = 20000;               // for the adapter's answer to begin
+/** The adapter's answer in place of the site's own, or null: keep the site's own. o: as for adapterFetch. */
+async function adapterInstead(url, status, mitigated, o) {
+  // (Never something that may have been done already, and not for a robot check.)
+  if (!FALLBACK.has(status) || mitigated || !/^(GET|HEAD)$/.test(o.method) || adapterTakes(url) || o.signal.aborted) return null;
+  const stop = new AbortController(), off = () => stop.abort(), late = setTimeout(off, FALLBACK_WAIT);
+  o.signal.addEventListener('abort', off, { once: true });
+  try {
+    const r = await adapterFetch(url, { ...o, signal: stop.signal });
+    if (r.status < 400) return r;
+    if (r.body) r.body.cancel().catch(() => {});
+  } catch { /* the site's own answer, then */ } finally { clearTimeout(late); }
+  return null;
+}
 /** It didn't answer as it should: the log says why, once. */
 function adapterFailed(why) {
   if (adapterState !== 'failing') console.log("The adapter isn't working: " + why);
@@ -514,7 +540,7 @@ function adapterTakes(url) {
 }
 /** A session is over: the adapter closes its connections. */
 function adapterForget(id) {
-  if (!ADAPTER_HOSTS.length || adapterState === 'not set up') return;
+  if ((!ADAPTER_HOSTS.length && !FALLBACK.size) || adapterState === 'not set up') return;
   const req = askAdapter('/forget', { headers: { 'x-adapter-key': ADAPTER_KEY, 'x-adapter-session': id, 'content-length': 0 } }, (r) => r.resume());
   req.on('error', () => {}); req.end();
 }
@@ -1221,6 +1247,8 @@ async function handleWebProxy(req, res, target) {
       if (upstream.body) upstream.body.cancel().catch(() => {});
       await new Promise((ok) => setTimeout(ok, Math.max(1200, (+after || 0) * 1000)));
     }
+    const other = await adapterInstead(target, upstream.status, upstream.headers.get('cf-mitigated'), { method, headers, signal: gone.signal });
+    if (other) { if (upstream.body) upstream.body.cancel().catch(() => {}); upstream = other; }
   } catch (err) {
     return errorPage(res, 502, `${target.host} could not be reached (${err.gateway || err.cause?.gateway ? NO_GATEWAY : err.cause?.code || err.message}).`);
   }
@@ -2900,6 +2928,24 @@ function bareAnswer(req, res, status, text, list) {
   else for (let i = 0; i * 3072 < said.length; i++) out['x-bare-headers-' + i] = ';' + said.slice(i * 3072, i * 3072 + 3072);
   res.writeHead(200, out);
 }
+/** Stands in for res until the site's status is known: then other() may answer instead (true), or all of it goes on to res. */
+function heldBack(res, other) {
+  const held = new PassThrough();
+  held.headersSent = false;
+  held.on('error', () => {});
+  held.writeHead = (...head) => {
+    held.headersSent = true;
+    const on = (taken) => {
+      if (taken || res.destroyed) return held.destroy();       // (which also stops the site's own answer)
+      res.writeHead(...head); pipeline(held, res, () => {});
+    };
+    const said = other(head[head.length - 1] || {});
+    if (said) said.then(on, () => res.destroy()); else on(false);
+    return held;
+  };
+  res.on('close', () => held.destroy());
+  return held;
+}
 async function bareAsk(req, res) {
   if (!req.own) return bare.routeRequest(req, res);
   let w;
@@ -2916,6 +2962,21 @@ async function bareAsk(req, res) {
       if (res.headersSent || res.destroyed) return res.destroy();
       return sendText(res, 500, JSON.stringify({ code: 'UNKNOWN', id: 'error.' + (e.code || 'Adapter'), message: e.message }), 'application/json', { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' });
     }
+  }
+  if (FALLBACK.size && plain && /^https?:$/.test(u.protocol)) {
+    const to = res, who = asking.getStore(), stop = new AbortController();
+    to.on('close', () => stop.abort());
+    res = heldBack(to, (h) => {
+      const status = +h['x-bare-status'];
+      if (!FALLBACK.has(status)) return null;
+      return asking.run(who, async () => {
+        const r = await adapterInstead(u.href, status, /"cf-mitigated"/i.test(Object.keys(h).filter((k) => /^x-bare-headers/.test(k)).map((k) => String(h[k]).replace(/^;/, '')).join('')), { method: req.method, ordered: headers, signal: stop.signal });
+        if (!r || to.destroyed) return !!r;
+        bareAnswer(req, to, r.status, r.statusText, [...r.headers].filter(([k]) => k !== 'content-length' || !r.body));
+        if (r.body) pipeline(Readable.fromWeb(r.body), to, () => {}); else to.end();
+        return true;
+      });
+    });
   }
   if (u.protocol !== 'https:') return bare.routeRequest(req, res);
   for (let n = 0; ; n++) {
