@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;7129bd789dc1&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T22:54Z&quot;});
+})('', {&quot;id&quot;:&quot;a5cfa378878c&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T23:09Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -379,6 +379,13 @@ var spNewer = (function (APP, MINE) {
   .modal p { margin:0 0 18px; color:var(--muted); font-size:14px; }
   .modal .btns { display:flex; gap:10px; justify-content:flex-end; }
   .modal .btns button { padding:10px 18px; font-size:15px; }
+  #authBox { width:100%; height:100%; max-width:none; max-height:none; margin:0; border:0; color:inherit; }
+  #authBox:not([open]) { display:none; }
+  #authBox::backdrop { background:none; }
+  #authBox label { display:block; margin:0 0 12px; font-size:14px; }
+  #authBox input { display:block; width:100%; box-sizing:border-box; margin-top:5px; padding:11px 13px; }
+  #authSite { color:var(--text, inherit); overflow-wrap:anywhere; }
+  #authBox p { overflow-wrap:anywhere; }
   .wake { background:#3a3220; color:#f3dca0; font-size:14px; padding:8px 14px; display:flex; align-items:center; gap:10px; }
   .wake .spinner { width:16px; height:16px; border-width:2px; }
 
@@ -874,6 +881,18 @@ var spNewer = (function (APP, MINE) {
   &lt;ul id=&quot;dlList&quot;&gt;&lt;/ul&gt;
   &lt;p class=&quot;note&quot; id=&quot;dlNone&quot;&gt;Files you save from pages in Private mode show up here. Full mode's go to your browser's own downloads.&lt;/p&gt;
 &lt;/div&gt;
+&lt;dialog class=&quot;modal&quot; id=&quot;authBox&quot; aria-labelledby=&quot;authTitle&quot;&gt;
+  &lt;form class=&quot;box&quot; id=&quot;authForm&quot; autocomplete=&quot;off&quot;&gt;
+    &lt;h3 id=&quot;authTitle&quot;&gt;Sign in to &lt;span id=&quot;authSite&quot;&gt;&lt;/span&gt;&lt;/h3&gt;
+    &lt;p id=&quot;authWrong&quot; hidden&gt;&lt;b&gt;That name or password wasn't right.&lt;/b&gt; Try again.&lt;/p&gt;
+    &lt;p&gt;This site asks for a username and password. They go to this address only, and this tab forgets them when you close it.&lt;/p&gt;
+    &lt;p id=&quot;authRealm&quot; hidden&gt;&lt;/p&gt;
+    &lt;p id=&quot;authPlain&quot; hidden&gt;The connection to this site isn't encrypted, so others on the way could read them.&lt;/p&gt;
+    &lt;label&gt;Username &lt;input type=&quot;text&quot; id=&quot;authName&quot; autocomplete=&quot;off&quot; autocapitalize=&quot;off&quot; spellcheck=&quot;false&quot;&gt;&lt;/label&gt;
+    &lt;label&gt;Password &lt;input type=&quot;password&quot; id=&quot;authPass&quot; autocomplete=&quot;off&quot;&gt;&lt;/label&gt;
+    &lt;div class=&quot;btns&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;authNo&quot;&gt;Cancel&lt;/button&gt;&lt;button type=&quot;submit&quot;&gt;Sign in&lt;/button&gt;&lt;/div&gt;
+  &lt;/form&gt;
+&lt;/dialog&gt;
 &lt;div class=&quot;modal&quot; id=&quot;shotBox&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-label=&quot;Screenshot&quot; hidden&gt;
   &lt;div class=&quot;box&quot;&gt;
     &lt;div class=&quot;vh&quot;&gt;&lt;b&gt;Screenshot&lt;/b&gt;&lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;shotX&quot; aria-label=&quot;Close&quot;&gt;&amp;#215;&lt;/button&gt;&lt;/div&gt;
@@ -5115,7 +5134,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;7129bd789dc1&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T22:54Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;a5cfa378878c&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T23:09Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -7395,6 +7414,33 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     });
     return out.sort(function (a, b) { return b.p.length - a.p.length; });
   }
+  // A site's answer says to empty what is kept for it (Clear-Site-Data, sent when you sign out): its cookies, and
+  // localStorage and sessionStorage of that one address. Only what the tab that asked can see: not another temporary
+  // tab's, nor the cookies the same company has inside other sites.
+  function siteClears(at, said, ask, box) {
+    var u = new URL(at), what = (said.match(/&quot;[^&quot;]*&quot;/g) || []).map(function (x) { return x.slice(1, -1).toLowerCase(); }), all = what.indexOf('*') &gt;= 0;
+    if (!secureUrl(u)) return;
+    var site = siteName(u.hostname.toLowerCase()), part = partOf(ask, at) || site;
+    if (all || what.indexOf('cookies') &gt;= 0) {
+      var apart = keptApart(site, part);
+      dropCookies(Array.from(jarOf(box)).filter(function (x) { return siteName(x[1].d) === site &amp;&amp; (apart || x[1].k ? x[1].k === part : true); }), box);
+      forgetAuth(site, box);
+    }
+    // (A picture or a frame of it inside another site doesn't get to empty its storage.)
+    if ((all || what.indexOf('storage') &gt;= 0) &amp;&amp; part === site) {
+      var o = keepOf({ origin: u.origin, box: box });
+      if (siteStore[o]) { siteStore[o] = {}; saveLocalSoon(o); }
+      tabs.concat(closedTabs).forEach(function (t) {
+        if ((t.box || 0) !== (box || 0)) return;
+        if (t.session) delete t.session[u.origin];
+        [t.doc, t.parked &amp;&amp; t.parked.doc].forEach(function each(x) {
+          if (!x || !x.alive) return;
+          if (x.origin === u.origin &amp;&amp; !x.lone) ['local', 'session'].forEach(function (k) { x.send({ sp: x.token, op: 'store', kind: k, set: {}, was: {}, clear: true, one: '', url: at }); });
+          x.children.forEach(each);
+        });
+      });
+    }
+  }
   // Pages and frames of the same site see each other's cookies at once, as in a browser.
   var cookieNews = null;
   function tellCookies(domain, box) {
@@ -7739,7 +7785,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   document.addEventListener('visibilitychange', function () { if (document.hidden) { saveSiteData(); saveLocalNow(); dataFlush(); } });
   window.addEventListener('pagehide', function () { saveSiteData(); saveLocalNow(); dataFlush(); });
   function forgetSiteData() {
-    jar.clear(); jarChanged = false; boxes.forEach(function (b) { b.clear(); }); told.clear();
+    jar.clear(); jarChanged = false; boxes.forEach(function (b) { b.clear(); }); told.clear(); tabs.forEach(function (t) { t.auth = null; });
     Object.keys(siteStore).forEach(function (k) { delete siteStore[k]; });
     clearTimeout(dataTimer); dataTimer = 0; dataOps = []; dataDirty.clear();
     idbSites = {}; csSites = {}; swSites = {};
@@ -7772,11 +7818,19 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (type) own = withHeaders({ 'Content-Type': type }, own);
     }
     var at = httpsFor(new URL(url).href, box), been = new Set([at]);
+    // The tab it's for: where a name and password for the site (HTTP sign-in) are kept.
+    var tab = withCookies &amp;&amp; !opts.helper &amp;&amp; ask &amp;&amp; !Object.keys(own).some(function (k) { return /^authorization$/i.test(k); }) ? authTab(opts, ask, box) : null, nav = tab &amp;&amp; tab.navId, key = '';
     for (var hop = 0; ; hop++) {
       var h = withHeaders(BROWSER_HEADERS, inCheck(ask, at) ? { 'Accept-Language': langHeader(true) } : null, ask &amp;&amp; ask.kind === 'worker' ? null : hintHeaders(at, inCheck(ask, at), box), { Accept: '*/*' }, ask ? askHeaders(ask, at, was, method) : null, ask &amp;&amp; gpcOn ? { 'Sec-GPC': '1' } : null, own);
       was = h['Sec-Fetch-Site'] || '';
       if (withCookies) { var ck = cookieHeader(at, cookieReach(ask, at, method), box, partOf(ask, at)); if (ck) h.Cookie = ck; }
+      key = tab &amp;&amp; tab.auth &amp;&amp; tab.auth.get(new URL(at).origin) || '';
+      if (key) h.Authorization = key;
       var here = at.split('#')[0], r = await step(here, h);
+      if (r.status === 401 &amp;&amp; tab) {
+        var realm = basicRealm(r.headers);
+        if (realm !== null &amp;&amp; await askAuth(tab, nav, at, ask, realm, key, signal)) { if (r.body &amp;&amp; r.body.cancel) try { r.body.cancel(); } catch (e) {} hop--; continue; }
+      }
       var to = '', hs = new Headers();
       r.headers.forEach(function (x) {
         if (/^location$/i.test(x[0])) to = x[1];
@@ -7815,7 +7869,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     async function step(here, h) {
       var sent = site ? copies.names(h) : {}, r = null, hit = null, mode = opts.cache || 'default', head = method === 'HEAD';
       // One with conditions of its own, or for a part of a file, is the page's own business.
-      if (!site || !/^(GET|HEAD)$/.test(method) || sent.range || /if-(none-match|modified-since|match|unmodified-since|range)/.test(Object.keys(sent).join()) || /no-store/i.test(sent['cache-control'] || '')) mode = 'no-store';
+      if (!site || key || !/^(GET|HEAD)$/.test(method) || sent.range || /if-(none-match|modified-since|match|unmodified-since|range)/.test(Object.keys(sent).join()) || /no-store/i.test(sent['cache-control'] || '')) mode = 'no-store';
       if (mode !== 'no-store') { await copies.ready(); hit = copies.look(site, here, sent, mode, readable); if (head &amp;&amp; hit &amp;&amp; !hit.use) hit = null; }
       if (hit &amp;&amp; hit.use) {
         r = await copies.answer(hit.e);
@@ -7834,6 +7888,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       }
       if (ask) noteTold(at, r.headers, box);
       if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method), box, partOf(ask, at)); });
+      if (withCookies) {       // (after the cookies of the same answer, as in a browser)
+        var clear = r.headers.filter(function (x) { return /^clear-site-data$/i.test(x[0]); }).map(function (x) { return x[1]; }).join();
+        if (clear) siteClears(at, clear, ask, box);
+      }
       if (hit &amp;&amp; r.status === 304) {
         if (r.body &amp;&amp; r.body.cancel) try { r.body.cancel(); } catch (e) {}
         copies.renew(hit.e, r.headers, t0, Date.now());
@@ -8635,6 +8693,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       }
       if (p) came(got);      // also a page that came as the answer to a form: its files are kept too
       if (!p || !get) return got;
+      var who = a.kind &amp;&amp; authTab(opts, a, a.box || opts.tab &amp;&amp; opts.tab.box || 0); if (who &amp;&amp; who.auth &amp;&amp; who.auth.has(originOf(got.url || url))) return got;       // (behind a password)
       if (a.kind === 'document' &amp;&amp; got.ok) p.page = true;
       return offKeep(p, notes, url, range, got, a.kind);
     } finally { if (p) { p.busy--; p.last = Date.now(); offQuiet(p); } }
@@ -8662,7 +8721,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function offLook(t, again) {
     clearTimeout(t.lookAt);
     var p = t.pack, url = t.url;
-    if (!p || !p.site || t.box || t.mode === 'server' || noNet() || offGone &gt; Date.now() || !offWorks() || t.sorry === t.navId || t.notOk === t.navId || siteName(hostOf(url)) !== p.site || offPackFor(url) !== p) return;
+    if (!p || !p.site || t.box || (t.auth &amp;&amp; t.auth.has(originOf(url))) || t.mode === 'server' || noNet() || offGone &gt; Date.now() || !offWorks() || t.sorry === t.navId || t.notOk === t.navId || siteName(hostOf(url)) !== p.site || offPackFor(url) !== p) return;
     t.lookAt = setTimeout(async function () {
       try {
         var same = function () { return tabs.indexOf(t) &gt;= 0 &amp;&amp; t.pack === p &amp;&amp; t.url === url &amp;&amp; !p.gone &amp;&amp; !wasReset(); };
@@ -10521,9 +10580,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (t.box) { copy.session = null; copy.hist = copy.hist.map(function (e) { return { url: e.url }; }); }
     if (isHttp(copy.url) &amp;&amp; !t.live &amp;&amp; !(t.parked &amp;&amp; t.parked.live)) { closedTabs.push(copy); if (closedTabs.length &gt; 20) closedTabs.shift(); }
     freeBlobs(t);
+    var was = t.doc;
     closeDoc(t);
     discardParked(t);
-    if (t.frame) t.frame.remove();
+    if (t.frame) letGo(t.frame, was);
     t.el.remove();
     tabs.splice(i, 1);
     dropBox(t.box);
@@ -10721,7 +10781,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       else setTimeout(function () { carryTabsTo(false, t); }, 60);
     }
     if (t.frame &amp;&amp; t.frame.dataset.kind === want) return t.frame;
-    if (t.frame) { closeDoc(t); t.frame.remove(); }
+    if (t.frame) { var old = t.doc; closeDoc(t); letGo(t.frame, old); }
     var f = document.createElement('iframe');
     f.dataset.kind = want;
     f.title = 'Website';
@@ -10870,7 +10930,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (p.live) liveEnd(p.live);
     if (p.doc) killDoc(p.doc);
     if (p.pdf &amp;&amp; p.pdf.port) p.pdf.port.close();
-    p.frame.remove();
+    letGo(p.frame, p.doc);
   }
   function backToPage(t) {
     closeSettings();
@@ -12740,6 +12800,84 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     list.forEach(function (x) { jarOf(box).delete(x[0]); if (!box) jarChanged = true; if (!x[1].h) tellCookies(x[1].d, box); });
     saveSiteData();
   }
+  /* A site that wants a name and password from the browser itself (a 401 with &quot;WWW-Authenticate: Basic&quot;: routers, school
+     portals). You're asked in a box of this file's own, which no page can read. What you typed goes to that one address
+     only, and is kept in the tab (t.auth: address -&gt; the header), in memory, until the tab closes. */
+  function authTab(opts, ask, box) {
+    if (opts.tab) return opts.tab;
+    var page = String(ask.page || '').split('#')[0], around = ask.around || [], mine = function (t) { return (t.box || 0) === (box || 0); };
+    return page &amp;&amp; (tabs.find(function (t) { return mine(t) &amp;&amp; t.url &amp;&amp; (t.url.split('#')[0] === page || around.some(function (u) { return u === t.url; })); }) || tabs.filter(mine).find(function (t) { return tabOfFrame(ask.page) === t; })) || null;
+  }
+  // What the site calls the place, or null when it doesn't ask for this kind.
+  function basicRealm(headers) {
+    var all = headers.filter(function (x) { return /^www-authenticate$/i.test(x[0]); }).map(function (x) { return x[1]; }).join(', ');
+    var m = /(?:^|,)\s*Basic(?=\s|,|$)([^]*)/i.exec(all.replace(/&quot;(?:[^&quot;\\]|\\.)*&quot;/g, function (q) { return q.replace(/,/g, '\u0001'); }));
+    if (!m) return null;
+    var r = /^[^]*?\brealm\s*=\s*(?:&quot;((?:[^&quot;\\]|\\.)*)&quot;|([^\s,]+))/i.exec(m[1]);
+    return r ? (r[1] !== undefined ? r[1].replace(/\\(.)/g, '$1') : r[2]).replace(/\u0001/g, ',').slice(0, 120) : '';
+  }
+  function forgetAuth(site, box) {
+    tabs.forEach(function (t) {
+      if (t.auth &amp;&amp; (t.box || 0) === (box || 0)) t.auth.forEach(function (v, o) { if (!site || siteName(hostOf(o).split(':')[0]) === site) t.auth.delete(o); });
+    });
+  }
+  var authLine = [], authTimer = 0;       // who waits for an answer: { t, nav, origin, realm, wrong, ok, calls }
+  // Says whether to ask the site again. sent: what it was asked with, when that was wrong.
+  function askAuth(t, nav, at, ask, realm, sent, signal) {
+    var o = new URL(at).origin, auth = t.auth || (t.auth = new Map()), now = auth.get(o) || '', page = /^(document|iframe)$/.test(ask.kind);
+    if (now &amp;&amp; now !== sent) return Promise.resolve(true);              // typed meanwhile, for another file
+    // As in a browser, a file of another site in a page doesn't get to ask.
+    if (!page &amp;&amp; originOf(ask.page) !== o) return Promise.resolve(false);
+    if (ask.kind !== 'document' &amp;&amp; t.authNo &amp;&amp; t.authNo[0] === nav &amp;&amp; t.authNo[1].has(o)) return Promise.resolve(false);      // Cancel, on this page
+    if (sent) auth.delete(o);
+    if (signal &amp;&amp; signal.aborted) return Promise.resolve(false);
+    var q = authLine.find(function (x) { return x.t === t &amp;&amp; x.origin === o &amp;&amp; x.nav === nav; });
+    if (!q) {
+      q = { t: t, nav: nav, origin: o, realm: realm, wrong: !!sent, calls: [] };
+      q.done = new Promise(function (ok) { q.ok = ok; });
+      authLine.push(q); t.asking = (t.asking || 0) + 1;
+    }
+    q.calls.push(signal || null);
+    authDraw();
+    return q.done;
+  }
+  function authEnd(q, key) {
+    var i = authLine.indexOf(q);
+    if (i &lt; 0) return;
+    authLine.splice(i, 1);
+    q.t.asking--; q.t.asked401 = Date.now();
+    if (key) q.t.auth.set(q.origin, key);
+    else {
+      if (!q.t.authNo || q.t.authNo[0] !== q.nav) q.t.authNo = [q.nav, new Set()];
+      q.t.authNo[1].add(q.origin);
+    }
+    q.ok(!!key);
+    authDraw();
+  }
+  // The box belongs to its tab: it's put away while you look at another one, and goes when its page does.
+  function authDraw() {
+    authLine.slice().forEach(function (q) { if (tabs.indexOf(q.t) &lt; 0 || q.t.navId !== q.nav || q.calls.every(function (s) { return s &amp;&amp; s.aborted; })) authEnd(q, ''); });
+    var box = $('authBox'), q = $('blackout').hidden ? authLine.find(function (x) { return shown(x.t); }) : null;
+    clearTimeout(authTimer); authTimer = authLine.length ? setTimeout(authDraw, 300) : 0;
+    if (box.q === q &amp;&amp; box.open === !!q) return;
+    box.q = q || null;
+    $('authName').value = $('authPass').value = '';
+    if (!q) { if (box.open) box.close(); return; }
+    $('authSite').textContent = q.origin.replace(/^https:\/\//, '');
+    $('authRealm').textContent = q.realm ? 'The site calls it: \u201c' + q.realm + '\u201d' : ''; $('authRealm').hidden = !q.realm;
+    $('authWrong').hidden = !q.wrong; $('authPlain').hidden = /^https:/.test(q.origin);
+    if (!box.open) box.showModal();
+    $('authName').focus();
+  }
+  $('authForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = $('authBox').q; if (!q) return;
+    var bytes = new TextEncoder().encode($('authName').value + ':' + $('authPass').value), s = '';
+    bytes.forEach(function (b) { s += String.fromCharCode(b); });
+    authEnd(q, 'Basic ' + btoa(s));
+  });
+  $('authNo').addEventListener('click', function () { if ($('authBox').q) authEnd($('authBox').q, ''); });
+  $('authBox').addEventListener('cancel', function (e) { e.preventDefault(); if (this.q) authEnd(this.q, ''); });
   // Cookies, saved copies, storage and databases of one site. Its open pages stop first, so they can't put anything back, and start again after.
   async function forgetSite(t) {
     var site = siteWord(t), cks = siteCookies(t), box = t.box || 0, mine = function (o) { return siteName(hostOf(o.split(' ')[0])) === site; };
@@ -12750,7 +12888,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       return x.doc &amp;&amp; mine(x.url);
     });
     again.forEach(closeDoc);
-    dropCookies(cks, box); forgetTold(site, box);
+    dropCookies(cks, box); forgetTold(site, box); forgetAuth(site, box);
     if (!box &amp;&amp; siteTr[siteForTr(t.url)]) { delete siteTr[siteForTr(t.url)]; keepSiteTr(); }
     var list = box ? [] : Object.keys(await siteKeeps(site));
     await dataFlush();
@@ -13023,7 +13161,14 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // seconds and nothing coming back from the relay, it reconnects and asks again. A search
   // engine that stays silent is skipped for the next one.
   async function pageFetch(t, my, req, nav) {
-    var gaveUp = function (ms) { return sleep(ms).then(function () { return null; }); };
+    // (The time you take to type a name and password doesn't count, see askAuth.)
+    var gaveUp = async function (ms) {
+      await sleep(ms);
+      while (t.asking &amp;&amp; my === t.navId) await sleep(200);
+      var more = (t.asked401 || 0) + ms - Date.now();
+      if (more &gt; 0 &amp;&amp; t.asked401 &gt; started) await sleep(more);
+      return null;
+    };
     var p = curlFetch(req.url, nav), started = Date.now();
     p.catch(function () {});
     var r = await Promise.race([p, gaveUp(req.search ? 7000 : 9000)]);
@@ -14882,6 +15027,14 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     &quot;style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; &quot; +
     &quot;connect-src blob: data:; worker-src blob: data:; frame-src blob: data:; child-src blob: data:; form-action 'none'&quot;;
 
+  // Takes a page's frame away. The page is left first, as in a browser, so what it sends on its way out gets sent.
+  function letGo(frame, doc) {
+    if (!doc || !doc.send || frame.dataset.kind === 'server') { frame.remove(); return; }
+    frame.hidden = true; frame.style.display = 'none';
+    try { frame.contentWindow.postMessage({ sp: doc.token, op: 'bye' }, '*'); } catch (e) {}
+    setTimeout(function () { frame.onload = null; frame.removeAttribute('srcdoc'); frame.src = 'about:blank'; }, 30);
+    setTimeout(function () { frame.remove(); }, 1500);
+  }
   function closeDoc(t) { liveStop(t); closeDocOnly(t); }
   function closeDocOnly(t) {
     if (song &amp;&amp; song.t === t &amp;&amp; t.doc === song.doc) songStop(true);
@@ -15237,19 +15390,30 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function newDoc(t, url, parent) {
     var origin = '';
     try { origin = new URL(url).origin; } catch (e) {}
-    return { id: ++docCount, token: Math.random().toString(36).slice(2) + Date.now().toString(36), url: url, origin: origin, box: t.box || 0,
+    return { id: ++docCount, tab: t, token: Math.random().toString(36).slice(2) + Date.now().toString(36), url: url, origin: origin, box: t.box || 0,
              sockets: new Map(), asks: new Map(), children: new Map(), turns: {}, parent: parent || null, depth: parent ? parent.depth + 1 : 0,
              refPolicy: '', cookieN: 0, alive: true, send: function () {} };
   }
   function killDoc(doc) {
     if (!doc || !doc.alive) return;
     doc.alive = false;
-    doc.asks.forEach(function (c) { try { c.abort(); } catch (e) {} });      // what it was still loading
+    // What it was still loading. What it asked to be finished (keepalive, sendBeacon) gets five seconds more, and so
+    // does what it sends on its way out (see lateAsk).
+    doc.asks.forEach(function (c) { if (c.keep) lastCall(c); else try { c.abort(); } catch (e) {} });
+    lateDocs.set(doc.token, doc); setTimeout(function () { lateDocs.delete(doc.token); }, LATE);
+    locksGone(doc);
     doc.sockets.forEach(function (ws) { try { ws.close(); } catch (e) {} });
     doc.children.forEach(killDoc);
     // One that stands still for an answer would go on waiting, and keep the page that comes next from running.
     (doc.asides || []).forEach(function (a) { a.send({ op: 'gone' }); });
-    if (doc.port) try { doc.port.close(); } catch (e) {}
+    if (doc.port) { if (doc.pdf) doc.port.close(); else setTimeout(function () { doc.port.close(); }, 2000); }
+  }
+  var LATE = 5000, lateDocs = new Map();       // pages that are gone, for a moment: token -&gt; doc
+  function lastCall(c) { setTimeout(function () { try { c.abort(); } catch (e) {} }, LATE); }
+  function lateAsk(d) {
+    var doc = d &amp;&amp; d.op === 'fetch' &amp;&amp; d.keep &amp;&amp; lateDocs.get(d.sp);
+    if (doc) frameFetch(doc.tab, doc, d);
+    return !!doc;
   }
   function rootDoc(doc) { while (doc.parent) doc = doc.parent; return doc; }
   // The frame with that name (&lt;iframe name&gt;), anywhere in a page.
@@ -15758,7 +15922,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (!out || !child.alive) return;
     var ch = new MessageChannel();
     child.port = ch.port1;
-    ch.port1.onmessage = function (e) { if (child.alive) handleDoc(t, child, e.data, e.ports); };
+    ch.port1.onmessage = function (e) { if (child.alive) handleDoc(t, child, e.data, e.ports); else if (e.data &amp;&amp; e.data.sp === child.token) lateAsk(e.data); };
     child.send = function (m, transfer) { try { ch.port1.postMessage(m, transfer || []); } catch (e) {} };
     // (One of the page's own site is written into its frame as text.)
     give(bootKind === 'srcdoc' || child.origin === parent.origin ? pageText(out.pieces) : pageBlob(out.pieces), base, child, ch.port2, out.old);
@@ -15873,6 +16037,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   async function frameFetch(t, doc, d) {
     if (DEBUG) console.log('[simple-proxy] start', d.method, String(d.url).slice(0, 200), d.asset ? 'asset' : '');
     var ctrl = new AbortController();
+    if (d.keep) ctrl.keep = true;
+    if (!doc.alive) lastCall(ctrl);
     doc.asks.set(d.id, ctrl);
     try {
       d.url = httpsFor(d.url, doc.box);
@@ -15896,7 +16062,15 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         redirect: /^(manual|error)$/.test(d.redirect || '') ? d.redirect : '', cache: /^(no-store|reload|no-cache|force-cache|only-if-cached)$/.test(d.cache || '') ? d.cache : '', stop: ctrl.signal, tab: t, ask: { kind: kind, page: page.href, around: pagesAround(doc.parent), ref: d.ref &amp;&amp; (d.asset || pageAt(doc, d.ref).href === d.ref) ? d.ref : '', mode: mode, policy: policy } }); };
       var r = kind === 'empty' ? await askWaiting(t, doc, d, ctrl, headers, credentials, send) : await send();
       if (DEBUG) (window.__spFF = window.__spFF || []).push([Date.now() - (t.navAt || 0), Date.now() - ff0, r.status, d.asset ? 'a' : 'f', String(d.url).slice(0, 110)]);
-      if (!doc.alive || ctrl.signal.aborted) { if (r.body) try { r.body.cancel(); } catch (e) {} return; }
+      if (!doc.alive || ctrl.signal.aborted) {
+        if (!r.body) return;
+        // (Its page is gone, and it's read to the end for the site's sake.)
+        var rest = r.body.getReader(), quit = function () { rest.cancel().catch(function () {}); };
+        if (!ctrl.keep || ctrl.signal.aborted) { quit(); return; }
+        ctrl.signal.addEventListener('abort', quit);
+        while (!(await rest.read()).done) { /* nobody reads it */ }
+        return;
+      }
       if (d.redirect === 'manual' &amp;&amp; /^30[12378]$/.test(String(r.status))) { reply(doc, d.id, { opaque: 'opaqueredirect', status: 0, url: d.url, headers: [], cookies: pageCookies(doc.url, doc.box, rootDoc(doc).url), cn: doc.cookieN }); return; }
       var hs = [];
       r.headers.forEach(function (v, k) { if (!/^set-cookie2?$/i.test(k)) hs.push([k, v]); });
@@ -15937,7 +16111,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           var x = await reader.read();
           if (ctrl.signal.aborted) return;
           if (x.done) break;
-          if (!doc.alive) { try { reader.cancel(); } catch (e) {} return; }
+          if (!doc.alive) { if (ctrl.keep) continue; try { reader.cancel(); } catch (e) {} return; }
           parts.push(x.value); size += x.value.byteLength; total += x.value.byteLength;
           if (streaming) { if (size &gt;= 1048576 || Date.now() - flushedAt &gt; 80) flush(); else if (!timer) timer = setTimeout(flush, 80); }
         }
@@ -16184,6 +16358,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     nt.openedBy = { t: t, doc: doc, wid: d.wid, can: (Array.isArray(d.can) ? d.can : []).slice(0, 400).map(String) };
     nt.winName = String(d.name || '');
     if (t.session) nt.session = JSON.parse(JSON.stringify(t.session));          // sessionStorage: a copy, as in a browser
+    if (t.auth) nt.auth = new Map(t.auth);
     (doc.pops || (doc.pops = new Map())).set(d.wid, nt);
   }
   // What a page does with a window it opened (d.wid), or with the one that opened it (0).
@@ -16224,6 +16399,48 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       })(x.doc);
     });
     if (!ses) saveLocalSoon(at);
+  }
+
+  /* Web Locks (navigator.locks): one line for each name, for all pages and workers of a site, in every tab. So only
+     one of them renews a sign-in at a time. A temporary tab has its own, and so has a sandboxed frame. */
+  var siteLocks = new Map();       // site (see keepOf) -&gt; { held, line }, each a list of { doc, id, name, mode }
+  function lockPlace(doc) { return doc.lone || !doc.origin || doc.origin === 'null' ? 'alone ' + doc.id : keepOf(doc); }
+  function lockSay(q, v) { if (q.doc.alive) q.doc.send({ sp: q.doc.token, op: 'lock', lid: q.id, v: v }); }
+  function lockNext(at) {
+    var s = siteLocks.get(at), stopped = new Set();
+    if (!s) return;
+    s.line.slice().forEach(function (q) {
+      if (stopped.has(q.name) || s.held.some(function (h) { return h.name === q.name &amp;&amp; (h.mode === 'exclusive' || q.mode === 'exclusive'); })) { stopped.add(q.name); return; }
+      s.line.splice(s.line.indexOf(q), 1); s.held.push(q); lockSay(q, 'got');
+    });
+    if (!s.held.length &amp;&amp; !s.line.length) siteLocks.delete(at);
+  }
+  function lockDrop(at, gone) {
+    var s = siteLocks.get(at), keep = function (q) { return !gone(q); };
+    if (!s) return;
+    s.held = s.held.filter(keep); s.line = s.line.filter(keep);
+    lockNext(at);
+  }
+  function locksGone(doc) { lockDrop(lockPlace(doc), function (q) { return q.doc === doc; }); }
+  function lockFrom(doc, d) {
+    var at = lockPlace(doc), id = String(d.lid), s = siteLocks.get(at);
+    if (d.do === 'free') return lockDrop(at, function (q) { return q.doc === doc &amp;&amp; q.id === id; });
+    if (d.do === 'end') return lockDrop(at, function (q) { return q.doc === doc &amp;&amp; q.id.indexOf(id) === 0; });        // one of its workers stopped
+    if (d.do !== 'ask') return;
+    if (!s) siteLocks.set(at, s = { held: [], line: [] });
+    var q = { doc: doc, id: id, name: String(d.name), mode: d.mode === 'shared' ? 'shared' : 'exclusive' }, same = function (x) { return x.name === q.name; };
+    if (d.steal) {
+      s.held.filter(same).forEach(function (h) { s.held.splice(s.held.indexOf(h), 1); lockSay(h, 'broken'); });
+      s.held.push(q); lockSay(q, 'got');
+      return;
+    }
+    if (d.now &amp;&amp; (s.line.some(same) || s.held.some(function (h) { return same(h) &amp;&amp; (h.mode === 'exclusive' || q.mode === 'exclusive'); }))) { lockSay(q, 'none'); return; }
+    s.line.push(q); lockNext(at);
+  }
+  function locksNow(doc) {
+    var s = siteLocks.get(lockPlace(doc)) || { held: [], line: [] };
+    var list = function (l) { return l.map(function (q) { return { name: q.name, mode: q.mode, clientId: q.doc.lockId || (q.doc.lockId = crypto.randomUUID ? crypto.randomUUID() : 'page-' + q.doc.id) }; }); };
+    return { held: list(s.held), pending: list(s.line) };
   }
 
   // A request from a page (doc.parent is null) or from a frame inside one.
@@ -16305,7 +16522,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           break;
         }
         // (rel=&quot;opener&quot;, or a name: the new page can talk to this one, and starts with a copy of its sessionStorage.)
-        function openedFrom(x) { x.openedBy = { t: t, doc: doc, wid: -1 }; if (t.session) x.session = JSON.parse(JSON.stringify(t.session)); }
+        function openedFrom(x) { x.openedBy = { t: t, doc: doc, wid: -1 }; if (t.session) x.session = JSON.parse(JSON.stringify(t.session)); if (t.auth) x.auth = new Map(t.auth); }
         // The frame it's in, or the one around that.
         var into = d.target === '_parent' &amp;&amp; doc.parent ? doc.parent : doc;
         if (into.parent &amp;&amp; d.target !== '_top') { to.fid = into.fid; to.name = into.fname; loadChild(t, into.parent, to); break; }
@@ -16374,6 +16591,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       case 'sw-keep': if (doc.origin &amp;&amp; !doc.lone &amp;&amp; String(d.scope).indexOf(doc.origin + '/') === 0) swKeep(keepOf(doc), String(d.scope), d.reg || null); break;
       case 'bc-join': (doc.bc || (doc.bc = new Set())).add(String(d.name)); break;
       case 'bc-leave': if (doc.bc) doc.bc.delete(String(d.name)); break;
+      case 'lock': lockFrom(doc, d); break;
+      case 'lock-query': reply(doc, d.id, locksNow(doc)); break;
       case 'bc': {
         // To this site's other pages and frames, in every tab, that listen on that name. (A sandboxed frame has no site.)
         if (doc.lone) break;
@@ -16428,6 +16647,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (!d || typeof d !== 'object' || !d.sp || !d.op) return;
     // A page that is being left still gets to store something (pagehide, beforeunload), as in a browser. It's known by
     // its token: by then its messages come from no window.
+    if (lateAsk(d)) return;
     if (d.op === 'store' || d.op === 'left') {
       var from = tabs.find(function (x) { return x.leaving &amp;&amp; x.leaving.doc.token === d.sp; }), gone = from &amp;&amp; from.leaving;
       if (gone &amp;&amp; d.op === 'store') { gone.wrote = true; storeFrom(from, gone.doc, d); return; }
@@ -16875,6 +17095,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       } else if (d.op === 'ws') wsEvent(d);
       else if (d.op === 'cookies') { if (d.n &gt;= cookieN) { jar.list = d.cookies; if (cookieNews) cookieNews(); } }
       else if (d.op === 'bc') bcInbound(d);
+      else if (d.op === 'lock') {
+        // For this page, or for a worker of it (those start with the worker's own name).
+        var whose = /^(w\d+:)(.*)$/.exec(d.lid), lw = whose &amp;&amp; live.filter(function (x) { return x.key === whose[1] &amp;&amp; !x.dead; })[0];
+        if (!whose) lockBook.hear(d.lid, d.v);
+        else if (lw) lw.port.postMessage({ op: 'lock', lid: whose[2], v: d.v });
+      }
       else if (d.op === 'idb-news') idbNews(d.name, d.c, null);
       else if (d.op === 'store') storeNews(d);
       else if (d.op === 'win') winNews(d, ports);
@@ -16882,6 +17108,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       else if (d.op === 'keys') { if (Array.isArray(d.v)) spKeys = d.v; }
       else if (d.op === 'inspect') inspectPage(String(d.src), typeof d.code === 'string' ? d.code : '');
       else if (d.op === 'mute') spTab.mute(!!d.v);
+      else if (d.op === 'bye') bye = true;
       else if (d.op === 'song') songDo(d);
       else if (d.op === 'seen') spTab.away(!d.v);
       else if (d.op === 'rest') post({ op: 'rest', id: d.id, v: spTab.busy() });
@@ -18151,47 +18378,46 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       var api = { revive: revive, use: function () { used = true; }, used: function () { return used; } };
       return api;
     }
-    // Web Locks (navigator.locks), within one page or worker. (Also copied into workers.)
-    function locksFor() {
+    // Web Locks (navigator.locks). Who has which is kept in this file, for all pages of the site.
+    // env: id (what its requests' names start with), say(message), query(). (Also copied into workers.)
+    function locksFor(env) {
       'use strict';
-      var held = [], queue = [];
+      var mine = {}, n = 0, T = &quot;Failed to execute 'request' on 'LockManager': &quot;;
       function Lock(name, mode) { Object.defineProperty(this, 'name', { value: name, enumerable: true }); Object.defineProperty(this, 'mode', { value: mode, enumerable: true }); }
-      function free(q) {
-        return !held.some(function (h) { return h.name === q.name &amp;&amp; (h.mode === 'exclusive' || q.mode === 'exclusive'); });
-      }
-      function next() {
-        var stopped = {};
-        queue.slice().forEach(function (q) {
-          if (stopped[q.name] || !free(q)) { stopped[q.name] = 1; return; }
-          queue.splice(queue.indexOf(q), 1);
-          run(q);
-        });
-      }
-      function run(q) {
-        held.push(q);
-        q.gone = function () { var i = held.indexOf(q); if (i &gt;= 0) { held.splice(i, 1); next(); } };
-        new Promise(function (ok) { ok(q.cb(new Lock(q.name, q.mode))); }).then(function (v) { q.gone(); q.ok(v); }, function (e) { q.gone(); q.no(e); });
-      }
+      function free(id) { delete mine[id]; env.say({ do: 'free', lid: id }); }
       return {
-        request: function (name, opts, cb) {
-          if (typeof opts === 'function') { cb = opts; opts = {}; }
-          opts = opts || {}; name = String(name);
-          return new Promise(function (ok, no) {
-            if (typeof cb !== 'function') throw new TypeError(&quot;Failed to execute 'request' on 'LockManager': The callback provided is not a function.&quot;);
-            if (name[0] === '-') throw new DOMException(&quot;Names cannot start with '-'.&quot;, 'NotSupportedError');
-            var q = { name: name, mode: opts.mode === 'shared' ? 'shared' : 'exclusive', cb: cb, ok: ok, no: no }, s = opts.signal;
-            if (s &amp;&amp; s.aborted) throw s.reason;
-            if (opts.steal) { held.filter(function (h) { return h.name === name; }).forEach(function (h) { held.splice(held.indexOf(h), 1); h.no(new DOMException(&quot;Lock broken by another request with the 'steal' option.&quot;, 'AbortError')); }); run(q); return; }
-            var now = free(q) &amp;&amp; !queue.some(function (x) { return x.name === name; });
-            if (opts.ifAvailable &amp;&amp; !now) { ok(Promise.resolve().then(function () { return cb(null); })); return; }
-            if (now) { Promise.resolve().then(function () { if (held.indexOf(q) &lt; 0) { queue.unshift(q); next(); } }); return; }
-            queue.push(q);
-            if (s) s.addEventListener('abort', function () { var i = queue.indexOf(q); if (i &gt;= 0) { queue.splice(i, 1); no(s.reason); } });
-          });
+        // What this file says about one: 'got' it, 'none' (taken, and it didn't want to wait) or 'broken' (stolen).
+        hear: function (id, v) {
+          var q = mine[id];
+          if (!q) { if (v === 'got') free(id); return; }
+          if (v === 'got') {
+            q.on = true;
+            new Promise(function (ok) { ok(q.cb(new Lock(q.name, q.mode))); }).then(function (x) { free(id); q.ok(x); }, function (e) { free(id); q.no(e); });
+          } else {
+            delete mine[id];
+            if (v === 'none') new Promise(function (ok) { ok(q.cb(null)); }).then(q.ok, q.no);
+            else q.no(new DOMException(&quot;Lock broken by another request with the 'steal' option.&quot;, 'AbortError'));
+          }
         },
-        query: function () {
-          function list(l) { return l.map(function (q) { return { name: q.name, mode: q.mode, clientId: 'page' }; }); }
-          return Promise.resolve({ held: list(held), pending: list(queue) });
+        api: {
+          request: function (name, opts, cb) {
+            if (arguments.length &lt; 3) { cb = opts; opts = {}; }
+            opts = opts || {}; name = String(name);
+            return new Promise(function (ok, no) {
+              if (typeof cb !== 'function') throw new TypeError(T + 'The callback provided is not a function.');
+              if (name[0] === '-') throw new DOMException(T + &quot;Names cannot start with '-'.&quot;, 'NotSupportedError');
+              var mode = opts.mode === undefined ? 'exclusive' : String(opts.mode), s = opts.signal;
+              if (mode !== 'shared' &amp;&amp; mode !== 'exclusive') throw new TypeError(T + &quot;Failed to read the 'mode' property from 'LockOptions': The provided value '&quot; + mode + &quot;' is not a valid enum value of type LockMode.&quot;);
+              if (opts.steal &amp;&amp; opts.ifAvailable) throw new DOMException(T + &quot;The 'steal' and 'ifAvailable' options cannot be used together.&quot;, 'NotSupportedError');
+              if (opts.steal &amp;&amp; mode !== 'exclusive') throw new DOMException(T + &quot;The 'steal' option may only be used with 'exclusive' locks.&quot;, 'NotSupportedError');
+              if (s &amp;&amp; (opts.steal || opts.ifAvailable)) throw new DOMException(T + &quot;The 'signal' and '&quot; + (opts.steal ? 'steal' : 'ifAvailable') + &quot;' options cannot be used together.&quot;, 'NotSupportedError');
+              if (s &amp;&amp; s.aborted) throw s.reason;
+              var id = env.id + (++n), q = mine[id] = { name: name, mode: mode, cb: cb, ok: ok, no: no, on: false };
+              if (s) s.addEventListener('abort', function () { if (mine[id] === q &amp;&amp; !q.on) { free(id); no(s.reason); } });
+              env.say({ do: 'ask', lid: id, name: name, mode: mode, now: !!opts.ifAvailable, steal: !!opts.steal });
+            });
+          },
+          query: function () { return env.query().then(function (d) { return { held: d.held, pending: d.pending }; }); }
         }
       };
     }
@@ -18234,7 +18460,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     listen.call(W, 'pagehide', function () { var i = family.indexOf(idbNear); if (i &gt;= 0) family.splice(i, 1); });
     var cachesApi = cachesFor(W, { call: function (m) { return call('cs', m); }, abs: function (u) { var a = absU(u); if (!a) throw new TypeError(&quot;Failed to parse URL from &quot; + u); return a; }, fetch: function (r) { return spFetch(r); }, dress: dress });
     defProp(W, 'caches', { configurable: true, get: function () { return cachesApi; } });
-    var locksApi = locksFor();
+    var lockBook = locksFor({ id: 'p', say: function (m) { m.op = 'lock'; post(m); }, query: function () { return call('lock-query', {}); } }), locksApi = lockBook.api;
     try { defProp(locksApi, Symbol.toStringTag, { value: 'LockManager', configurable: true }); } catch (e) {}
     try { likeNative(Navigator.prototype, 'locks', function () { return locksApi; }); } catch (e) {}
 
@@ -18395,19 +18621,19 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (signal &amp;&amp; signal.aborted) throw signal.reason;
         req.headers.forEach(function (v, k) { headers[k] = v; });
         return call('fetch', { url: req.url, method: req.method, headers: headers, body: body, credentials: req.credentials, page: cur.href, cache: req.cache,
-          mode: req.mode, redirect: req.redirect, policy: policy, ref: ref, kind: kind, sent: function (id) { sent = id; } }, body instanceof ArrayBuffer ? [body] : []).then(toResponse);
+          mode: req.mode, redirect: req.redirect, policy: policy, ref: ref, kind: kind, keep: !!req.keepalive, sent: function (id) { sent = id; } }, body instanceof ArrayBuffer ? [body] : []).then(toResponse);
       }
       // The site's service worker first, when this page has one that wants to know of requests.
       function viaWorker(body) {
         var h = []; req.headers.forEach(function (v, k) { h.push([k, v]); });
-        var q = { url: req.url, method: req.method, headers: h, body: body, credentials: req.credentials, mode: req.mode, redirect: req.redirect, cache: req.cache, policy: policy, ref: ref || cur.href.split('#')[0], kind: '' };
+        var q = { url: req.url, method: req.method, headers: h, body: body, credentials: req.credentials, mode: req.mode, redirect: req.redirect, cache: req.cache, policy: policy, ref: ref || cur.href.split('#')[0], kind: '', keep: !!req.keepalive };
         return swh.fetch(swMe.control, q, swMe.id).then(function (a) {
           if (!a) return go(body);
           if (a.fail !== undefined || a.refused) throw new TypeError('Failed to fetch');
           return swAnswer(a, q);
         });
       }
-      var step = !direct &amp;&amp; swMe &amp;&amp; swMe.control &amp;&amp; swMe.control.heard.indexOf('fetch') &gt;= 0 ? viaWorker : go, p;
+      var step = !direct &amp;&amp; !(leaving &amp;&amp; req.keepalive) &amp;&amp; swMe &amp;&amp; swMe.control &amp;&amp; swMe.control.heard.indexOf('fetch') &gt;= 0 ? viaWorker : go, p;
       try { p = now === undefined ? req.arrayBuffer().then(step) : step(now); } catch (e) { p = Promise.reject(e); }
       if (!signal) return p;
       return new Promise(function (res, rej) {
@@ -18450,7 +18676,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if ((body.size === undefined ? body.byteLength : body.size) &gt; 65536) return false;
       }
       var simple = !type || /^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)\b/i.test(type);
-      call('fetch', { url: to, method: 'POST', headers: type ? { 'content-type': type } : {}, body: body || null, credentials: 'include', page: cur.href, mode: simple ? 'no-cors' : 'cors', redirect: 'follow', policy: '', ref: '', kind: 'empty' }, body instanceof ArrayBuffer ? [body] : []).catch(function () {});
+      call('fetch', { url: to, method: 'POST', headers: type ? { 'content-type': type } : {}, body: body || null, credentials: 'include', page: cur.href, mode: simple ? 'no-cors' : 'cors', redirect: 'follow', policy: '', ref: '', kind: 'empty', keep: true }, body instanceof ArrayBuffer ? [body] : []).catch(function () {});
       return true;
     });
     defProp(Navigator.prototype, 'sendBeacon', { value: beacon, writable: true, enumerable: true, configurable: true });
@@ -18682,12 +18908,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     }
     function sideWorks(u) { var x = new RealXHR(); try { x.open('GET', u, false); x.send(); return true; } catch (e) { return false; } }
     // While a page is being left, browsers refuse such requests at once. (It would keep the next page waiting.)
-    var leaving = false, soonAfter = W.setTimeout;
+    var leaving = false, bye = false, soonAfter = W.setTimeout;
     listen.call(W, 'pagehide', function () {
       leaving = true;
       if (!depth) listen.call(W, 'pagehide', function () { post({ op: 'left' }); }, { once: true });       // (added now: after the page's own)
     }, true);
-    listen.call(W, 'beforeunload', function () { leaving = true; soonAfter.call(W, function () { leaving = false; }, 0); }, true);
+    listen.call(W, 'beforeunload', function (e) { if (bye) { e.stopImmediatePropagation(); return; } leaving = true; soonAfter.call(W, function () { leaving = false; }, 0); }, true);
     listen.call(W, 'pageshow', function () { leaving = false; }, true);
     // null: this can't be done here (or not yet).
     function sideNow(q) {
@@ -20495,6 +20721,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         else if (d.op === 'script') { if (typeof scripts[d.url] !== 'string') scripts[d.url] = d.code; }
         else if (d.op === 'ws') { if (socks[d.wid]) socks[d.wid]._got(d); }
         else if (d.op === 'bc') { if (channels[d.cid]) channels[d.cid]._got(d.data); }
+        else if (d.op === 'lock') { if (lockBook) lockBook.hear(d.lid, d.v); }
         else if (d.op === 'idb') { if (idb) idb.news(d.name, d.c); }
         else if (d.op === 'keys') { if (keys) keys.use(); }
         else if (sw) sw.got(d, Array.from(ev.ports));
@@ -20502,6 +20729,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       function call(op, m, transfer) {
         return new Promise(function (res, rej) { var id = nextId++; waits.set(id, { res: res, rej: rej }); m.op = op; m.id = id; port.postMessage(m, transfer || []); });
       }
+      var lockBook = null;
       function page(what, m) { return call('call', { what: what, m: m }).then(function (d) { return d.d; }); }
       function abs(u) { return new URL(u instanceof URL ? u.href : String(u), cur.href).href; }
 
@@ -20524,7 +20752,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           if (stopped) throw stopped.why;
           req.headers.forEach(function (v, k) { h[k] = v; });
           id = nextId;
-          return call('fetch', { url: req.url, method: req.method, headers: h, body: body, credentials: req.credentials, mode: req.mode, redirect: req.redirect, cache: req.cache, policy: req.referrerPolicy, ref: init &amp;&amp; init.referrer !== undefined &amp;&amp; init.referrer !== 'about:client' ? String(init.referrer) : undefined, kind: (mark &amp;&amp; mark.kind) || '' }, body ? [body] : []);
+          return call('fetch', { url: req.url, method: req.method, headers: h, body: body, credentials: req.credentials, mode: req.mode, redirect: req.redirect, cache: req.cache, keep: !!req.keepalive, policy: req.referrerPolicy, ref: init &amp;&amp; init.referrer !== undefined &amp;&amp; init.referrer !== 'about:client' ? String(init.referrer) : undefined, kind: (mark &amp;&amp; mark.kind) || '' }, body ? [body] : []);
         }).then(function (d) {
           if (d.opaque) return dress(new Response(null), { type: d.opaque === true ? 'opaque' : d.opaque, url: d.url || '' }, 0);
           var r = new Response([101, 103, 204, 205, 304].indexOf(d.status) &gt;= 0 ? null : d.body, { status: d.status &gt;= 200 &amp;&amp; d.status &lt;= 599 ? d.status : 200, statusText: d.statusText || '', headers: d.headers || [] });
@@ -20768,7 +20996,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         defProp(S, 'indexedDB', { configurable: true, get: function () { return idb.factory; } });
         var cs = cachesFor(S, { call: function (m) { return page('cs', m); }, abs: abs, fetch: wfetch, dress: dress });
         defProp(S, 'caches', { configurable: true, get: function () { return cs; } });
-        var NP = S.WorkerNavigator &amp;&amp; S.WorkerNavigator.prototype, locks = locksFor();
+        var NP = S.WorkerNavigator &amp;&amp; S.WorkerNavigator.prototype, locks;
+        lockBook = locksFor({ id: '', say: function (m) { m.op = 'lock'; port.postMessage(m); }, query: function () { return page('lock-query', {}); } }); locks = lockBook.api;
         if (NP) {
           defProp(NP, 'locks', { configurable: true, enumerable: true, get: function () { return locks; } });
           if (d.nav) navFor(NP, d.nav, d.navSafe);
@@ -20907,6 +21136,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           var q = d.q, passed = false, r, m = { page: !!q.page, kind: q.kind || '' };
           var init = { method: q.method, headers: q.headers, credentials: q.credentials || 'same-origin', mode: q.page ? 'same-origin' : q.mode || 'cors', redirect: q.page ? 'manual' : q.redirect || 'follow', referrerPolicy: q.policy || '', cache: q.cache || 'default' };
           if (q.body) init.body = q.body;
+          if (q.keep) init.keepalive = true;
           try { r = new RealRequest(q.url, init); } catch (e) { init.cache = 'default'; r = new RealRequest(q.url, init); }
           defProp(r, 'referrer', { value: q.ref || '', configurable: true });
           m.none = function () { if (!passed) { passed = true; port.postMessage({ op: 'sw-answer', id: d.id, none: 1 }); } };
@@ -21044,8 +21274,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     try { var rs0 = new ReadableStream(), mc0 = new MessageChannel(); mc0.port1.postMessage(rs0, [rs0]); mc0.port1.close(); canStream = true; } catch (e) {}
 
     // Starts a worker. sw: it's the site's service worker (see below): { info, code, raw, got }.
+    var workerN = 0;
     function newWorker(u, opts, sw) {
-      var st = { u: u, base: isHttp(u) ? u : cur.href, from: isHttp(u) ? u : '', line: null, used: null, shared: !!(opts &amp;&amp; opts.shared), isMod: !!(opts &amp;&amp; opts.type === 'module'), name: (opts &amp;&amp; opts.name) || '', sw: sw || null, w: null, now: null, port: null,
+      var st = { u: u, key: 'w' + (++workerN) + ':', locks: false, base: isHttp(u) ? u : cur.href, from: isHttp(u) ? u : '', line: null, used: null, shared: !!(opts &amp;&amp; opts.shared), isMod: !!(opts &amp;&amp; opts.type === 'module'), name: (opts &amp;&amp; opts.name) || '', sw: sw || null, w: null, now: null, port: null,
                  early: sw ? null : new MessageChannel(), code: null, files: {}, raw: {}, coming: {}, asked: {}, dbs: {}, linked: null, socks: {}, asks: {}, chans: {}, kids: [], runs: 0, dead: false };
       Object.keys(sideScripts).forEach(function (k) { if (sideScripts[k] != null) st.files[k] = sideScripts[k]; });
       live.push(st);
@@ -21095,10 +21326,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       workerEnd.call(st.now);
       st.port.close(); dropLine(st);
       Object.keys(st.socks).forEach(function (k) { try { st.socks[k].close(); } catch (e) {} });
-      Object.keys(st.asks).forEach(function (k) { st.asks[k].abort(); });
+      Object.keys(st.asks).forEach(function (k) { if (!st.asks[k].keep) st.asks[k].abort(); });
       Object.keys(st.chans).forEach(function (k) { st.chans[k].close(); });
       st.kids.splice(0).forEach(function (k) { k.terminate(); });
-      st.socks = {}; st.asks = {}; st.chans = {};
+      if (st.locks) post({ op: 'lock', do: 'end', lid: st.key });
+      st.socks = {}; st.asks = {}; st.chans = {}; st.locks = false;
       if (again) return;
       st.dead = true;
       live.splice(live.indexOf(st), 1);
@@ -21152,15 +21384,17 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
           moduleGraph(d.url, Object.keys(st.linked || {})).then(function (map) { st.linked = linkModules(map, st.linked); answer({ mods: st.linked }); }).catch(function () { answer({ mods: st.linked || {} }); });
           break;
         case 'call':
-          if (!/^(idb-load|idb-list|idb-get|subtle|cs)$/.test(d.what)) break;
+          if (!/^(idb-load|idb-list|idb-get|subtle|cs|lock-query)$/.test(d.what)) break;
           if (d.what === 'idb-load') st.dbs[d.m.name] = 1;
           call(d.what, d.m).then(function (r) { answer({ d: r }); }, bad);
           break;
+        case 'lock': st.locks = true; post({ op: 'lock', do: d.do, lid: st.key + d.lid, name: d.name, mode: d.mode, now: d.now, steal: d.steal }); break;
         case 'idb': idbNews(d.name, d.c, st); break;
         case 'keys': if (!keys.used()) { keys.use(); } live.forEach(function (x) { if (x !== st) x.port.postMessage({ op: 'keys' }); }); break;
         case 'fetch': {
           var ctrl = st.asks[d.id] = new AbortController(), init = { method: d.method, headers: d.headers, body: d.body || undefined, credentials: d.credentials, mode: d.mode === 'navigate' ? 'same-origin' : d.mode, redirect: d.redirect, referrerPolicy: d.policy || '', signal: ctrl.signal };
           if (d.cache &amp;&amp; (d.cache !== 'only-if-cached' || d.mode === 'same-origin')) init.cache = d.cache;
+          if (d.keep) init.keepalive = ctrl.keep = true;
           init.referrer = d.ref !== undefined ? d.ref : st.from;
           (st.sw ? st.sw.turn(function () { return ask(d.url, init, d.kind || 'empty', true); }) : ask(d.url, init)).then(function (r) {
             delete st.asks[d.id];
@@ -25901,6 +26135,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 25, day: '2027-01-01', line: 'More sign-ins work.', what: [
+      ['Sites with a sign-in box of their own', 'Some school pages, routers and staff pages ask for a username and password before they show anything. That now works in Private mode. They go to that address only, and the tab forgets them when you close it.'],
+      ['Staying signed in', 'Sites open in several tabs take turns to renew your sign-in, so one tab doesn\u2019t sign the others out. When you sign out, what the site stored is really gone.']] },
     { n: 24, day: '2026-12-31', line: 'New: copy a sign-in with one click.', what: [
       ['Copy Session', 'Click the lock in the address bar, then \u201cImport session\u201d, and drag Copy Session to your bookmarks bar. One click on a site where you\u2019re signed in copies its cookies and what it stored, and you paste it all at once. It works like a password: only use your own.'],
       ['Sites that refuse', 'A page that is refused in Private mode is tried once more with the other transport, and the site remembers what worked.'],
