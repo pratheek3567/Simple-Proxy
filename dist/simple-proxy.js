@@ -14427,7 +14427,7 @@ var spReset = (function (GAME) {
       var headers = {};
       Object.keys(d.headers || {}).forEach(function (k) { if (!OWN_HEADERS.test(k)) headers[k] = d.headers[k]; });
       if (cross && mode === 'cors') headers.Origin = page.origin;
-      else if (!/^(GET|HEAD)$/.test(d.method)) headers.Origin = originFor(page.href, d.url, policy);
+      else if (!/^(GET|HEAD)$/.test(d.method)) headers.Origin = mode === 'cors' ? page.origin : originFor(page.href, d.url, policy);
       else if (d.asset && d.kind === 'font') headers.Origin = originFor(page.href, page.href);
       // Like a browser: requests to other sites carry their cookies only when the page asks.
       var credentials = d.credentials || (mode === 'cors' ? 'same-origin' : 'include');
@@ -14917,10 +14917,11 @@ var spReset = (function (GAME) {
       case 'bc-join': (doc.bc || (doc.bc = new Set())).add(String(d.name)); break;
       case 'bc-leave': if (doc.bc) doc.bc.delete(String(d.name)); break;
       case 'bc': {
-        // To this site's other pages and frames, in every tab, that listen on that name.
+        // To this site's other pages and frames, in every tab, that listen on that name. (A sandboxed frame has no site.)
+        if (doc.lone) break;
         var bcName = String(d.name), each = function (x) {
           if (!x || !x.alive) return;
-          if (x !== doc && x.origin === doc.origin && x.box === doc.box && x.bc && x.bc.has(bcName)) { try { x.send({ sp: x.token, op: 'bc', name: bcName, data: d.data }); } catch (err) {} }
+          if (x !== doc && !x.lone && x.origin === doc.origin && x.box === doc.box && x.bc && x.bc.has(bcName)) { try { x.send({ sp: x.token, op: 'bc', name: bcName, data: d.data }); } catch (err) {} }
           x.children.forEach(each);
         };
         tabs.forEach(function (tt) { each(tt.doc); });
@@ -16863,6 +16864,28 @@ var spReset = (function (GAME) {
       return standInClass(G.EventSource, ES);
     }
     function spFetch(input, init) { return ask(input, init); }
+    // A Request, also one from another frame of the page (a blank one has a Request of its own).
+    var reqUrl = Object.getOwnPropertyDescriptor(Request.prototype, 'url').get, reqRef = new WeakMap();
+    function isReq(x) { try { reqUrl.call(x); return true; } catch (e) { return false; } }
+    // The page a request says it comes from, when its maker names one. The browser drops that here, as the page has no
+    // address of its own, so it's kept on the side.
+    function refOf(input, init) {
+      if (init && init.referrer !== undefined) { var u = absU(init.referrer); return u && originOf(u) === cur.origin && init.referrer !== '' ? u : ''; }
+      return isReq(input) && !(init && Object.keys(init).length) && reqRef.get(input) || '';
+    }
+    function ownRequest(win) {
+      var Real = win.Request, P = Real && Real.prototype, d = P && Object.getOwnPropertyDescriptor(P, 'referrer'), clone = P && P.clone;
+      if (!d || !d.get || !clone) return;
+      var keep = function (r, ref) { if (ref) reqRef.set(r, ref); return r; };
+      var Our = new Proxy(Real, { construct: function (T, a, by) {
+        var r = Reflect.construct(T, a, by === Our ? T : by);
+        try { return keep(r, refOf(a[0], a[1])); } catch (e) { return r; }
+      } });
+      defProp(P, 'constructor', { value: Our, writable: true, configurable: true });
+      defProp(P, 'referrer', { configurable: true, enumerable: true, set: undefined, get: standIn(d.get, function () { var v = d.get.call(this); return reqRef.get(this) || v; }) });
+      defProp(P, 'clone', { configurable: true, enumerable: true, writable: true, value: standIn(clone, function () { return keep(clone.call(this), reqRef.get(this)); }) });
+      defProp(win, 'Request', { value: Our, writable: true, configurable: true });
+    }
     // A body as it is this moment, so it still goes out when the page is closed right after (saving on
     // the way out, sendBeacon). undefined: it has to be read first.
     function bodyNow(v, type) {
@@ -16881,10 +16904,10 @@ var spReset = (function (GAME) {
     function ask(input, init, kind, direct) {
       var req, ref = '', policy = '', now;
       try {
-        if (!(input instanceof Request)) input = absU(input instanceof URL ? input.href : input) || String(input);
+        if (!isReq(input)) input = absU(input instanceof URL ? input.href : input) || String(input);
         req = new Request(input, init);
-        policy = req.referrerPolicy || '';
-        if (init && init.referrer != null && init.referrer !== 'about:client') { if (init.referrer === '') policy = 'no-referrer'; else ref = absU(init.referrer) || ''; }
+        policy = req.referrerPolicy || ''; ref = refOf(input, init);
+        if (req.referrer === '') policy = 'no-referrer';
       } catch (e) { return Promise.reject(e); }
       if (!isHttp(req.url)) {
         if (/^(blob|data):/i.test(req.url)) return realFetch(req);
@@ -16893,7 +16916,7 @@ var spReset = (function (GAME) {
       wasmSiblings(req.url);
       var signal = req.signal, sent = 0, get = req.method === 'GET' || req.method === 'HEAD';
       if (signal && signal.aborted) return Promise.reject(signal.reason || new DOMException('The operation was aborted.', 'AbortError'));
-      now = get ? null : init && init.body != null ? bodyNow(init.body, req.headers.get('content-type')) : input instanceof Request && input.body ? undefined : null;
+      now = get ? null : init && init.body != null ? bodyNow(init.body, req.headers.get('content-type')) : isReq(input) && input.body ? undefined : null;
       function go(body) {
         var headers = {};
         if (signal && signal.aborted) throw signal.reason;
@@ -16925,7 +16948,7 @@ var spReset = (function (GAME) {
     }
     var realFetch = W.fetch.bind(W);
     try { defProp(spFetch, 'name', { value: 'fetch', configurable: true }); defProp(spFetch, 'length', { value: 1, configurable: true }); } catch (e) {}
-    W.fetch = spFetch;
+    W.fetch = spFetch; ownRequest(W);
     var ES = streamFor(W, { url: function (u) { return absU(u); }, fetch: spFetch }, handlers);
     if (W.EventSource) W.EventSource = ES;
     // Images, fonts and the like, without the page's own rules. kind: what it is; o: see elAsk (and ref: the stylesheet it's in)
@@ -17248,7 +17271,7 @@ var spReset = (function (GAME) {
     SpBroadcastChannel.prototype = Object.create(EventTarget.prototype);
     dub(SpBroadcastChannel, 'BroadcastChannel');
     handlers(SpBroadcastChannel.prototype, ['message', 'messageerror']);
-    function bcDeliver(c, data) { if (!c._closed) c.dispatchEvent(new MessageEvent('message', { data: data, origin: cur.origin })); }
+    function bcDeliver(c, data) { if (!c._closed) c.dispatchEvent(new MessageEvent('message', { data: data, origin: CFG.lone ? 'null' : cur.origin })); }
     SpBroadcastChannel.prototype.postMessage = function (data) {
       if (this._closed) throw new DOMException("Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed", 'InvalidStateError');
       var me = this, copy = structuredClone(data);
@@ -19852,10 +19875,11 @@ var spReset = (function (GAME) {
       Array.from(win.document.childNodes).forEach(scan);
     }
     // Passkeys belong to the real site's address, which this page doesn't have: asking for one could only end in an error
-    // window. A sign-in page that hears there are none shows its password box right away.
+    // window. A sign-in page that hears there are none shows its password box right away. The same goes for the browser's
+    // own "Sign in with" window (FedCM): without it, sign-in kits open their ordinary pop-up.
     function noPasskeys(win) {
       try {
-        delete win.PublicKeyCredential;
+        ['PublicKeyCredential', 'IdentityCredential', 'IdentityProvider', 'IdentityCredentialError', 'DigitalCredential'].forEach(function (k) { delete win[k]; });
         var C = win.CredentialsContainer, P = C && C.prototype, N = win.Navigator.prototype;
         var no = function () { return win.Promise.reject(new win.DOMException('Not supported', 'NotSupportedError')); };
         var own = { get(options) { return options && options.password && !options.publicKey && !options.identity && !options.otp ? win.Promise.resolve(null) : no(); }, create(options) { return no(); } };
@@ -19927,7 +19951,7 @@ var spReset = (function (GAME) {
         hookElements(win);
         ownSheet(win.document);
         watchBlank(win);
-        win.fetch = spFetch; win.XMLHttpRequest = XHR; win.WebSocket = WS; win.open = W.open;
+        win.fetch = spFetch; ownRequest(win); win.XMLHttpRequest = XHR; win.WebSocket = WS; win.open = W.open;
         if (win.EventSource) win.EventSource = ES;
         if (RealWorker) { win.Worker = OurWorker; win.SharedWorker = SpSharedWorker; }
         win.BroadcastChannel = SpBroadcastChannel;
