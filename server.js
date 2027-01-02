@@ -1114,6 +1114,32 @@ async function handleTicket(req, res) {
   sendText(res, 200, newTicket(s, way), undefined, cors);
 }
 
+/** How long it takes to connect to a site from here, in ms: { ms }, or null when that isn't known. The file asks its
+    servers this to pick the nearest one. Only port 443, only names, and only with the password. */
+const nearTimes = new Map();
+async function handleNear(req, res) {
+  const cors = { 'access-control-allow-origin': '*' };
+  if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' }); return res.end(); }
+  if (req.method !== 'POST') return sendText(res, 405, 'Use POST', undefined, cors);
+  if (isBlocked('sp', req)) return sendText(res, 403, blockText('sp', req), undefined, cors);
+  if (PASSWORD && lockedMinutes(req)) return sendText(res, 429, 'Wait a while.', undefined, cors);
+  let o = {}; try { o = JSON.parse((await readBody(req)).toString()) || {}; } catch { /* not ours */ }
+  if (PASSWORD && !keyOk(String(o.key || ''))) { if (!grantOf(String(o.key || ''))) recordFailure(req); return sendText(res, 401, 'Wrong password.', undefined, cors); }
+  const host = String(o.host || '').toLowerCase(), who = clientAddress(req), now = Date.now(), had = (nearTimes.get(who) || []).filter((t) => now - t < 60000);
+  const say = (ms) => sendText(res, 200, JSON.stringify({ ms }), 'application/json', cors);
+  if (!/^(?=.{4,253}$)([a-z0-9_]([a-z0-9_-]*[a-z0-9_])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(host) || isBlockedHost(host) || ownName(host)) return say(null);
+  if (had.length >= 60) return sendText(res, 429, 'Too many.', undefined, cors);
+  had.push(now); nearTimes.set(who, had); if (nearTimes.size > 2000) nearTimes.delete(nearTimes.keys().next().value);
+  if (throughExit(host)) return say(null);
+  let t0 = Date.now(), done = false;
+  const end = (ms) => { if (done) return; done = true; sock.destroy(); say(ms); };
+  const sock = net.connect({ host, port: 443, lookup: safeLookup });
+  sock.once('lookup', () => { t0 = Date.now(); });
+  sock.once('connect', () => end(Date.now() - t0));
+  sock.once('error', () => end(null));
+  sock.setTimeout(1500, () => end(null));
+}
+
 /**
  * Newer versions of the file, for copies that have the password. The file sends its
  * password-derived key as a plain-text POST body (like the ticket request); ?what=version
@@ -1373,6 +1399,7 @@ async function handleRequest(req, res) {
   if (pathname === '/__proxy/health') return sendText(res, 200, 'ok', undefined, { 'access-control-allow-origin': '*', 'x-lookups': DNS_WAY === 'off' ? 'off' : dohLast || 'none yet', 'x-exit': egressState, 'x-adapter': adapterState, 'x-ipv6': SIX_ON && sixWorks ? 'on' : 'off' });
   if (pathname === '/__proxy/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/__proxy/wisp-ticket') return handleTicket(req, res);
+  if (pathname === '/__proxy/near') return handleNear(req, res);
   if (pathname === '/__proxy/admin') return handleAdmin(req, res);
   if (pathname === '/__proxy/suggest') return handleSuggest(req, res);
   if (pathname === '/__proxy/here') return handleHere(req, res);

@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {"id":"1cd348dd31cb","date":"2027-01-02","time":"2027-01-02T05:41Z"});
+})('', {"id":"17ffd5caba49","date":"2027-01-02","time":"2027-01-02T05:50Z"});
 </script>
 <!-- /newer -->
 <!--
@@ -1032,9 +1032,9 @@ var spNewer = (function (APP, MINE) {
          on their own. Enter your Simple Proxy server's address and its password. Without the right password, nothing opens.</p>
       <form id="setupForm" class="fields">
         <select id="serverPick" title="Server">
+          <option value="https://132-226-102-167.sslip.io">Server: Automatic</option>
+          <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Server: Railway</option>
           <option value="https://simple-proxy-xsjo.onrender.com">Server: Render (backup)</option>
-          <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Server: Railway (main)</option>
-          <option value="https://132-226-102-167.sslip.io">Server: Oracle (spare)</option>
           <option value="other">Server: another address…</option>
         </select>
         <input type="text" id="serverInput" placeholder="https://simple-proxy-xxxx.onrender.com (or empty)" autocomplete="off">
@@ -1375,12 +1375,14 @@ var spNewer = (function (APP, MINE) {
           <div class="scard">
             <div class="srow"><div class="what"><b>Server</b><span id="techServer"></span></div>
               <select id="techServerPick" title="Server">
-                <option value="auto">Automatic (Railway first)</option>
+                <option value="auto">Automatic</option>
+                <option value="https://132-226-102-167.sslip.io">Oracle (main)</option>
+                <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Railway (games)</option>
                 <option value="https://simple-proxy-xsjo.onrender.com">Render (backup)</option>
-                <option value="https://simple-proxy-production-d7b6cc76.up.railway.app">Railway (main)</option>
-                <option value="https://132-226-102-167.sslip.io">Oracle (spare)</option>
               </select>
               <button type="button" class="ghost" id="changeBtn">Change server</button></div>
+            <div class="srow"><div class="what"><b>Fastest server for each site</b><span>With the server on Automatic, a site you open for the first time goes through the server that reaches it fastest, and stays with it. Games always go through Railway.</span></div>
+              <label class="switch"><input type="checkbox" id="nearToggle" checked aria-label="Fastest server for each site"><span></span></label></div>
             <div class="srow"><div class="what"><b>Private-mode relay</b><span id="techRelay"></span></div>
               <select id="techRelayPick" title="Relay for Private mode">
                 <option value="">Your server's</option>
@@ -5216,7 +5218,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // The relay server this file uses unless you pick another with "Change server".
   var DEFAULT_SERVER = 'https://simple-proxy-production-d7b6cc76.up.railway.app';
   // Your servers, in order. Same password on each: when one doesn't answer, the next is used.
-  var SERVERS = [DEFAULT_SERVER, 'https://simple-proxy-xsjo.onrender.com', 'https://132-226-102-167.sslip.io'];
+  // The first is the one everything starts with, DEFAULT_SERVER the one for games, and the last has little data a month.
+  var SERVERS = ['https://132-226-102-167.sslip.io', DEFAULT_SERVER, 'https://simple-proxy-xsjo.onrender.com'];
+  var LAST_SERVER = SERVERS[2];
   // A slow, salted fingerprint of the password (made by tools/set-password.js), so this file
   // asks for the password even when no server answers and it goes through public relays.
   var PW_CHECK = {"salt":"5da6bee731d50f253d9c710847e24ec3","rounds":60000,"hash":"65ae754d6c34aa03eac6fbad93fba2f2984bac44a7da459b60c8689299470209"};
@@ -5231,7 +5235,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {"id":"1cd348dd31cb","date":"2027-01-02","time":"2027-01-02T05:41Z"};
+  var BUILD = {"id":"17ffd5caba49","date":"2027-01-02","time":"2027-01-02T05:50Z"};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -5328,7 +5332,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // An empty saved server means "no server, only a relay"; nothing saved means the default.
   // The Fly.io server stops every 5 minutes now (trial), so anyone saved on it moves to Railway.
   ['server', 'pin', 'relay'].forEach(function (k) { var v = load(KEY[k]); if (v && /fly\.dev/.test(v)) store(KEY[k], k === 'relay' ? '' : DEFAULT_SERVER); });
-  var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
+  // (one of yours that wasn't picked by hand: the first, see pickServer)
+  var server = load(KEY.server) === null ? SERVERS[0] : normalizeServer(load(KEY.server));
+  if (SERVERS.indexOf(server) > 0 && load(KEY.pin) !== '1') server = SERVERS[0];
   var token = load(KEY.token);               // null = not set up yet, '' = no password
   var mode = load(KEY.mode) === 'server' ? 'server' : 'curl';
   if (ephemeral) mode = 'curl';
@@ -6644,6 +6650,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       few.forEach(function (s) { list.push({ u: s.u, kind: 'wisp', ms: s.ms, web: WEB_PORTS_ONLY.indexOf(s.u) >= 0 }); });
       // (your server's own relay only stands in for the others: its host counts every gigabyte)
       list.push({ u: 'main', kind: 'wisp', own: true, spare: list.length > 0 && !relayCustom, web: several && WEB_PORTS_ONLY.indexOf(relayCustom) >= 0, single: oneRelay() });
+      // Your other servers, for the sites that go through them (ownFor).
+      if (oneRelay() && token && SERVERS.indexOf(server) >= 0) SERVERS.forEach(function (o) { if (o !== server && o !== LAST_SERVER) list.push({ u: ownWs(o), kind: 'wisp', own: true, held: true, single: true }); });
       mendRelays.concat((tabs || []).map(function (t) { return t.auto && t.auto.fix.relay; })).forEach(function (u) {
         if (u && !list.some(function (x) { return x.u === u; })) list.push({ u: u, kind: 'wisp', held: true, web: WEB_PORTS_ONLY.indexOf(u) >= 0 });
       });
@@ -6864,7 +6872,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   async function tryOtherServer() {
     if (SERVERS.indexOf(server) < 0 || Date.now() - lastSwitch < 20000) return;
     lastSwitch = Date.now();
-    var from = server, was = serverName(from), o = await fastestServer(SERVERS.filter(function (x) { return x !== from; }), 10000);
+    var from = server, was = serverName(from), o = await firstReady(SERVERS.filter(function (x) { return x !== from; }));
     if (!o || server !== from) return;                 // (none, or it has moved already)
     useServer(o);
     toast(was + ' is down, so ' + serverName(o) + ' is used.');
@@ -6876,21 +6884,26 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       .then(function (r) { return r.ok ? Date.now() - t0 : null; }, function () { return null; })
       .finally(function () { clearTimeout(limit); });
   }
-  // The first of these servers to answer (and, with a password, to accept it), or null.
-  function fastestServer(list, ms) {
+  // The first of these servers, in their order, that answers and takes the password, or null. The next one is
+  // asked as well when one says no or takes long; the last of them only when the others really don't answer.
+  function firstReady(list) {
     return new Promise(function (resolve) {
-      var left = list.length, done = false;
+      var next = 0, left = list.length, done = false, timer;
       if (!left) return resolve(null);
-      list.forEach(function (o) {
-        pingServer(o, ms).then(function (t) {
-          return t === null || done ? false : !token || serverCheck(o).then(function (p) { return p === ''; });
-        }).then(function (ok) {
-          if (ok && !done) { done = true; resolve(o); }
-          else if (--left === 0 && !done) resolve(null);
+      (function begin() {
+        clearTimeout(timer);
+        if (done || next >= list.length) return;
+        var o = list[next++];
+        timer = setTimeout(begin, list[next] === LAST_SERVER ? 5000 : 1500);
+        pingServer(o, 10000).then(function (t) { return t === null ? OFFLINE : serverCheck(o); }).then(function (p) {
+          if (done) return;
+          if (p === '') { done = true; clearTimeout(timer); resolve(o); }
+          else { if (p !== OFFLINE) saidNo[o] = p; if (--left === 0) { done = true; clearTimeout(timer); resolve(null); } else begin(); }
         });
-      });
+      })();
     });
   }
+  var saidNo = {};          // servers that answered but didn't take the password -> what they said
   // How fast each of your servers answers here, fastest first: [{ o, ms }]. Each is asked twice
   // and the second answer counts (the first includes setting up the connection). Servers still
   // asleep aren't waited for long once one has answered.
@@ -6909,21 +6922,22 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     });
   }
   function serverPinned() { return load(KEY.pin) === '1'; }
-  // Automatic (the usual): the main server, and the backup only when the main one doesn't answer or take the password.
+  // Automatic (the usual): the first server, and the next ones only when it doesn't answer or take the password.
   // Picked by hand in Settings: that one, unless it doesn't answer; then the first other one that does.
   async function pickServer() {
     if (SERVERS.indexOf(server) < 0) return (await pingServer(server, 10000)) !== null ? server : null;
-    if (!serverPinned() || !token) {
-      var times = await timeServers(SERVERS, 10000);
-      serverTimes = { at: Date.now(), list: times };
-      if (DEBUG) console.log('[simple-proxy] server times:', JSON.stringify(times));
-      times = times.slice().sort(function (a, b) { return SERVERS.indexOf(a.o) - SERVERS.indexOf(b.o); });
-      for (var i = 0; i < times.length; i++) if (!token || (await serverCheck(times[i].o)) === '') return times[i].o;
-      return null;
-    }
-    var others = fastestServer(SERVERS.filter(function (x) { return x !== server; }), 10000);
+    setTimeout(measureServers, 1500);
+    if (!serverPinned() || !token) return firstReady(SERVERS);
     if ((await pingServer(server, 10000)) !== null) return server;
-    return others;
+    return firstReady(SERVERS.filter(function (x) { return x !== server; }));
+  }
+  // (the last one isn't woken up for this)
+  function measureServers() {
+    var list = SERVERS.filter(function (o) { return o !== LAST_SERVER || o === server; });
+    return timeServers(list, 10000).then(function (times) {
+      serverTimes = { at: Date.now(), list: times, asked: list };
+      if (DEBUG) console.log('[simple-proxy] server times:', JSON.stringify(times));
+    });
   }
   // Once, before the first page or download: check the servers together and use the right one.
   var serverPick = null;
@@ -6935,32 +6949,106 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (DEBUG) console.log('[simple-proxy] server picked:', best);
       if (!best) markServerDown('no answer');
       else if (best !== server) {
-        var was = serverName(server), up = serverTimes && serverTimes.list.some(function (x) { return x.o === server; });
+        var was = serverPlain(server), no = saidNo[server];
         switchServer(best);
-        toast(up ? 'Using ' + serverName(best) + '.' : was + " isn't answering, so " + serverName(best) + ' is used.');
+        if (!no || load(KEY_GRANT) !== '1') toast(was + (no ? " didn't take the password, so " : " isn't answering, so ") + serverPlain(best) + ' is used.');
       }
     })();
     return serverPick;
   }
-  // The backup has little data a month: back to the main server once that one answers again.
+  // Back to the first server once that one answers again.
   async function backToMain() {
     if (SERVERS.indexOf(server) < 1 || serverPinned() || mode === 'server' || Date.now() - lastSwitch < 20000) return;
     if (tabs.some(function (t) { return t.loading; }) || (await pingServer(SERVERS[0], 8000)) === null || (await serverCheck(SERVERS[0])) !== '') return;
     if (SERVERS.indexOf(server) > 0 && !serverPinned()) useServer(SERVERS[0]);
   }
   setInterval(function () { backToMain().catch(function () {}); }, 120000);
-  // Games use a lot of data, so they go through the main server, also when the backup was picked by hand (until the file is opened again).
-  var movedForGames = false;
-  async function gamesOnMain() {
-    var main = SERVERS[0], relayToo = !!relayCustom && SERVERS.slice(1).some(function (s) { return hostOf(s) === hostOf(relayCustom); });
-    if (SERVERS.indexOf(server) < 1 && !(relayToo && server === main)) return;
-    if ((await pingServer(main, 10000)) === null || (await serverCheck(main)) !== '') { toast(serverName(main) + " isn't answering, so games may not work right now."); return; }
-    if (relayToo) relayCustom = main.replace(/^http/, 'ws') + new URL(relayCustom).pathname;
-    movedForGames = serverPinned();
-    if (server !== main || relayToo) { useServer(main); toast('Games use ' + serverName(main) + '.'); }
+  /* Which of your servers a site goes through. Everything starts with the first one. Games have their own. Any other
+     site is timed once, before it's opened for the first time, and goes through the one that reaches it clearly faster
+     from then on: a site that saw you at one address keeps seeing that one. Only speed counts. What a site answers
+     is never a reason to take another server. A tab's whole page goes one way, also the frames in it. */
+  var KEY_NEAR = 'simpleProxyCurl.near', KEY_NEAR_OFF = 'simpleProxyCurl.nearOff', nearOn = load(KEY_NEAR_OFF) !== '1';
+  var near = asObject(loadJson(KEY_NEAR)), nearSeen = {}, ownRest = {}, ownLate = {}, ownTickets = {};      // near: site -> { o: server, until }
+  function ownWs(o) { return o.replace(/^http/, 'ws') + '/wisp/'; }
+  function ownServer(u) { return SERVERS.find(function (o) { return ownWs(o) === u; }) || ''; }
+  // Your other servers can only be used next to the first one when it's the usual relay that is.
+  function ownOk() { return HERE_APP === 'sp' && oneRelay() && !relayCustom && !vpn.on && !!token && !serverDown && SERVERS.indexOf(server) >= 0 && !onFast() && !onBackup(); }
+  // Sites that are games, or full of them: their names, or the exact address of one that's among other things.
+  var GAME_HOSTS = ('poki.com poki-gdn.com poki.io coolmathgames.com crazygames.com scratch.mit.edu js13kgames.com y8.com miniclip.com addictinggames.com armorgames.com kongregate.com newgrounds.com itch.io ' +
+    'kizi.com friv.com silvergames.com gamejolt.com gamepix.com gameflare.com agame.com lagged.com playhop.com nitrotype.com now.gg roblox.com chess.com lichess.org pbskids.org mathplayground.com hoodamath.com ' +
+    'kodub.com linerider.com littlealchemy.com littlealchemy2.com sandboxels.r74n.com decisionproblem.com thirtydollar.website territorial.io slither.io agar.io diep.io krunker.io shellshock.io surviv.io ' +
+    'skribbl.io gartic.io gartic.com garticphone.com paper-io.com hole-io.com zombsroyale.io 1v1.lol bloxd.io smashkarts.io ev.io venge.io deadshot.io voxiom.io narrow.one moomoo.io starve.io wormate.io evowars.io ' +
+    'yohoho.io taming.io sploop.io florr.io arras.io powerline.io splix.io generals.io openfront.io jklm.fun geoguessr.com nautilusgames.netlify.app ccported.github.io landgreen.github.io taggame.io veck.io').split(' ');
+  function isGame(u) {
+    var h; try { h = new URL(u).hostname.toLowerCase(); } catch (e) { return false; }
+    if (GAME_HOSTS.some(function (g) { return h === g || h.slice(-g.length - 1) === '.' + g; })) return true;
+    return OWNER_GAMES.some(function (g) { return [g.site].concat(g.sites || []).some(function (x) { return hostOf(x) === h; }); });
+  }
+  // The server for a page: '' for the one in use, or another one's relay.
+  function ownFor(u, t) {
+    if (!ownOk() || !/^https?:/i.test(u || '')) return '';
+    // A window a page opened, to sign in for one, goes the same way as that page.
+    var by = t && t.openedBy && t.openedBy.wid !== -1 ? t.openedBy.t : null; if (by && by !== t && tabs.indexOf(by) >= 0 && isHttp(by.url)) u = by.url;
+    var o = '', x;
+    if (isGame(u)) { if (!serverPinned() || server === LAST_SERVER) o = DEFAULT_SERVER; }
+    else if (nearOn && !serverPinned() && (x = near[siteName(hostOf(u).replace(/:\d+$/, ''))]) && x.until > Date.now()) o = x.o;
+    if (!o || o === server || SERVERS.indexOf(o) < 0 || ownRest[o] > Date.now()) return '';
+    if (!pool.list().length) fillPool();
+    return ownHas(ownWs(o)) ? ownWs(o) : '';
+  }
+  function ownHas(u) { return pool.list().some(function (s) { return s.u === u; }); }
+  // The address to connect to, with a ticket in it: the one its connection was made with for as long as it lives.
+  async function ownTo(eng, u) {
+    var c = relayConn(eng, u), x = ownTickets[u], o = ownServer(u);
+    if (c && c.connected && c.lastRx && Date.now() - c.lastRx > 60000) { kickRelay(eng, u); c = null; }
+    if (lives(c)) return Object.assign(relayTo(u), { url: c.url });
+    if (!x || Date.now() - x.at > 10 * 60 * 1000) {
+      x = ownTickets[u] = { at: Date.now(), url: Promise.race([askTicket(o), sleep(6000).then(function () { throw new Error('no answer'); })])
+        .then(function (k) { return k === 'open' ? u : u + 't/' + k + '/'; }, function (e) { throw new Error('not sent: ' + hostOf(o) + ' gave no ticket (' + (e && e.message || e) + ')'); }) };
+      x.url.catch(function () {});
+    }
+    return Object.assign(relayTo(u), { url: await x.url });
+  }
+  // It couldn't be reached: a new ticket the first time (it may have restarted), and after that it rests for five minutes.
+  function ownFailed(u) {
+    var o = ownServer(u), was = ownLate[o] || 0, now = Date.now();
+    if (now - was < 1500) return;
+    ownLate[o] = now; delete ownTickets[u];
+    if (now - was < 60000) { ownRest[o] = now + 5 * 60 * 1000; if (DEBUG) console.log('[simple-proxy] ' + serverPlain(o) + ' rests'); }
+  }
+  function saveNear() {
+    var now = Date.now(), l = Object.keys(near).filter(function (k) { return near[k] && near[k].until > now; }).sort(function (a, b) { return near[b].until - near[a].until; }).slice(0, 200), o = {};
+    l.forEach(function (k) { o[k] = near[k]; }); near = o; store(KEY_NEAR, l.length ? JSON.stringify(near) : null);
+  }
+  function forgetNear(site) { if (site) { delete near[site]; delete nearSeen[site]; } else { near = {}; nearSeen = {}; } saveNear(); }
+  // How long a server needs to reach a site, in ms, or null.
+  function siteTime(o, host) {
+    return fetch(o + '/__proxy/near', { method: 'POST', body: JSON.stringify({ key: token || '', host: host }), headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', credentials: 'omit' })
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (x) { return x && x.ms >= 0 && typeof x.ms === 'number' ? x.ms : null; }).catch(function () { return null; });
+  }
+  // Before a site's first page. Takes no time when it's known, and less than half a second when it isn't.
+  async function nearest(t, url) {
+    var u; try { u = new URL(url); } catch (e) { return; }
+    var host = u.hostname, site = siteName(host), times = serverTimes ? serverTimes.list : [];
+    var ms = function (o) { var x = times.find(function (x) { return x.o === o; }); return x ? x.ms : null; }, mine = ms(server);
+    if (!nearOn || !ownOk() || serverPinned() || t.box || u.protocol !== 'https:' || oddPort(u) || /^[\d.]+$|:/.test(host) || isGame(url) || Object.keys(ENGINES).some(function (k) { return siteName(engHost(k)) === site; }) || nearSeen[site] || (near[site] && near[site].until > Date.now())) return;
+    var others = SERVERS.filter(function (o) { return o !== server && o !== LAST_SERVER && !(ownRest[o] > Date.now()) && ms(o) !== null; });
+    if (mine === null || !others.length) return;
+    nearSeen[site] = 1;
+    if (cookiesFor(url, false, 0).length) return;                // it has seen you already
+    var best = await Promise.race([sleep(450).then(function () { return ''; }), (async function () {
+      var a = await siteTime(server, host); if (a === null) return '';
+      var goal = mine + a - Math.max(40, (mine + a) * 0.2), won = '';
+      // (one that takes longer to answer than that can't win)
+      var list = others.filter(function (o) { return ms(o) < goal; }), b = await Promise.all(list.map(function (o) { return siteTime(o, host); }));
+      list.forEach(function (o, i) { if (b[i] !== null && ms(o) + b[i] < goal) { goal = ms(o) + b[i]; won = o; } });
+      if (DEBUG) console.log('[simple-proxy] ' + site + ': ' + serverPlain(server) + ' ' + (mine + a) + ' ms' + list.map(function (o, i) { return ', ' + serverPlain(o) + ' ' + (b[i] === null ? 'no' : ms(o) + b[i] + ' ms'); }).join(''));
+      return won;
+    })()]);
+    if (best) { near[site] = { o: best, until: Date.now() + 30 * 864e5 }; saveNear(); }
   }
   function switchServer(o) {
-    setTimeout(function () { if (netWay !== 'wisp') fillPool(); }, 0);        // (its Bare server is another one, too)
+    setTimeout(fillPool, 0);        // (its Bare server is another one, too, and so are the others next to it)
     // A relay on the old server (the game page's game relay) moves to the same path on the new one.
     if (relayCustom && server && hostOf(relayCustom) === hostOf(server)) relayCustom = o.replace(/^http/, 'ws') + new URL(relayCustom).pathname;
     server = o; serverHost = o.replace(/^https?:\/\//, '');
@@ -6974,9 +7062,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
                  : fetch(o + '/__proxy/health', { cache: 'no-store' }).then(function (r) { return r.ok ? '' : OFFLINE; }, function () { return OFFLINE; });
   }
   function serverName(s) {
-    if (s === SERVERS[0]) return 'Railway (main server)';
-    if (s === SERVERS[1]) return 'Render (backup server)';
-    if (s === SERVERS[2]) return 'Oracle (spare server)';
+    if (s === DEFAULT_SERVER) return 'Railway (games server)';
+    if (s === LAST_SERVER) return 'Render (backup server)';
+    if (SERVERS.indexOf(s) >= 0) return 'Oracle (main server)';
     return s ? s.replace(/^https?:\/\//, '') : 'No server';
   }
   // Switch to another of your servers in place (same password).
@@ -7908,7 +7996,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   document.addEventListener('visibilitychange', function () { if (document.hidden) { saveSiteData(); saveLocalNow(); dataFlush(); } });
   window.addEventListener('pagehide', function () { saveSiteData(); saveLocalNow(); dataFlush(); });
   function forgetSiteData() {
-    jar.clear(); jarChanged = false; boxes.forEach(function (b) { b.clear(); }); told.clear(); tabs.forEach(function (t) { t.auth = null; });
+    forgetNear(); jar.clear(); jarChanged = false; boxes.forEach(function (b) { b.clear(); }); told.clear(); tabs.forEach(function (t) { t.auth = null; });
     Object.keys(siteStore).forEach(function (k) { delete siteStore[k]; });
     clearTimeout(dataTimer); dataTimer = 0; dataOps = []; dataDirty.clear();
     idbSites = {}; csSites = {}; swSites = {};
@@ -8109,7 +8197,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // the check's requests keep together. It doesn't change which relay other tabs use for the same company.
   function checkPlace(tab, kept, q, page) {
     var from = ''; try { from = siteName(new URL(tab && tab.url || page).hostname); } catch (e) {}
-    return Object.assign(q, { owner: tab, on: kept || autoOnly(tab && tab.url || page), lock: true, tab: tab ? 't:' + tab.id : '', from: from ? 's:' + from : '', key: 'c:' + (tab ? tab.id : from), near: [], tied: true });
+    return Object.assign(q, { owner: tab, on: kept || autoOnly(tab && tab.url || page) || q.own || '', own: !kept && q.own || '', lock: true, tab: tab ? 't:' + tab.id : '', from: from ? 's:' + from : '', key: 'c:' + (tab ? tab.id : from), near: [], tied: true });
   }
   function placeFor(here, p, opts, st) {
     var u = new URL(here), host = u.hostname.toLowerCase(), site = siteName(host), ask = opts.ask || {}, kind = ask.kind || '', from = '', h = p.headers || {};
@@ -8119,9 +8207,14 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // (tab: a sign-in that goes over several sites sees one address all the way, also after Switch route)
     var lock = kind !== 'document' && inCheck(ask, here); if (lock && !tab) tab = tabOfFrame(ask.page);
     var kept = tab && tab.auto && tab.auto.fix.relay || '', whose = tab || (several && ask.page && kind !== 'document' ? tabOfFrame(ask.page) : null);
-    if (lock) return checkPlace(tab, kept, { site: site, host: host, same: st.s || null, box: ask.box || tab && tab.box || 0, code: CODE.test(kind), odd: oddPort(u),
+    var own = '';
+    if (!kept && !(opts.mend && opts.mend !== '-') && opts.proxy === undefined && !opts.helper && ownOk()) {
+      var on = tab || (ask.page ? tabOfFrame(ask.page) : null), frames = ask.around || [], top = kind === 'document' && !frames.length ? here : frames.slice(-1)[0] || ask.page;
+      if (top) own = ownFor(top, on);
+    }
+    if (lock) return checkPlace(tab, kept, { own: own, site: site, host: host, same: st.s || null, box: ask.box || tab && tab.box || 0, code: CODE.test(kind), odd: oddPort(u),
       size: MEDIA.test(kind) ? 40000 : 80000, rank: 1, signal: p.signal, back: tab ? function () { return tabs.indexOf(tab) >= 0 && !shown(tab); } : null }, (ask.around || []).slice(-1)[0] || ask.page);
-    return { owner: tab || null, on: opts.mend && opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here) || kept, tab: whose ? 't:' + whose.id : '', form: kind === 'document' && !/^(GET|HEAD)$/.test(p.method), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, box: ask.box || opts.tab && opts.tab.box || 0, tied: tied, code: CODE.test(kind),
+    return { owner: tab || null, on: opts.mend && opts.mend !== '-' ? opts.mend : autoOnly(kind === 'document' ? here : ask.page || here) || kept || own, own: own, tab: whose ? 't:' + whose.id : '', form: kind === 'document' && !/^(GET|HEAD)$/.test(p.method), key: (tied ? 's:' + site : 'h:' + host), near: tied ? ['h:' + host].concat(from && from !== site ? ['s:' + from] : []) : ['s:' + site], same: st.s || null, site: site, host: host, box: ask.box || opts.tab && opts.tab.box || 0, tied: tied, code: CODE.test(kind),
              odd: oddPort(u), size: MEDIA.test(kind) ? (RANKS[kind] === 3 ? 3e6 : 40000) : 80000, rank: kind in RANKS ? RANKS[kind] : 1, signal: p.signal,
              back: tab ? function () { return tabs.indexOf(tab) >= 0 && !shown(tab); } : null };
   }
@@ -8134,7 +8227,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     console[came instanceof Error || came === 'failed' ? 'warn' : 'log']('[Simple Proxy] ' + what + ' ' + String(url).slice(0, 400) + '  ' + (came instanceof Error ? 'failed: ' + came.message.slice(0, 200) : came) + '  ' + (Date.now() - t0) + ' ms, ' + (eng === 'bare' ? 'Bare v3' : TRANSPORTS[eng] || eng) + ' through ' + hostOf(s && s.u !== 'main' ? s.u : relay) + (proxy ? ' and the VPN' : ''));
   }
   async function sendOne(here, p, st, opts) {
-    var not = [], force = '', first = null, renewed = false, twice = false, host = hostOf(here), safe = /^(GET|HEAD)$/.test(p.method);
+    var not = [], force = '', first = null, renewed = false, twice = false, ownTries = 0, host = hostOf(here), safe = /^(GET|HEAD)$/.test(p.method);
     var ascii = !Object.keys(p.headers).some(function (k) { return /[^\t\x20-\x7e]/.test(p.headers[k]); });
     for (;;) {
       var q = placeFor(here, p, opts, st), l = null, eng = '', to = null, proxy = null, r, t0 = 0;
@@ -8146,6 +8239,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (proxy && netWay === 'bare') throw new Error('The VPN needs a Wisp relay, and Settings (Alt+S) \u2192 Technical has only Bare v3 picked. Turn the VPN off, or pick Wisp there');
         if (proxy || force) q.kind = 'wisp';
         if (proxy === GATEWAY) q.on = 'main';
+        if (q.own && (q.on !== q.own || not.indexOf(q.own) >= 0 || !ownHas(q.own))) { if (q.on === q.own) q.on = ''; q.own = ''; }
         q.not = not;
         l = await pool.take(q);
         eng = l.s.kind === 'bare' ? 'bare' : force || (proxy ? 'openssl' : opts.engine || engineFor(here, opts.ask && opts.ask.kind !== 'document' && opts.ask.page));
@@ -8157,6 +8251,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (eng === 'epoxy' && !ascii) { h = {}; Object.keys(p.headers).forEach(function (k) { h[k] = String(p.headers[k]).replace(/[^\t\x20-\x7e]/g, ''); }); }
       try {
         if (eng === 'bare') to = await bareTo(l.s);
+        else if (q.own) to = await ownTo(eng, q.own);
         else if (l.s.u !== 'main') { var c = relayConn(eng, l.s.u); if (c && c.connected && c.lastRx && Date.now() - c.lastRx > 60000) kickRelay(eng, l.s.u); to = relayTo(l.s.u); }
         else {
           if (q.odd) await relayForPort(here);
@@ -8171,6 +8266,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (t0) logNet(p.method, here, new Error(String(e && e.message || e)), eng, l.s, proxy, t0);
         var why = String(e && e.message || e), again = safe || neverSent(why), fine = eng !== 'bare' && !!(relayConn(eng, l.s.u === 'main' ? '' : l.s.u) || {}).connected;
         if (DEBUG) console.log('[simple-proxy] ' + (TRANSPORTS[eng] || 'Bare') + ' could not load ' + here.slice(0, 120) + (l.s.single ? '' : ' from ' + l.s.u) + ': ' + why.slice(0, 220) + ' (' + l.how + ')');
+        // Another one of your servers: once more there, and then through the usual one.
+        if (q.own && (!fine || l.how === 'site' || l.how === 'cut' || l.how === 'server')) {
+          if (!fine) ownFailed(q.own);
+          if (again) { first = first || e; if (fine || ++ownTries > 1) not.push(q.own); continue; }
+        }
         // The ticket for your Bare server ran out (they last 15 minutes, or until it restarts): a new one.
         if (eng === 'bare' && l.s.own && !renewed && /refused \(401/.test(why)) { renewed = true; first = first || e; continue; }
         // A robot check stays with its page's relay: once more there before another one is asked.
@@ -8187,7 +8287,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (force && hostEngine[host] !== force) { if (q.rank === 0 && r.status < 400) learnTr(here, force, q.box); else hostEngine[host] = force; if (DEBUG) console.log('[simple-proxy] ' + host + ' works with ' + TRANSPORTS[force]); }
       if (l.s.u === 'main') relayUsed = true;
       // The site has had enough requests from this server (429): another one.
-      if (r.elsewhere && safe && not.length < 2) { if (r.body && r.body.cancel) r.body.cancel().catch(function () {}); not.push(l.s.u); continue; }
+      if (r.elsewhere && safe && !q.own && not.length < 2) { if (r.body && r.body.cancel) r.body.cancel().catch(function () {}); not.push(l.s.u); continue; }
       return r;
     }
   }
@@ -9887,7 +9987,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     return (syncKeys[which] = { code: code, key: key, id: hex(bits.slice(32)) });
   }
   async function askSync(o) {
-    var r = await askOwn(server + '/__proxy/sync', { method: 'POST', body: JSON.stringify(Object.assign({ key: token || '' }, o)), headers: { 'Content-Type': 'text/plain' }, credentials: 'omit' });
+    var opts = { method: 'POST', body: JSON.stringify(Object.assign({ key: token || '' }, o)), headers: { 'Content-Type': 'text/plain' }, credentials: 'omit' }, r = null;
+    // (your copy is on the games server, whichever one is in use; another one only when that's gone)
+    if (SERVERS.indexOf(server) >= 0 && server !== DEFAULT_SERVER) try { r = await askOwn(DEFAULT_SERVER + '/__proxy/sync', opts); if (r.status >= 500 || r.status === 404) r = null; } catch (e) {}
+    if (!r) r = await askOwn(server + '/__proxy/sync', opts);
     var x = await r.text();
     if (r.status === 404 || r.status === 405) throw new Error('Your server is an older version without sync');
     if (!r.ok) throw new Error(x.slice(0, 120) || 'The server said no (' + r.status + ')');
@@ -10490,7 +10593,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var list = (iconHints[host] || []).concat(/^[\d.]+$|^localhost$/.test(host) ? [] : ['https://' + host + '/favicon.ico', 'https://' + host + '/apple-touch-icon.png']);
     for (var i = 0; i < list.length && i < 4; i++) {
       try {
-        var r = /^data:/i.test(list[i]) ? await fetch(list[i]) : await curlFetch(list[i], fileAsk('image', 'https://' + host + '/', list[i], { box: bt ? bt.box : 0 }));
+        var r = /^data:/i.test(list[i]) ? await fetch(list[i]) : await curlFetch(list[i], Object.assign(fileAsk('image', 'https://' + host + '/', list[i], { box: bt ? bt.box : 0 }), tabs.some(on) ? null : { credentials: 'omit' }));       // (a site that isn't open leaves no cookies)
         if (!r.ok) continue;
         var b = await r.blob();
         if (!b.size || b.size > 600000 || /html/.test(r.headers.get('content-type') || '')) continue;
@@ -11383,7 +11486,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var key = await sha256hex('simple-proxy:' + pw);
     $('setupBtn').disabled = true;
     $('setupBtn').textContent = 'Checking…';
-    var problem = await checkPassword(s, key, OFFLINE), down = false;
+    var problem = await checkServers(s, key, OFFLINE), down = false;
     if (problem === HELD) { $('setupBtn').disabled = false; $('setupBtn').textContent = 'Connect'; return; }
     if (problem === OFFLINE || problem.indexOf("Couldn't log in. Either") === 0) {
       var was = problem === OFFLINE ? downText(s) : problem;
@@ -11461,7 +11564,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         var p = await serverCheck(o);
         pick.disabled = false;
         if (p) { drawRelayPick(); toast(p === OFFLINE ? serverName(o) + " isn't answering right now, so nothing changed." : p); return; }
-        store(KEY.server, o); useServer(o);
+        store(KEY.server, o); store(KEY.pin, '1'); useServer(o);
       }
       useOwnRelay('');
       toast('Private mode now uses the relay on ' + serverName(o) + '.');
@@ -11532,6 +11635,13 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       clearTimeout(wait);
       $('setupWait').hidden = true;
     }
+  }
+  // The same, but it's enough when another of your servers takes it. (Access for a while is only known to the one that gave it.)
+  async function checkServers(s, key, offline) {
+    var p = await checkPassword(s, key, offline);
+    if (p !== 'Wrong password.' || SERVERS.indexOf(s) < 0 || serverPinned()) return p;
+    for (var i = 0; i < SERVERS.length; i++) if (SERVERS[i] !== s && SERVERS[i] !== LAST_SERVER && (await checkPassword(SERVERS[i], key, OFFLINE)) === '') return '';
+    return p;
   }
   // '' = the relay opened with this password, a message = it refused, null = it couldn't be reached either.
   function relayOpens(url) {
@@ -12847,12 +12957,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var p = $('speedPanel'); if (p.hidden) return;
     var t = active(), way = t ? wayOf(t) : 'curl', at = way === 'curl' && !oneRelay() && t && t.url ? pool.home('s:' + siteName(hostOf(t.url).replace(/:\d+$/, ''))) : null;
     var route = way === 'curl' && !oneRelay() && !vpn.on ? (at ? (at.kind === 'bare' ? 'Bare server ' + hostOf(at.u) + ' (it opens the site itself)' : 'Wisp relay ' + serverOf(at) + ' (encrypted in this tab)') + ', one of ' + pool.list().length : poolText())
-      : way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type !== 'public' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost(t) : 'Wisp relay ' + (t && t.auto && t.auto.fix.relay ? hostOf(t.auto.fix.relay) + ', for this site only' : relayHost()) + ' (encrypted in this tab)')
+      : way === 'curl' ? (vpn.on ? 'Relay ' + relayHost() + ', then ' + (vpn.type !== 'public' ? 'your VPN' : 'the free proxy') + ' ' + vpnHost(t) : 'Wisp relay ' + (t && t.auto && t.auto.fix.relay ? hostOf(t.auto.fix.relay) + ', for this site only' : hostOf(t && ownFor(t.url, t) || '') || relayHost()) + ' (encrypted in this tab)')
       : way === 'server' ? 'The server loads and rewrites each page'
       : t.transport === 'bare' ? 'Bare (ordinary requests)' + (netWay === 'bare' ? '' : ", because the relay's live connection didn't open")
       : t.transport === 'wisp' ? 'Wisp (one live connection)' : "Wisp, or Bare when Wisp's live connection doesn't open";
     var rows = [
-      ['Server', server ? serverName(server) + '<br><span style="color:var(--muted);font-size:12.5px">' + esc(server.replace(/^https?:\/\//, '')) + '</span>' : 'None'],
+      ['Server', server ? (way === 'curl' && t && ownFor(t.url, t) ? serverName(ownServer(ownFor(t.url, t))) + ', for this site<br>' : '') + serverName(server) + '<br><span style="color:var(--muted);font-size:12.5px">' + esc(server.replace(/^https?:\/\//, '')) + '</span>' : 'None'],
       ['This tab loads with', esc((WAYS.filter(function (w) { return w[0] === way; })[0] || ['', ''])[1])],
       ['Route', esc(route)],
       ['Transport', way === 'server' ? "The server's own (Node.js with OpenSSL)" : (t && t.transport === 'bare') || (at ? at.kind === 'bare' : netWay === 'bare') ? "The server's own, through Bare" : esc(TRANSPORTS[t && t.url && way === 'curl' ? engineFor(t.url) : mainEngine()]) + (vpn.on ? ' (the VPN always uses it)' : '')],
@@ -13151,6 +13261,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   $('authBox').addEventListener('cancel', function (e) { e.preventDefault(); if (this.q) authEnd(this.q, ''); });
   // Cookies, saved copies, storage and databases of one site. Its open pages stop first, so they can't put anything back, and start again after.
   async function forgetSite(t) {
+    if (!t.box) forgetNear(siteName(hostOf(t.url).replace(/:\d+$/, '')));
     var site = siteWord(t), cks = siteCookies(t), box = t.box || 0, mine = function (o) { return siteName(hostOf(o.split(' ')[0])) === site; };
     var again = tabs.filter(function (x) {
       if ((x.box || 0) !== box) return false;
@@ -13441,16 +13552,18 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       if (more > 0 && t.asked401 > started) await sleep(more);
       return null;
     };
-    var p = curlFetch(req.url, nav), started = Date.now();
+    if (!req.search) { await nearest(t, req.url); if (my !== t.navId) return null; }
+    var p = curlFetch(req.url, nav), started = Date.now(), own = ownFor(req.url, t);
     p.catch(function () {});
     var r = await Promise.race([p, gaveUp(req.search ? 7000 : 9000)]);
     if (r || my !== t.navId) return r;
-    var eng = engineFor(req.url), c = relayConn(eng);
+    var eng = engineFor(req.url), c = relayConn(eng, own);
     var quick = autoOn && HERE_APP === 'sp' && !t.byForm && !req.search && !autoGave(t, req.url) && t.patient !== req.url;
     if (oneRelay() && !(t.auto && t.auto.fix.relay) && (!c || !c.connected || (c.lastRx || 0) < started + 500)) {
       // Nothing at all came back: the connection is dead. Ask again on a new one.
-      if (usingBackup()) nextBackup();
-      kickRelay(eng);
+      if (!own && usingBackup()) nextBackup();
+      if (own) ownFailed(own);
+      kickRelay(eng, own);
       p = curlFetch(req.url, nav); p.catch(function () {});
       r = await Promise.race([p, gaveUp(req.search || quick ? 8000 : 15000)]);
       if (r || my !== t.navId) return r;
@@ -16581,6 +16694,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       var proxy = await vpnProxy(t), u = new URL(d.url), site = siteName(u.hostname), srv = null;
       var q = { on: autoOnly(doc.url), key: 's:' + site, near: ['s:' + siteName(new URL(doc.url).hostname)], site: site, box: doc.box || 0, tied: true, kind: 'wisp', odd: oddPort(u), not: [], tab: 't:' + t.id };
       if (CAPTCHA_URL.test(doc.url)) q = checkPlace(t, t.auto && t.auto.fix.relay || '', { site: site, box: doc.box || 0, kind: 'wisp', odd: q.odd, not: [] }, rootDoc(doc).url);
+      q.own = !q.on && !proxy ? ownFor(rootDoc(doc).url, t) : ''; if (q.own) q.on = q.own;
       if (proxy === GATEWAY) q.on = 'main';
       var ck = cookieHeader(d.url, cookieReach({ kind: 'empty', page: doc.url, around: pagesAround(doc.parent) }, d.url), doc.box, partOf(null, rootDoc(doc).url)); if (ck) headers.Cookie = ck;
       var eng = proxy ? 'openssl' : engineFor(d.url, doc.url), other = eng === 'epoxy' ? 'openssl' : 'epoxy';
@@ -16589,9 +16703,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       var attempt = async function (e, s, sure) {
         await startEngine(e);
         if (s.u === 'main') { if (q.odd) await relayForPort(d.url); await ensureRelay(e); }
+        var mine = s.u !== 'main' && s.u === q.own ? await ownTo(e, s.u) : null;
         if (gone || !doc.alive) return true;
         return new Promise(function (ok) {
-          var to = Object.assign(relayTo(s.u === 'main' ? '' : s.u), q.lock ? { lang: langHeader(true) } : null), open = false, shut = false, t0 = Date.now(), ws = cur = (wsFrom(d.url, doc.box), engineSocket)(e, to, d.url, want, headers, proxy);
+          var to = Object.assign(mine || relayTo(s.u === 'main' ? '' : s.u), q.lock ? { lang: langHeader(true) } : null), open = false, shut = false, t0 = Date.now(), ws = cur = (wsFrom(d.url, doc.box), engineSocket)(e, to, d.url, want, headers, proxy);
           if (DEBUG) console.log('[simple-proxy] websocket', d.url.slice(0, 200), 'via', hostOf(to.url), TRANSPORTS[e]);
           var opened = function () { if (open || shut) return; open = true; logNet('WebSocket', d.url, 'open', e, s, proxy, t0); if (DEBUG) console.log('[simple-proxy] websocket open', d.url.slice(0, 120)); send({ type: 'open', protocol: ws.protocol }); };
           ws.onopen = function () { if (sure) setTimeout(opened, 600); else opened(); };
@@ -16611,7 +16726,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       // Another relay when it never opened, then the other engine.
       for (var n = 0, s; n < 3 && (s = pool.choose(q)); n++) {
         srv = s;
-        if (await attempt(eng, s)) return;
+        if (await attempt(eng, s).catch(function (e) { if (s.u !== q.own) throw e; return false; })) return;
+        if (q.own && s.u === q.own && !gone && doc.alive) { q.not.push(s.u); q.on = q.own = ''; continue; }
         if (gone || !doc.alive || s.single || q.lock) break;
         q.not.push(s.u);
       }
@@ -26859,6 +26975,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 32, day: '2027-01-01', line: 'The fastest server is picked by itself.', what: [
+      ['Faster start', 'Simple Proxy opens with Oracle now, the server that answers fastest, and no longer waits for the other ones first.'],
+      ['Games on Railway', 'Games go through Railway by themselves, while your other tabs stay where they are.'],
+      ['Fastest server for each site', 'A site you open for the first time goes through the server that reaches it fastest, and keeps it. The switch is in Settings, Technical.']
+    ] },
     { n: 31, day: '2027-01-01', line: 'A third server, for when the other two are down.', what: [
       ['Another spare server', 'Simple Proxy has a third server now, Oracle. It is used by itself when the others don\u2019t answer, and you can pick it in Settings, Technical.']
     ] },
@@ -28074,6 +28195,11 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     $('adNote').textContent = 'Pages load faster, and ad and tracking companies don\'t see what you do. Buttons a site needs stay. Private mode only.' +
       (adsBlocked ? ' Blocked so far: ' + adsBlocked + '.' : '');
   }
+  $('nearToggle').checked = nearOn;
+  $('nearToggle').addEventListener('change', function () {
+    nearOn = this.checked; store(KEY_NEAR_OFF, nearOn ? null : '1'); if (!nearOn) forgetNear();
+    toast(nearOn ? 'New sites go through the server that reaches them fastest.' : 'Every site goes through the same server now, except games.');
+  });
   $('backupToggle').checked = backupOn;
   $('backupToggle').addEventListener('change', function () {
     backupOn = this.checked; store(KEY.backup, backupOn ? '1' : '0');
@@ -28840,7 +28966,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if (L.adblock === true && !adblockOn) { adblockOn = true; store(KEY.adblock, '1'); $('adToggle').checked = true; }
     $('adToggle').disabled = L.adblock === true;
     if (L.apple === false && !$('gameBox').hidden) closeGame(false);
-    ['techServerPick', 'techRelayPick', 'backupToggle'].forEach(function (id) { $(id).disabled = L.server === false; });
+    ['techServerPick', 'techRelayPick', 'backupToggle', 'nearToggle'].forEach(function (id) { $(id).disabled = L.server === false; });
     if (settingsOpen) drawWays();
     $('changeBtn').hidden = L.server === false;
     $('suggSend').disabled = L.suggest === false;
@@ -29214,7 +29340,6 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     closeGame(false);
     hideSuggest();
     drawGames();
-    gamesOnMain().catch(function () {});
     gamesOpen = true;
     $('gamesPage').hidden = false;
     openMore();
@@ -29295,7 +29420,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   var WORK_NAMES = { y: 'Works', p: 'Partly', n: "Doesn't work" }, worksSaid = {}, worksOpen = false, worksAsked = 0, worksShow = '', myVotes = asObject(loadJson('simpleProxyCurl.votes'));
   // Asks the server that keeps the list. o: { op: 'list' } or { op: 'vote', host, state }.
   function askSites(o) {
-    var body = JSON.stringify(Object.assign({ sites: 1, key: token || '', dev: HERE_ID }, o)), list = [server].concat(typeof SERVERS !== 'undefined' ? SERVERS : []).filter(function (u, i, a) { return u && a.indexOf(u) === i; });
+    var body = JSON.stringify(Object.assign({ sites: 1, key: token || '', dev: HERE_ID }, o)), list = (SERVERS.indexOf(server) >= 0 ? [DEFAULT_SERVER, server] : [server]).concat(typeof SERVERS !== 'undefined' ? SERVERS : []).filter(function (u, i, a) { return u && a.indexOf(u) === i; });
     return list.reduce(function (p, u) { return p.then(function (r) { return r || suggestTo(u, body).then(function (a) { try { return a.status === 200 ? JSON.parse(a.text) : a.status === 429 ? { busy: a.text } : null; } catch (e) { return null; } }); }); }, Promise.resolve(null));
   }
   function takeSites(r) {
@@ -29376,10 +29501,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
 
   /* ------------------------------------------------------------ settings */
 
-  // "Render: not answering · Fly.io: 120 ms · Railway: 85 ms" from the last check.
+  // "Oracle 31 ms · Railway 85 ms" from the last check.
   function serverSpeeds() {
     if (!serverTimes || SERVERS.indexOf(server) < 0) return '';
-    return ' Last check: ' + SERVERS.map(function (o) {
+    return ' Last check: ' + serverTimes.asked.map(function (o) {
       var t = serverTimes.list.filter(function (x) { return x.o === o; })[0];
       return serverName(o).replace(/ \(.*\)$/, '') + ' ' + (t ? t.ms + ' ms' : 'not answering');
     }).join(' · ') + '.';
@@ -29396,13 +29521,12 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     $('settingsPage').hidden = false; drawIdle();
     $('setBtn').classList.add('on'); drawTrSet();
     syncModeRadios();
-    var chosen = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
+    var chosen = load(KEY.server) === null ? SERVERS[0] : normalizeServer(load(KEY.server));
     $('techServer').textContent = !server ? 'None. Private mode uses a relay directly.'
-      : serverName(server) + ' · ' + server + (!serverPinned() ? '. Picked automatically: Railway, or Render or Oracle when Railway is down.'
-        : movedForGames && server === SERVERS[0] ? '. Used since you opened Games; it switches back when you reopen the file.'
+      : serverName(server) + ' · ' + server + (!serverPinned() ? '. Picked automatically. Games go through Railway.'
         : chosen && chosen !== server ? '. Used because ' + serverName(chosen) + ' is down; it switches back when you reopen the file.' : '') + serverSpeeds();
     $('techServerPick').hidden = SERVERS.indexOf(server) < 0;
-    $('techServerPick').value = serverPinned() ? server : 'auto';
+    $('techServerPick').value = serverPinned() ? server : 'auto'; $('nearToggle').checked = nearOn;
     $('techRelayPick').options[0].textContent = server ? "Your server's (" + serverName(server).replace(/ \(.*\)$/, '') + ')' : "Your server's";
     drawRelayPick();
     drawRelayText();
@@ -29561,7 +29685,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     ['Hide screen', 'panic key, hide, blackout, black screen, boss key, hide my screen, panic button', '#hideSlot', 'It turns the window black at once. Press the key again to come back. It can also jump to a website you choose.', { key: 'hide', how: 'Press {hide}. Press it again to come back. You can change what it does in Settings \u2192 Keyboard shortcuts.' }],
     ['Game while pages load', 'game while loading, loading game, play while you wait, apple game button', 'gameToggle', 'It shows a button to play Apple Catcher while a page is loading.', {}],
     ['Close the game when the page is ready', 'close the game automatically, game closes', 'gameAutoToggle', 'It goes straight to your page once it has loaded. When it\u2019s off, the game stays until you close it.', {}],
-    ['Server', 'servers, railway, render, oracle, spare server, main server, backup server, change server, server down, which server', 'techServerPick', 'Simple Proxy uses the main server, and the backup or the spare one only when the main one is down. Games always use the main one.', { fix: 'If the main server is down, Simple Proxy moves to the backup by itself, and goes back once the main one answers.' }],
+    ['Server', 'servers, railway, render, oracle, spare server, main server, backup server, change server, server down, which server', 'techServerPick', 'It picks the server by itself. It starts with Oracle, games go through Railway, and Render is only for when both are down.', { how: 'Leave Server on Automatic in Settings \u2192 Technical. If you pick one there, Simple Proxy stays on it.', fix: 'If a server is down, Simple Proxy moves to the next one by itself, and goes back once the first one answers.' }],
+    ['Fastest server for each site', 'fastest server, quickest server, best server, nearest server, server for each site, switch server automatically, automatic server', 'nearToggle', 'A site you open for the first time goes through the server that reaches it fastest, and stays with it.', { off: 'Every site goes through the same server, except games.', fix: 'It only works with Server on Automatic, and not with the VPN or another relay on.' }],
     ['Private-mode relay', 'relay, relays, wisp', 'techRelayPick', 'A relay passes your pages along. They stay encrypted, so it only sees which sites you open and not what\u2019s on them.', {}],
     ['Backup relay', 'public relay', 'backupToggle', 'When your server doesn\u2019t answer within 8 seconds, Private mode uses a public relay until it does. Your pages stay encrypted.', { off: 'Pages wait until your server answers.' }],
     ['VPN', 'vpn, proxy list, socks5, socks, change my location, other country, different country, hide my ip, see my ip, see my address, country, change the country, change country, change ip, ip address, change address, my ip, location', 'vpnSetup', 'It sends Private mode through another address, so sites see that one and not the server\u2019s. You can use your own, or let it pick free public ones.', { noun: /\bvpn\b/, key: 'vpn', can: 'Sites never see your own address. They see the server\u2019s, or the VPN\u2019s while it\u2019s on. Leave Block WebRTC on too, or a site could still find yours.', how: 'Click VPN in the toolbar, or press {vpn}. In its window you can add your own server or let it pick a free one.', fix: 'Free public addresses are often slow or down. Press New route in the VPN window to try another, or turn the VPN off. While it\u2019s on but not working, nothing is sent.', safe: 'Your pages stay encrypted. But free public addresses belong to strangers, who can see which sites you open. Your own VPN is better.', where: 'It\u2019s the VPN button in the toolbar. Its setup is also in Settings \u2192 Technical.' }],
@@ -30908,7 +31033,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     $('home').hidden = false;
     $('setup').hidden = false;
     $('saveNote').hidden = canStore;
-    var cur = server || DEFAULT_SERVER, listed = SERVERS.indexOf(cur) >= 0;
+    var cur = server || SERVERS[0], listed = SERVERS.indexOf(cur) >= 0;
     $('serverPick').value = listed ? cur : 'other';
     $('serverInput').value = listed ? '' : cur;
     $('serverInput').hidden = listed;
@@ -30951,7 +31076,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // A saved password is checked with the server each time the file opens; pages wait
     // for it. If the server says no (the password was changed) or can't confirm it,
     // the file locks itself until the password is entered again.
-    if (server) pwGate = checkPassword(server, token, OFFLINE).then(function (problem) {
+    if (server) pwGate = checkServers(server, token, OFFLINE).then(function (problem) {
       if (problem === HELD) return false;
       if (problem === OFFLINE && (!PW_CHECK || localOk(token) || load(KEY_GRANT) === '1')) { pwGate = null; markServerDown('password check'); return true; }
       if (problem === OFFLINE) problem = 'Wrong password.';

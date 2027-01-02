@@ -305,13 +305,15 @@ ${part('ingame.js')}    var EP = Event.prototype, realPD = EP.preventDefault;`);
 
 /* ---- public: no password, the server's game-only relay ---- */
 // Online play uses ports other than 80 and 443: public relays that allow them come first.
+// Games have their own server first.
+swap("var SERVERS = ['https://132-226-102-167.sslip.io', DEFAULT_SERVER, ", "var SERVERS = [DEFAULT_SERVER, 'https://132-226-102-167.sslip.io', ");
 swap('var PREFER_ALL_PORTS = false;', 'var PREFER_ALL_PORTS = true;');
 swap('  var configured = !!server && !!token;',
   '  // Public game page: no password. The server only lets this page reach the game.\n' +
   '  server = ' + JSON.stringify(SERVER) + '; token = "";\n' +
   '  relayCustom = ' + JSON.stringify(SERVER.replace(/^http/, 'ws') + '/wisp/game/') + ';\n' +
   '  var configured = true;');
-swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
+swap('pwGate = checkServers(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
 // A VPN set up in the main proxy file (same storage when both open from the computer) isn't used here.
 swap('  async function vpnProxy(t) {\n', '  async function vpnProxy(t) {\n    return null;\n');
 

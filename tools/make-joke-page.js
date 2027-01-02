@@ -34,7 +34,7 @@ swap('  var configured = !!server && !!token;',
   '  server = ' + JSON.stringify(SERVER) + '; token = "";\n' +
   '  relayCustom = ' + JSON.stringify(SERVER.replace(/^http/, 'ws') + '/wisp/tag/') + ';\n' +
   '  var configured = true;');
-swap('pwGate = checkPassword(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
+swap('pwGate = checkServers(server, token, OFFLINE)', 'pwGate = Promise.resolve(null)');
 swap('  async function vpnProxy(t) {\n', '  async function vpnProxy(t) {\n    return null;\n');
 // Full mode, Ultraviolet and Scramjet would need the owner's password: everything opens in
 // Private mode, where go() rickrolls every site but taggame.io.
@@ -52,10 +52,12 @@ swap("var HERE_APP = 'sp';", "var HERE_APP = 'tag';");
 
 /* ---- no Settings: everything is what it is to begin with ---- */
 // What an older copy of this page saved there is forgotten.
-swap("  var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));",
+swap("  var server = load(KEY.server) === null ? SERVERS[0] : normalizeServer(load(KEY.server));",
   "  'mode relay server scripts engine vpn adblock backup serverPin hide atOnce autoFix tabCache copies exp game gameAuto home keys keysOn letters light netLog pieces menu netWorker ocr ocrLang ownEngine pdf pictures webrtc servers several quick skin spell sw syncCode syncState transport way ua uaOwn fromHeaders keepData bmBar icons keepTabs boot snow'" +
   ".split(' ').forEach(function (k) { store('legitProxy.' + k, null); });\n" +
-  "  var server = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));");
+  "  var server = load(KEY.server) === null ? SERVERS[0] : normalizeServer(load(KEY.server));");
+// Games have their own server first.
+swap("var SERVERS = ['https://132-226-102-167.sslip.io', DEFAULT_SERVER, ", "var SERVERS = [DEFAULT_SERVER, 'https://132-226-102-167.sslip.io', ");
 swap('  function openSettings(pane) {\n', '  function openSettings(pane) {\n    return;\n');
 swap('  var KEYS_ONLY = null;', "  var KEYS_ONLY = SHORTCUTS.map(function (s) { return s[0]; }).filter(function (a) { return a !== 'settings' && a !== 'vpn'; });");
 // Its buttons, the VPN's and the home screen's Customize. (The page's scripts look for them, so they're only hidden.)
