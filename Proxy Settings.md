@@ -266,6 +266,37 @@ Many gateways give out a new address for every connection, unless the username h
 - **IPv6 on Railway:** open your SP service, **Settings**, **Networking**, turn on **Enable Outbound IPv6** and apply the change. Your server finds out by itself whether IPv6 works and then uses it first, with IPv4 for sites that don't have it or don't answer. Hosts without it stay on IPv4. It can help with sites that limit an address many people share, but some sites trust a server's IPv6 address less: if you get more robot checks, turn it off again there, or set `IPV6` to `off` on your server. To see which it is, open `/__proxy/health` on your server and look at the answer's headers: `x-ipv6` says `on` or `off`.
 - The adapter speaks HTTP/2 and today's TLS as itself. It doesn't pose as Chrome, so a site that only lets real browsers in can still refuse it.
 
+### Your own server on Oracle Cloud
+
+`docker-compose.oracle.yml` runs your SP server, the adapter and Caddy together on one Ubuntu server. Caddy takes care of https, certificate included. Oracle's Always Free servers are enough for it.
+
+**1. Make the server and open its ports.** In Oracle Cloud, create an instance with Ubuntu and a public IP address. In its network's security list, add two ingress rules from `0.0.0.0/0`: TCP port `80` and TCP port `443`. Connect to it with SSH.
+
+**2. Get Docker and the files, and write down your settings.**
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+git clone https://github.com/pratheek3567/Simple-Proxy.git && cd Simple-Proxy
+IP=$(curl -4 -s https://checkip.amazonaws.com)
+(umask 077; printf "SITE_ADDRESS=%s.sslip.io\nADAPTER_KEY=%s\nPROXY_PASSWORD=''\nADMIN_PASSWORD=''\n" "${IP//./-}" "$(openssl rand -hex 32)" > .env)
+nano .env
+```
+
+In `.env`, type your passwords between the single quotes. Use the same `PROXY_PASSWORD` as on your other servers, because your copies of the file know only that one. `SITE_ADDRESS` is filled in with a free name that leads to your server's IP address. If you have a name of your own, point it at the server and write it there instead.
+
+**3. Start it.**
+
+```bash
+sudo docker compose -f docker-compose.oracle.yml up -d --build
+```
+
+After a minute or two, open `https://` and your `SITE_ADDRESS`. To use the server in Simple Proxy, put that address in Settings, Technical.
+
+- **If it doesn't open:** `sudo docker compose -f docker-compose.oracle.yml logs caddy` says why. Mostly it's a port that isn't open in the security list, or something else on the server that already uses port 80 or 443. Stop that first.
+- **A server with 1 GB of memory** needs some swap before step 3, or the build can run out: `sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab`
+- **New versions** don't come by themselves: `git pull`, then step 3 again. Your settings, suggestions and certificate stay.
+- Only Caddy can be reached from outside. `ADAPTER_FALLBACK_STATUSES` is set to `403,406`, so a page that a site refuses with one of these is asked for once more through the adapter. A site that only lets real browsers in can still refuse it.
+
 ### Calls through a TURN server
 
 Optional, for Private mode. WebRTC is what live video, calls and some games use. With a TURN server of your own, sites see that server's address and not yours. Everything goes through it, or nothing does.

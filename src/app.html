@@ -8865,9 +8865,12 @@ var spReset = (function (GAME) {
     setTimeout(function () { location.replace(location.pathname + (q === '?' ? '' : q) + location.hash); }, 300);
   }
   var coiOffered = {};
+  // Shops and sites around games, not games themselves: never asked about it.
+  var NO_COI = /(^|\.)(steampowered\.com|steamcommunity\.com|amazon\.(com|ca|in|de|fr|it|es|nl|se|pl|eg|sa|ae|sg|cn|ie|com\.(au|be|br|mx|tr)|co\.(uk|jp|za)))$/;
   function needCoi(t, sure) {
     if (COI_ON || !t || HERE_APP !== 'sp' || ephemeral) return;      // (it has to load this page again: everything in memory would go)   // the game and joke pages' own games don't need it
     var h = siteOf(t.url);
+    if (NO_COI.test(hostOf(t.url).replace(/:\d+$/, ''))) return;
     if (h === 'scratch.mit.edu' && !sure) return;                       // it asks, but plays the same without
     if (!coiPossible()) {
       if (coiOffered[h] || t.id !== activeId) return;
@@ -19829,7 +19832,8 @@ var spReset = (function (GAME) {
         setTimeout(function () {
           // (Sign-in pages and robot checks ask it too, often over a canvas that is only a background.)
           var form = D.querySelector('input[type=password],input[type=email],input[autocomplete~=username]') || /\/(ap\/)?(nojavascript|sign-?in|log-?in|captcha)\b/i.test(cur.pathname);
-          var big = W.createUnityInstance || W.UnityLoader || (W.Module && (W.Module.canvas || W.Module.asm || W.Module.wasmMemory)) || W.Engine ||
+          // (Any page can have some WebAssembly, or something called Engine: only a game's own count, Godot's here.)
+          var mc = W.Module && W.Module.canvas, big = W.createUnityInstance || W.UnityLoader || (mc && mc.nodeType === 1) || (W.Engine && (W.Engine.getMissingFeatures || W.Engine.isWebGLAvailable)) ||
             !form && Array.prototype.some.call(D.querySelectorAll('canvas'), function (c) {
               if (c.clientWidth * c.clientHeight <= W.innerWidth * W.innerHeight * 0.3) return false;
               for (var e = c; e && e.nodeType === 1; e = e.parentElement) { var s = W.getComputedStyle(e); if (s.pointerEvents === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05 || +s.zIndex < 0) return false; }

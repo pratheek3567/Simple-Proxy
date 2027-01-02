@@ -1,0 +1,6 @@
+# https for docker-compose.oracle.yml. SITE_ADDRESS comes from .env: a name that leads to this server.
+# Caddy gets the certificate by itself and sends http:// visitors on to https://.
+{$SITE_ADDRESS} {
+	# Everything goes to server.js, the live connections under /wisp/ too.
+	reverse_proxy server:8080
+}

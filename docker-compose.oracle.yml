@@ -1,0 +1,66 @@
+# Simple Proxy, its adapter and https on one Ubuntu server, such as an Oracle Cloud Always Free one.
+# The steps are in "Proxy Settings.md", under "Your own server on Oracle Cloud".
+#   sudo docker compose -f docker-compose.oracle.yml up -d --build
+# A file called .env next to this one has to say SITE_ADDRESS, PROXY_PASSWORD and ADAPTER_KEY (ADMIN_PASSWORD if you
+# want the admin page). Nothing starts while one of the three is missing.
+name: simple-proxy
+
+services:
+  server:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      PROXY_PASSWORD: ${PROXY_PASSWORD:?Put PROXY_PASSWORD in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Visitors' addresses come from Caddy, the only one that can reach this.
+      TRUST_PROXY: "true"
+      ADAPTER_URL: http://adapter:8765
+      ADAPTER_KEY: ${ADAPTER_KEY:?Put ADAPTER_KEY in .env}
+      ADAPTER_FALLBACK_STATUSES: "403,406"
+      SUGGEST_FILE: /home/node/suggestions.json
+    volumes:
+      # (node's own folder, so the server is allowed to write there)
+      - server_data:/home/node
+    depends_on:
+      - adapter
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/__proxy/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+
+  adapter:
+    build: ./adapter
+    restart: unless-stopped
+    environment:
+      ADAPTER_PORT: "8765"
+      ADAPTER_KEY: ${ADAPTER_KEY:?Put ADAPTER_KEY in .env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8765/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+
+  # The only one that can be reached from outside.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Put SITE_ADDRESS in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile.oracle:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - server
+
+volumes:
+  server_data:
+  # The https certificates: keep it, or Caddy has to ask for new ones each time.
+  caddy_data:
+  caddy_config:
