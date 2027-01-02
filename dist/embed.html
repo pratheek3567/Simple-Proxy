@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;a5cfa378878c&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T23:09Z&quot;});
+})('', {&quot;id&quot;:&quot;a1b0ea6988be&quot;,&quot;date&quot;:&quot;2027-01-02&quot;,&quot;time&quot;:&quot;2027-01-02T00:22Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -5134,7 +5134,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;a5cfa378878c&quot;,&quot;date&quot;:&quot;2027-01-01&quot;,&quot;time&quot;:&quot;2027-01-01T23:09Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;a1b0ea6988be&quot;,&quot;date&quot;:&quot;2027-01-02&quot;,&quot;time&quot;:&quot;2027-01-02T00:22Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -7415,7 +7415,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     return out.sort(function (a, b) { return b.p.length - a.p.length; });
   }
   // A site's answer says to empty what is kept for it (Clear-Site-Data, sent when you sign out): its cookies, and
-  // localStorage and sessionStorage of that one address. Only what the tab that asked can see: not another temporary
+  // localStorage, sessionStorage and the databases (and files, see filesFor) of that one address. Only what the tab that asked can see: not another temporary
   // tab's, nor the cookies the same company has inside other sites.
   function siteClears(at, said, ask, box) {
     var u = new URL(at), what = (said.match(/&quot;[^&quot;]*&quot;/g) || []).map(function (x) { return x.slice(1, -1).toLowerCase(); }), all = what.indexOf('*') &gt;= 0;
@@ -7430,6 +7430,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     if ((all || what.indexOf('storage') &gt;= 0) &amp;&amp; part === site) {
       var o = keepOf({ origin: u.origin, box: box });
       if (siteStore[o]) { siteStore[o] = {}; saveLocalSoon(o); }
+      idbWipe(o);
       tabs.concat(closedTabs).forEach(function (t) {
         if ((t.box || 0) !== (box || 0)) return;
         if (t.session) delete t.session[u.origin];
@@ -7637,6 +7638,22 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     });
   }
 
+  // All of a site's databases go. Its open pages hear of it: what they have open closes, as in a browser.
+  function idbWipe(o) {
+    return idbSite(o).then(function (site) {
+      Object.keys(site.dbs).forEach(function (n) {
+        idbChange(o, n, { gone: 1 });
+        tabs.forEach(function (t) {
+          [t.doc, t.parked &amp;&amp; t.parked.doc].forEach(function each(x) {
+            if (!x || !x.alive) return;
+            if (!x.lone &amp;&amp; x.origin &amp;&amp; keepOf(x) === o &amp;&amp; x.idb &amp;&amp; x.idb.has(n)) x.send({ sp: x.token, op: 'idb-news', name: n, c: { gone: 1, wiped: 1, stores: {} } });
+            x.children.forEach(each);
+          });
+        });
+      });
+    }).catch(function () {});
+  }
+
   /* Each site's cache storage (the copies its pages and service worker keep for offline use): 'cs:&lt;site&gt;'
      lists what's in it, ['b', site, number] is one file. */
   var csSites = {}, CS_MOST = 300 * 1048576;
@@ -7819,7 +7836,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     }
     var at = httpsFor(new URL(url).href, box), been = new Set([at]);
     // The tab it's for: where a name and password for the site (HTTP sign-in) are kept.
-    var tab = withCookies &amp;&amp; !opts.helper &amp;&amp; ask &amp;&amp; !Object.keys(own).some(function (k) { return /^authorization$/i.test(k); }) ? authTab(opts, ask, box) : null, nav = tab &amp;&amp; tab.navId, key = '';
+    var tab = withCookies &amp;&amp; !opts.helper &amp;&amp; ask &amp;&amp; !Object.keys(own).some(function (k) { return /^authorization$/i.test(k); }) ? authTab(opts, ask, box) : null, nav = tab &amp;&amp; tab.navId, key = '', critical = ask &amp;&amp; /^(document|iframe)$/.test(ask.kind) &amp;&amp; /^(GET|HEAD)$/.test(method);
     for (var hop = 0; ; hop++) {
       var h = withHeaders(BROWSER_HEADERS, inCheck(ask, at) ? { 'Accept-Language': langHeader(true) } : null, ask &amp;&amp; ask.kind === 'worker' ? null : hintHeaders(at, inCheck(ask, at), box), { Accept: '*/*' }, ask ? askHeaders(ask, at, was, method) : null, ask &amp;&amp; gpcOn ? { 'Sec-GPC': '1' } : null, own);
       was = h['Sec-Fetch-Site'] || '';
@@ -7865,6 +7882,22 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         await orAborted(sleep(waits[n]), signal);
       }
     }
+    // What an answer says besides its page.
+    function listened(r) {
+      if (ask) noteTold(at, r.headers, box);
+      if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method), box, partOf(ask, at)); });
+      if (withCookies) {       // (after the cookies of the same answer, as in a browser)
+        var clear = r.headers.filter(function (x) { return /^clear-site-data$/i.test(x[0]); }).map(function (x) { return x[1]; }).join();
+        if (clear) siteClears(at, clear, ask, box);
+      }
+    }
+    // Details the site says it needs, also asks for (Accept-CH), and wasn't sent. null: none.
+    function criticalHints(headers, h) {
+      var said = headers.filter(function (x) { return /^critical-ch$/i.test(x[0]); }).map(function (x) { return x[1]; }).join().toLowerCase().split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+      var now = said.length &amp;&amp; hintHeaders(at, inCheck(ask, at), box), out = null, had = Object.keys(h).map(function (k) { return k.toLowerCase(); });
+      if (now &amp;&amp; said.some(function (k) { return k in now &amp;&amp; had.indexOf(k) &lt; 0; })) { out = {}; Object.keys(now).forEach(function (k) { out[k] = now[k]; }); }
+      return out;
+    }
     // One address: from the saved copies, or from the site.
     async function step(here, h) {
       var sent = site ? copies.names(h) : {}, r = null, hit = null, mode = opts.cache || 'default', head = method === 'HEAD';
@@ -7886,11 +7919,16 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         if (hit &amp;&amp; !(signal &amp;&amp; signal.aborted) &amp;&amp; copies.standIn(hit.e) &amp;&amp; (r = await copies.answer(hit.e))) return r;
         throw e;
       }
-      if (ask) noteTold(at, r.headers, box);
-      if (withCookies) r.headers.forEach(function (x) { if (/^set-cookie$/i.test(x[0])) setCookie(at, x[1], false, cookieReach(ask, at, method), box, partOf(ask, at)); });
-      if (withCookies) {       // (after the cookies of the same answer, as in a browser)
-        var clear = r.headers.filter(function (x) { return /^clear-site-data$/i.test(x[0]); }).map(function (x) { return x[1]; }).join();
-        if (clear) siteClears(at, clear, ask, box);
+      listened(r);
+      // A page that can't do without some details of the browser (Critical-CH) is asked once more, with them. One time for
+      // each page you open. They come from hintHeaders, so with the fingerprint hidden they're the common ones.
+      var need = critical &amp;&amp; r.status !== 304 &amp;&amp; criticalHints(r.headers, h);
+      if (need) {
+        critical = false;
+        var first = r, h2 = withHeaders(h, need), ck2 = withCookies &amp;&amp; cookieHeader(at, cookieReach(ask, at, method), box, partOf(ask, at));
+        delete h2.Cookie; if (ck2) h2.Cookie = ck2;
+        try { r = await sendAgain(here, h2); } catch (e) { if (signal &amp;&amp; signal.aborted) throw e; }
+        if (r !== first) { h = h2; if (site) sent = copies.names(h); if (first.body &amp;&amp; first.body.cancel) try { first.body.cancel(); } catch (e) {} listened(r); }
       }
       if (hit &amp;&amp; r.status === 304) {
         if (r.body &amp;&amp; r.body.cancel) try { r.body.cancel(); } catch (e) {}
@@ -16439,7 +16477,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   }
   function locksNow(doc) {
     var s = siteLocks.get(lockPlace(doc)) || { held: [], line: [] };
-    var list = function (l) { return l.map(function (q) { return { name: q.name, mode: q.mode, clientId: q.doc.lockId || (q.doc.lockId = crypto.randomUUID ? crypto.randomUUID() : 'page-' + q.doc.id) }; }); };
+    var list = function (l) { return l.filter(function (q) { return q.name[0] !== '\u0000'; }).map(function (q) { return { name: q.name, mode: q.mode, clientId: q.doc.lockId || (q.doc.lockId = crypto.randomUUID ? crypto.randomUUID() : 'page-' + q.doc.id) }; }); };
     return { held: list(s.held), pending: list(s.line) };
   }
 
@@ -17828,7 +17866,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         var db = dbs[name];
         if (!db) return;
         db.ready.then(function () {
-          if (c.gone) { db.version = 0; db.stores = {}; return; }
+          if (c.gone) {
+            if (c.wiped) db.conns.splice(0).forEach(function (x) { x.closed = true; db.txs.slice().forEach(function (t) { if (t.conn === x &amp;&amp; t.state !== 'done') abort(t, err('AbortError', 'The database was deleted.')); }); fire([x.me], 'close'); });
+            db.version = 0; db.stores = {}; return;
+          }
           if (c.shape) {
             db.version = c.version;
             (c.lost || []).forEach(function (n) { delete db.stores[n]; });
@@ -18231,8 +18272,8 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         cmp: function (a, b) { return cmp(goodKey(a), goodKey(b)); },
         databases: function () {
           return env.list().catch(function () { return []; }).then(function (l) {
-            var out = (l || []).filter(function (d) { return !dbs[d.name]; });
-            Object.keys(dbs).forEach(function (n) { if (dbs[n].version) out.push({ name: n, version: dbs[n].version }); });
+            var out = (l || []).filter(function (d) { return !dbs[d.name] &amp;&amp; d.name[0] !== '\u0000'; });       // (not the one of filesFor)
+            Object.keys(dbs).forEach(function (n) { if (dbs[n].version &amp;&amp; n[0] !== '\u0000') out.push({ name: n, version: dbs[n].version }); });
             return out;
           });
         }
@@ -18378,6 +18419,290 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
       var api = { revive: revive, use: function () { used = true; }, used: function () { return used; } };
       return api;
     }
+    // Files of a site's own (navigator.storage.getDirectory) and the handles the Open and Save windows give. A browser
+    // refuses them to a page with a blank origin. The files are kept in a database of the site (FILES, which
+    // indexedDB.databases() doesn't name), so they stay as apart from other sites as the rest of its data, and go with it.
+    // 'e': path -&gt; { d: 1 } or { id, n: size, t: time, z: size of a part, 0 when it's one }; 'p': [id, number] -&gt; a part of it, a Blob.
+    // env: idb (the site's indexedDB), locks, sync (a worker of a page: files that are read and written at once). (Also copied into workers.)
+    function filesFor(G, env) {
+      'use strict';
+      var D = Object.defineProperty, inner = new WeakMap(), FILES = '\u0000files', PART = 131072, closing = {}, dbP = null, TE = TypeError;
+      function I(o) { var s = inner.get(o); if (!s) throw new TE('Illegal invocation'); return s; }
+      function err(name, text) { return new DOMException(text, name); }
+      var GONE = ['NotFoundError', 'A requested file or directory could not be found at the time an operation was processed.'], KIND = ['TypeMismatchError', 'The path supplied exists, but was not an entry of requested type.'],
+        BUSY = ['NoModificationAllowedError', 'An attempt was made to modify an object where modifications are not allowed.'];
+      function oops(x) { return err(x[0], x[1]); }
+
+      /* the classes: what ours can do comes before what the browser's own have, so &quot;instanceof&quot; still works */
+      function klass(name, base, methods, props) {
+        var C = G[name], P;
+        if (typeof C !== 'function') {
+          C = function () { throw new TE('Illegal constructor'); };
+          if (base) { C.prototype = Object.create(base.C.prototype); D(C.prototype, 'constructor', { value: C, writable: true, configurable: true }); Object.setPrototypeOf(C, base.C); }
+          D(C, 'name', { value: name }); D(C.prototype, Symbol.toStringTag, { value: name, configurable: true });
+          D(G, name, { value: C, writable: true, configurable: true });
+          P = C.prototype;
+        } else P = Object.create(C.prototype);
+        function give(from) {
+          Object.keys(from.methods).forEach(function (k) { D(from.methods[k], 'name', { value: k, configurable: true }); D(P, k, { value: from.methods[k], writable: true, enumerable: true, configurable: true }); });
+          Object.keys(from.props).forEach(function (k) { D(P, k, { get: function () { return from.props[k](I(this)); }, enumerable: true, configurable: true }); });
+        }
+        var me = { C: C, P: P, methods: methods, props: props || {} };
+        if (base) give(base);
+        give(me);
+        return me;
+      }
+      function make(k, s) { var o = Object.create(k.P); inner.set(o, s); return o; }
+
+      /* the database */
+      function open() {
+        return dbP || (dbP = new Promise(function (ok, no) {
+          var q = env.idb.open(FILES, 1);
+          q.onupgradeneeded = function () { q.result.createObjectStore('e'); q.result.createObjectStore('p'); };
+          q.onsuccess = function () { var db = q.result; db.onversionchange = function () { db.close(); dbP = null; }; db.onclose = function () { dbP = null; }; ok(db); };
+          q.onerror = function () { dbP = null; no(q.error); };
+        }));
+      }
+      // work(e, p, fail): what it returns is a function that gives the answer once all of it is done.
+      function tx(mode, work, again) {
+        return open().then(function (db) {
+          var t;
+          try { t = db.transaction(['e', 'p'], mode); } catch (x) { dbP = null; if (again) throw x; return tx(mode, work, true); }
+          return new Promise(function (ok, no) {
+            var bad = null, out = work(t.objectStore('e'), t.objectStore('p'), function (x) { if (!bad) { bad = x; t.abort(); } });
+            t.oncomplete = function () { ok(out &amp;&amp; out()); };
+            t.onabort = function () { no(bad || t.error || err('AbortError', 'The operation was aborted.')); };
+          });
+        });
+      }
+      function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+      function under(path) { return IDBKeyRange.bound(path + '/', path + '0', false, true); }          // (&quot;0&quot; comes right after &quot;/&quot;)
+      function partsOf(id, from) { return IDBKeyRange.bound([id, from || 0], [id, Infinity]); }
+      // f gets what is at that path, which has to be of this kind.
+      function entry(e, path, dir, fail, f) {
+        if (!path) return f({ d: 1 });
+        e.get(path).onsuccess = function (ev) { var v = ev.target.result; if (!v) fail(oops(GONE)); else if (!!v.d !== dir) fail(oops(KIND)); else f(v); };
+      }
+      function goodName(n) { n = String(n); if (!n || n === '.' || n === '..' || /[\/\\]/.test(n)) throw new TE('Name is not allowed.'); return n; }
+      function parentOf(path) { return path.slice(0, path.lastIndexOf('/')); }
+
+      // Who uses a file, over all tabs. Gives a function that lets go, or null when somebody else has it.
+      function hold(name, mode, wait) {
+        return new Promise(function (ok) {
+          var all = env.locks.request(name, wait ? { mode: mode } : { mode: mode, ifAvailable: true }, function (l) { if (!l) { ok(null); return; } return new Promise(function (free) { ok(function () { free(); return all; }); }); }).catch(function () { ok(function () {}); });
+        });
+      }
+      function use(path, mode) { return Promise.resolve(closing[path]).then(function () { return hold('\u0000f' + path, mode); }).then(function (free) { if (!free) throw oops(BUSY); return free; }); }
+
+      function readBlob(path) {
+        // (What a worker is just writing goes first.)
+        return hold('\u0000w' + path, 'shared', true).then(function (free) {
+          return tx('readonly', function (e, p, fail) {
+            var v, parts = [];
+            entry(e, path, false, fail, function (x) { v = x; p.getAll(partsOf(x.id)).onsuccess = function (ev) { parts = ev.target.result; }; });
+            return function () { return { v: v, blob: new Blob(parts) }; };
+          }).finally(free);
+        });
+      }
+      function saveBlob(path, blob) {
+        return tx('readwrite', function (e, p, fail) {
+          entry(e, path, false, fail, function (v) { p.delete(partsOf(v.id)); if (blob.size) p.put(blob, [v.id, 0]); e.put({ id: v.id, n: blob.size, t: Date.now(), z: 0 }, path); });
+        });
+      }
+
+      /* writing: nothing of it is in the file before close() */
+      var Writable = class FileSystemWritableFileStream extends G.WritableStream {
+        constructor(at) {
+          var blob = at.start, more = [], size = blob.size, pos = 0;
+          function whole() { if (more.length) { blob = new Blob([blob].concat(more)); more = []; } return blob; }
+          function resize(n) { whole(); blob = n &lt; size ? blob.slice(0, n) : new Blob([blob, new Uint8Array(n - size)]); size = n; }
+          function number(v, what) { if (typeof v !== 'number' || !(v &gt;= 0)) throw err('SyntaxError', &quot;Invalid params passed. &quot; + what); return Math.floor(v); }
+          function put(data) {
+            if (data === undefined || data === null) throw new TE('Invalid params passed. write requires a non-null data');
+            var b = data instanceof Blob || data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? new Blob([data]) : new Blob([String(data)]);
+            if (pos &gt; size) resize(pos);
+            if (pos === size) { more.push(b); size += b.size; }
+            else { whole(); blob = new Blob([blob.slice(0, pos), b, blob.slice(pos + b.size)]); size = blob.size; }
+            pos += b.size;
+          }
+          super({
+            write: function (x) {
+              var t = x &amp;&amp; typeof x === 'object' &amp;&amp; !(x instanceof Blob || x instanceof ArrayBuffer || ArrayBuffer.isView(x)) ? x.type : '';
+              if (t === 'write') { if (x.position !== undefined &amp;&amp; x.position !== null) pos = number(x.position, 'write requires a position'); put(x.data); }
+              else if (t === 'seek') pos = number(x.position, 'seek requires a position argument');
+              else if (t === 'truncate') { resize(number(x.size, 'truncate requires a size argument')); if (pos &gt; size) pos = size; }
+              else put(x);
+            },
+            close: function () { return at.done(whole()); },
+            abort: function () { return at.drop &amp;&amp; at.drop(); }
+          });
+        }
+        write(x) { return this._do(function (w) { return w.write(x); }); }
+        seek(n) { return this.write({ type: 'seek', position: n }); }
+        truncate(n) { return this.write({ type: 'truncate', size: n }); }
+        close() { return this._do(function (w) { return w.close(); }); }
+      };
+      D(Writable.prototype, '_do', { value: function (f) { var w; try { w = this.getWriter(); } catch (e) { return Promise.reject(e); } var p = f(w); w.releaseLock(); return p; } });
+      if (G.FileSystemWritableFileStream) Object.setPrototypeOf(Writable.prototype, G.FileSystemWritableFileStream.prototype);
+      else { D(Writable.prototype, Symbol.toStringTag, { value: 'FileSystemWritableFileStream', configurable: true }); D(G, 'FileSystemWritableFileStream', { value: Writable, writable: true, configurable: true }); }
+
+      /* in workers: a file in memory, and what changed in it written down a part at a time */
+      var Sync = !env.sync ? null : klass('FileSystemSyncAccessHandle', null, {
+        read: function (to, o) {
+          var s = on(this), a = bytes(to), from = place(s, o), n = Math.max(0, Math.min(a.length, s.size - from));
+          a.set(s.buf.subarray(from, from + n)); s.pos = from + n;
+          return n;
+        },
+        write: function (data, o) {
+          var s = on(this, true), a = bytes(data), from = place(s, o);
+          if (from + a.length &gt; s.size) grow(s, from + a.length);
+          s.buf.set(a, from); touch(s, from, from + a.length); s.pos = from + a.length;
+          return a.length;
+        },
+        truncate: function (n) { var s = on(this, true); n = Math.floor(Number(n)) || 0; if (n &lt; 0) throw new TE('Invalid size.'); if (n &gt; s.size) grow(s, n); else { s.buf.fill(0, n, s.size); s.size = n; touch(s, Math.max(0, n - 1), n); s.changed = true; } if (s.pos &gt; n) s.pos = n; },
+        getSize: function () { return on(this).size; },
+        flush: function () { flush(on(this)); },
+        close: function () { var s = I(this); if (s.closed) return; flush(s); s.closed = true; s.buf = null; var gone = closing[s.path] = s.saving.then(function () { return s.free(); }).then(function () { if (closing[s.path] === gone) delete closing[s.path]; }); }
+      }, { mode: function (s) { return s.mode; } });
+      function on(o, write) { var s = I(o); if (s.closed) throw err('InvalidStateError', 'The access handle was already closed'); if (write &amp;&amp; s.mode === 'read-only') throw oops(BUSY); return s; }
+      function bytes(x) { return ArrayBuffer.isView(x) ? new Uint8Array(x.buffer, x.byteOffset, x.byteLength) : new Uint8Array(x); }
+      function place(s, o) { var at = o &amp;&amp; o.at !== undefined ? Math.floor(Number(o.at)) : s.pos; if (!(at &gt;= 0)) throw new TE('Invalid position.'); return at; }
+      function touch(s, a, b) { s.changed = true; for (var i = Math.floor(a / PART); i * PART &lt; b; i++) s.dirty.add(i); }
+      function grow(s, n) {
+        if (n &gt; s.buf.length) { var b = new Uint8Array(Math.max(n, Math.min(s.buf.length * 2, s.buf.length + 67108864))); b.set(s.buf.subarray(0, s.size)); s.buf = b; }
+        touch(s, s.size, n); s.size = n;
+      }
+      function flush(s) {
+        if (!s.changed) return;
+        var size = s.size, parts = [], whole = !s.parts;
+        if (whole) touch(s, 0, size);
+        s.dirty.forEach(function (i) { if (i * PART &lt; size) parts.push([i, new Blob([s.buf.subarray(i * PART, Math.min(size, (i + 1) * PART))])]); });
+        s.dirty.clear(); s.changed = false; s.parts = true;
+        var free = hold('\u0000w' + s.path, 'exclusive', true);
+        s.saving = s.saving.then(function () {
+          return tx('readwrite', function (e, p, fail) {
+            entry(e, s.path, false, fail, function (v) {
+              p.delete(partsOf(v.id, whole ? 0 : Math.ceil(size / PART)));
+              parts.forEach(function (x) { p.put(x[1], [v.id, x[0]]); });
+              e.put({ id: v.id, n: size, t: Date.now(), z: PART }, s.path);
+            });
+          });
+        }).catch(function () {}).then(function () { return free; }).then(function (f) { f(); });
+      }
+
+      /* handles. s: path, name, and for a file from the Open or Save window `own`: { file, done(blob) } instead of a place here */
+      var Handle = klass('FileSystemHandle', null, {
+        isSameEntry: function (o) { var a = I(this), b = inner.get(o); return Promise.resolve(!!b &amp;&amp; (a === b || (!a.own &amp;&amp; !b.own &amp;&amp; a.path === b.path &amp;&amp; a.kind === b.kind))); },
+        queryPermission: function () { return Promise.resolve('granted'); },
+        requestPermission: function () { return Promise.resolve('granted'); },
+        remove: async function (o) { var s = I(this); if (s.own) throw oops(BUSY); return remove(s.path, !!(o &amp;&amp; o.recursive)); }
+      }, { kind: function (s) { return s.kind; }, name: function (s) { return s.name; } });
+      var methods = {
+        getFile: async function () {
+          var s = I(this);
+          if (s.own) return s.own.file;
+          var r = await readBlob(s.path);
+          return new File([r.blob], s.name, { type: typeOf(s.name), lastModified: r.v.t });
+        },
+        createWritable: async function (o) {
+          var s = I(this), keep = !!(o &amp;&amp; o.keepExistingData);
+          if (s.own) return new Writable({ start: keep ? s.own.file : new Blob([]), done: function (b) { s.own.file = new File([b], s.name, { type: s.own.file.type || typeOf(s.name) }); return s.own.done(s.own.file); } });
+          var free = await use(s.path, 'shared');
+          try { var r = await readBlob(s.path); } catch (e) { free(); throw e; }
+          return new Writable({ start: keep ? r.blob : new Blob([]), done: function (b) { return saveBlob(s.path, b).finally(free); }, drop: free });
+        },
+        move: async function (a, b) {
+          var s = I(this), to = typeof a === 'object' &amp;&amp; a ? I(a) : null, name = goodName(to ? (b === undefined ? s.name : b) : a), path = (to ? to.path : parentOf(s.path)) + '/' + name, old = s.path;
+          if (s.own || (to &amp;&amp; to.kind !== 'directory')) throw oops(BUSY);
+          if (path === old) return;
+          var free = await use(old, 'exclusive');
+          try {
+            await tx('readwrite', function (e, p, fail) {
+              entry(e, old, false, fail, function (v) { entry(e, parentOf(path), true, fail, function () { e.get(path).onsuccess = function (ev) { var x = ev.target.result; if (x &amp;&amp; x.d) return fail(err('InvalidModificationError', 'The object can not be modified in this way.')); if (x) p.delete(partsOf(x.id)); e.delete(old); e.put(v, path); }; }); });
+            });
+          } finally { free(); }
+          s.path = path; s.name = name;
+        }
+      };
+      if (env.sync) methods.createSyncAccessHandle = async function (o) {
+        var s = I(this), mode = o &amp;&amp; o.mode !== undefined ? String(o.mode) : 'readwrite';
+        if (['readwrite', 'read-only', 'readwrite-unsafe'].indexOf(mode) &lt; 0) throw new TE(&quot;The provided value '&quot; + mode + &quot;' is not a valid enum value of type FileSystemSyncAccessHandleMode.&quot;);
+        if (s.own) throw err('InvalidStateError', 'Access Handles may only be created on temporary file systems');
+        var free = await use(s.path, mode === 'readwrite' ? 'exclusive' : 'shared');
+        try { var r = await readBlob(s.path), buf = new Uint8Array(await r.blob.arrayBuffer()); } catch (e) { free(); throw e; }
+        return make(Sync, { path: s.path, mode: mode, buf: buf, size: buf.length, pos: 0, parts: r.v.z === PART, dirty: new Set(), changed: false, saving: Promise.resolve(), free: free, closed: false });
+      };
+      var FileH = klass('FileSystemFileHandle', Handle, methods);
+      function typeOf(n) { var x = /\.(\w+)$/.exec(n); return x &amp;&amp; { txt: 'text/plain', json: 'application/json', html: 'text/html', htm: 'text/html', css: 'text/css', js: 'text/javascript', csv: 'text/csv', xml: 'text/xml', md: 'text/markdown', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp', pdf: 'application/pdf', zip: 'application/zip', wasm: 'application/wasm', mp3: 'audio/mpeg', mp4: 'video/mp4' }[x[1].toLowerCase()] || ''; }
+
+      async function remove(path, all) {
+        if (!path) return tx('readwrite', function (e, p) { e.clear(); p.clear(); });
+        var free = await use(path, 'exclusive');
+        try {
+          await tx('readwrite', function (e, p, fail) {
+            e.get(path).onsuccess = function (ev) {
+              var v = ev.target.result;
+              if (!v) return fail(oops(GONE));
+              if (!v.d) { p.delete(partsOf(v.id)); e.delete(path); return; }
+              e.getAll(under(path)).onsuccess = function (ev2) {
+                var l = ev2.target.result;
+                if (l.length &amp;&amp; !all) return fail(err('InvalidModificationError', 'The object can not be modified in this way.'));
+                l.forEach(function (x) { if (!x.d) p.delete(partsOf(x.id)); });
+                e.delete(under(path)); e.delete(path);
+              };
+            };
+          });
+        } finally { free(); }
+      }
+      function child(s, name, dir, o) {
+        var path = s.path + '/' + name, create = !!(o &amp;&amp; o.create);
+        return tx(create ? 'readwrite' : 'readonly', function (e, p, fail) {
+          entry(e, s.path, true, fail, function () {
+            e.get(path).onsuccess = function (ev) {
+              var v = ev.target.result;
+              if (v ? !!v.d !== dir : !create) fail(oops(v ? KIND : GONE));
+              else if (!v) e.put(dir ? { d: 1 } : { id: newId(), n: 0, t: Date.now(), z: 0 }, path);
+            };
+          });
+        }).then(function () { return handle(path, name, dir); });
+      }
+      function handle(path, name, dir) { return make(dir ? DirH : FileH, { path: path, name: name, kind: dir ? 'directory' : 'file' }); }
+      function list(s) {
+        return tx('readonly', function (e, p, fail) {
+          var keys = [], vals = [], r = under(s.path);
+          entry(e, s.path, true, fail, function () { e.getAllKeys(r).onsuccess = function (ev) { keys = ev.target.result; }; e.getAll(r).onsuccess = function (ev) { vals = ev.target.result; }; });
+          return function () { var out = []; keys.forEach(function (k, i) { var n = k.slice(s.path.length + 1); if (n.indexOf('/') &lt; 0) out.push([n, handle(k, n, !!vals[i].d)]); }); return out; };
+        });
+      }
+      function each(pick) {
+        return function () {
+          var s = I(this), all = null, i = 0, it = {
+            next: function () { return (all || (all = list(s))).then(function (l) { return i &lt; l.length ? { value: pick(l[i++]), done: false } : { value: undefined, done: true }; }); },
+            return: function (v) { all = Promise.resolve([]); return Promise.resolve({ value: v, done: true }); }
+          };
+          it[Symbol.asyncIterator] = function () { return it; };
+          return it;
+        };
+      }
+      var DirH = klass('FileSystemDirectoryHandle', Handle, {
+        getFileHandle: async function (n, o) { return child(I(this), goodName(n), false, o); },
+        getDirectoryHandle: async function (n, o) { return child(I(this), goodName(n), true, o); },
+        removeEntry: async function (n, o) { return remove(I(this).path + '/' + goodName(n), !!(o &amp;&amp; o.recursive)); },
+        resolve: async function (h) { var a = I(this), b = I(h); return b.own ? null : a.path === b.path ? [] : b.path.indexOf(a.path + '/') ? null : b.path.slice(a.path.length + 1).split('/'); },
+        entries: each(function (x) { return x; }), keys: each(function (x) { return x[0]; }), values: each(function (x) { return x[1]; })
+      });
+      D(DirH.P, Symbol.asyncIterator, { value: DirH.P.entries, writable: true, configurable: true });
+
+      // navigator.storage, with the browser's own around it where there is one.
+      function storage(NP, has) {
+        var S = G.StorageManager, given = { getDirectory: function getDirectory() { return Promise.resolve(handle('', '', true)); },
+          estimate: function estimate() { return Promise.resolve({ quota: 2147483648, usage: 0, usageDetails: {} }); }, persist: function persist() { return Promise.resolve(false); }, persisted: function persisted() { return Promise.resolve(false); } };
+        if (has &amp;&amp; S) { Object.keys(given).forEach(function (k) { D(S.prototype, k, { value: standIn(S.prototype[k], given[k]), writable: true, enumerable: true, configurable: true }); }); return; }
+        D(given, Symbol.toStringTag, { value: 'StorageManager', configurable: true });
+        likeNative(NP, 'storage', function () { return given; });
+      }
+      return { storage: storage, file: function (file, done) { return make(FileH, { path: '', name: file.name, kind: 'file', own: { file: file, done: done } }); } };
+    }
     // Web Locks (navigator.locks). Who has which is kept in this file, for all pages of the site.
     // env: id (what its requests' names start with), say(message), query(). (Also copied into workers.)
     function locksFor(env) {
@@ -18463,6 +18788,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var lockBook = locksFor({ id: 'p', say: function (m) { m.op = 'lock'; post(m); }, query: function () { return call('lock-query', {}); } }), locksApi = lockBook.api;
     try { defProp(locksApi, Symbol.toStringTag, { value: 'LockManager', configurable: true }); } catch (e) {}
     try { likeNative(Navigator.prototype, 'locks', function () { return locksApi; }); } catch (e) {}
+    var files = CFG.lone ? null : filesFor(W, { idb: idb.factory, locks: locksApi });
 
     /* -------- fetch */
     function toResponse(d) {
@@ -20662,7 +20988,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     var navSafe = /^(https:|http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:\/])/.test(CFG.url);      // (only pages with a safe connection have all of it)
     if (CFG.nav) navFor(W.Navigator.prototype, CFG.nav, navSafe);
     if (CFG.mask) maskFor(W, CFG.mask);
-    function workerBoot(rewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor, maskFor) {
+    function workerBoot(rewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, filesFor, handlers, wsAsked, wsEnds, navFor, maskFor) {
       'use strict';
       var S = self, defProp = Object.defineProperty, port = null, nextId = 1, waits = new Map();
       var scripts = {}, wanted = [], main = false, timer = 0, cur = null, L = Object.create(S.WorkerLocation ? S.WorkerLocation.prototype : Object.prototype);
@@ -21000,6 +21326,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         lockBook = locksFor({ id: '', say: function (m) { m.op = 'lock'; port.postMessage(m); }, query: function () { return page('lock-query', {}); } }); locks = lockBook.api;
         if (NP) {
           defProp(NP, 'locks', { configurable: true, enumerable: true, get: function () { return locks; } });
+          if (d.safe &amp;&amp; !d.lone) filesFor(S, { idb: idb.factory, locks: locks, sync: !d.shared &amp;&amp; !d.sw }).storage(NP, !!S.navigator.storage);
           if (d.nav) navFor(NP, d.nav, d.navSafe);
           if (d.langs) defProp(NP, 'languages', { configurable: true, enumerable: true, get: (function (l) { return function () { return l; }; })(Object.freeze(d.langs.slice())) });
           if (d.gpc) defProp(NP, 'globalPrivacyControl', { configurable: true, enumerable: true, get: function () { return true; } });
@@ -21299,7 +21626,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     // The browser's worker behind it, with a channel for what it asks. (The first one is what the site
     // has in hand; when it had to start again, that one passes on what the new one says.)
     function launch(st) {
-      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(function(' + CFG.built + '){' + [likeNative, standIn, standInClass].join('\n') + '\n(' + workerBoot + ')(' + [spRewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, handlers, wsAsked, wsEnds, navFor, maskFor].join(',\n') + ')})(' + CFG.built + ')'], { type: 'text/javascript' }));
+      if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(function(' + CFG.built + '){' + [likeNative, standIn, standInClass].join('\n') + '\n(' + workerBoot + ')(' + [spRewrite, idbFor, cachesFor, cryptoFor, xhrFor, streamFor, locksFor, filesFor, handlers, wsAsked, wsEnds, navFor, maskFor].join(',\n') + ')})(' + CFG.built + ')'], { type: 'text/javascript' }));
       var w = st.now = new RealWorker(workerUrl, { name: st.name }), ch = new MessageChannel();
       if (!st.w) st.w = w;
       workerSay.call(w, { __spWorker: 1 }, [ch.port2]);
@@ -21320,7 +21647,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     }
     function hand(st) {
       if (mayWait(st)) st.line = newLine();
-      st.port.postMessage({ op: 'code', url: st.base, shown: st.from ? '' : st.u.replace(/^blob:null\//, 'blob:' + cur.origin + '/'), line: st.line, shared: st.shared, code: st.code, scripts: st.files, entry: st.isMod ? st.linked[st.u] : '', mods: st.linked, safe: W.isSecureContext, keys: keys.used(), nav: CFG.nav, gpc: CFG.gpc, langs: CFG.langs, navSafe: navSafe, mask: CFG.mask, sw: st.sw ? st.sw.info() : null });
+      st.port.postMessage({ op: 'code', url: st.base, shown: st.from ? '' : st.u.replace(/^blob:null\//, 'blob:' + cur.origin + '/'), line: st.line, shared: st.shared, code: st.code, lone: CFG.lone ? 1 : 0, scripts: st.files, entry: st.isMod ? st.linked[st.u] : '', mods: st.linked, safe: W.isSecureContext, keys: keys.used(), nav: CFG.nav, gpc: CFG.gpc, langs: CFG.langs, navSafe: navSafe, mask: CFG.mask, sw: st.sw ? st.sw.info() : null });
     }
     function endWorker(st, again) {
       workerEnd.call(st.now);
@@ -22391,8 +22718,52 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
         defProp(md, 'ondevicechange', { configurable: true, enumerable: true, writable: true, value: null });
         give('mediaDevices', md);
       }
-      if (!W.navigator.storage) give('storage', { estimate: function () { return Promise.resolve({ quota: 2147483648, usage: 0, usageDetails: {} }); }, persist: function () { return Promise.resolve(false); }, persisted: function () { return Promise.resolve(false); },
-        getDirectory: no('SecurityError', 'Storage directory access is denied.') });
+      if (files &amp;&amp; W.isSecureContext) files.storage(NP, !!W.navigator.storage);
+      else if (!W.navigator.storage) give('storage', { estimate: function () { return Promise.resolve({ quota: 2147483648, usage: 0, usageDetails: {} }); }, persist: function () { return Promise.resolve(false); }, persisted: function () { return Promise.resolve(false); },
+        getDirectory: no('SecurityError', 'Storage directory access is denied.') });      // The browser's own windows for opening and saving a file are refused in a frame. Opening asks with an ordinary file
+      // box, and saving hands over a download. What a page writes into a file you opened is downloaded too: the
+      // file itself isn't changed. (Not in Firefox and Safari, which have neither; sites know that.)
+      if (W.isSecureContext &amp;&amp; (W.showOpenFilePicker || (CFG.nav &amp;&amp; CFG.nav.hints))) {
+        var picking = false, fileBox = W.HTMLElement.prototype.click, mayPick = function (what) {
+          var T = &quot;Failed to execute '&quot; + what + &quot;' on 'Window': &quot;;
+          if (depth &amp;&amp; !(kin &amp;&amp; kin.origin === cur.origin)) throw new DOMException(T + &quot;Cross origin sub frames aren't allowed to show a file picker.&quot;, 'SecurityError');
+          if (!clicked()) throw new DOMException(T + 'Must be handling a user gesture to show a file picker.', 'SecurityError');
+          if (picking) throw new DOMException(T + 'File picker already active.', 'NotAllowedError');
+        };
+        // Kinds of files a page asks for, as the file box wants them: [{ accept: { 'image/*': ['.png'] } }]
+        var kinds = function (types) {
+          var out = [];
+          Array.from(types || []).forEach(function (t) { var a = t &amp;&amp; t.accept || {}; Object.keys(a).forEach(function (m) {
+            if (!/^[^\/\s]+\/[^\/\s]+$/.test(m)) throw new TypeError(&quot;Invalid type: &quot; + m);
+            [].concat(a[m]).forEach(function (x) { x = String(x); if (x[0] !== '.') throw new TypeError(&quot;Extension '&quot; + x + &quot;' must start with '.'.&quot;); out.push(x); });
+            if (![].concat(a[m]).length) out.push(m);
+          }); });
+          return out;
+        };
+        // (Without one of the browser's own, a bound function: that shows no code either.)
+        var seem = function (k, f) { return W[k] ? standIn(W[k], f) : defProp(f.bind(W), 'name', { value: k, configurable: true }); };
+        var saveOut = function (file) { post({ op: 'save', name: file.name, blob: file }); };
+        defProp(W, 'showOpenFilePicker', { configurable: true, enumerable: true, writable: true, value: seem('showOpenFilePicker', async function showOpenFilePicker() {
+          var o = arguments[0] || {};
+          var want = kinds(o.types); mayPick('showOpenFilePicker');
+          return new Promise(function (ok, no) {
+            var i = makeEl.call(D, 'input'), end = function (f, v) { picking = false; i.remove(); f(v); };
+            i.type = 'file'; i.multiple = !!o.multiple; if (want.length) i.accept = want.join(); i.style.display = 'none';
+            listen.call(i, 'change', function (e) { e.stopImmediatePropagation(); var l = Array.from(i.files); if (l.length) end(ok, l.map(function (f) { return files.file(f, saveOut); })); });
+            listen.call(i, 'cancel', function (e) { e.stopImmediatePropagation(); end(no, new DOMException('The user aborted a request.', 'AbortError')); });
+            picking = true; fileBox.call(i);
+          });
+        }) });
+        defProp(W, 'showSaveFilePicker', { configurable: true, enumerable: true, writable: true, value: seem('showSaveFilePicker', async function showSaveFilePicker() {
+          var o = arguments[0] || {};
+          var want = kinds(o.types), name = o.suggestedName == null ? '' : String(o.suggestedName); mayPick('showSaveFilePicker');
+          var ext = want.filter(function (x) { return x[0] === '.'; }), type = o.types &amp;&amp; o.types[0] &amp;&amp; Object.keys(o.types[0].accept || {})[0] || '';
+          if (!name) name = 'Untitled';
+          if (ext.length &amp;&amp; !/\.\w+$/.test(name)) name += ext[0];
+          return files.file(new File([], name, { type: /\*/.test(type) ? '' : type }), saveOut);
+        }) });
+      }
+
       // cookieStore: the page's cookies again, as promises.
       if (W.cookieStore) try { delete W.cookieStore; } catch (e) {}          // (the browser's own knows nothing of the page's cookies)
       if (W.isSecureContext) {
@@ -26135,6 +26506,10 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 26, day: '2027-01-01', line: 'Web apps can open, save and keep files.', what: [
+      ['Open and Save in web apps', 'Editors that use the browser\u2019s own file window now work in Private mode. Save gives you a download each time, and a file you opened isn\u2019t changed itself.'],
+      ['Apps keep their files', 'Web apps that keep files in the browser can do that now, apart for each site.'],
+      ['Signing out', 'When a site clears its data as you sign out, its databases are emptied too.']] },
     { n: 25, day: '2027-01-01', line: 'More sign-ins work.', what: [
       ['Sites with a sign-in box of their own', 'Some school pages, routers and staff pages ask for a username and password before they show anything. That now works in Private mode. They go to that address only, and the tab forgets them when you close it.'],
       ['Staying signed in', 'Sites open in several tabs take turns to renew your sign-in, so one tab doesn\u2019t sign the others out. When you sign out, what the site stored is really gone.']] },
