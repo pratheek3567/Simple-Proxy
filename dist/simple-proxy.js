@@ -11861,6 +11861,7 @@ var spReset = (function (GAME) {
     if (!t.byForm && autoLeave(t, req.url) && t.mode === 'server') { frameFor(t); render(); return openServer(t, req.url); }
     var my = ++t.navId;
     t.navAt = Date.now(); t.how = how || (push ? 'push' : 'replace');
+    t.yours = push && req.user === undefined && !req.referrer && t.doc ? { nav: my, left: t.doc } : null;        // (a page's own moves say whether you clicked)
     // referrer: the page with the link or form (none when you type an address or use a bookmark).
     var referrer = req.referrer || '', cameFrom = { url: t.url, title: t.title };
     t.url = req.url;
@@ -14280,7 +14281,7 @@ var spReset = (function (GAME) {
           s.after(go);
         }
       }
-      s.removeAttribute('defer'); s.removeAttribute('async');
+      // (defer and async stay on the tag: they do nothing without a src, and Cloudflare's Rocket Loader, for one, looks for its own.)
       return add(function () {
         if (stale()) return Promise.resolve();
         var f0 = Date.now();
@@ -15154,6 +15155,9 @@ var spReset = (function (GAME) {
         // The frame it's in, or the one around that.
         var into = d.target === '_parent' && doc.parent ? doc.parent : doc;
         if (into.parent && d.target !== '_top') { to.fid = into.fid; to.name = into.fname; loadChild(t, into.parent, to); break; }
+        // You typed an address or picked a bookmark, and it's on its way: the page being left can't send the tab
+        // somewhere else by itself, only with a click of yours (as in any browser).
+        if (!d.user && t.loading && t.yours && t.yours.nav === t.navId && t.yours.left === rootDoc(doc)) break;
         go(t, to, !d.replace);
         break;
       }
@@ -18747,6 +18751,8 @@ var spReset = (function (GAME) {
     // Pictures far off screen wait: on a big page (hundreds of pictures) the ones in view come first, and
     // the rest follow when nothing else is waiting. Ones the page itself calls lazy (loading="lazy") follow
     // a few at a time once the page has loaded. Pictures not on the page (new Image()) load at once.
+    // (In a frame, a browser only looks that far ahead when it's told which page to measure from.)
+    var AHEAD = { root: depth ? null : D, rootMargin: '1500px 1500px' };
     var lazyWait = new Map(), lazyIO = null, lazyTimer = 0;        // element -> { go, free: see hold, far: known to be far off, lazy }
     try {
       lazyIO = new W.IntersectionObserver(function (list) {
@@ -18755,7 +18761,7 @@ var spReset = (function (GAME) {
           if (en.isIntersecting) lazyRun(en.target); else if (x) { x.far = true; if (CFG.ahead === 0) x.free(); }
         });
         farOnes();
-      }, { rootMargin: '1500px 1500px' });
+      }, AHEAD);
     } catch (e) { lazyIO = null; }
     function lazyRun(el) {
       var x = lazyWait.get(el);
@@ -19233,7 +19239,7 @@ var spReset = (function (GAME) {
           lazyFrames.delete(en.target); framesIO.unobserve(en.target);
           go.now = true; requestFrame(en.target, go);
         });
-      }, { rootMargin: '1500px 1500px' });
+      }, AHEAD);
       if (o.now) return false;
       dropFrame(el);
       lazyFrames.set(el, o); framesIO.unobserve(el); framesIO.observe(el);
@@ -25097,6 +25103,9 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 28, day: '2027-01-01', line: 'More sites start, and pages fill in sooner.', what: [
+      ['Sites that stayed half empty', 'Some sites showed their page in Private mode, but games, buttons or menus on it never started. They do now.'],
+      ['Sooner as you scroll', 'Comments, embedded parts and pictures further down get ready just before you reach them.']] },
     { n: 27, day: '2027-01-01', line: 'Ask for help: the ? in Settings answers your questions.', what: [
       ['Help', 'Settings \u2192 General has a ? button. Ask about a setting, a game, a site that doesn\u2019t work, or how something here works, in your own words. Alt+/ opens it anywhere.'],
       ['It can do it for you', 'Under an answer there can be a button that turns the setting on or off, or shows you where it is.'],
