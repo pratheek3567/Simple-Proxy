@@ -31,6 +31,8 @@ A web browser in a single file. Open it, enter the password, and browse sites in
   - **Screenshot (Alt+Z)** takes a picture of what's on the screen or the whole page, to copy or save.
   - **Downloads (Alt+J)** lists the files you saved, with their progress. You can also paste a link to save its file.
   - **Does it work? (Alt+Y)** is a list of about 130 sites: works, partly or doesn't work, and why. Everyone who uses the same server can add their answer.
+  - **Site tweaks (Alt+`)** adds your own CSS or JavaScript to a site.
+  - **Feeds (Alt+\\)** shows the headlines of RSS and Atom feeds, also on the home screen.
   - **Hide parts** removes a pop-up, a banner or anything else you click on a page, and can remember it for that site. Settings → General brings it back.
   - **Fix this site** tries other ways of opening a site that doesn't work, one after the other, and remembers the one you say works.
 - **Sites fix themselves.** When a site doesn't open, or a part of it doesn't work, other ways are tried, only for that site. If nothing works, a message says why. Settings → General turns it off.
@@ -53,6 +55,8 @@ A web browser in a single file. Open it, enter the password, and browse sites in
 - **Keeps going when a server is down.** It carries on by itself and goes back to normal when the server is up again.
 - **Full screen.** **Alt+F** hides the tabs and toolbar.
 - **Hide screen.** **Alt+B** turns the window black; press it again to come back. In Settings → Keyboard shortcuts you can give it any key, or make it jump to a website of your choice instead.
+- **Auto-lock.** Settings can ask for your password when nobody used the computer for a while. Your tabs stay open behind it. **Alt+]** locks right away.
+- **Mini-player.** **Alt+[** keeps a YouTube video playing in a small window while you use other tabs.
 - **Inspect tools.** **Alt+I** opens developer tools inside the page: elements, console, network and storage.
 - **Find in page.** **Ctrl+F** or **Alt+K** opens a find bar: it counts the matches, and Enter / Shift+Enter jump between them.
 - **Look.** Settings → General: the skins Dark, Midnight, Forest, Grape, Sunset, Ocean, Light and High contrast, and the letters.

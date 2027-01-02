@@ -89,6 +89,9 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Fix sites by itself** | On | When a site doesn't open, SP tries other Private mode settings (likeliest fix first) until it does. If only a part doesn't work, like a picture, a video or a chat, SP gets that part another way. Only for that site. If nothing works, a pop-up says why. |
 | **Graphics fingerprint protection** | On | Sites can recognize your computer by how it draws, its sound, graphics card, processor and memory. On: they get common answers, and drawings that differ invisibly on each site and each time you open SP. Robot checks (reCAPTCHA, hCaptcha, Cloudflare) get the real ones. Turn it off if a game looks wrong or runs slowly, then reload the page. |
 | **Spotify songs from YouTube** | On | Spotify's own music can't play in Private mode. Its play buttons find the song on YouTube and play it from there, with a small bar under the address bar. Next, previous, volume and the place in the song work from Spotify's player bar too. Now and then it finds another version. Alt+, plays or pauses. |
+| **Auto-lock after inactivity** | Off | Asks for your password when nobody used the mouse or keyboard for 5, 15 or 30 minutes. Your tabs stay open behind the lock and come back as they were. **Lock now** and Alt+] lock right away. Pages in Full mode can't tell the mouse is moving, so there it can lock while you read. A copy without a password can't be locked. |
+| **Site tweaks (CSS / JS)** | None | Your own CSS or JavaScript for a site, such as example.com, or * for all sites. Each rule has its own switch. Also in Tools and with Alt+`. Private mode only. Only paste JavaScript you trust: it can see what you type on that site. Your rules are in the backup. |
+| **Feed reader** | On | The address of an RSS or Atom feed opens as a list of headlines. Feeds you add show their newest headlines on the home screen. Also in Tools and with Alt+\\. |
 | **Site warnings and tips** | On | Private mode warns you once when you open a bank, payment or exam site: signing in there through a proxy can lock your account or flag your exam. A button opens the real site in a normal tab. On Reddit it offers Redlib, which needs no account but is often busy or blocks relays. (If Reddit blocks the connection, a notice says so even when this is off.) |
 | **Say when a page is stuck** | On | A page that keeps loading, stays on a robot check, or has a part that only runs on its own site gets a small notice at the top. **Open in normal tab** opens the real site, without Simple Proxy. **Switch route** opens it through another connection. On a robot check there are also **Try page renderer** (if you set one in Technical), **Try Scramjet** and **Try Ultraviolet** (not while the VPN is on). They usually don't get past a robot check, so the normal tab comes first. **Google sign-in:** Google doesn't allow it here, so its window doesn't open. The notice says to use your email and password on the site, and has a button to open the site in a normal tab if you still need to set a password. **YouTube:** when a video doesn't play, the notice has Switch route and Switch transport. |
 | **Fixed sites** | Empty | Sites where SP or Tools → Fix this site found a better way to load them. Click one to undo it. |
@@ -147,7 +150,8 @@ For just one visit, open a temporary tab: Alt+Q, or right-click the + button. It
 | **Save backup / Restore** | Buttons | Puts your bookmarks, history, settings and open tabs in one file. Your password isn't in it. |
 | **Logins in the backup** | Off | Puts your site logins in that file too. |
 | **Game saves in the backup** | Off | Puts your progress in games in that file too, so you can go on playing on another computer. The file can get big, up to about 120 MB. Without Logins in the backup, anything that looks like a login is left out. |
-| **Sync between computers** | Off | Keeps bookmarks, home screen, notes and settings the same everywhere. Not logins, history or tabs. |
+| **Sync between computers** | Off | Keeps bookmarks, home screen, notes and settings the same everywhere. Not history or tabs. Logins only if you turn that on, too. |
+| **Logins as well** | Off | Shows up when Sync is on. Brings your site logins to your other computers, locked with your sync code before they leave this one. Turn it on at each computer. Banks and temporary tabs are left out, and a site that is open in a tab is updated after you close it. Some sites notice the other computer and ask you to sign in again. Don't use it on a shared computer. |
 | **Full reset** | Button | Puts everything back like the first day. |
 
 [Back to the top](#proxy-settings)
@@ -170,6 +174,8 @@ To change a key, click it and press the new one. Reset to default puts them all 
 | **Home** | Alt+R | **Full screen** | Alt+F | **Inspect the page** | Alt+I |
 | **Switch route** | Alt+; | **Switch transport** | Alt+' | **Interactive browser** | Alt+. |
 | **Play or pause the song** | Alt+, | | | | |
+| **Lock** | Alt+] | **Mini-player** | Alt+[ | **Site tweaks** | Alt+` |
+| **Feeds** | Alt+\\ | | | | |
 | **Back to the page** | Alt+P | **Mute the tab** | Alt+M | **Hide screen** | Alt+B |
 | **Ask for help** | Alt+/ | | | | |
 

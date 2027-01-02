@@ -456,6 +456,9 @@
   $('fit').onclick = function () { setFit(fit === 'width' ? 'page' : 'width'); };
   $('turn').onclick = function () { turn = (turn + 90) % 360; layout(); };
   $('find').onclick = function () { tell({ op: 'findbar' }); };
+  // Somebody is here (see the lock after a while in app.html).
+  var hereAt = 0;
+  ['mousemove', 'mousedown', 'keydown', 'touchstart', 'touchmove', 'wheel'].forEach(function (n) { addEventListener(n, function (e) { if (e.isTrusted && (!hereAt || performance.now() - hereAt > 10000)) { hereAt = performance.now(); tell({ op: 'here' }); } }, { capture: true, passive: true }); });
   $('dark').onclick = function () { setDark(!document.body.classList.contains('dark')); };
   $('save').onclick = async function () { tell({ op: 'save', data: await filled() }); };
   $('print').onclick = async function () { tell({ op: 'print', data: await filled() }); };

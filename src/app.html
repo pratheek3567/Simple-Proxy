@@ -358,6 +358,20 @@ var spNewer = (function (APP, MINE) {
   .linkbtn { background:none; border:0; padding:0; color:inherit; font:inherit; font-weight:400; cursor:pointer; text-decoration:underline; }
   .linkbtn:hover { filter:none; }
   body.full #chrome { display:none; }
+  #lockBox { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:20px; border:0; background:var(--bg); color:var(--text); color-scheme:var(--cs); }
+  #lockBox[open] { display:flex; align-items:center; justify-content:center; } #lockBox .setup { width:100%; max-width:440px; } #lockBox::backdrop { background:var(--bg); }
+  #mini { position:fixed; z-index:57; background:#000; border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 10px 34px rgba(0,0,0,.45); }
+  #mini[hidden] { display:none; }
+  #mini .mhead { display:flex; align-items:center; gap:6px; height:35px; padding:0 6px 0 12px; background:var(--card); color:var(--text); font-size:13px; cursor:move; touch-action:none; user-select:none; }
+  #miniName { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } #mini .mhead button { padding:3px 9px; font-size:12.5px; flex:none; }
+  #mini video { display:block; width:100%; aspect-ratio:16/9; background:#000; }
+  #miniSay { position:absolute; left:8px; top:42px; font-size:12px; color:#fff; text-shadow:0 0 3px #000; pointer-events:none; }
+  #mini .grip { position:absolute; width:18px; height:18px; touch-action:none; } .grip[data-at=tl] { left:0; top:0; cursor:nwse-resize; } .grip[data-at=tr] { right:0; top:0; cursor:nesw-resize; } .grip[data-at=bl] { left:0; bottom:0; cursor:nesw-resize; } .grip[data-at=br] { right:0; bottom:0; cursor:nwse-resize; }
+  #tweakBox { left:50%; top:70px; transform:translateX(-50%); width:480px; max-height:calc(100vh - 90px); overflow:auto; z-index:58; } #tweakBox textarea { font-family:"JetBrains Mono",monospace; font-size:12.5px; } #tweakBox .th { font-size:14px; }
+  #tweakBox form .vh { margin:10px 0 0; } #tweakList { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:10px; max-height:150px; overflow:auto; }
+  #tweakList li { display:flex; align-items:center; gap:10px; padding:6px 10px; font-size:14px; border-top:1px solid var(--line); } #tweakList li:first-child { border-top:0; } #tweakList input { accent-color:var(--accent); } #tweakList .what2 { flex:1; color:var(--muted); font-size:12.5px; }
+  #tweakList .del, #feedFrom .del { background:transparent; border:0; color:var(--muted); padding:0 4px; font-size:15px; font-weight:400; } #tweakList .del:hover, #feedFrom .del:hover { color:var(--bad); filter:none; }
+  #feedFrom { display:flex; flex-wrap:wrap; gap:4px 16px; margin:0 0 8px; font-size:13px; color:var(--muted); } #feedForm { margin:0 0 8px; } #feedBox .note { margin:0 0 8px; } #feedBox .note:empty { display:none; }
   #blackout { position:fixed; inset:0; z-index:2147483647; background:#000; cursor:none; outline:none; }
   .toast { position:fixed; left:50%; top:14px; transform:translateX(-50%); z-index:60; background:rgba(20,22,28,.92); color:#fff;
            border:1px solid var(--line); border-radius:999px; padding:7px 16px; font-size:13px; pointer-events:none; transition:opacity .4s; }
@@ -488,6 +502,7 @@ var spNewer = (function (APP, MINE) {
   #histSearch { width:100%; margin:0 0 8px; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; font-size:13px; }
   #zoomNote { position:absolute; top:8px; right:12px; z-index:4; padding:4px 10px; border-radius:8px; background:rgba(15,17,21,.85); color:#e8eaf0; font-size:12px; pointer-events:none; }
   iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; }
+  #frames iframe.old { visibility:hidden; }
   .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px;
              background:rgba(15,17,21,.92); color:var(--muted); font-size:14px; text-align:center; padding:20px; z-index:3; }
   .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;
@@ -953,6 +968,29 @@ var spNewer = (function (APP, MINE) {
   <p class="note" id="hideNote"></p>
 </div>
 <div id="blackout" tabindex="-1" hidden></div>
+<dialog id="lockBox" aria-labelledby="lockTitle">
+  <section class="setup"><h2 id="lockTitle">Enter your password</h2>
+    <p>Locked. Your tabs are still open and come back as they were.</p>
+    <form id="lockForm" class="fields"><input type="password" id="lockPass" placeholder="Password" autocomplete="current-password" aria-label="Password"><button type="submit" id="lockBtn">Unlock</button></form>
+    <p class="err" id="lockErr" role="alert"></p>
+    <p class="note"><button type="button" class="linkbtn" id="lockOut">Close my tabs and log in again</button></p></section>
+</dialog>
+<div id="mini" role="dialog" aria-label="Mini-player" hidden>
+  <div class="mhead"><span id="miniName"></span><button type="button" class="ghost" id="miniBack">Return to tab</button><button type="button" class="ghost" id="miniX" title="Close" aria-label="Close">&#215;</button></div>
+  <video id="miniVideo" controls playsinline></video><span id="miniSay" role="status"></span>
+  <i class="grip" data-at="tl"></i><i class="grip" data-at="tr"></i><i class="grip" data-at="bl"></i><i class="grip" data-at="br"></i>
+</div>
+<div class="vpnpanel" id="tweakBox" role="dialog" aria-label="Site tweaks" hidden>
+  <div class="vh"><b>Site tweaks</b><button type="button" class="ghost" id="tweakX" aria-label="Close">&#215;</button></div>
+  <ul id="tweakList"></ul>
+  <form id="tweakForm"><div class="vh"><b id="tweakHead" class="th">New rule</b><button type="button" class="linkbtn" id="tweakNew">New rule</button></div>
+    <label>Site <input type="text" id="tweakSite" placeholder="example.com, or * for all sites" autocomplete="off" spellcheck="false"></label>
+    <label>CSS <textarea id="tweakCss" rows="5" spellcheck="false" placeholder=".ad { display: none !important }"></textarea></label>
+    <label>JavaScript <textarea id="tweakJs" rows="5" spellcheck="false" placeholder="document.title = 'Hello'"></textarea></label>
+    <p class="note">Only paste JavaScript you trust: it can see what you type on that site. It runs once the page has loaded, in Private mode.</p>
+    <p class="note" id="tweakNote" role="alert"></p>
+    <div class="vrow"><button type="submit">Save</button><button type="button" class="ghost" id="tweakLoad">Save and reload the page</button></div></form>
+</div>
 <div class="toast" id="toast" hidden></div>
 <div id="menuBack" hidden></div>
 <div id="tabMenu" role="menu" hidden></div>
@@ -1047,12 +1085,19 @@ var spNewer = (function (APP, MINE) {
         <form class="hrow" id="homePicForm"><input type="text" id="homePicUrl" placeholder="Or the address of a picture on the web" autocomplete="off" spellcheck="false" aria-label="Address of a picture"><button type="submit" class="ghost">Use it</button></form>
         <p class="note" id="homePicNote" role="status"></p>
         <div class="hrow" id="homeDimRow"><label for="homeDim">Darker or lighter</label><input type="range" id="homeDim" min="0" max="90" step="5"><button type="button" class="ghost" id="homePicNew">Change picture</button></div>
-        <b>Show</b><div class="hchecks"><label><input type="checkbox" id="homeClockOn"> Clock and date</label><label><input type="checkbox" id="homeH24"> 24-hour clock</label><label><input type="checkbox" id="homeMarks"> Bookmarks</label><label><input type="checkbox" id="homeHist"> History</label></div>
+        <b>Show</b><div class="hchecks"><label><input type="checkbox" id="homeClockOn"> Clock and date</label><label><input type="checkbox" id="homeH24"> 24-hour clock</label><label><input type="checkbox" id="homeMarks"> Bookmarks</label><label><input type="checkbox" id="homeHist"> History</label><label><input type="checkbox" id="homeFeeds"> Feeds</label></div>
       </div>
 
       <div class="list">
         <div class="head"><h3>Bookmarks</h3><span class="headbtns"><button type="button" class="ghost" id="bmAdd">Add</button><button type="button" class="ghost" id="importBm" title="From Chrome: Bookmarks → Bookmark manager → ⋮ → Export bookmarks">Import</button></span><input type="file" id="importBmFile" accept=".html,.htm" hidden></div>
         <ul id="bookmarks"></ul><p class="empty" id="noBookmarks">Press &#9734; in the toolbar to bookmark a page.</p>
+      </div>
+      <div class="list" id="feedBox" hidden>
+        <div class="head"><h3>Feeds</h3><button type="button" class="ghost" id="feedAdd">Add</button></div>
+        <form class="hrow" id="feedForm" hidden><input type="text" id="feedUrl" placeholder="Address of a site or its feed" autocomplete="off" spellcheck="false" aria-label="Address of a site or its feed"><button type="submit">Add</button></form>
+        <p class="note" id="feedNote" role="status"></p>
+        <div id="feedFrom" hidden></div>
+        <ul id="feedNews" hidden></ul><p class="empty" id="noFeeds"></p>
       </div>
       <div class="list">
         <div class="head"><h3>History</h3><button type="button" class="ghost" id="clearHistory">Clear history</button></div>
@@ -1178,12 +1223,19 @@ var spNewer = (function (APP, MINE) {
               <label class="switch"><input type="checkbox" id="helpWebToggle" aria-label="Answer other questions"><span></span></label></div>
             <div class="srow"><div class="what"><b>Reopen my tabs</b><span>The tabs you had open come back next time you open this file.</span></div>
               <label class="switch"><input type="checkbox" id="keepTabsToggle" aria-label="Reopen my tabs"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Auto-lock after inactivity</b><span>Asks for your password when nobody used the mouse or keyboard for that long. Your tabs stay open behind it. Pages in Full mode can't tell the mouse is moving, so there it can lock while you read. <span class="kname" data-act="lock">Alt+]</span> locks right away.<span id="idleNote"></span></span></div>
+              <button type="button" class="ghost" id="lockGo">Lock now</button>
+              <select id="idleSel" aria-label="Auto-lock after inactivity"><option value="0">Off</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div>
             <div class="srow"><div class="what"><b>Ephemeral session mode</b><span>Cookies, logins, sites' data, game saves, history and tabs stay in memory only, and are gone when you close or reload this page. What you saved before isn't touched, and comes back when you turn this off. Settings, bookmarks and notes are kept. Private mode only.</span></div>
               <label class="switch"><input type="checkbox" id="ephToggle" aria-label="Ephemeral session mode"><span></span></label></div>
             <div class="srow"><div class="what"><b>Lighter mode</b><span>For Chromebooks and slow computers. Tabs you leave are unloaded after a few seconds and come back at the same place, less loads at the same time, silent videos wait until you start them, and the app's own animations are off.</span></div>
               <label class="switch"><input type="checkbox" id="lightToggle" aria-label="Lighter mode"><span></span></label></div>
             <div class="srow"><div class="what"><b>Keep background tabs loaded</b><span>Going back to a tab is instant. Off: a tab you leave is unloaded after a few seconds to save memory, and comes back at the same place. Pinned tabs, tabs that play sound and tabs you typed something in stay loaded.</span></div>
               <label class="switch"><input type="checkbox" id="tabCacheToggle" aria-label="Keep background tabs loaded"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Site tweaks</b><span>Your own CSS or JavaScript for a site, or for all of them, in Private mode. They're in the backup file too.<span id="tweakCount"></span></span></div>
+              <button type="button" class="ghost" id="tweakOpen">Open</button></div>
+            <div class="srow"><div class="what"><b>Feed reader</b><span>The address of an RSS or Atom feed opens as a list of headlines instead of code. Feeds you add have their newest headlines on the home screen.</span></div>
+              <label class="switch"><input type="checkbox" id="feedToggle" aria-label="Feed reader"><span></span></label></div>
             <div class="srow"><div class="what"><b>Hidden parts of sites</b><span id="partsList"></span></div></div>
             <div class="srow"><div class="what"><b>Fix sites by itself</b><span>When a site doesn't open, or something on it doesn't work, other ways are tried. Only for that site; your settings stay as they are.</span></div>
               <label class="switch"><input type="checkbox" id="autoFixToggle" aria-label="Fix sites by itself"><span></span></label></div>
@@ -1273,11 +1325,13 @@ var spNewer = (function (APP, MINE) {
               <label class="switch"><input type="checkbox" id="backupLogins" aria-label="Logins in the backup"><span></span></label></div>
             <div class="srow"><div class="what"><b>Game saves in the backup</b><span>Also puts your progress in games in the file, from every site. The file gets bigger. Some sites keep other things there too, so don't share it.</span></div>
               <label class="switch"><input type="checkbox" id="backupSaves" aria-label="Game saves in the backup"><span></span></label></div>
-            <div class="srow"><div class="what"><b>Sync between computers</b><span>Bookmarks, home screen, notes and settings, the same on every computer where you put in your sync code. Not logins, history or tabs. Your server keeps them locked: only the code opens them. <span id="syncNote" role="status"></span></span></div></div>
+            <div class="srow"><div class="what"><b>Sync between computers</b><span>Bookmarks, home screen, notes and settings, the same on every computer where you put in your sync code. Not history or tabs, and logins only if you turn that on. Your server keeps them locked: only the code opens them. <span id="syncNote" role="status"></span></span></div></div>
             <div class="srow" id="syncOff"><div class="what"><button type="button" class="ghost" id="syncStart">Turn on</button></div>
               <div style="display:flex;gap:6px;flex:none"><input type="text" id="syncInput" class="syncin" placeholder="or a code from another computer" aria-label="Sync code from another computer" autocomplete="off" spellcheck="false" maxlength="40"><button type="button" class="ghost" id="syncJoin">Use it</button></div></div>
             <div class="srow" id="syncOn" hidden><div class="what"><b>Your sync code</b><span id="syncShown" class="synccode"></span><span>Type it on the other computer. Keep it to yourself.</span></div>
               <div style="display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="ghost" id="syncCopy">Copy</button><button type="button" class="ghost" id="syncGo">Sync now</button><button type="button" class="ghost" id="syncStop">Turn off</button><button type="button" class="ghost" id="syncErase">Delete from server</button></div></div>
+            <div class="srow" id="syncLoginRow" hidden><div class="what"><b>Logins as well</b><span>Sign in to a site here and you're signed in on your other computers too. Turn it on on each of them, but never on one you share. Signing out counts everywhere. Banks are left out, and some sites will still ask you to sign in again.<span id="loginNote" role="status"></span></span></div>
+              <label class="switch"><input type="checkbox" id="syncLogins" aria-label="Sync logins as well"><span></span></label></div>
             <div class="srow"><div class="what"><b>Full reset</b><span>For when something is broken and nothing else helps. Puts everything back the way it was the first time you opened this file.</span></div>
               <button type="button" class="ghost warnbtn" data-reset>Full reset…</button></div>
           </div>
@@ -4302,7 +4356,7 @@ var spReset = (function (GAME) {
   var saveLocalTimer = 0, localNew = new Set();
   function saveSiteData() {
     if (!keepData || !jarChanged) return;
-    jarChanged = false; kvSet('cookies', jarText());
+    jarChanged = false; kvSet('cookies', jarText()); loginSoon();
   }
   function saveLocalSoon(origin) {
     if (!keepData || boxOf(origin)) return;
@@ -6142,7 +6196,7 @@ var spReset = (function (GAME) {
   }
 
   // Settings backup: everything this file keeps, except the password and what's only about this computer.
-  var NOT_BACKED_UP = /\.(token|render|pwVerify|relayRank2?|updateCheck|pinnedServer|freeProxy|resetAt|ResetAt|granted|clientId|limits|kicked|newer|\w*Newer|sync\w*)$/;
+  var NOT_BACKED_UP = /\.(token|render|pwVerify|relayRank2?|updateCheck|pinnedServer|freeProxy|resetAt|ResetAt|granted|clientId|limits|kicked|newer|\w*Newer|lockedNow|\w*sync\w*)$/;
   var KEY_SAVES = 'simpleProxyCurl.backupSaves';
   $('backupSaves').checked = load(KEY_SAVES) === '1';
   $('backupSaves').addEventListener('change', function () { store(KEY_SAVES, this.checked ? '1' : '0'); });
@@ -6192,13 +6246,14 @@ var spReset = (function (GAME) {
   var NOT_SAVES = /cache|firebaseLocalStorage|msal|auth|^workbox|^localforage-detect/i, SAVE_MOST = 40e6, SAVES_MOST = 120e6;
   var LOGIN_WORD = /token|session|auth|login|passw|secret|jwt|credential|cookie/i;
   // Every site's databases: [the text for the file, how many, how many were too big].
-  async function savesText(logins) {
+  async function savesText(logins, only) {
     await dataFlush();
     var keys = await kvDo('readonly', function (st) { return st.getAllKeys(IDBKeyRange.bound('idb:', 'idb;', false, true)); }) || [], out = [], n = 0, big = 0, all = 0;
     for (var key of keys) {
       var o = key.slice(4), dbs = await kvGet(key), here = [];
       if (boxOf(o) || !dbs) continue;
       for (var name of Object.keys(dbs)) {
+        if (only && !only.test(name)) continue;
         if ((!logins && /firebaseLocalStorage|msal|auth/i.test(name)) || (NOT_SAVES.test(name) && !/firebaseLocalStorage|msal|auth/i.test(name)) || !dbs[name] || !dbs[name].stores) continue;
         var recs = [], size = 0;
         for (var what of [false, true]) await kvDo('readonly', function (st) {
@@ -6273,7 +6328,7 @@ var spReset = (function (GAME) {
   // locked in this browser with a key made from the sync code before they leave it, so the server only holds
   // text nobody can read without the code. Not in it: logins, history, open tabs, and what's about this computer.
   var KEY_SYNC = 'simpleProxyCurl.syncCode', KEY_SYNCED = 'simpleProxyCurl.syncState';
-  var NOT_SYNCED = /\.(server|servers|serverPin|relay|openTabs|history|downloads|copies|seenMsgs|votes|debug|test|netLog|netWorker|boot|light|mode|transport|siteTransport|way|full|helpersFrom|photosFrom|pieces|updateGit|exp|vpn|atOnce|darkKnown|notesWidth|splitAt|mediaTest|keepData|updateCheck)$/;
+  var NOT_SYNCED = /\.(server|servers|serverPin|relay|openTabs|history|downloads|copies|seenMsgs|votes|debug|test|netLog|netWorker|boot|light|mode|transport|siteTransport|way|full|helpersFrom|photosFrom|pieces|updateGit|exp|vpn|atOnce|miniSize|darkKnown|notesWidth|splitAt|mediaTest|keepData|updateCheck)$/;
   var syncTimer = 0, syncing = null, syncLast = 0, syncAgain = false, syncQuiet = false;
   function syncCode() { return load(KEY_SYNC) || ''; }
   function syncable(k) { return /^simpleProxyCurl\./.test(k) && !NOT_BACKED_UP.test(k) && !NOT_SYNCED.test(k) && !onlyMemory(k); }
@@ -6286,13 +6341,13 @@ var spReset = (function (GAME) {
   function newCode() { var a = crypto.getRandomValues(new Uint8Array(20)), s = ''; a.forEach(function (x) { s += '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[x & 31]; }); return s; }
   function hex(b) { return Array.from(new Uint8Array(b)).map(function (x) { return (x + 256).toString(16).slice(1); }).join(''); }
   function toB64(a) { var s = ''; for (var i = 0; i < a.length; i += 32768) s += String.fromCharCode.apply(null, a.subarray(i, i + 32768)); return btoa(s); }
-  var syncKeys = null;                       // { code, id, key }
-  async function syncKey(code) {
-    if (syncKeys && syncKeys.code === code) return syncKeys;
+  var syncKeys = {};                         // { code, id, key }, and one more for the logins, which are a record of their own
+  async function syncKey(code, logins) {
+    var which = logins ? 'logins' : 'main'; if (syncKeys[which] && syncKeys[which].code === code) return syncKeys[which];
     var enc = new TextEncoder(), raw = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
-    var bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('simple-proxy-sync'), iterations: 150000 }, raw, 512));
+    var bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(logins ? 'simple-proxy-sync-logins' : 'simple-proxy-sync'), iterations: 150000 }, raw, 512));
     var key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return (syncKeys = { code: code, key: key, id: hex(bits.slice(32)) });
+    return (syncKeys[which] = { code: code, key: key, id: hex(bits.slice(32)) });
   }
   async function askSync(o) {
     var r = await askOwn(server + '/__proxy/sync', { method: 'POST', body: JSON.stringify(Object.assign({ key: token || '' }, o)), headers: { 'Content-Type': 'text/plain' }, credentials: 'omit' });
@@ -6318,16 +6373,15 @@ var spReset = (function (GAME) {
     clearTimeout(syncTimer);
     if (syncing) { syncAgain = true; return syncing; }
     if (!syncCode() || !server || !canStore || restored || ephemeral) return Promise.resolve();      // (it goes on when that's off)
-    return (syncing = syncRun().then(function () { syncLast = Date.now(); drawSync(); }, function (e) { syncLast = Date.now(); drawSync("Couldn't sync: " + String(e && e.message || e).replace(/^TypeError: /, '') + '.'); })
+    return (syncing = syncRun().then(loginRun).then(function () { syncLast = Date.now(); drawSync(); }, function (e) { syncLast = Date.now(); drawSync("Couldn't sync: " + String(e && e.message || e).replace(/^TypeError: /, '') + '.'); })
       .then(function () { syncing = null; if (syncAgain) { syncAgain = false; syncTimer = setTimeout(syncNow, 2000); } }));
   }
   async function syncRun() {
-    var code = syncCode(), ks = await syncKey(code), enc = new TextEncoder();
+    var code = syncCode(), ks = await syncKey(code);
     for (var turn = 0; turn < 3; turn++) {
       var got = await askSync({ op: 'get', id: ks.id }), far = null;
       if (got.data) {
-        var all = fromB64(got.data);
-        try { far = JSON.parse(new TextDecoder().decode(await gunzip(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, ks.key, all.slice(12)))))); }
+        try { far = await syncOpen(ks, got.data); }
         catch (e) { throw new Error("what's on the server can't be read with this code"); }
       }
       if (syncCode() !== code) return;
@@ -6346,10 +6400,7 @@ var spReset = (function (GAME) {
         if (v !== b) send = true;
       });
       if (send) {
-        var iv = crypto.getRandomValues(new Uint8Array(12)), z = new Uint8Array(await new Response(new Blob([enc.encode(JSON.stringify(next))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-        var body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, ks.key, z)), pack = new Uint8Array(12 + body.length);
-        pack.set(iv); pack.set(body, 12);
-        var put = await askSync({ op: 'put', id: ks.id, ver: got.ver || 0, data: toB64(pack) });
+        var put = await askSync({ op: 'put', id: ks.id, ver: got.ver || 0, data: await syncSeal(ks, next) });
         if (put.again) continue;                       // another computer was quicker: once more with what it sent
       }
       // Changed here while the server answered: that waits for the next time.
@@ -6365,6 +6416,122 @@ var spReset = (function (GAME) {
     if (v === undefined || v === null) return undefined;
     var a = 0x811c9dc5, b = 5381; for (var i = 0; i < v.length; i++) { a = Math.imul(a ^ v.charCodeAt(i), 16777619); b = (Math.imul(b, 33) + v.charCodeAt(i)) | 0; }
     return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  }
+  /* ---- logins on your other computers ---- */
+  // Off until it's turned on, on each computer. Sites' cookies, the login parts of their storage and their login
+  // databases go along with the sync code, locked the same way, in a record of their own. Site by site: what only
+  // changed on one computer goes to the others, and signing out counts as a change.
+  var KEY_LOGSYNC = 'simpleProxyCurl.loginsync', KEY_LOGSTATE = 'simpleProxyCurl.loginsyncState';
+  var LOGIN_DBS = /firebaseLocalStorage|msal|auth/i, NOT_A_LOGIN = /^(_ga|_gid|_gat|_gcl|_fbp|_uet|__utm|__cf_bm|_cfuvid|cf_clearance|__ddg|_hj|amp_|optimizely)/;
+  var loginTimer = 0, loginSaid = '';
+  function loginSyncOn() { return load(KEY_LOGSYNC) === '1' && !!syncCode(); }
+  function loginSoon() { if (loginSyncOn() && !loginTimer) loginTimer = setTimeout(function () { loginTimer = 0; syncNow(); }, 90000); }
+  function loginSite(h) { var s = siteName(h); return BANKS.indexOf(s) >= 0 ? '' : s; }
+  function originSite(o) { try { return boxOf(o) ? '' : loginSite(new URL(o).hostname); } catch (e) { return ''; } }
+  function loginPart(k, v) { return LOGIN_WORD.test(k) || /^"?eyJ[\w-]+\./.test(v); }
+  // site -> { c: cookies, l: { origin: { key: value } }, d: { origin: databases } }
+  async function loginsHere() {
+    await siteDataReady;
+    var all = Object.create(null), now = Date.now() / 1000, get = function (s) { return all[s] || (all[s] = { c: [], l: {}, d: {} }); };
+    jar.forEach(function (c) {
+      var s = (!c.e || c.e > now) && !NOT_A_LOGIN.test(c.n) && loginSite(c.d); if (!s) return;
+      get(s).c.push([c.d, c.sub ? 1 : 0, c.p, c.s ? 1 : 0, c.e || 0, c.n, c.v, c.h ? 1 : 0, c.ss || '', c.k || '']);
+    });
+    Object.keys(siteStore).forEach(function (o) {
+      var s = originSite(o), bag = siteStore[o], mine = {}, n = 0; if (!s || !bag) return;
+      Object.keys(bag).sort().forEach(function (k) { var v = String(bag[k]); if (v.length < 20000 && loginPart(k, v)) { mine[k] = v; n++; } });
+      if (n) get(s).l[o] = mine;
+    });
+    var dbs = {}; try { dbs = JSON.parse((await savesText(true, LOGIN_DBS))[0]); } catch (e) {}
+    Object.keys(dbs).forEach(function (o) { var s = originSite(o); if (s && JSON.stringify(dbs[o]).length < 200000) get(s).d[o] = dbs[o]; });
+    Object.keys(all).forEach(function (s) { all[s].c.sort(function (a, b) { var x = a[0] + a[2] + a[5] + a[9], y = b[0] + b[2] + b[5] + b[9]; return x < y ? -1 : x > y ? 1 : 0; }); });
+    return all;
+  }
+  function loginCount(x) { return x ? x.c.filter(function (c) { return c[7]; }).length + Object.keys(x.l).reduce(function (n, o) { return n + Object.keys(x.l[o]).length; }, 0) + Object.keys(x.d).length : 0; }
+  function isLogin(x) { return loginCount(x) > 0 || x.c.some(function (c) { return LOGIN_WORD.test(c[5]); }); }
+  // (A cookie that only lives a little longer each time isn't a change.)
+  function loginSum(x) { return x ? sumOf(JSON.stringify([x.c.map(function (c) { var y = c.slice(); y[4] = Math.round(y[4] / 604800); return y; }), x.l, x.d])) : ''; }
+  // Is the site open here? Then what came for it waits: the page has the old login in its hands.
+  function siteInUse(s) {
+    return tabs.some(function (t) { return !t.box && [t.doc, t.parked && t.parked.doc].some(function each(d) { return !!d && (siteName(hostOf(d.url).replace(/:\d+$/, '')) === s || Array.from(d.children.values()).some(each)); }); });
+  }
+  async function loginTake(s, x) {
+    Array.from(jar.keys()).forEach(function (k) { var c = jar.get(k); if (siteName(c.d) === s && !NOT_A_LOGIN.test(c.n)) { jar.delete(k); jarChanged = true; if (!c.h) tellCookies(c.d); } });
+    (x ? x.c : []).forEach(function (c) { jarPut({ d: String(c[0]), sub: !!c[1], p: String(c[2]), s: !!c[3], e: +c[4] || 0, n: String(c[5]), v: String(c[6]), h: !!c[7], ss: c[8] || '', k: c[9] || '' }); });
+    Object.keys(siteStore).forEach(function (o) { if (originSite(o) !== s) return; var bag = siteStore[o]; Object.keys(bag).forEach(function (k) { if (loginPart(k, String(bag[k]))) { delete bag[k]; saveLocalSoon(o); } }); });
+    var ok = function (o) { return /^https?:\/\/[^\/ ]+$/.test(o) && originSite(o) === s; };
+    Object.keys(x ? x.l : {}).filter(ok).forEach(function (o) { siteStore[o] = Object.assign(siteStore[o] || {}, x.l[o]); saveLocalSoon(o); });
+    var d = {}; Object.keys(x ? x.d : {}).filter(ok).forEach(function (o) { d[o] = x.d[o]; });
+    if (Object.keys(d).length) { await dataFlush(); await savesBack(d); Object.keys(d).forEach(function (o) { delete idbSites[o]; }); }
+  }
+  // Which of two counts when a site changed on both sides: one that signed out, then the one with more of a login
+  // (somebody only looked at the site on the other), then the newest.
+  function loginPick(mine, far, was) {
+    var a = loginCount(mine.x), b = loginCount(far.x);
+    if (was && was.n && (a === 0) !== (b === 0)) return a === 0 ? mine : far;
+    var names = function (x) { return (x ? x.c : []).filter(function (c) { return c[7]; }).map(function (c) { return c[0] + ' ' + c[5]; }); }, na = names(mine.x), nb = names(far.x);
+    var aHas = nb.every(function (n) { return na.indexOf(n) >= 0; }), bHas = na.every(function (n) { return nb.indexOf(n) >= 0; });
+    if (aHas !== bHas) return aHas ? mine : far;
+    return far.at > mine.at ? far : mine;
+  }
+  async function loginRun() {
+    if (!loginSyncOn()) return;
+    if (!keepData) { loginSaid = ' Waits: \u201cKeep sites\u2019 data\u201d is off.'; return; }
+    var code = syncCode(), ks = await syncKey(code, true);
+    for (var turn = 0; turn < 3; turn++) {
+      var got = await askSync({ op: 'get', id: ks.id }), far = {};
+      if (got.data) try { far = asObject((await syncOpen(ks, got.data)).sites); } catch (e) { throw new Error("the logins on the server can't be read with this code"); }
+      var here = await loginsHere(), st = asObject(loadJson(KEY_LOGSTATE)), was = st.code === ks.id.slice(0, 8) ? asObject(st.sites) : {}, now = Date.now(), next = {}, keep = {}, take = [], send = !got.data;
+      Object.keys(here).forEach(function (s) { if (!isLogin(here[s]) && !was[s]) delete here[s]; });
+      Object.keys(Object.assign({}, here, far, was)).forEach(function (s) {
+        if (!s || loginSite(s) !== s) return;
+        var w = was[s], f = far[s] && typeof far[s] === 'object' ? { x: far[s].x && Array.isArray(far[s].x.c) ? { c: far[s].x.c, l: asObject(far[s].x.l), d: asObject(far[s].x.d) } : null, at: +far[s].at || 0 } : null, h = here[s] || null, sum = loginSum(h), fsum = f ? loginSum(f.x) : '';
+        var mine = { x: h, at: w && w.s === sum ? w.at : now }, win;
+        if (!f) { if (!h) return; win = mine; }                                        // (only here)
+        else if (sum === fsum) win = f;
+        else if (!w) win = h && !f.x ? mine : f;                                       // first time: what the others have
+        else if (w.s === sum) win = f;
+        else if (w.s === fsum) win = mine;
+        else win = loginPick(mine, f, w);
+        if (!win.x && now - win.at > 90 * 864e5) { send = true; return; }              // signed out long ago: everyone knows by now
+        next[s] = { at: win.at, x: win.x };
+        if (win !== f && !(f && sum === fsum)) send = true;
+        if (win === f && sum !== fsum) { if (siteInUse(s)) { if (w) keep[s] = w; return; } take.push([s, f.x, sum]); }
+        keep[s] = { s: win === f ? fsum : sum, at: win.at, n: loginCount(win.x) };
+      });
+      if (!loginSyncOn() || syncCode() !== code) return;
+      if (send) {
+        var data = await syncSeal(ks, { v: 1, sites: next });
+        if (data.length > 1000000) throw new Error('there are too many logins to sync');
+        var put = await askSync({ op: 'put', id: ks.id, ver: got.ver || 0, data: data });
+        if (put.again) continue;
+      }
+      // (One that changed here, or was opened, while the server answered waits for the next time.)
+      var fresh = take.length ? await loginsHere() : null;
+      for (var q of take) { if (siteInUse(q[0]) || loginSum(fresh[q[0]] && (isLogin(fresh[q[0]]) || was[q[0]]) ? fresh[q[0]] : null) !== q[2]) { if (was[q[0]]) keep[q[0]] = was[q[0]]; else delete keep[q[0]]; } else await loginTake(q[0], q[1]); }
+      saveSiteData();
+      store(KEY_LOGSTATE, JSON.stringify({ code: ks.id.slice(0, 8), sites: keep }));
+      var n = Object.keys(next).filter(function (s) { return next[s].x; }).length;
+      loginSaid = ' Now: ' + n + (n === 1 ? ' site.' : ' sites.');
+      return;
+    }
+  }
+  function setLoginSync(on, why) {
+    store(KEY_LOGSYNC, on ? '1' : null); if (!on) store(KEY_LOGSTATE, null);
+    clearTimeout(loginTimer); loginTimer = 0; loginSaid = why || ''; drawSync(); if (on) { syncLast = 0; syncNow(); drawSync(); }
+  }
+  $('syncLogins').addEventListener('change', function () {
+    if (this.checked && !confirm('Sync your logins as well? Whoever has your sync code, or uses a computer where this is on, could use your accounts. Don\u2019t turn it on on a computer you share.')) { this.checked = false; return; }
+    setLoginSync(this.checked);
+  });
+  async function syncSeal(ks, o) {
+    var iv = crypto.getRandomValues(new Uint8Array(12)), z = new Uint8Array(await new Response(new Blob([new TextEncoder().encode(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    var body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, ks.key, z)), pack = new Uint8Array(12 + body.length);
+    pack.set(iv); pack.set(body, 12); return toB64(pack);
+  }
+  async function syncOpen(ks, data) {
+    var all = fromB64(data);
+    return JSON.parse(new TextDecoder().decode(await gunzip(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, ks.key, all.slice(12))))));
   }
   // What came from another computer. Bookmarks show at once; the rest when the app loads again, which it
   // does by itself while no page is open.
@@ -6383,7 +6550,8 @@ var spReset = (function (GAME) {
   var syncWaits = false;
   function drawSync(msg) {
     var on = !!syncCode(), can = canStore && !!server && !!(window.crypto && crypto.subtle) && typeof CompressionStream === 'function';
-    $('syncOff').hidden = on; $('syncOn').hidden = !on;
+    $('syncOff').hidden = on; $('syncOn').hidden = $('syncLoginRow').hidden = !on;
+    $('syncLogins').checked = loginSyncOn(); $('loginNote').textContent = loginSaid;
     $('syncStart').disabled = $('syncJoin').disabled = !can;
     $('syncNote').textContent = msg || (!server ? 'Needs your own server.' : !can ? "This copy can't: it can't save anything, or the browser is too old." : !on ? 'Off.'
       : !syncLast ? 'Syncing\u2026' : 'Last synced at ' + new Date(syncLast).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' + (syncWaits ? ' Reload the page to see what changed.' : ''));
@@ -6406,10 +6574,10 @@ var spReset = (function (GAME) {
   $('syncInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('syncJoin').click(); });
   $('syncGo').addEventListener('click', function () { syncLast = 0; syncNow(); drawSync(); });
   $('syncCopy').addEventListener('click', function () { copyText(showCode(syncCode()), 'Sync code copied.'); });
-  $('syncStop').addEventListener('click', function () { store(KEY_SYNC, null); store(KEY_SYNCED, null); syncWaits = false; drawSync('Off on this computer. The others go on.'); });
+  $('syncStop').addEventListener('click', function () { store(KEY_SYNC, null); store(KEY_SYNCED, null); setLoginSync(false); syncWaits = false; drawSync('Off on this computer. The others go on.'); });
   $('syncErase').addEventListener('click', async function () {
     if (!confirm('Delete what is saved on the server and turn sync off? Your bookmarks and settings stay on each computer.')) return;
-    try { await askSync({ op: 'erase', id: (await syncKey(syncCode())).id }); $('syncStop').click(); drawSync('Off, and deleted from the server.'); } catch (e) { drawSync("Couldn't delete it: " + String(e && e.message || e) + '.'); }
+    try { await askSync({ op: 'erase', id: (await syncKey(syncCode())).id }); await askSync({ op: 'erase', id: (await syncKey(syncCode(), true)).id }); $('syncStop').click(); drawSync('Off, and deleted from the server.'); } catch (e) { drawSync("Couldn't delete it: " + String(e && e.message || e) + '.'); }
   });
   setTimeout(function () { drawSync(); syncNow(); }, 1500);
   setInterval(function () { if (!document.hidden) syncNow(); }, 5 * 60000);
@@ -7236,6 +7404,7 @@ var spReset = (function (GAME) {
     drawTabLooks();
     t.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     render();
+    if (t.noteLater) { if (t.noteLater === t.navId) noteKnown(t); t.noteLater = 0; }
   }
   // A tab that isn't loaded (from last time, reopened, or unloaded to save memory) loads its page once it's shown.
   function wakeTab(t) {
@@ -7435,6 +7604,7 @@ var spReset = (function (GAME) {
     drawGameState();
     if (!t.loading) $('progress').style.width = '0';
     var title = (t.title ? t.title + ' · ' : '') + 'Simple Proxy';
+    if (locked) title = 'Simple Proxy';
     if ($('blackout').hidden) document.title = title; else titleBeforeHide = title;   // the black screen keeps a blank title
     if (onHome) { renderLists(); syncModeRadios(); }
     updateBar();
@@ -7691,7 +7861,7 @@ var spReset = (function (GAME) {
     store(KEY.server, s);
     // The password is asked each time the file is opened, unless it's saved.
     var keep = !canStore ? true : await askSavePassword();
-    store(KEY.token, keep ? key : null); store(KEY_GRANT, null);
+    store(KEY.token, keep ? key : null); store(KEY_GRANT, null); store(KEY_LOCKED, null);
     if (canReload && keep) { location.reload(); return; } // start again with the new server
     // Can't save or reload here (a reload would forget it, or come back empty): switch over in place.
     server = s; serverHost = s.replace(/^https?:\/\//, ''); token = key; configured = true; relayCustom = r;
@@ -8801,10 +8971,16 @@ var spReset = (function (GAME) {
   }
   function noteKnown(t) {
     if (googleLanded(t)) return;
+    if (t.id !== activeId) { t.noteLater = t.navId; return; }            // (said once the tab is shown)
     var g = wayOf(t) === 'curl' && !t.live ? checkDomainGuardrails(t.url, t.redditNo === t.navId) : null, at = g && 'tip:' + g.site;
     if (g) {
       if (noted[at] || t.id !== activeId) return;
       noted[at] = 1; showNote(t, g.title, g.text, g.btns); tryTop(!!g.top); return;
+    }
+    if (wayOf(t) === 'curl' && /^https:\/\/([\w-]+\.)*amazon\.[a-z.]{2,6}\/nojavascript\b/i.test(t.url)) {
+      showNote(t, 'Amazon is checking your browser.', 'Its sign-in only opens after a check that doesn\u2019t pass through a proxy. Shopping pages may still work here; to sign in, use a normal tab.',
+        [['Open in a normal tab', function () { openDirect('https://' + siteOf(t.url) + '/'); }]]);
+      tryTop(true); return;
     }
     var k = knownNote(t.url), h = siteOf(t.url);
     if (!k || noted[h]) return;
@@ -9529,6 +9705,7 @@ var spReset = (function (GAME) {
         if (fullBlockedFor && fullBlockedFor.t === heard) { fullBlockedFor = null; $('fullBlocked').hidden = true; }
       }
     }
+    if (e.origin === server && /^simple-proxy:(key|location|menu|words|found)$/.test(d.type)) awakeNow();
     if (d.type === 'simple-proxy:key' && e.origin === server) {
       var kt = tabForWindow(e.source);
       if (kt && kt.id !== activeId && shown(kt)) switchTo(kt);
@@ -9673,6 +9850,14 @@ var spReset = (function (GAME) {
     return a;
   }
 
+  // On the way to another site the page you leave isn't shown any more: its sign-in form under the new site's
+  // address would look like the new site's own. It comes back when nothing else does (a download, an empty answer).
+  function coverOld(t, url, from) {
+    var f = t.frame, on = t.doc ? t.doc.url : from;
+    if (!f || !/^(curl|pdf)/.test(f.dataset.kind) || !isHttp(on) || siteName(hostOf(on)) === siteName(hostOf(url))) return;
+    f.classList.add('old');
+  }
+  function uncover(t) { if (t.frame && t.frame.classList.contains('old')) { t.frame.classList.remove('old'); if (t.id === activeId) render(); } }
   // how: a page of the tab's history again ('reload', or 'traverse' for Back and Forward).
   async function go(t, req, push, how) {
     if (push && req && !req.body && liveFirst(req.url)) { openInteractiveBrowser(req.url, t); return; }
@@ -9706,6 +9891,7 @@ var spReset = (function (GAME) {
     // referrer: the page with the link or form (none when you type an address or use a bookmark).
     var referrer = req.referrer || '', cameFrom = { url: t.url, title: t.title };
     t.url = req.url;
+    coverOld(t, req.url, cameFrom.url);
     setLoading(t, curlReady ? 'Loading…' : 'Starting…');
     // A saved password must be confirmed by the server before any page loads.
     if (pwGate && !(await pwGate)) return;
@@ -9714,7 +9900,7 @@ var spReset = (function (GAME) {
     if (ytr) {
       try { await ytShow(t, my, ytr, req.url, push); }
       catch (err) { if (my === t.navId) renderMessage(t, "Couldn't load YouTube", (err && err.message || String(err)) + '. If this keeps happening, try another relay in Settings (Alt+S).'); }
-      finally { if (my === t.navId) setLoading(t, ''); }
+      finally { if (my === t.navId) { setLoading(t, ''); setTimeout(function () { if (my === t.navId) uncover(t); }, 250); } }
       return;
     }
     var slow = setTimeout(function () { showSlow(t, my, false, hostOf(req.url).replace(/^www./, '')); }, 7000);
@@ -9783,6 +9969,7 @@ var spReset = (function (GAME) {
           if (DEBUG) console.log('[simple-proxy] search blocked', finalUrl);
           if (nextSearch(t, srch, true)) return;
         }
+        if (r.ok && feedShow(t, html, finalUrl, function () { renderFile(t, new Blob([html], { type: 'text/plain' }), 'text/plain', finalUrl, html, ''); })) return;
         else if (req.search && r.ok) engGood[engWay(req.search.tried[req.search.tried.length - 1], t)] = Date.now();
         if (runScripts) await renderScripted(t, html, finalUrl, my, referrer && fromHeaders ? refTo(refererFor(referrer, finalUrl, req.policy), finalUrl, 'document', req.method) : '', cleanPolicy(r.headers.get('referrer-policy')), false,
           { charset: said.charset, refresh: r.headers.get('refresh'), st: push ? '' : here.st, at: push ? null : here.at });
@@ -9796,6 +9983,11 @@ var spReset = (function (GAME) {
         if (req.search && blob.size < 400000) {
           if (DEBUG) console.log('[simple-proxy] search blocked (not a page)', finalUrl, type);
           if (nextSearch(t, req.search, true)) return;
+        }
+        if (r.ok && feedOn && blob.size < 15e6 && (/xml|rss|atom|rdf|^text\/plain/.test(type) || isTextType(type, finalUrl))) {
+          var news = textIn(await blob.arrayBuffer(), type, 'html', '', finalUrl).text;
+          if (my !== t.navId) return;
+          if (feedShow(t, news, finalUrl, function () { renderFile(t, blob, type, finalUrl, news, ''); })) return;
         }
         // Plain text and JSON show on the page, like in a browser.
         var shown = isTextType(type, finalUrl) && blob.size < 3000000 ? textIn(await blob.arrayBuffer(), type, 'text', '', finalUrl).text : undefined;
@@ -9815,7 +10007,7 @@ var spReset = (function (GAME) {
       offerOthers(t, t.url || (req && req.url), 'curl', err && err.message);
     } finally {
       clearTimeout(slow);
-      if (my === t.navId) { setLoading(t, ''); if (!noNet() && !(offGone > Date.now())) offLook(t); }
+      if (my === t.navId) { setLoading(t, ''); setTimeout(function () { if (my === t.navId) uncover(t); }, t.pendingDoc || t.doc && !t.doc.up ? 4000 : 250); if (!noNet() && !(offGone > Date.now())) offLook(t); }
     }
   }
 
@@ -9920,7 +10112,7 @@ var spReset = (function (GAME) {
     return out;
   }
 
-  var YT_CSS = 'body{margin:0;background:#0f0f0f;color:#f1f1f1;font:14px Roboto,system-ui,sans-serif}' +
+  var YT_CSS = '.meta .mini{border:1px solid #303030;border-radius:8px;padding:5px 11px;font-size:13px}.meta .mini:hover{background:#333}body{margin:0;background:#0f0f0f;color:#f1f1f1;font:14px Roboto,system-ui,sans-serif}' +
     'a{color:inherit;text-decoration:none}.top{position:sticky;top:0;z-index:3;display:flex;gap:12px;align-items:center;padding:8px 16px;background:#0f0f0f;border-bottom:1px solid #272727}' +
     '.logo{font-weight:700;font-size:18px;white-space:nowrap}.logo span{background:#f00;color:#fff;border-radius:6px;padding:0 6px;margin-right:4px}' +
     'form{flex:1;display:flex;max-width:640px;margin:0 auto}input[type=search]{flex:1;min-width:0;background:#121212;color:#f1f1f1;border:1px solid #303030;border-radius:20px 0 0 20px;padding:8px 14px;font-size:15px;outline:none}' +
@@ -10150,12 +10342,14 @@ var spReset = (function (GAME) {
     }).join('');
     var html = '<div class="wrap watch"><div class="main"><video controls autoplay playsinline></video>' +
       '<h1>' + esc(vd.title || '') + '</h1><div class="meta"><b>' + esc(vd.author || '') + '</b><span>' + esc(views) + '</span>' +
-      '<select title="Quality">' + opts + '</select><span class="state"></span></div>' +
+      '<select title="Quality">' + opts + '</select><button type="button" class="mini" title="Keeps playing in a small window while you use other tabs' + (keysOn && keymap.mini ? ' (Alt+' + esc(keyLabel(keymap.mini)) + ')' : '') + '">Mini-player (PiP)</button><span class="state"></span></div>' +
       (vd.shortDescription ? '<input type="checkbox" id="more"><label class="desc" for="more">' + ytLinkify(vd.shortDescription) + '</label>' : '') +
       '</div><div class="side">' + ytRelated(nx, route.id) + '</div></div>';
     ytShowPage(t, my, ytPage('', html), function (doc) {
       var video = doc.querySelector('video'), state = doc.querySelector('.state'), sel = doc.querySelector('select');
       var player = ytPlay(t, my, data, video, state, q, route.start);
+      t.yt = { nav: my, id: route.id, title: vd.title || 'Video', data: data, video: video, state: state, sel: sel };
+      doc.querySelector('.mini').addEventListener('click', function () { miniDock(t); });
       sel.addEventListener('change', function () {
         store(YT_QUALITY, sel.value);
         var at = video.currentTime, paused = video.paused;
@@ -10249,6 +10443,7 @@ var spReset = (function (GAME) {
         tracks.forEach(function (tr) { tr.next = segAt(tr, video.currentTime); });
         all = tracks;
         video.addEventListener('seeking', function () {
+          if (stale()) return;
           tracks.forEach(function (tr) { if (!isBuffered(tr, video.currentTime)) { tr.next = segAt(tr, video.currentTime); tr.gen = (tr.gen || 0) + 1; } });
           pump();
         });
@@ -10429,6 +10624,7 @@ var spReset = (function (GAME) {
       .sort(function (a, b) { return (a.height || 0) - (b.height || 0); });
     var f = fs.filter(function (x) { return (x.height || 0) <= 360; }).pop() || fs[0];
     if (!f) { say('This video can\'t be played here.'); ytHelp(t, my); return; }
+    if (data.spWhole) { video.src = blobUrl(t, data.spWhole); if (start) video.currentTime = start; say(''); return; }       // (it's here already: the mini-player and the page share it)
     var len = Number(f.contentLength) || 0, ua = data.spClient.ua, parts = [];
     try {
       if (!len) {
@@ -10437,7 +10633,8 @@ var spReset = (function (GAME) {
         parts = [await r.arrayBuffer()];
       } else parts = await ytWhole(f.url, len, ua, stale, data.spProxy, function (part) { say('Downloading ' + Math.round(100 * part) + '%'); });
       if (stale()) return;
-      video.src = blobUrl(t, new Blob(parts, { type: 'video/mp4' }));
+      data.spWhole = new Blob(parts, { type: 'video/mp4' });
+      video.src = blobUrl(t, data.spWhole);
       if (start) video.currentTime = start;
       say(''); ytFine(t);
     } catch (err) {
@@ -11156,7 +11353,7 @@ var spReset = (function (GAME) {
           'or add <code>allow-same-origin</code> to that frame\'s <code>sandbox</code> attribute.</p>');
         return;
       }
-      wireDocument(t, doc);
+      wireDocument(t, doc); uncover(t);
       frame.dataset.dark = ''; applyDark(t);
       if (t.muted) tellFull(t);
       if (onReady) onReady(doc);
@@ -11231,7 +11428,7 @@ var spReset = (function (GAME) {
     t.assetCache = new Map();
     var doc = new DOMParser().parseFromString(html, 'text/html');
 
-    noteIcons(base, doc);
+    noteIcons(base, doc); addTweaks(doc, base, true);
     // Anything that would load on its own (outside curl) is removed or rewritten.
     doc.querySelectorAll('script, base, meta[http-equiv], link[rel~="preload"], link[rel~="modulepreload"], ' +
       'link[rel~="prefetch"], link[rel~="preconnect"], link[rel~="dns-prefetch"], link[rel~="manifest"], ' +
@@ -11396,6 +11593,7 @@ var spReset = (function (GAME) {
 
   // Clicks, form submissions and shortcut keys inside the page are handled here.
   function wireDocument(t, doc) {
+    watchHere(doc);
     function onClick(e) {
       if (e.button > 1) return;
       var a = e.target.closest && e.target.closest('a[href], area[href]');
@@ -11410,6 +11608,7 @@ var spReset = (function (GAME) {
         return;
       }
       if (!isHttp(href)) return;
+      if (a.hasAttribute('data-sp-new')) { openArticle(href, a.getAttribute('data-sp-new'), e.button === 1 || e.ctrlKey || e.metaKey); return; }     // a headline of a feed
       if (a.hasAttribute('download')) { download(href, cleanName(a.getAttribute('download')), t.url, null, t.box); return; }
       if (e.button === 1 || e.ctrlKey || e.metaKey) { newTab({ url: href, referrer: t.url }, t.mode, true); return; }   // open in a background tab
       var here = t.url.split('#')[0];
@@ -11492,7 +11691,7 @@ var spReset = (function (GAME) {
   }
   // What a sealed page may use. (Without the last one Chrome ignores a page that puts the cursor in
   // its search box or sign-in form by itself.)
-  var PAGE_MAY = 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad; focus-without-user-activation; ';
+  var PAGE_MAY = 'fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture; gamepad *; focus-without-user-activation; ';
   var PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; " +
     "style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; " +
     "connect-src blob: data:; worker-src blob: data:; frame-src blob: data:; child-src blob: data:; form-action 'none'";
@@ -11917,6 +12116,8 @@ var spReset = (function (GAME) {
     for (var ti = 0; ti < trees.length && ti < 3000; ti++) trees[ti].querySelectorAll('template[shadowrootmode]').forEach(function (x) { trees.push(x.content); });
     function all(sel) { return trees.length < 2 ? Array.from(doc.querySelectorAll(sel)) : Array.prototype.concat.apply([], trees.map(function (x) { return Array.from(x.querySelectorAll(sel)); })); }
     if (!docInfo.parent) noteIcons(base, doc);
+    doc.querySelectorAll('[data-sp-tweak]').forEach(function (e) { e.remove(); });
+    if (!docInfo.srcdoc) addTweaks(doc, base, docInfo.quiet);
     doc.querySelectorAll('meta[name="referrer" i]').forEach(function (m) { docInfo.refPolicy = cleanPolicy(m.getAttribute('content')) || docInfo.refPolicy; });
     // What an element says about its request: referrerpolicy="" and crossorigin="".
     function elAsk(el) {
@@ -12925,6 +13126,7 @@ var spReset = (function (GAME) {
     var isTop = !doc.parent;
     if (!doc.up) {
       doc.up = true;                             // its scripts are running, so messages reach it
+      if (isTop) uncover(t);
       if (doc.seen !== doc.seenAt) doc.send({ sp: doc.token, op: 'seen', v: doc.seen });
       if (isTop && t.openedBy) tellOpener(t, { do: 'at', url: t.openedBy.doc.origin === doc.origin ? doc.url : null });
       // Dark websites was switched while this page was starting: tell it now.
@@ -12962,6 +13164,7 @@ var spReset = (function (GAME) {
       case 'song': if (isTop && songOn && isSpotify(doc.url)) songDo(t, doc, d); break;
       case 'copy': if (t.id === activeId && navigator.clipboard) navigator.clipboard.writeText(String(d.text || '')).catch(function () {}); break;
       case 'coi': needCoi(t, !!d.sure); break;
+      case 'here': awakeNow(); break;
       case 'save':
         if (d.blob instanceof Blob) saveFile(d.blob, cleanName(d.name) || fileName('', '', d.blob.type), '');
         else if (isHttp(d.url)) download(String(d.url), cleanName(d.name), doc.url, null, doc.box);
@@ -17724,6 +17927,7 @@ var spReset = (function (GAME) {
         }
         // import() in an ordinary worker: the page gets the module and what it imports.
         var mods = d.mods || {};
+        hide('__sp$later', function (f) { [0, 100, 1000].forEach(function (ms) { S.setTimeout(f, ms); }); });
         hide('__sp$import', function (base, spec) {
           var u; try { u = new URL(String(spec), base || cur.href).href; } catch (x) { u = String(spec); }
           if (mods[u]) return import(mods[u]);
@@ -17954,24 +18158,60 @@ var spReset = (function (GAME) {
         })).then(function () { return map; });
       });
     }
-    function linkModules(map, have) {
-      var blobs = {}, busy = {};
-      Object.keys(have || {}).forEach(function (k) { blobs[k] = have[k]; });
-      var all = Object.keys(map).concat(Object.keys(have || {}));
-      function visit(u) {
-        if (blobs[u] || busy[u] || map[u] == null) return;
-        busy[u] = 1;
-        var code = map[u];
-        all.forEach(function (d) {
-          if (d === u) return;
-          var q = JSON.stringify(d);
-          if (code.indexOf(q) < 0) return;
-          visit(d);
-          if (blobs[d]) code = code.split(q).join(JSON.stringify(blobs[d]));
-        });
-        blobs[u] = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    // Modules as blob: copies whose imports point at the copies of what they import (for workers, and for browsers that
+    // take no second import map). have: the copies there are. Modules that import each other in a circle can't all name
+    // each other's copy, so there the one that isn't made yet has a stand-in, which gets its exports as soon as it has run.
+    var IMPORTED = /(\bfrom\s*|\bimport\s*)("https?:(?:[^"\\]|\\.)*")/g;
+    function pointTo(code, where) { return code.replace(IMPORTED, function (all, w, q) { var b = where(JSON.parse(q)); return b ? w + JSON.stringify(b) : all; }); }
+    // (name -> what it's called inside, or 1 when it has no name there)
+    function exportsOf(u, map, been) {
+      var out = {}, code = map[u] || '', m, re = /\bexport\s*(?:\{([^{}]*)\}|(?:async\s+)?(?:function\s*\*?|class|let|const|var)\s*([\w$\u0080-\uffff]+)|(default)\b|\*\s*as\s+([\w$\u0080-\uffff]+)|\*\s*from\s*("(?:[^"\\]|\\.)*"))/g;
+      been = been || {}; if (been[u]) return out; been[u] = 1;
+      while ((m = re.exec(code))) {
+        if (m[1] !== undefined) m[1].split(',').forEach(function (p) { p = p.replace(/\/\*[\s\S]*?\*\//g, '').trim().split(/\s+as\s+/); var n = p[p.length - 1]; if (/^[\w$\u0080-\uffff]+$/.test(n)) out[n] = /^\s*from\b/.test(code.slice(re.lastIndex, re.lastIndex + 20)) ? 1 : p[0]; });
+        else if (m[5]) { var more = exportsOf(JSON.parse(m[5]), map, been); for (var k in more) if (k !== 'default') out[k] = 1; }
+        else out[m[2] || m[3] || m[4]] = m[2] || 1;
       }
-      Object.keys(map).forEach(visit);
+      return out;
+    }
+    // first: the one that was asked for. In a circle, where it starts decides what runs first.
+    function linkModules(map, have, first) {
+      var blobs = {}, inner = {}, stands = {}, n = 0, at = {}, low = {}, open = {}, stack = [];
+      Object.keys(have || {}).forEach(function (k) { blobs[k] = have[k]; });
+      function blob(code) { return URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); }
+      function all(u, from) { return 'export*from' + from + ';' + (exportsOf(u, map).default ? 'export{default}from' + from + ';' : ''); }
+      function standIn(u) {
+        if (stands[u]) return stands[u];
+        var names = Object.keys(exportsOf(u, map));
+        return stands[u] = blob((names.length ? 'var ' + names.map(function (x, i) { return '_' + i; }).join() + ';export{' + names.map(function (x, i) { return '_' + i + ' as ' + x; }).join() + '};' : '') +
+          'export function __sp$fill(m){' + names.map(function (x, i) { return 'try{_' + i + '=m.' + x + '}catch(e){}'; }).join('') + '}');
+      }
+      function visit(u) {
+        at[u] = low[u] = ++n; open[u] = 1; stack.push(u);
+        // One that imports all of itself finds what it has so far.
+        var code = pointTo(map[u].replace(/\bimport\s*\*\s*as\s+([\w$\u0080-\uffff]+)\s*from\s*("(?:[^"\\]|\\.)*")/g, function (whole, name, q) {
+          if (JSON.parse(q) !== u) return whole;
+          var own = exportsOf(u, map);
+          return 'const ' + name + '={' + Object.keys(own).filter(function (k) { return own[k] !== 1; }).map(function (k) { return 'get ' + k + '(){return ' + own[k] + '}'; }).join() + '}';
+        }), function (d) {
+          if (blobs[d]) return blobs[d];
+          if (map[d] == null) return '';
+          if (!at[d]) { visit(d); if (!open[d]) return blobs[d]; low[u] = Math.min(low[u], low[d]); return inner[d]; }
+          low[u] = Math.min(low[u], low[d] || at[d]);
+          return d !== u && inner[d] || standIn(d);
+        });
+        var copy = inner[u] = blob(code);
+        if (stands[u]) {
+          var c = JSON.stringify(copy);
+          // (A value that only comes later, in a let, is passed on a few more times.)
+          inner[u] = blob('import*as m from' + c + ';import{__sp$fill as f}from' + JSON.stringify(stands[u]) + ';' + all(u, c) + 'f(m);if(globalThis.__sp$later)__sp$later(function(){f(m)});');
+        }
+        if (low[u] !== at[u]) return;
+        // u and all that's left above it: one circle, or u by itself. From outside it always starts at u.
+        var ring = stack.splice(stack.indexOf(u)), start = inner[u];
+        ring.forEach(function (x) { delete open[x]; blobs[x] = x === u ? start : blob('import' + JSON.stringify(start) + ';' + all(x, JSON.stringify(inner[x]))); });
+      }
+      [first].concat(Object.keys(map)).forEach(function (u) { if (map[u] != null && !at[u] && !blobs[u]) visit(u); });
       return blobs;
     }
     // Emscripten-built code fetches name.wasm and then importScripts a name.js or
@@ -18047,7 +18287,7 @@ var spReset = (function (GAME) {
       launch(st);
       workerOf.set(st.w, st);
       (st.isMod ? moduleGraph(u).then(function (map) {
-        st.linked = linkModules(map);
+        st.linked = linkModules(map, null, u);
         if (!st.linked[u]) throw new Error("couldn't load " + u);
       }) : (sw ? Promise.resolve(sw.code) : workerCode(u)).then(function (code) {
         if (sw) Object.keys(sw.raw || {}).forEach(function (x) { st.raw[x] = sw.raw[x]; st.files[x] = spRewrite(sw.raw[x], { base: x }); });
@@ -18145,7 +18385,7 @@ var spReset = (function (GAME) {
           bringFiles(st, d.urls, 0).then(function () { var out = {}; Object.keys(st.files).forEach(function (k) { if (typeof st.files[k] === 'string') out[k] = st.files[k]; }); answer({ scripts: out }); });
           break;
         case 'mods':                           // import() of a module not loaded yet
-          moduleGraph(d.url, Object.keys(st.linked || {})).then(function (map) { st.linked = linkModules(map, st.linked); answer({ mods: st.linked }); }).catch(function () { answer({ mods: st.linked || {} }); });
+          moduleGraph(d.url, Object.keys(st.linked || {})).then(function (map) { st.linked = linkModules(map, st.linked, d.url); answer({ mods: st.linked }); }).catch(function () { answer({ mods: st.linked || {} }); });
           break;
         case 'call':
           if (!/^(idb-load|idb-list|idb-get|subtle|cs|lock-query)$/.test(d.what)) break;
@@ -18361,6 +18601,12 @@ var spReset = (function (GAME) {
           var it = own; Object.freeze(own); defProp(N, 'credentials', { configurable: false, enumerable: true, get: function () { return it; } });
         }
       } catch (e) {}
+    }
+    // (Firefox doesn't let a page like these ask for game controllers and throws, which no site expects: it hears there are none.)
+    function noThrowPads(win) {
+      try { win.navigator.getGamepads(); } catch (e) {
+        try { var N = win.Navigator.prototype, none = { getGamepads() { return new win.Array(); } }; defProp(N, 'getGamepads', { configurable: true, enumerable: true, writable: true, value: standIn(N.getGamepads, none.getGamepads) }); } catch (x) {}
+      }
     }
     noPasskeys(W);
     // Copy protection (Widevine and the like) works in no page here, and the browser takes the whole thing away from
@@ -18797,10 +19043,11 @@ var spReset = (function (GAME) {
           W.__sp$import(cur.href, src).then(function () { fire(s, 'load'); }, function (e) { console.error(e); fire(s, 'error'); }).then(hold());
         } else {
           var code = textHooked.has(s) ? getText(s) : rewriteFor(s, getText(s)), need = (modDeps.get(s) || []).filter(function (u) { return isHttp(u) && !modules.has(u); });
-          if (!need.length) { if (!textHooked.has(s)) setText(s, code); return; }
+          var toLate = function () { return twoMaps ? pointTo(code, function (u) { return late[u]; }) : code; };
+          if (!need.length) { if (!textHooked.has(s) || toLate() !== code) setText(s, toLate()); return; }
           // What it imports has to be here first.
           setAttr.call(s, 'type', 'text/sp-wait'); setAttr.call(s, 'data-sp-type', 'module');
-          var go = function () { textHooked.add(s); setAttr.call(s, 'type', 'module'); removeAttr.call(s, 'data-sp-type'); setText(s, code); };
+          var go = function () { textHooked.add(s); setAttr.call(s, 'type', 'module'); removeAttr.call(s, 'data-sp-type'); setText(s, toLate()); };
           Promise.all(need.map(getModule)).then(go, function (e) { console.error(e); fire(s, 'error'); }).then(hold());
         }
         return;
@@ -18916,6 +19163,23 @@ var spReset = (function (GAME) {
     // Modules: the page's own modules come rewritten from this file; each import of
     // an address maps to a blob: copy through an import map.
     var modules = new Map(), importing = new Map();
+    // Firefox, Safari and older Chromes take one import map, before the first module. There, modules that come later are
+    // linked to each other instead (see linkModules).
+    var late = {}, twoMaps = null, fills = [];
+    function moreMaps() {
+      return twoMaps || (twoMaps = new Promise(function (ok) {
+        var one = URL.createObjectURL(new Blob(['export{}'], { type: 'text/javascript' })), two = URL.createObjectURL(new Blob(['export{}'], { type: 'text/javascript' }));
+        import(one).then(function () { putMap({ 'sp-second-map': two }); return import('sp-second-map'); }).then(function () { ok(true); }, function () { ok(false); });
+      }));
+    }
+    function fillAll() { fills.forEach(function (f) { f(); }); }
+    hide(W, '__sp$later', function (f) { fills.push(f); fillAll(); if (fills.length === 1) [0, 100, 1000, 4000].forEach(function (ms) { setTimeout(fillAll, ms); }); });
+    function addLate(map, first) {
+      var have = {};
+      modules.forEach(function (b, u) { have[u] = b; });
+      var all = linkModules(map || {}, have, first);
+      Object.keys(map || {}).forEach(function (u) { if (!modules.has(u)) { modules.set(u, all[u]); late[u] = all[u]; } });
+    }
     function addModules(map) {
       var entries = {}, any = false;
       Object.keys(map || {}).forEach(function (u) {
@@ -18923,7 +19187,9 @@ var spReset = (function (GAME) {
         var b = URL.createObjectURL(new Blob([map[u]], { type: 'text/javascript' }));
         modules.set(u, b); entries[u] = b; any = true;
       });
-      if (!any) return;
+      if (any) putMap(entries);
+    }
+    function putMap(entries) {
       var s = D.createElement('script');
       handled.add(s);
       setAttr.call(s, 'type', 'importmap');
@@ -18942,11 +19208,12 @@ var spReset = (function (GAME) {
     hide(W, '__sp$import', function (base, spec) {
       var u = resolveSpec(String(spec), base);
       if (!u || !isHttp(u)) return import(spec);
-      if (modules.has(u)) return import(u);
-      return getModule(u).then(function () { return import(u); });
+      if (modules.has(u) && !late[u]) return import(u);
+      return getModule(u).then(function () { return import(late[u] || u); }).then(function (m) { if (fills.length) fillAll(); return m; });
     });
     function getModule(u) {
-      if (!importing.has(u)) importing.set(u, call('modules', { url: u, known: Array.from(modules.keys()), imports: CFG.imports || {} }).then(function (d) { addModules(d.modules); }));
+      if (late[u]) return Promise.resolve();
+      if (!importing.has(u)) importing.set(u, Promise.all([call('modules', { url: u, known: Array.from(modules.keys()), imports: CFG.imports || {} }), moreMaps()]).then(function (r) { (r[1] ? addModules : addLate)(r[0].modules, u); }));
       return importing.get(u).then(function () {
         if (modules.has(u)) return;
         importing.delete(u);                           // the page may ask again
@@ -19545,8 +19812,14 @@ var spReset = (function (GAME) {
         coiAsked = sure ? 2 : 1;
         if (sure) { post({ op: 'coi', sure: true }); return; }
         setTimeout(function () {
+          // (Sign-in pages and robot checks ask it too, often over a canvas that is only a background.)
+          var form = D.querySelector('input[type=password],input[type=email],input[autocomplete~=username]') || /\/(ap\/)?(nojavascript|sign-?in|log-?in|captcha)\b/i.test(cur.pathname);
           var big = W.createUnityInstance || W.UnityLoader || (W.Module && (W.Module.canvas || W.Module.asm || W.Module.wasmMemory)) || W.Engine ||
-            Array.prototype.some.call(D.querySelectorAll('canvas'), function (c) { return c.clientWidth * c.clientHeight > W.innerWidth * W.innerHeight * 0.3; });
+            !form && Array.prototype.some.call(D.querySelectorAll('canvas'), function (c) {
+              if (c.clientWidth * c.clientHeight <= W.innerWidth * W.innerHeight * 0.3) return false;
+              for (var e = c; e && e.nodeType === 1; e = e.parentElement) { var s = W.getComputedStyle(e); if (s.pointerEvents === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05 || +s.zIndex < 0) return false; }
+              return true;
+            });
           if (big && coiAsked < 2) drawn(function (yes) { if (!yes && coiAsked < 2) post({ op: 'coi', sure: false }); });
         }, 5000);
       };
@@ -19570,7 +19843,7 @@ var spReset = (function (GAME) {
       try {
         var RealMem = W.WebAssembly && W.WebAssembly.Memory;
         if (RealMem) {
-          var Mem = function Memory(d) { if (d && d.shared) askCoi(true); return new RealMem(d); };
+          var Mem = function Memory(d) { if (d && d.shared) askCoi(+d.initial >= 8); return new RealMem(d); };
           Mem.prototype = RealMem.prototype;
           defProp(W.WebAssembly, 'Memory', { value: Mem, writable: true, configurable: true });
         }
@@ -19793,6 +20066,12 @@ var spReset = (function (GAME) {
       post({ op: 'key', key: k, code: e.code || '', alt: alt, ctrl: ctrl });
     }, true);
 
+    // Somebody is at the computer (for the lock after a while): said at most every ten seconds.
+    var hereAt = 0;
+    ['mousemove', 'mousedown', 'keydown', 'touchstart', 'touchmove', 'wheel'].forEach(function (n) {
+      W.addEventListener(n, function (e) { var now = performance.now(); if (e.isTrusted && (!hereAt || now - hereAt > 10000)) { hereAt = now; post({ op: 'here' }); } }, { capture: true, passive: true });
+    });
+
     // Scripts marked defer or async in the page's HTML (see buildDoc), in page order:
     // async ones when the page has been read, each defer one from the module script after it.
     hide(W, '__sp$runLater', function (n) {
@@ -19923,6 +20202,10 @@ var spReset = (function (GAME) {
     ['find', 'k', 'Find in page (Ctrl+F works too)'],
     ['hide', 'b', 'Hide screen (choose what it does below)'],
     ['help', '/', 'Ask for help with Simple Proxy'],
+    ['lock', ']', 'Lock: asks for your password, your tabs stay open'],
+    ['mini', '[', 'YouTube video into the mini-player, or back to its tab'],
+    ['tweaks', '\u0060', 'Site tweaks: your own CSS or JavaScript'],
+    ['feeds', '\\', 'Feeds on the home screen'],
   ];
   // Only these work in this copy (null: all of them).
   var KEYS_ONLY = null;
@@ -20078,13 +20361,15 @@ var spReset = (function (GAME) {
       b.hidden = true;
       if (titleBeforeHide !== null) document.title = titleBeforeHide;
       titleBeforeHide = null;
+      if (locked) showLock();
       return;
     }
     closeHidePanel();
-    if (hide.action === 'url' && hide.url.trim() && configured) { open(hide.url.trim()); return; }
+    if (hide.action === 'url' && hide.url.trim() && configured && !locked) { open(hide.url.trim()); return; }
     titleBeforeHide = document.title;
     document.title = ' ';
     b.hidden = false;
+    if ($('lockBox').open) $('lockBox').close();
     try { b.focus(); } catch (e) {}
   }
   $('blackout').addEventListener('keydown', function (e) {
@@ -20875,6 +21160,8 @@ var spReset = (function (GAME) {
     ['shot', 'Screenshot', '<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.500"/>'],
     ['parts', 'Hide parts', '<path d="M4 5h16v14H4z" stroke-dasharray="3 3"/><path d="M9.500 9.500l5 5M14.500 9.500l-5 5"/>'],
     ['fix', 'Fix this site', '<path d="M14.500 6.500a4 4 0 0 1 5-1.500l-2.500 2.500 1.500 1.500L21 6.500a4 4 0 0 1-5.500 4.800L8 18.800a2 2 0 0 1-2.800-2.800l7.500-7.500a4 4 0 0 1 1.800-2z"/>'],
+    ['tweaks', 'Site tweaks (CSS / JS)', '<path d="M8.5 7.500 4 12l4.500 4.500M15.500 7.500 20 12l-4.500 4.500M13.500 5l-3 14"/>'],
+    ['feeds', 'Feeds', '<path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8"/><circle cx="6.500" cy="17.500" r="1.500"/>'],
     ['ocr', 'Text from a picture', '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8.5 16 12 7.5 15.5 16M9.7 13.3h4.6"/>'],
     ['print', 'Print', '<path d="M7 9V4h10v5M7 17H4V9h16v8h-3"/><path d="M7 14h10v6H7z"/>'],
     ['full', 'Full screen', '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'],
@@ -21114,6 +21401,7 @@ var spReset = (function (GAME) {
         browserPdf(t, pr); printFrame(t); render(); break;
       }
       case 'key': if (shown(t)) { if (t.id !== activeId) switchTo(t); handleKey(d); if (d.key === 'Escape') closeFind(); } break;
+      case 'here': awakeNow(); break;
       case 'findbar': if (!p.inside) { if (t.id !== activeId) switchTo(t); openFind(); } break;
       case 'found':
         if (p.inside || t.id !== activeId) break;
@@ -22944,6 +23232,14 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 30, day: '2027-01-01', line: 'New: lock, mini-player, feeds, site tweaks and login sync.', what: [
+      ['Firefox, Safari and older Chromes', 'More sites and login pages open there, such as ChatGPT and Microsoft sign-in in Firefox.'],
+      ['Auto-lock', 'Settings, General: asks for your password when nobody used the mouse or keyboard for 5, 15 or 30 minutes. Your tabs stay open behind it. Alt+] locks right away.'],
+      ['Mini-player', 'Press \u201cMini-player (PiP)\u201d under a YouTube video (or Alt+[) and it goes on in a small window while you use other tabs.'],
+      ['Feeds', 'Open the address of an RSS or Atom feed to see its headlines. Add it to your home screen and the newest ones show up there (Alt+\\).'],
+      ['Site tweaks', 'Your own CSS or JavaScript for a site, in Tools or with Alt+\u0060.'],
+      ['Sync your logins', 'Settings, Files and backup: with Sync on, a second switch brings your site logins to your other computers. It is off until you turn it on. Not for shared computers, and some sites still ask you to sign in again.'],
+      ['Opening another site', 'The old page is covered while a new site loads, so you don\u2019t type into the wrong one.']] },
     { n: 29, day: '2027-01-01', line: 'The ? is on every page now, and it does things for you.', what: [
       ['Always there', 'The ? sits at the bottom right of every page. Alt+/ opens it too. You can hide it in Settings.'],
       ['Show me where', 'A red box flashes around the setting or button you asked about. Do it for me changes it, and Undo puts it back.'],
@@ -23140,6 +23436,10 @@ var spReset = (function (GAME) {
     inspect: function () { inspect(); },
     find: function () { openFind(); },
     hide: function () { hideScreen(); },
+    lock: function () { lockNow(); },
+    mini: function () { if (mini) miniReturn(); else miniDock(active()); },
+    tweaks: function () { if ($('tweakBox').hidden) openTweaks(); else closeTweaks(); },
+    feeds: function () { leaveOverlays(); showFeeds(); },
   };
   // Shortcuts that work before the file is set up.
   var KEY_ANYTIME = ['hide', 'full'];
@@ -23148,6 +23448,8 @@ var spReset = (function (GAME) {
   function handleKey(k) {
     var key = k.key;
     if (typeof key !== 'string' || !key) return false;
+    if (locked) { if (!k.alt || k.ctrl || !keysOn || keyAction(key) !== 'hide') return false; hideScreen(); return true; }
+    awakeNow();
     if (k.ctrl && !k.alt && (key === 'l' || key === 'L')) { if (!configured) return false; focusAddress(); return true; }
     if (k.ctrl && !k.alt && (key === 'p' || key === 'P')) { if (!configured || settingsOpen) return false; printPage(active()); return true; }
     if (k.ctrl && !k.alt && (key === 'f' || key === 'F')) { if (!configured || !pageOpen()) return false; openFind(); return true; }
@@ -23192,7 +23494,7 @@ var spReset = (function (GAME) {
   var KEY_HOME = 'simpleProxyCurl.home', KEY_SITES = 'simpleProxyCurl.quick';
   var QUICK_DEFAULT = [].map.call(document.querySelectorAll('.quick button'), function (b) { return [b.textContent, b.getAttribute('data-url')]; });
   var hset = asObject(loadJson(KEY_HOME));
-  hset = { bg: String(hset.bg || ''), dim: hset.dim === undefined ? 30 : Math.max(0, Math.min(90, +hset.dim || 0)), clock: hset.clock !== false, h24: typeof hset.h24 === 'boolean' ? hset.h24 : !/AM|PM/i.test(new Date().toLocaleTimeString()),
+  hset = { feeds: hset.feeds === true, bg: String(hset.bg || ''), dim: hset.dim === undefined ? 30 : Math.max(0, Math.min(90, +hset.dim || 0)), clock: hset.clock !== false, h24: typeof hset.h24 === 'boolean' ? hset.h24 : !/AM|PM/i.test(new Date().toLocaleTimeString()),
     marks: hset.marks !== false, hist: hset.hist !== false };
   function saveHome() { store(KEY_HOME, JSON.stringify(hset)); }
   var BACKS = [
@@ -23390,11 +23692,11 @@ var spReset = (function (GAME) {
       box.appendChild(e);
     });
     $('homePicNew').hidden = !homePics[hset.bg]; $('homePicNew').textContent = hset.bg === 'photo' ? 'Another photo' : 'Change picture'; $('homeDimRow').hidden = !hset.bg;
-    $('homeDim').value = hset.dim; $('homeClockOn').checked = hset.clock; $('homeH24').checked = hset.h24; $('homeMarks').checked = hset.marks; $('homeHist').checked = hset.hist;
+    $('homeDim').value = hset.dim; $('homeClockOn').checked = hset.clock; $('homeH24').checked = hset.h24; $('homeMarks').checked = hset.marks; $('homeHist').checked = hset.hist; $('homeFeeds').checked = hset.feeds;
   }
   function drawHome() {
     drawBack(); drawClock(); drawQuick();
-    $('bookmarks').closest('.list').hidden = !hset.marks; $('history').closest('.list').hidden = !hset.hist;
+    $('bookmarks').closest('.list').hidden = !hset.marks; $('history').closest('.list').hidden = !hset.hist; drawFeeds();
   }
   $('homeCustom').addEventListener('click', function () { setSiteEdit(!siteEdit); if (siteEdit) $('homeEdit').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
   $('homePicNew').addEventListener('click', function () { if (hset.bg === 'photo') randomPhoto(); else $('homePicFile').click(); });
@@ -23411,7 +23713,7 @@ var spReset = (function (GAME) {
   });
   $('homeDim').addEventListener('input', function () { hset.dim = +this.value; drawBack(); });
   $('homeDim').addEventListener('change', saveHome);
-  [['homeClockOn', 'clock'], ['homeH24', 'h24'], ['homeMarks', 'marks'], ['homeHist', 'hist']].forEach(function (x) { $(x[0]).addEventListener('change', function () { hset[x[1]] = this.checked; saveHome(); drawHome(); }); });
+  [['homeClockOn', 'clock'], ['homeH24', 'h24'], ['homeMarks', 'marks'], ['homeHist', 'hist'], ['homeFeeds', 'feeds']].forEach(function (x) { $(x[0]).addEventListener('change', function () { hset[x[1]] = this.checked; saveHome(); drawHome(); }); });
   drawHome();
 
   /* -------------------------------------------------------- suggestions */
@@ -24119,6 +24421,7 @@ var spReset = (function (GAME) {
     toast(swOn ? "Sites' own background part runs. Reload open pages for it to count." : "Sites' own background part is off. Reload open pages for it to count.");
   });
   $('forgetData').addEventListener('click', function () {
+    var shared = loginSyncOn(); if (shared) setLoginSync(false, ' Turned off here, because you signed out of everything on this computer.');
     forgetSiteData().then(function () { toast("Done: you're signed out of all sites and their data is gone. Reload open pages to see it."); });
   });
   $('bmBarToggle').checked = bmBarOn;
@@ -25460,7 +25763,7 @@ var spReset = (function (GAME) {
     if (typeof closeGames === 'function') closeGames();
     hideSuggest();
     closeGame(false);
-    $('settingsPage').hidden = false;
+    $('settingsPage').hidden = false; drawIdle();
     $('setBtn').classList.add('on'); drawTrSet();
     syncModeRadios();
     var chosen = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
@@ -25574,9 +25877,403 @@ var spReset = (function (GAME) {
   $('reloadBtn').addEventListener('click', function (e) { reload(null, e.shiftKey); });
   $('starBtn').addEventListener('click', toggleBookmark);
 
+  /* ------------------------------------------------- lock after a while */
+  // Nobody at the computer for as long as Settings says: a password screen comes over everything. What's open stays
+  // open under it, and is there again with the right password. It lasts through a reload, too.
+  var KEY_IDLE = 'simpleProxyCurl.autoLock', KEY_LOCKED = 'simpleProxyCurl.lockedNow';
+  var locked = false, idleMin = Math.max(0, +load(KEY_IDLE) || 0), lastHere = Date.now(), lockWrong = 0;
+  // (Without a password of your own there is nothing to ask for: a copy without one, or the owner let you in.)
+  function canLock() { return !!(configured && token) && load(KEY_GRANT) !== '1'; }
+  function awakeNow(e) {
+    if (locked || e && e.isTrusted === false) return;
+    var now = Date.now();
+    // Back at a computer that slept: that was too long as well.
+    if (idleMin && now - lastHere > idleMin * 60000 && canLock()) { lockNow(); return; }
+    lastHere = now;
+  }
+  var HERE_EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'touchmove', 'wheel'];       // ('scroll' alone isn't somebody: pages scroll by themselves. The wheel, keys and the scroll bar are in these.)
+  function watchHere(w) { HERE_EVENTS.forEach(function (n) { w.addEventListener(n, awakeNow, { capture: true, passive: true }); }); }
+  watchHere(window);
+  setInterval(function () { if (idleMin && !locked && Date.now() - lastHere > idleMin * 60000 && canLock()) lockNow(); }, 2000);
+  function lockNow() {
+    if (locked) return;
+    if (!canLock()) { toast(load(KEY_GRANT) === '1' ? 'The owner let you in without a password, so there is nothing to unlock with.' : 'This copy has no password, so it can\u2019t be locked.'); return; }
+    locked = true; store(KEY_LOCKED, '1');
+    suggestBox.hidden = true;
+    showLock();
+  }
+  function showLock() {
+    var b = $('lockBox');
+    if (!$('blackout').hidden) return;                 // (the hide screen stays empty: this comes when it's gone)
+    $('lockPass').value = ''; $('lockErr').textContent = '';
+    document.title = 'Simple Proxy';
+    if (!b.open) b.showModal();
+    $('lockPass').focus();
+  }
+  function unlock() {
+    locked = false; lockWrong = 0; lastHere = Date.now(); store(KEY_LOCKED, null);
+    $('lockPass').value = ''; $('lockErr').textContent = '';
+    if ($('lockBox').open) $('lockBox').close();
+    render();
+  }
+  $('lockBox').addEventListener('cancel', function (e) { e.preventDefault(); });
+  $('lockBox').addEventListener('close', function () { if (locked && $('blackout').hidden) setTimeout(showLock, 0); });       // (Esc twice closes one anyway)
+  $('lockBox').addEventListener('keydown', function (e) {
+    if (e.altKey && !e.ctrlKey && keyAction(e.key) === 'hide') { e.preventDefault(); hideScreen(); }
+    e.stopPropagation();
+  });
+  // A page under it that asks for the keyboard doesn't get it.
+  window.addEventListener('blur', function () { setTimeout(function () { var a = document.activeElement; if (locked && $('lockBox').open && a && a.tagName === 'IFRAME') { a.blur(); $('lockPass').focus(); } }, 0); });
+  $('lockForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var pw = $('lockPass').value, b = $('lockBtn'); if (!pw || b.disabled) return;
+    b.disabled = true;
+    var key = await sha256hex('simple-proxy:' + pw);
+    if (key === token) { b.disabled = false; unlock(); return; }
+    $('lockErr').textContent = 'Wrong password.'; $('lockPass').select();
+    if (++lockWrong > 4) await sleep(Math.min(30, lockWrong - 3) * 1000);
+    b.disabled = false;
+  });
+  // The password is gone or has changed: start over, without what was open.
+  $('lockOut').addEventListener('click', function () {
+    if (!confirm('Close all tabs and log in again?')) return;
+    store(KEY.token, null); token = null; configured = false; unlock();
+    tabs.slice().forEach(function (t) { try { closeTab(t); } catch (e) {} });
+    miniStop(); showSetup();
+  });
+  function drawIdle() {
+    var s = $('idleSel'), can = canLock();
+    s.value = String(idleMin); if (s.selectedIndex < 0) s.value = '0';
+    s.disabled = !can; $('lockGo').hidden = !can;
+    $('idleNote').textContent = can ? '' : ' Needs a copy you opened with your own password.';
+  }
+  $('idleSel').addEventListener('change', function () { idleMin = +this.value || 0; lastHere = Date.now(); store(KEY_IDLE, idleMin ? String(idleMin) : null); });
+  $('lockGo').addEventListener('click', lockNow);
+
+  /* ------------------------------------------------- your own CSS and JavaScript for a site */
+  // [{ s: 'example.com' or '*', css, js, on }]. They're put into the pages of that site (and of the ones under it) as
+  // these load, see addTweaks.
+  var KEY_TWEAKS = 'simpleProxyCurl.tweaks', tweakAt = -1;
+  var tweaks = readTweaks();
+  function readTweaks() {
+    var l = loadJson(KEY_TWEAKS);
+    return (Array.isArray(l) ? l : []).filter(function (r) { return r && typeof r === 'object' && tweakSite(r.s); }).slice(0, 200)
+      .map(function (r) { return { s: tweakSite(r.s), css: String(r.css || ''), js: String(r.js || ''), on: r.on !== false }; });
+  }
+  function tweakSite(s) {
+    s = String(s || '').trim().toLowerCase().replace(/^\*\.(?=.)/, '');
+    if (s === '*') return s;
+    try { s = new URL(/^https?:\/\//.test(s) ? s : 'https://' + s).hostname.replace(/^www\./, '').replace(/\.$/, ''); } catch (e) { return ''; }
+    return /[.:]|^localhost$/.test(s) ? s : '';
+  }
+  function tweakFits(r, url) { var h = siteOf(url).toLowerCase(); return !!h && (r.s === '*' || h === r.s || h.slice(-r.s.length - 1) === '.' + r.s); }
+  function tweaksFor(url) { return tweaks && tweaks.length && isHttp(url) ? tweaks.filter(function (r) { return r.on && tweakFits(r, url); }) : []; }
+  // noJs: the page's own scripts are off, so these are too.
+  function addTweaks(doc, url, noJs) {
+    tweaksFor(url).forEach(function (r) {
+      if (r.css.trim()) { var st = doc.createElement('style'); st.setAttribute('data-sp-tweak', ''); st.textContent = r.css; (doc.head || doc.documentElement).appendChild(st); }
+      if (r.js.trim() && !noJs && doc.body && doc.body.localName === 'body') {
+        var sc = doc.createElement('script'); sc.setAttribute('data-sp-tweak', '');
+        sc.textContent = 'document.currentScript&&document.currentScript.remove();try{(function(){\n' + r.js + '\n}).call(window)}catch(e){console.error("Site tweaks:",e)}';
+        doc.body.appendChild(sc);
+      }
+    });
+  }
+  function saveTweaks() { store(KEY_TWEAKS, tweaks.length ? JSON.stringify(tweaks) : null); drawTweaks(); }
+  function drawTweaks() {
+    var ul = $('tweakList'); ul.textContent = '';
+    tweaks.forEach(function (r, i) {
+      var li = document.createElement('li'), c = document.createElement('input'), b = document.createElement('button'), what = document.createElement('span'), x = document.createElement('button');
+      c.type = 'checkbox'; c.checked = r.on; c.setAttribute('aria-label', 'On for ' + r.s);
+      c.addEventListener('change', function () { r.on = c.checked; saveTweaks(); });
+      b.type = 'button'; b.className = 'linkbtn'; b.textContent = r.s === '*' ? 'All sites' : r.s; b.title = 'Change it';
+      b.addEventListener('click', function () { editTweak(i); });
+      what.className = 'what2'; what.textContent = [r.css.trim() && 'CSS', r.js.trim() && 'JavaScript'].filter(Boolean).join(' and ');
+      x.type = 'button'; x.className = 'del'; x.innerHTML = ICON.x; x.title = 'Delete'; x.setAttribute('aria-label', 'Delete the one for ' + r.s);
+      x.addEventListener('click', function () { tweaks.splice(i, 1); saveTweaks(); editTweak(-1); });
+      [c, b, what, x].forEach(function (e) { li.appendChild(e); }); ul.appendChild(li);
+    });
+    ul.hidden = !tweaks.length;
+    var on = tweaks.filter(function (r) { return r.on; }).length;
+    $('tweakCount').textContent = tweaks.length ? ' ' + (tweaks.length === 1 ? 'One rule' : tweaks.length + ' rules') + ', ' + (on === tweaks.length ? 'all on' : on + ' on') + '.' : '';
+  }
+  function editTweak(i) {
+    var r = tweaks[i], t = active(); tweakAt = r ? i : -1;
+    $('tweakSite').value = r ? r.s : t && t.frame && isHttp(t.url) ? siteOf(t.url).replace(/^www\./, '') : '';
+    $('tweakCss').value = r ? r.css : ''; $('tweakJs').value = r ? r.js : ''; $('tweakNote').textContent = '';
+    $('tweakHead').textContent = r ? 'Change the rule' : 'New rule'; $('tweakNew').hidden = !r;
+  }
+  function openTweaks() {
+    var t = active(), at = t && t.frame && isHttp(t.url) ? tweaks.findIndex(function (r) { return r.s !== '*' && tweakFits(r, t.url); }) : -1;
+    drawTweaks(); editTweak(at);
+    $('tweakBox').hidden = false; (at < 0 && !$('tweakSite').value ? $('tweakSite') : $('tweakCss')).focus();
+  }
+  function closeTweaks() { $('tweakBox').hidden = true; }
+  function keepTweak() {
+    var s = tweakSite($('tweakSite').value), css = $('tweakCss').value, js = $('tweakJs').value, note = $('tweakNote');
+    if (!s) { note.textContent = 'Which site? Type something like example.com, or * for all of them.'; $('tweakSite').focus(); return false; }
+    if (!css.trim() && !js.trim()) { note.textContent = 'Both boxes are empty.'; $('tweakCss').focus(); return false; }
+    // (Only read, not run.)
+    if (js.trim()) try { new Function(js); } catch (e) { if (e instanceof SyntaxError) { note.textContent = 'The JavaScript has a mistake: ' + e.message; $('tweakJs').focus(); return false; } }
+    var r = { s: s, css: css, js: js, on: tweaks[tweakAt] ? tweaks[tweakAt].on : true };
+    if (tweaks[tweakAt]) tweaks[tweakAt] = r; else if (tweaks.length >= 200) { note.textContent = '200 rules is the most.'; return false; } else { tweaks.push(r); tweakAt = tweaks.length - 1; }
+    saveTweaks(); editTweak(tweakAt);
+    return true;
+  }
+  $('tweakForm').addEventListener('submit', function (e) { e.preventDefault(); if (keepTweak()) $('tweakNote').textContent = 'Saved. Pages you open from now on have it.'; });
+  $('tweakLoad').addEventListener('click', function () {
+    if (!keepTweak()) return;
+    var t = active(); if (t && t.frame && isHttp(t.url)) { closeTweaks(); closeSettings(); reload(t); } else $('tweakNote').textContent = 'Saved.';
+  });
+  $('tweakNew').addEventListener('click', function () { editTweak(-1); $('tweakSite').focus(); });
+  $('tweakX').addEventListener('click', closeTweaks);
+  $('tweakOpen').addEventListener('click', openTweaks);
+  $('tweakBox').addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeTweaks(); } });
+  drawTweaks();
+
+  /* ------------------------------------------------- mini-player */
+  // A video of the YouTube player in a small window of the app itself, so it goes on while you're in other tabs. It
+  // has a player of its own, which starts where the page's one is and takes over once it has something to play.
+  var KEY_MINI = 'simpleProxyCurl.miniSize', mini = null;
+  // Is the page this video is in still one of the tab's? (A page left for Home is kept.)
+  function pageOf(t, v) { var f = tabs.indexOf(t) >= 0 && (t.frame || t.parked && t.parked.frame); try { return !!f && f.contentDocument === v.ownerDocument; } catch (e) { return false; } }
+  function miniDock(t) {
+    var y = t && t.yt;
+    if (!y || y.nav !== t.navId || !pageOf(t, y.video)) { toast('Open a video in the YouTube player first.'); return; }
+    miniStop();
+    var v = $('miniVideo'), m = mini = { id: 'mini', navId: 1, blobs: [], from: t, page: y.video, vid: y.id, at: y.video.currentTime, play: !y.video.ended && (!y.video.paused || y.video.autoplay && y.video.readyState < 3), mute: y.video.muted || !!t.muted };
+    $('miniName').textContent = y.title; $('miniName').title = y.title;
+    $('miniSay').textContent = '';
+    v.volume = y.video.volume; v.muted = true;
+    miniPlace();
+    $('mini').hidden = false;
+    m.player = ytPlay(m, 1, y.data, v, { set textContent(s) { $('miniSay').textContent = /^Loaded/.test(s) ? '' : s; } }, y.sel.value, m.at, true);
+    m.seen = function () { if (mini === m && !m.on) m.at = y.video.currentTime; };
+    y.video.addEventListener('timeupdate', m.seen);
+    y.state.textContent = '';
+    // Played in the page again: that one counts.
+    m.back = function () { if (mini === m && m.on) { y.video.currentTime = v.currentTime; miniStop(); } };
+    y.video.addEventListener('play', m.back);
+    v.addEventListener('canplay', async function go() {
+      if (mini !== m) { v.removeEventListener('canplay', go); return; }
+      if (m.on || m.going) return;
+      v.removeEventListener('canplay', go); m.going = true;
+      if (m.play) { try { await v.play(); } catch (e) {} }
+      if (mini !== m) return;
+      if (pageOf(t, y.video) && y.video.readyState > 2) { m.at = y.video.currentTime; if (m.play) m.play = !y.video.paused; }
+      if (Math.abs(v.currentTime - m.at) > 0.25) v.currentTime = m.at;
+      y.video.pause(); m.on = true; v.muted = m.mute;
+      if (!m.play) v.pause();
+    });
+  }
+  function miniStop() {
+    var m = mini, v = $('miniVideo'); if (!m) return;
+    mini = null; m.navId++; if (m.player) m.player.stop();
+    m.page.removeEventListener('timeupdate', m.seen); m.page.removeEventListener('play', m.back);
+    v.pause(); v.removeAttribute('src'); v.load(); freeBlobs(m);
+    if (document.fullscreenElement === v) document.exitFullscreen().catch(function () {});
+    $('mini').hidden = true;
+  }
+  // Back to the tab it came from, or to a new one when that shows something else by now.
+  function miniReturn() {
+    var m = mini, v = $('miniVideo'); if (!m) return;
+    var t = m.from, at = m.on ? v.currentTime : m.at, play = m.on ? !v.paused : m.play, r, url = 'https://www.youtube.com/watch?v=' + m.vid + (at > 1 ? '&t=' + Math.floor(at) : '');
+    var here = pageOf(t, m.page), same = tabs.indexOf(t) >= 0 && (r = ytRoute(t.url || '')) && r.id === m.vid;
+    miniStop(); closeSettings(); leaveOverlays();
+    if (here) { switchTo(t); if (!t.frame) backToPage(t); m.page.currentTime = at; if (play) m.page.play().catch(function () {}); return; }
+    if (same) { switchTo(t); frameFor(t); go(t, { url: url }, false); return; }
+    newTab({ url: url, user: true }, 'curl');
+  }
+  // Where it is: kept inside the window, also when that gets smaller.
+  function miniPlace(x, y, w) {
+    var b = $('mini'), W = innerWidth, H = innerHeight;
+    w = Math.round(Math.max(220, Math.min(w || +load(KEY_MINI) || 360, W - 16, (H - 90) * 16 / 9)));
+    var h = Math.round(w * 9 / 16) + 36;
+    if (x === undefined) { x = mini && mini.x !== undefined ? mini.x : W - w - 16; y = mini && mini.y !== undefined ? mini.y : H - h - ($('helpBtn').hidden ? 16 : 62); }
+    x = Math.max(0, Math.min(x, W - w)); y = Math.max(0, Math.min(y, H - h));
+    b.style.width = w + 'px'; b.style.left = x + 'px'; b.style.top = y + 'px';
+    if (mini && mini.x !== undefined) { mini.x = x; mini.y = y; }
+  }
+  window.addEventListener('resize', function () { if (mini) miniPlace(undefined, undefined, $('mini').offsetWidth); });
+  // (The pointer is held, and nothing under it gets the mouse meanwhile.)
+  $('mini').addEventListener('pointerdown', function (e) {
+    var grip = e.target.closest('.grip'), b = this, r = b.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+    if (e.button || !mini || !grip && (!e.target.closest('.mhead') || e.target.closest('button'))) return;
+    e.preventDefault(); var el = grip || e.target.closest('.mhead'); el.setPointerCapture(e.pointerId);
+    var cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:2147483646;cursor:' + getComputedStyle(el).cursor; document.body.appendChild(cover);       // (over the pages, which would take the mouse)
+    function move(ev) {
+      if (!mini) return;
+      var dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (!grip) { mini.x = r.left + dx; mini.y = r.top + dy; miniPlace(mini.x, mini.y, r.width); return; }
+      var left = /l/.test(grip.dataset.at), up = /t/.test(grip.dataset.at), w = Math.max(220, Math.min(r.width + (left ? -dx : dx), left ? r.right : innerWidth - r.left, ((up ? r.bottom : innerHeight - r.top) - 36) * 16 / 9));
+      mini.x = left ? r.right - w : r.left; mini.y = up ? r.bottom - (Math.round(w * 9 / 16) + 36) : r.top;
+      miniPlace(mini.x, mini.y, w);
+    }
+    function end() { cover.remove(); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); if (grip) store(KEY_MINI, String(b.offsetWidth)); }
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  });
+  $('miniBack').addEventListener('click', miniReturn);
+  $('miniX').addEventListener('click', miniStop);
+
+  /* ------------------------------------------------- feeds (RSS and Atom) */
+  // The address of a feed opens as a list of its headlines, and the ones you add have their newest on the home screen.
+  var KEY_FEEDS = 'simpleProxyCurl.feeds', KEY_FEEDON = 'simpleProxyCurl.feedReader', feedOn = load(KEY_FEEDON) !== '0';
+  var feeds = (function () { var l = loadJson(KEY_FEEDS); return (Array.isArray(l) ? l : []).filter(function (f) { return f && isHttp(f.u); }).slice(0, 40).map(function (f) { return { u: String(f.u), t: String(f.t || hostOf(f.u)).slice(0, 80) }; }); })();
+  var feedNews = {}, feedBusy = false, FEED_FRESH = 15 * 60000;       // address -> { at, items, bad }
+  function feedLike(text) { return /^\uFEFF?\s*(?:<\?[\s\S]*?\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>\[]*>\s*)*<(?:rss|feed|(?:\w+:)?RDF)[\s>]/i.test(String(text || '').slice(0, 20000)); }
+  // Only words come out of it: whatever is in there is read in a document that does nothing, and never shown as HTML.
+  function feedText(s, most) {
+    s = String(s || ''); if (/[<&]/.test(s)) { var d = new DOMParser().parseFromString(s, 'text/html'); d.querySelectorAll('script,style,template,noscript').forEach(function (e) { e.remove(); }); d.querySelectorAll('p,br,li,div,h1,h2,h3,td').forEach(function (e) { e.after(' '); }); s = d.body ? d.body.textContent : ''; }
+    s = s.replace(/\s+/g, ' ').trim();
+    return s.length > most ? s.slice(0, most).replace(/\s+\S*$/, '') + '\u2026' : s;
+  }
+  function feedRead(text, url) {
+    text = String(text).replace(/^[\uFEFF\s]+/, '');
+    var d = new DOMParser().parseFromString(text, 'text/xml');
+    // Many are not quite right: names only HTML has, a lone &, letters XML doesn't allow.
+    if (d.querySelector('parsererror')) d = new DOMParser().parseFromString(text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/<!\[CDATA\[[\s\S]*?\]\]>|&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);)(\w+;)?/gi, function (m, name) {
+      if (m[0] === '<') return m;
+      if (!name) return '&amp;';
+      var x = new DOMParser().parseFromString('&' + name, 'text/html').body.textContent; return x === '&' + name ? '&amp;' + name : x.replace(/[&<]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+    }), 'text/xml');
+    var root = d.documentElement; if (!root || d.querySelector('parsererror') || !/^(rss|feed|rdf)$/i.test(root.localName)) return null;
+    function kids(e, n) { return Array.from(e ? e.children : []).filter(function (c) { return c.localName.toLowerCase() === n; }); }
+    function one(e, names) { for (var i = 0; i < names.length; i++) { var l = kids(e, names[i]).filter(function (c) { return !/search\.yahoo\.com\/mrss|itunes/i.test(c.namespaceURI || ''); }), k = l.filter(function (c) { return c.textContent.trim() || c.children.length; })[0]; if (k) return k; } return null; }
+    function words(e, most) {
+      if (!e) return '';
+      var type = (e.getAttribute('type') || '').toLowerCase();
+      return type === 'xhtml' || type === 'text' ? feedText(esc(e.textContent), most) : feedText(e.textContent, most);
+    }
+    function link(e) {
+      var base = url; for (var b = e, up = []; b && b.getAttribute; b = b.parentNode) { var x = b.getAttribute('xml:base'); if (x) up.unshift(x); } up.forEach(function (x) { base = abs(x, base) || base; });
+      var ls = kids(e, 'link'), at = ls.filter(function (l) { return l.getAttribute('href') && /^(alternate)?$/i.test(l.getAttribute('rel') || ''); }), h = at.filter(function (l) { return !/xml|json/i.test(l.getAttribute('type') || ''); })[0] || at[0];
+      var v = h ? h.getAttribute('href') : (ls.filter(function (l) { return l.textContent.trim(); })[0] || { textContent: '' }).textContent;
+      if (!v.trim()) { var g = one(e, ['guid', 'id']); if (g && g.getAttribute('isPermaLink') !== 'false' && /^\s*https?:\/\//i.test(g.textContent)) v = g.textContent; }
+      v = v.trim() ? abs(v, base) : '';
+      return v && isHttp(v) ? v : '';
+    }
+    var atom = /^feed$/i.test(root.localName), head = atom ? root : kids(root, 'channel')[0] || root, list = kids(head, atom ? 'entry' : 'item'); if (!list.length) list = kids(root, 'item');
+    return { title: words(one(head, ['title']), 120) || hostOf(url), about: words(one(head, ['description', 'subtitle']), 300), home: link(head),
+      items: list.slice(0, 200).map(function (e) {
+        var day = one(e, ['pubdate', 'published', 'date', 'updated', 'issued']), at = day ? Date.parse(day.textContent.trim()) : NaN, by = one(e, ['creator', 'author']), name = by && kids(by, 'name')[0];
+        var sum = words(one(e, ['description', 'summary', 'encoded', 'content']), 320), title = words(one(e, ['title']), 300);
+        return { t: title || sum.slice(0, 90) || 'Untitled', s: sum === title ? '' : sum, u: link(e), at: at > 0 && at < Date.now() + 864e5 ? at : 0, by: words(name || by, 60) };
+      }) };
+  }
+  var FEED_CSS = 'body{max-width:760px;padding-top:28px}header{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:6px}header p{color:var(--muted);margin:0 0 10px}' +
+    'button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer;margin-right:6px}button:hover{border-color:var(--muted)}' +
+    'article{padding:14px 0;border-bottom:1px solid var(--line)}h2{margin:0 0 4px;font-size:17px;line-height:1.35}h2 a{color:var(--text);text-decoration:none}h2 a:hover{color:var(--accent);text-decoration:underline}' +
+    '.by{font-size:13px;color:var(--muted);margin:0 0 6px}.by a{margin-left:10px}article p:last-child{margin:0}@media(max-width:640px){body{padding-top:20px}}';
+  // False when it isn't a feed after all: then the file shows as what it is.
+  function feedShow(t, text, url, plain) {
+    var f = feedOn && feedLike(text) && feedRead(text, url); if (!f) return false;
+    freeBlobs(t); t.title = f.title; titleVisit(url, f.title); render();
+    var day = function (at) { return at ? new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; };
+    setFrame(t, '<!DOCTYPE html><meta charset="utf-8"><title>' + esc(f.title) + '</title><style>' + lookCss() + SLIP_CSS + FEED_CSS + '<\/style><body><main><header><h1>' + esc(f.title) + '</h1>' + (f.about ? '<p>' + esc(f.about) + '</p>' : '') +
+      '<button type="button" id="add">Add to home screen</button><button type="button" id="plain">Show the file</button></header>' +
+      (f.items.length ? f.items.map(function (x) {
+        return '<article><h2>' + (x.u ? '<a data-sp-new href="' + esc(x.u) + '">' + esc(x.t) + '</a>' : esc(x.t)) + '</h2><p class="by">' + esc([day(x.at), x.by].filter(Boolean).join(' \u00B7 ')) +
+          (x.u ? '<a data-sp-new="read" href="' + esc(x.u) + '">Reader</a>' : '') + '</p>' + (x.s ? '<p>' + esc(x.s) + '</p>' : '') + '</article>';
+      }).join('') : '<p>Nothing in it right now.</p>') + '</main></body>', function (doc) {
+      var add = doc.getElementById('add'), draw = function () { var has = feeds.some(function (x) { return x.u === url; }); add.textContent = has ? 'Remove from home screen' : 'Add to home screen'; };
+      draw(); add.addEventListener('click', function () { if (feeds.some(function (x) { return x.u === url; })) feedDrop(url); else { feedKeep(url, f); toast('Added to Feeds on your home screen.'); } draw(); });
+      doc.getElementById('plain').addEventListener('click', function () { plain(); });
+    });
+    return true;
+  }
+  function openArticle(url, how, back) {
+    var t = newTab({ url: url, user: true }, 'curl', back);
+    if (how !== 'read') return;
+    (async function () { var nav = 0; for (var i = 0; i < 300 && tabs.indexOf(t) >= 0; i++) { await sleep(150); nav = t.navId; if (t.frame && !t.loading && (t.doc ? t.doc.up : t.came === nav)) break; } await sleep(600); if (active() === t && !t.reader && !locked) openReader(t); })();
+  }
+  function saveFeeds() { store(KEY_FEEDS, feeds.length ? JSON.stringify(feeds) : null); drawFeeds(); }
+  function feedKeep(url, f) {
+    if (feeds.length >= 40) { toast('40 feeds is the most.'); return; }
+    feeds.push({ u: url, t: f.title }); feedNews[url] = { at: Date.now(), items: f.items.slice(0, 30) };
+    if (!hset.feeds) { hset.feeds = true; saveHome(); drawHome(); }
+    saveFeeds();
+  }
+  function feedDrop(url) { feeds = feeds.filter(function (x) { return x.u !== url; }); delete feedNews[url]; saveFeeds(); }
+  async function feedGet(url) {
+    var why = siteWhy(url); if (why) throw new Error(why);
+    var r = await curlFetch(url, { credentials: 'omit', headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5' } });
+    if (!r.ok) throw new Error('the site answered with ' + r.status);
+    return { url: r.url || url, text: textIn(await r.arrayBuffer(), r.headers.get('content-type'), 'html', '', url).text };
+  }
+  // The address of a feed, or of a page that names its feed.
+  async function feedFind(url) {
+    var g = await feedGet(url), f = feedLike(g.text) && feedRead(g.text, g.url); if (f) return { u: url, f: f };
+    var l = new DOMParser().parseFromString(g.text, 'text/html').querySelector('link[rel~="alternate" i][type="application/rss+xml" i][href],link[rel~="alternate" i][type="application/atom+xml" i][href]'), u = l && abs(l.getAttribute('href'), g.url);
+    if (!u || !isHttp(u)) throw new Error('there is no feed at that address');
+    g = await feedGet(u); f = feedLike(g.text) && feedRead(g.text, g.url); if (!f) throw new Error('its feed can\u2019t be read');
+    return { u: u, f: f };
+  }
+  function drawFeeds() {
+    var box = $('feedBox'); if (!feeds) return;
+    box.hidden = !hset.feeds; if (box.hidden) return;
+    var all = [], from = $('feedFrom'), ul = $('feedNews'); from.textContent = ''; ul.textContent = '';
+    feeds.forEach(function (f) {
+      var n = feedNews[f.u], s = document.createElement('span'), a = document.createElement('button'), x = document.createElement('button');
+      a.type = x.type = 'button'; a.className = 'linkbtn'; a.textContent = f.t; a.title = n && n.bad ? 'Couldn\u2019t get it: ' + n.bad : f.u; a.addEventListener('click', function () { open(f.u); });
+      x.className = 'del'; x.innerHTML = ICON.x; x.title = 'Remove'; x.setAttribute('aria-label', 'Remove ' + f.t); x.addEventListener('click', function () { feedDrop(f.u); });
+      s.appendChild(a); if (n && n.bad) s.appendChild(document.createTextNode(' (not answering)')); s.appendChild(x); from.appendChild(s);
+      (n ? n.items : []).forEach(function (i) { if (i.u) all.push({ i: i, f: f }); });
+    });
+    from.hidden = !feeds.length;
+    all.sort(function (a, b) { return b.i.at - a.i.at; }).slice(0, 8).forEach(function (x) {
+      var li = document.createElement('li'), a = document.createElement('a'), s = document.createElement('span'), w = document.createElement('span');
+      a.href = x.i.u; a.textContent = x.i.t; a.title = x.i.t; s.textContent = x.f.t; a.appendChild(s);
+      a.addEventListener('click', function (e) { e.preventDefault(); openArticle(x.i.u, '', e.ctrlKey || e.metaKey); });
+      a.addEventListener('auxclick', function (e) { if (e.button === 1) { e.preventDefault(); openArticle(x.i.u, '', true); } });
+      li.appendChild(a); w.className = 'when'; w.textContent = x.i.at ? when(x.i.at) : ''; li.appendChild(w); ul.appendChild(li);
+    });
+    ul.hidden = !all.length;
+    $('noFeeds').hidden = all.length > 0;
+    $('noFeeds').textContent = !feeds.length ? 'Headlines of the sites you add show up here.' : feeds.some(function (f) { return !feedNews[f.u]; }) ? 'Getting the headlines\u2026' : 'No headlines right now.';
+    feedsSoon();
+  }
+  // Only while the home screen shows, and each one at most every quarter of an hour.
+  async function feedsSoon() {
+    if (feedBusy || !feeds.length || !hset.feeds || $('home').hidden || document.hidden || locked || !configured || !curlReady || noNet()) return;
+    var old = function (f) { var n = feedNews[f.u]; return !n || Date.now() - n.at > FEED_FRESH; };
+    if (!feeds.some(old)) return;
+    feedBusy = true;
+    try {
+      await curlReady; if (pwGate) await pwGate;
+      for (var f; (f = feeds.filter(old)[0]) && !$('home').hidden;) {
+        try { var g = await feedGet(f.u), r = feedLike(g.text) && feedRead(g.text, g.url); if (!r) throw new Error('it isn\u2019t a feed any more'); feedNews[f.u] = { at: Date.now(), items: r.items.slice(0, 30) }; }
+        catch (e) { feedNews[f.u] = { at: Date.now(), items: (feedNews[f.u] || { items: [] }).items, bad: String(e && e.message || e).slice(0, 120) }; }
+        drawFeeds();
+      }
+    } catch (e) {} finally { feedBusy = false; }
+  }
+  setInterval(feedsSoon, 5000);
+  $('feedAdd').addEventListener('click', function () { $('feedForm').hidden = !$('feedForm').hidden; if (!$('feedForm').hidden) $('feedUrl').focus(); });
+  $('feedForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var u = webAddress($('feedUrl').value.trim()), note = $('feedNote'), b = this.querySelector('button');
+    if (!u) { note.textContent = "That isn't a web address. Try something like bbc.com/news"; return; }
+    b.disabled = true; note.textContent = 'Looking for its feed\u2026';
+    try {
+      await curlReady; var g = await feedFind(u); note.textContent = '';
+      if (feeds.some(function (x) { return x.u === g.u; })) note.textContent = 'You have that one already.'; else { feedKeep(g.u, g.f); $('feedUrl').value = ''; this.hidden = true; }
+    } catch (x) { note.textContent = 'Couldn\u2019t add it: ' + String(x && x.message || x) + '.'; }
+    b.disabled = false;
+  });
+  function showFeeds() {
+    if (!hset.feeds) { hset.feeds = true; saveHome(); }
+    showHome(); drawHome();
+    if (!feeds.length) { $('feedForm').hidden = false; $('feedUrl').focus(); }
+    $('feedBox').scrollIntoView({ block: 'center' });
+  }
+  $('feedToggle').checked = feedOn;
+  $('feedToggle').addEventListener('change', function () { feedOn = this.checked; store(KEY_FEEDON, feedOn ? null : '0'); });
+  drawFeeds(); drawIdle();
+
   /* -------------------------------------------------------------- start */
 
   function showSetup() {
+    if (locked) unlock();
     $('relayPick').value = relayCustom;
     if ($('relayPick').selectedIndex < 0) { $('relayPick').value = 'own'; $('relayInput').value = relayCustom; }
     $('relayInput').hidden = $('relayPick').value !== 'own';
@@ -25625,6 +26322,7 @@ var spReset = (function (GAME) {
   if (!configured) showSetup();
   else {
     showApp();
+    if (load(KEY_LOCKED) === '1') { if (canLock()) { locked = true; showLock(); } else store(KEY_LOCKED, null); }
     // A saved password is checked with the server each time the file opens; pages wait
     // for it. If the server says no (the password was changed) or can't confirm it,
     // the file locks itself until the password is entered again.

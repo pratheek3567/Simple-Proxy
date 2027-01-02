@@ -44,7 +44,8 @@ appSrc = once(appSrc, '/*MANAGED_RENDER*/', () => read('src', 'managed-render.js
 appSrc = once(appSrc, '/*HELP_CHAT*/', () => (read('src', 'help.js').toString() + read('src', 'help-more.js').toString()).replace(/\r/g, ''));
 appSrc = once(appSrc, '/*OCR_LANGS*/[]', () => read('vendor', 'tessdata', 'languages.json').toString().replace(/\n/g, ''));
 if (appSrc.split(GAME_MARK).length !== 2) throw new Error(`src/app.html must contain ${GAME_MARK} exactly once`);
-const withGame = appSrc.split(GAME_MARK).join(fs.readFileSync(path.join(root, 'src', 'games', 'apple_catcher.html')).toString('base64'));
+const game = fs.readFileSync(path.join(root, 'src', 'games', 'apple_catcher.html'));
+const withGame = appSrc.split(GAME_MARK).join(game.toString('base64'));
 // The password the app checks itself (tools/set-password.js), so it's needed even without a server.
 const PW_MARK = '/*PW_CHECK*/null';
 if (withGame.split(PW_MARK).length !== 2) throw new Error('src/app.html must contain ' + PW_MARK + ' exactly once');
@@ -195,13 +196,18 @@ console.log(`dist/simple-proxy.js written (${mb(js)})`);
 // A data: link has to stay under 2 MB for Chrome, and the app is bigger than that,
 // so the link holds the app gzipped, plus a few lines that unpack it and write it
 // into the page. The launcher carries the same packed copy.
-// Comments of the app on lines of their own stay out of it: they take room and do nothing. The engines go in as they
+// Comments of the app on lines of their own, and the spaces lines start with, stay out of it: they take room and do nothing. The engines go in as they
 // are. (It's only safe while no text in the app runs over several lines, so the build stops if a `template` does.)
 const lean = stamp(app.replace(/(<script>)([\s\S]*?)(<\/script>)/g, (all, open, code, close) => {
-  const left = code.replace(/^[ \t]*\/\/.*\r?\n/gm, '');
+  const left = code.replace(/^[ \t]*\/\/.*\r?\n/gm, '').replace(/^[ \t]+/gm, '');
   if (/[=(,:+?\s]`[^`\n]*\n/.test(left)) throw new Error('src/app.html has a template over several lines: see "lean" in tools/build.js');
   return open + left + close;
-}).split(MARK).join(shortLib));
+})
+  // The same for the app's own styles, which come first in the page.
+  .replace(/<style>[\s\S]*?<\/style>/, (css) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s+/gm, ''))
+  // And the game goes in as plain text, which packs much smaller than base64.
+  .split("'" + game.toString('base64') + "'").join('btoa(' + JSON.stringify(game.toString('latin1')).replace(/</g, '\\u003c') + ')')
+  .split(MARK).join(shortLib));
 const packed = zlib.gzipSync(Buffer.from(lean), { level: 9 }).toString('base64');
 const UNPACK = 'function __spUnpack(z){var b=atob(z),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);' +
   "return new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text();}";
