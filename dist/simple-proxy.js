@@ -5269,7 +5269,15 @@ var spReset = (function (GAME) {
     try { updateStatus(); } catch (e) {}
     if (moved) freshSession();
   }
-  function hostOf(u) { try { return new URL(u).host; } catch (e) { return u; } }
+  // The same addresses are looked at many times for every file of a page: the last ones are remembered.
+  function remembered(f, u, had) {
+    if (typeof u !== 'string' || u.length > 2000) return f(u);
+    var r = had.get(u);
+    if (r === undefined) { if (had.size > 300) had.clear(); had.set(u, r = f(u)); }
+    return r;
+  }
+  function hostOf(u) { return remembered(readHost, u, hostOf.had || (hostOf.had = new Map())); }
+  function readHost(u) { try { return new URL(u).host; } catch (e) { return u; } }
 
   // Ad blocking can be paused for single sites (for sites that break or ask you to turn it off).
   var adPaused = (function () { try { var a = JSON.parse(load('simpleProxyCurl.adPause') || '[]'); return Array.isArray(a) ? a.slice(0, 200).map(function (x) { return String(x).replace(/^www\./, ''); }) : []; } catch (e) { return []; } })();
@@ -7095,6 +7103,7 @@ var spReset = (function (GAME) {
     return offReady;
   }
   // Files are written many at once: one by one, a page with hundreds of them would hold up everything after it.
+  // (Packed as they come, and soon written: what waits until the page closes can be lost.)
   var offWait = new Map(), offBusy = null, offTimer = 0;
   function offPut(e, blob) {
     return new Promise(function (ok, no) {
@@ -7253,7 +7262,7 @@ var spReset = (function (GAME) {
     function pack() { if (some.length) parts.push(new Blob(some)); some = []; n = 0; }
     function take(b) { if (over) return; p.last = Date.now(); size += b.length; if (size > most) { end(); parts = some = []; return; } some.push(b.slice()); n += b.length; if (n > 4194304) pack(); }
     async function done() {
-      if (over || p.gone) return; pack(); end();
+      if (over || p.gone) return; parts = parts.concat(some); some = []; end();
       // A robot check or "blocked" page never takes the place of the real one.
       if (kind === 'document' && p.site && size < 400000 && offBad(await new Blob(parts).text())) return;
       var e = { k: k, p: p.id, u: url.split('#')[0], range: range, t: r.status, x: r.statusText || '', h: h, at: r.url || url, moved: !!r.redirected, tag: tag, n: size, a: Date.now(), d: kind === 'document' && /html/i.test(r.headers.get('content-type') || 'html') };
@@ -10177,7 +10186,8 @@ var spReset = (function (GAME) {
     var b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
     return Array.from(b, function (x) { return (x + 256).toString(16).slice(1); }).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
   }
-  function originOf(u) { try { return new URL(u).origin; } catch (e) { return ''; } }
+  function originOf(u) { return remembered(readOrigin, u, originOf.had || (originOf.had = new Map())); }
+  function readOrigin(u) { try { return new URL(u).origin; } catch (e) { return ''; } }
   // The site's pages next to this one in the tab's history, for the page's window.navigation.
   function nearIn(t, url) {
     var o = originOf(url), a = t.pos, b = t.pos;
