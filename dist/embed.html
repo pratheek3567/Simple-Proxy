@@ -50,7 +50,7 @@ var spNewer = (function (APP, MINE) {
     document.open(); document.write(html); document.close();
   }).catch(function () { me.drop(); location.reload(); });
   return me;
-})('', {&quot;id&quot;:&quot;6a2d7f73cb5b&quot;,&quot;date&quot;:&quot;2027-01-02&quot;,&quot;time&quot;:&quot;2027-01-02T02:26Z&quot;});
+})('', {&quot;id&quot;:&quot;d74cd733292b&quot;,&quot;date&quot;:&quot;2027-01-02&quot;,&quot;time&quot;:&quot;2027-01-02T04:21Z&quot;});
 &lt;/script&gt;
 &lt;!-- /newer --&gt;
 &lt;!--
@@ -1034,6 +1034,7 @@ var spNewer = (function (APP, MINE) {
         &lt;select id=&quot;serverPick&quot; title=&quot;Server&quot;&gt;
           &lt;option value=&quot;https://simple-proxy-xsjo.onrender.com&quot;&gt;Server: Render (backup)&lt;/option&gt;
           &lt;option value=&quot;https://simple-proxy-production-d7b6cc76.up.railway.app&quot;&gt;Server: Railway (main)&lt;/option&gt;
+          &lt;option value=&quot;https://132-226-102-167.sslip.io&quot;&gt;Server: Oracle (spare)&lt;/option&gt;
           &lt;option value=&quot;other&quot;&gt;Server: another address…&lt;/option&gt;
         &lt;/select&gt;
         &lt;input type=&quot;text&quot; id=&quot;serverInput&quot; placeholder=&quot;https://simple-proxy-xxxx.onrender.com (or empty)&quot; autocomplete=&quot;off&quot;&gt;
@@ -1042,6 +1043,7 @@ var spNewer = (function (APP, MINE) {
           &lt;option value=&quot;&quot;&gt;Relay: your server's (best)&lt;/option&gt;
           &lt;option value=&quot;srv:https://simple-proxy-xsjo.onrender.com&quot;&gt;Relay: Render server&lt;/option&gt;
           &lt;option value=&quot;srv:https://simple-proxy-production-d7b6cc76.up.railway.app&quot;&gt;Relay: Railway server&lt;/option&gt;
+          &lt;option value=&quot;srv:https://132-226-102-167.sslip.io&quot;&gt;Relay: Oracle server&lt;/option&gt;
           &lt;option value=&quot;wss://wisp.freewisp.org/&quot;&gt;Relay: wisp.freewisp.org (public)&lt;/option&gt;
           &lt;option value=&quot;wss://anura.pro/&quot;&gt;Relay: anura.pro (public)&lt;/option&gt;
           &lt;option value=&quot;own&quot;&gt;Relay: your own address…&lt;/option&gt;
@@ -1376,6 +1378,7 @@ var spNewer = (function (APP, MINE) {
                 &lt;option value=&quot;auto&quot;&gt;Automatic (Railway first)&lt;/option&gt;
                 &lt;option value=&quot;https://simple-proxy-xsjo.onrender.com&quot;&gt;Render (backup)&lt;/option&gt;
                 &lt;option value=&quot;https://simple-proxy-production-d7b6cc76.up.railway.app&quot;&gt;Railway (main)&lt;/option&gt;
+                &lt;option value=&quot;https://132-226-102-167.sslip.io&quot;&gt;Oracle (spare)&lt;/option&gt;
               &lt;/select&gt;
               &lt;button type=&quot;button&quot; class=&quot;ghost&quot; id=&quot;changeBtn&quot;&gt;Change server&lt;/button&gt;&lt;/div&gt;
             &lt;div class=&quot;srow&quot;&gt;&lt;div class=&quot;what&quot;&gt;&lt;b&gt;Private-mode relay&lt;/b&gt;&lt;span id=&quot;techRelay&quot;&gt;&lt;/span&gt;&lt;/div&gt;
@@ -1383,6 +1386,7 @@ var spNewer = (function (APP, MINE) {
                 &lt;option value=&quot;&quot;&gt;Your server's&lt;/option&gt;
                 &lt;option value=&quot;srv:https://simple-proxy-xsjo.onrender.com&quot;&gt;Render server&lt;/option&gt;
                 &lt;option value=&quot;srv:https://simple-proxy-production-d7b6cc76.up.railway.app&quot;&gt;Railway server&lt;/option&gt;
+                &lt;option value=&quot;srv:https://132-226-102-167.sslip.io&quot;&gt;Oracle server&lt;/option&gt;
                 &lt;option value=&quot;wss://wisp.freewisp.org/&quot;&gt;wisp.freewisp.org&lt;/option&gt;
                 &lt;option value=&quot;wss://anura.pro/&quot;&gt;anura.pro&lt;/option&gt;
                 &lt;option value=&quot;own&quot;&gt;Your own address…&lt;/option&gt;
@@ -5212,7 +5216,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // The relay server this file uses unless you pick another with &quot;Change server&quot;.
   var DEFAULT_SERVER = 'https://simple-proxy-production-d7b6cc76.up.railway.app';
   // Your servers, in order. Same password on each: when one doesn't answer, the next is used.
-  var SERVERS = [DEFAULT_SERVER, 'https://simple-proxy-xsjo.onrender.com'];
+  var SERVERS = [DEFAULT_SERVER, 'https://simple-proxy-xsjo.onrender.com', 'https://132-226-102-167.sslip.io'];
   // A slow, salted fingerprint of the password (made by tools/set-password.js), so this file
   // asks for the password even when no server answers and it goes through public relays.
   var PW_CHECK = {&quot;salt&quot;:&quot;5da6bee731d50f253d9c710847e24ec3&quot;,&quot;rounds&quot;:60000,&quot;hash&quot;:&quot;65ae754d6c34aa03eac6fbad93fba2f2984bac44a7da459b60c8689299470209&quot;};
@@ -5227,7 +5231,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   // Relays you can pick by hand (Settings → Technical, or when logging in).
   var PICK_RELAYS = ['wss://wisp.freewisp.org/', 'wss://anura.pro/'];
   // This version (tools/build.js fills it in). Newer ones come from your servers.
-  var BUILD = {&quot;id&quot;:&quot;6a2d7f73cb5b&quot;,&quot;date&quot;:&quot;2027-01-02&quot;,&quot;time&quot;:&quot;2027-01-02T02:26Z&quot;};
+  var BUILD = {&quot;id&quot;:&quot;d74cd733292b&quot;,&quot;date&quot;:&quot;2027-01-02&quot;,&quot;time&quot;:&quot;2027-01-02T04:21Z&quot;};
   var UPDATE_AUTO = true;   // look for a newer version once a day
   var UPDATE_FROM = '';     // a copy made for one game: the address of its newest file
   var UPDATE_GIT = 'https://raw.githubusercontent.com/pratheek3567/Simple-Proxy/main/';   // where new versions are published
@@ -6972,6 +6976,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   function serverName(s) {
     if (s === SERVERS[0]) return 'Railway (main server)';
     if (s === SERVERS[1]) return 'Render (backup server)';
+    if (s === SERVERS[2]) return 'Oracle (spare server)';
     return s ? s.replace(/^https?:\/\//, '') : 'No server';
   }
   // Switch to another of your servers in place (same password).
@@ -26850,6 +26855,9 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 31, day: '2027-01-01', line: 'A third server, for when the other two are down.', what: [
+      ['Another spare server', 'Simple Proxy has a third server now, Oracle. It is used by itself when the others don\u2019t answer, and you can pick it in Settings, Technical.']
+    ] },
     { n: 30, day: '2027-01-01', line: 'New: lock, mini-player, feeds, site tweaks and login sync.', what: [
       ['Firefox, Safari and older Chromes', 'More sites and login pages open there, such as ChatGPT and Microsoft sign-in in Firefox.'],
       ['Auto-lock', 'Settings, General: asks for your password when nobody used the mouse or keyboard for 5, 15 or 30 minutes. Your tabs stay open behind it. Alt+] locks right away.'],
@@ -29386,7 +29394,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     syncModeRadios();
     var chosen = load(KEY.server) === null ? DEFAULT_SERVER : normalizeServer(load(KEY.server));
     $('techServer').textContent = !server ? 'None. Private mode uses a relay directly.'
-      : serverName(server) + ' · ' + server + (!serverPinned() ? '. Picked automatically: Railway, or Render when Railway is down.'
+      : serverName(server) + ' · ' + server + (!serverPinned() ? '. Picked automatically: Railway, or Render or Oracle when Railway is down.'
         : movedForGames &amp;&amp; server === SERVERS[0] ? '. Used since you opened Games; it switches back when you reopen the file.'
         : chosen &amp;&amp; chosen !== server ? '. Used because ' + serverName(chosen) + ' is down; it switches back when you reopen the file.' : '') + serverSpeeds();
     $('techServerPick').hidden = SERVERS.indexOf(server) &lt; 0;
@@ -29549,7 +29557,7 @@ pdf: 'H4sIAAAAAAACCuy9i3rbOJYw+CqSqkZFlmFZku9UEI3jOBVPJXbGdqq6VlI7tAhJ6FCkmoR8KY
     ['Hide screen', 'panic key, hide, blackout, black screen, boss key, hide my screen, panic button', '#hideSlot', 'It turns the window black at once. Press the key again to come back. It can also jump to a website you choose.', { key: 'hide', how: 'Press {hide}. Press it again to come back. You can change what it does in Settings \u2192 Keyboard shortcuts.' }],
     ['Game while pages load', 'game while loading, loading game, play while you wait, apple game button', 'gameToggle', 'It shows a button to play Apple Catcher while a page is loading.', {}],
     ['Close the game when the page is ready', 'close the game automatically, game closes', 'gameAutoToggle', 'It goes straight to your page once it has loaded. When it\u2019s off, the game stays until you close it.', {}],
-    ['Server', 'servers, railway, render, main server, backup server, change server, server down, which server', 'techServerPick', 'Simple Proxy uses the main server, and the backup only when the main one is down. Games always use the main one.', { fix: 'If the main server is down, Simple Proxy moves to the backup by itself, and goes back once the main one answers.' }],
+    ['Server', 'servers, railway, render, oracle, spare server, main server, backup server, change server, server down, which server', 'techServerPick', 'Simple Proxy uses the main server, and the backup or the spare one only when the main one is down. Games always use the main one.', { fix: 'If the main server is down, Simple Proxy moves to the backup by itself, and goes back once the main one answers.' }],
     ['Private-mode relay', 'relay, relays, wisp', 'techRelayPick', 'A relay passes your pages along. They stay encrypted, so it only sees which sites you open and not what\u2019s on them.', {}],
     ['Backup relay', 'public relay', 'backupToggle', 'When your server doesn\u2019t answer within 8 seconds, Private mode uses a public relay until it does. Your pages stay encrypted.', { off: 'Pages wait until your server answers.' }],
     ['VPN', 'vpn, proxy list, socks5, socks, change my location, other country, different country, hide my ip, see my ip, see my address, country, change the country, change country, change ip, ip address, change address, my ip, location', 'vpnSetup', 'It sends Private mode through another address, so sites see that one and not the server\u2019s. You can use your own, or let it pick free public ones.', { noun: /\bvpn\b/, key: 'vpn', can: 'Sites never see your own address. They see the server\u2019s, or the VPN\u2019s while it\u2019s on. Leave Block WebRTC on too, or a site could still find yours.', how: 'Click VPN in the toolbar, or press {vpn}. In its window you can add your own server or let it pick a free one.', fix: 'Free public addresses are often slow or down. Press New route in the VPN window to try another, or turn the VPN off. While it\u2019s on but not working, nothing is sent.', safe: 'Your pages stay encrypted. But free public addresses belong to strangers, who can see which sites you open. Your own VPN is better.', where: 'It\u2019s the VPN button in the toolbar. Its setup is also in Settings \u2192 Technical.' }],

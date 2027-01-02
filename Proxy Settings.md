@@ -197,7 +197,7 @@ You can leave this whole tab alone. The app picks what works best by itself. It'
 
 | Setting | At first | What it does |
 | --- | --- | --- |
-| **Server** | Automatic (Railway first) | Which of your own servers is used. Automatic uses Railway, and Render only when Railway is down. Opening Games always switches to Railway. |
+| **Server** | Automatic (Railway first) | Which of your own servers is used. Automatic uses Railway, and Render or Oracle only when Railway is down. Opening Games always switches to Railway. |
 | **Private-mode relay** | Your server's | The connection Private mode goes through. |
 | **Backup relay** | On | Uses a public one when your server is asleep or down. |
 | **VPN** | Off | Set from the VPN button in the toolbar, or Settings, Technical. Sites see an address in another place. Takes a SOCKS5 or HTTP server, or **My server's gateway** if you set one on your own server; write {session} in the username if your gateway takes a session name, and each tab keeps one address until you close it or press **New route**. **Backups** (one on each line) are used only when the one before stops answering, and each tab keeps the one it started with. Alt+; moves a tab to the next one. **New route** gives you a new one and leaves your tabs as they are. The button says **VPN on** once your own VPN is tested and works, or **VPN not working**. |
