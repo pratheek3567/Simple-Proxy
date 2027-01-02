@@ -80,6 +80,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Spell check** | On | Underlines misspelled words. |
 | **Translate to** | English | The language that Alt+G translates pages into. |
 | **Help button** | On | The ? at the bottom right of every page. Alt+/ works with it off too. |
+| **Questions about the page** | On | You can ask the help about the page that's open, like "What is this page about?". It reads the page on this computer and sends it nowhere. Off: it only shows which site you're on. |
 | **Answer other questions** | On | The help also answers questions that aren't about Simple Proxy. It looks them up on Wikipedia and Wikidata, without your cookies. Off: only Simple Proxy, math and the time. |
 | **Reopen my tabs** | On | Your tabs come back next time. |
 | **Ephemeral session mode** | Off | Cookies, logins, sites' data, game saves, history and tabs stay in memory only, and are gone when you close or reload the page. What you saved before isn't touched, and comes back when you turn it off. Settings, bookmarks and notes are kept. Private mode only. |

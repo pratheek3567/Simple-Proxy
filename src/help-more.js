@@ -49,7 +49,7 @@
     return null;
   }
   function helpShow(t) {
-    return ['Show me where', function () { var s = helpSpot(t), e = s && s.go(); drawHelpBtn(); if (!e || !helpFlash(e)) helpSay(s ? 'It\u2019s ' + s.say + ', but it isn\u2019t on the screen right now.' : 'There\u2019s no place for that in Simple Proxy.', []); }];
+    return ['Show me where', function () { helpAside(); var s = helpSpot(t), e = s && s.go(); drawHelpBtn(); if (!e || !helpFlash(e)) helpSay(s ? 'It\u2019s ' + s.say + ', but it isn\u2019t on the screen right now.' : 'There\u2019s no place for that in Simple Proxy.', []); }];
   }
 
   /* ---- doing it ---- */
@@ -160,7 +160,7 @@
     return String(text).trim().replace(/[?!.]+$/, '').replace(/^(hey|hi|ok|okay|so|well|now|and|also|please|pls)[, ]+/i, '').replace(/^(can|could|would|will) (you|u) (please |pls |just )?|^(i want you to|i need you to|please|pls|just) /i, '').replace(/[, ]+(please|pls|for me|now|thanks|thank you)$/i, '').replace(/[, ]+(please|pls|for me|now)$/i, '');
   }
   function helpOpenSite(u, name) { newTabFrom(u); return { say: 'Opening ' + name + ' in a new tab.', btns: [] }; }
-  function newTabFrom(u) { leaveOverlays(); closeSettings(); newTab(u); drawHelpBtn(); if (innerWidth <= 640) closeHelp(); }
+  function newTabFrom(u) { helpAside(); leaveOverlays(); closeSettings(); newTab(u); drawHelpBtn(); if (innerWidth <= 640) closeHelp(); }
   function helpOrder(text) {
     var p = helpPlain(text), q = helpWords(p).join(' '), m, t = active(), act = function (a, say) { return [a, say]; };
     if (/^undo\b|^put (it|that|them) back$|^change (it|that) back$/.test(q)) { helpBack(); return { done: 1 }; }
@@ -478,4 +478,273 @@
     list.forEach(function (q) { var b = helpButton(q, function () { $('helpIn').value = ''; drawHelpIdeas(); helpAsk(q); $('helpIn').focus(); }); box.appendChild(b); });
   }
   $('helpIn').addEventListener('input', drawHelpIdeas);
+
+  /* ------------------------------------------------- the help chat: a window of its own */
+  // Where it was put, and how big. Without x it stands in its corner.
+  var KEY_HELPWIN = 'simpleProxyCurl.helpWin', hwin = (function () { var w = loadJson(KEY_HELPWIN) || {}, o = {}; ['x', 'y', 'w', 'h'].forEach(function (k) { if (isFinite(w[k]) && w[k] !== null) o[k] = Number(w[k]); }); if (Object.keys(o).length < 4) o = {}; o.max = !!w.max; o.min = false; return o; })();
+  function helpSaveWin() { store(KEY_HELPWIN, JSON.stringify({ x: hwin.x, y: hwin.y, w: hwin.w, h: hwin.h, max: hwin.max })); }
+  function helpPlace() {
+    var b = $('helpBox'), s = b.style, W = innerWidth, H = innerHeight, max = hwin.max && !hwin.min;
+    s.left = s.top = s.right = s.bottom = s.width = s.height = '';
+    b.classList.toggle('min', hwin.min); b.classList.toggle('max', max);
+    $('helpMin').title = hwin.min ? 'Open it again' : 'Minimize'; $('helpMin').setAttribute('aria-label', $('helpMin').title); $('helpMin').setAttribute('aria-expanded', String(!hwin.min));
+    $('helpMax').title = max ? 'Smaller again' : 'Maximize'; $('helpMax').setAttribute('aria-label', $('helpMax').title);
+    if (max) { var top = Math.max(0, $('chrome').getBoundingClientRect().bottom) + 8; if (top > H - 260) top = 8; s.left = s.right = s.bottom = '8px'; s.top = top + 'px'; s.width = s.height = 'auto'; return; }
+    if (hwin.x === undefined) return;
+    var w = Math.min(hwin.w, W - 8), h = Math.min(hwin.h, H - 8), y = hwin.y;
+    s.right = s.bottom = 'auto'; s.width = w + 'px';
+    if (hwin.min) { h = b.querySelector('.ht').offsetHeight + 2; y = hwin.y + hwin.h - h; } else s.height = h + 'px';
+    s.left = Math.round(Math.max(0, Math.min(hwin.x, W - w))) + 'px'; s.top = Math.round(Math.max(0, Math.min(y, H - h))) + 'px';
+  }
+  function helpSize(how) {
+    if (how === 'min') hwin.min = !hwin.min; else if (how === 'max') { hwin.max = hwin.min ? true : !hwin.max; hwin.min = false; } else { hwin.max = hwin.min = false; }
+    helpPlace(); helpSaveWin(); if (!hwin.min) { helpDown(); $('helpIn').focus(); }
+  }
+  // Full size is in the way of what an answer shows: back to a window first.
+  function helpAside() { if (hwin.max && !hwin.min) { hwin.max = false; helpPlace(); helpSaveWin(); } }
+  $('helpMin').addEventListener('click', function () { helpSize('min'); });
+  $('helpMax').addEventListener('click', function () { helpSize('max'); });
+  $('helpBox').querySelector('.ht').addEventListener('dblclick', function (e) { if (!e.target.closest('button')) helpSize(hwin.min ? 'min' : 'max'); });
+  window.addEventListener('resize', function () { if (helpOpen) helpPlace(); });
+  $('helpBox').addEventListener('pointerdown', function (e) {
+    var b = this, grip = e.target.closest('.hz'), el = grip || e.target.closest('.ht'); if (e.button || !el || e.target.closest('button')) return;
+    var r = b.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, at = grip ? grip.dataset.at : '', moved = false, off = 0;
+    if (grip) e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    var cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:2147483646;cursor:' + (grip ? getComputedStyle(el).cursor : 'move'); document.body.appendChild(cover);      // (over the pages, which would take the mouse)
+    function move(ev) {
+      var dx = ev.clientX - x0, dy = ev.clientY - y0, W = innerWidth, H = innerHeight;
+      if (!moved) {
+        if (Math.abs(dx) + Math.abs(dy) < 4) return;
+        moved = true;
+        if (hwin.max && !hwin.min) {      // pulled out of full size: it follows the mouse
+          hwin.max = false; if (hwin.x === undefined) { hwin.w = Math.min(370, W - 24); hwin.h = Math.min(500, H - 110); }
+          r = { left: x0 - Math.min(hwin.w, W - 8) / 2, top: r.top, right: 0, bottom: 0, width: hwin.w, height: hwin.h };
+        } else if (hwin.x === undefined) { hwin.w = r.width; hwin.h = hwin.min ? Math.min(500, H - 110) : r.height; }
+        if (hwin.min) off = r.height - hwin.h;
+      }
+      if (!grip) { hwin.x = Math.max(0, Math.min(r.left + dx, W - Math.min(hwin.w, W - 8))); hwin.y = Math.max(0, Math.min(r.top + dy, H - (hwin.min ? r.height : Math.min(hwin.h, H - 8)))) + off; helpPlace(); return; }
+      var L = r.left, T = r.top, R = r.right, B = r.bottom;
+      if (/l/.test(at)) L = Math.max(0, Math.min(L + dx, R - 280)); if (/r/.test(at)) R = Math.min(W, Math.max(R + dx, L + 280));
+      if (/t/.test(at)) T = Math.max(0, Math.min(T + dy, B - 240)); if (/b/.test(at)) B = Math.min(H, Math.max(B + dy, T + 240));
+      hwin.x = L; hwin.y = T; hwin.w = R - L; hwin.h = B - T; helpPlace();
+    }
+    function end() { cover.remove(); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); if (moved) helpSaveWin(); }
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  });
+
+  /* ---- where you are ---- */
+  var KEY_HELPPAGE = 'simpleProxyCurl.helpPage', helpPageOn = load(KEY_HELPPAGE) !== '0', helpWhereTimer = 0, helpWhereWas = '';
+  $('helpPageToggle').checked = helpPageOn;
+  $('helpPageToggle').addEventListener('change', function () { helpPageOn = this.checked; store(KEY_HELPPAGE, helpPageOn ? null : '0'); drawHelpWhere(); });
+  function helpWhere() {
+    var t = active(), pane = document.querySelector('#snav .on, #snav [aria-current]');
+    if (settingsOpen) return { at: 'settings', name: 'Settings' + (pane ? ' \u2192 ' + pane.textContent.trim() : '') };
+    if (!$('gamesPage').hidden) return { at: 'games', name: 'Games' };
+    if (pageOpenUnder()) { var h = siteOf(t.url).replace(/^www\./, ''), n = String(t.title || '').trim(); return { at: 'page', host: h || t.url, title: n && n !== h && n !== t.url ? n : '', name: (n && n !== h && n !== t.url ? n + ' \u00B7 ' : '') + (h || t.url) }; }
+    return { at: 'home', name: 'the home screen' };
+  }
+  function drawHelpWhere() {
+    if (!helpOpen) { clearInterval(helpWhereTimer); helpWhereTimer = 0; return; }
+    var w = helpWhere(), ask = w.at === 'page' && helpPageOn, now = w.name + '|' + ask;
+    if (now === helpWhereWas) return;
+    helpWhereWas = now; $('helpAt').textContent = 'You\u2019re on ' + w.name; $('helpAt').title = w.name; $('helpSum').hidden = !ask;
+    $('helpIn').placeholder = ask ? 'Ask about this page or anything else' : 'Ask me anything';
+  }
+  $('helpSum').addEventListener('click', function () { helpAsk('Summarize this page'); });
+
+  /* ---- what the open page says ---- */
+  // Runs in the page: its visible text and what it says about itself. Nothing typed into it, and nothing leaves this computer.
+  function spAskFor(W, D) {
+    function meta(n) { for (var i = 0; i < n.length; i++) { var m = D.querySelector('meta[property="' + n[i] + '"],meta[name="' + n[i] + '"],meta[itemprop="' + n[i] + '"]'), v = m && m.getAttribute('content'); if (v && v.trim()) return v.trim().slice(0, 600); } return ''; }
+    function txt(e) { return e ? String(e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
+    var b = D.body, main = null, all = b ? String(b.innerText || '') : '';
+    D.querySelectorAll('article,main,[role=main],#mw-content-text').forEach(function (e) { var n = String(e.innerText || '').length; if (n > 200 && (!main || n > main.n * 1.5)) main = { n: n, e: e }; });
+    var core = main ? String(main.e.innerText || '') : '', o = { title: String(D.title || '').slice(0, 300), h1: '', desc: meta(['og:description', 'description', 'twitter:description']), site: meta(['og:site_name']).slice(0, 80), by: '', date: meta(['article:published_time', 'datePublished', 'date']).slice(0, 40), price: '', rate: '' };
+    o.h1 = txt((main && main.e.querySelector('h1')) || D.querySelector('h1')).slice(0, 300);
+    o.by = meta(['author', 'article:author']); if (/^https?:/.test(o.by)) o.by = ''; if (!o.by) o.by = txt(D.querySelector('[rel=author],[itemprop=author],.byline,.author,#owner #channel-name a')).replace(/^(written |posted )?by\s+/i, '').slice(0, 120);
+    var tm = D.querySelector('time[datetime]'); if (!o.date && tm) o.date = String(tm.getAttribute('datetime')).slice(0, 40);
+    // What shops and articles say about themselves for search engines.
+    function look(x, deep) {
+      if (!x || typeof x !== 'object' || deep > 6) return;
+      if (Array.isArray(x)) { x.slice(0, 40).forEach(function (y) { look(y, deep + 1); }); return; }
+      var of = Array.isArray(x.offers) ? x.offers[0] : x.offers;
+      if (of && !o.price && (of.price || of.lowPrice)) o.price = String(of.price || of.lowPrice).slice(0, 20) + ' ' + String(of.priceCurrency || '').slice(0, 5);
+      var r = x.aggregateRating; if (r && r.ratingValue && !o.rate) o.rate = String(r.ratingValue).slice(0, 6) + ' out of ' + String(r.bestRating || 5).slice(0, 4) + (r.reviewCount || r.ratingCount ? ' (' + String(r.reviewCount || r.ratingCount).slice(0, 12) + ' ratings)' : '');
+      if (!o.by && x.author) { var a = Array.isArray(x.author) ? x.author[0] : x.author; o.by = String(a && a.name || (typeof a === 'string' ? a : '')).slice(0, 120); }
+      if (!o.date && typeof x.datePublished === 'string') o.date = x.datePublished.slice(0, 40);
+      if (x['@graph']) look(x['@graph'], deep + 1); if (x.mainEntity) look(x.mainEntity, deep + 1);
+    }
+    [].slice.call(D.querySelectorAll('script[type="application/ld+json"]'), 0, 12).forEach(function (s) { try { look(JSON.parse(s.textContent), 0); } catch (e) {} });
+    if (!o.price && meta(['product:price:amount', 'og:price:amount', 'price'])) o.price = meta(['product:price:amount', 'og:price:amount', 'price']) + ' ' + meta(['product:price:currency', 'og:price:currency', 'priceCurrency']);
+    o.heads = [].slice.call((main ? main.e : D).querySelectorAll('h1,h2,h3,h4'), 0, 300).filter(function (h) { return h.getClientRects().length; }).map(function (h) { return txt(h).slice(0, 160); }).filter(Boolean);
+    o.core = core.slice(0, 250000); o.all = core.length > 249000 ? '' : all.slice(0, 250000);
+    o.mail = [].slice.call(D.querySelectorAll('a[href^="mailto:"]'), 0, 5).map(function (a) { return a.getAttribute('href').slice(7).split('?')[0]; }); o.tel = [].slice.call(D.querySelectorAll('a[href^="tel:"]'), 0, 5).map(function (a) { return a.getAttribute('href').slice(4); });
+    o.tops = []; [].slice.call((main ? main.e : D).querySelectorAll('a'), 0, 1500).some(function (a) { var s = String(a.textContent || '').replace(/\s+/g, ' ').trim(); if (s.length > 24 && s.length < 160 && a.getClientRects().length && o.tops.indexOf(s) < 0) o.tops.push(s); return o.tops.length > 11; });
+    o.pics = [].filter.call(D.images, function (i) { return i.clientWidth > 60 && i.clientHeight > 60; }).length; o.links = D.links.length; o.lang = String(D.documentElement.lang || '').slice(0, 12);
+    return o;
+  }
+  async function helpRead(t) {
+    for (var i = 0; t.loading && i < 30; i++) await sleep(100);
+    var o = null, copy = null;
+    if (t.pdf) copy = await askPdf(t, 'text');
+    else if ((t.doc && t.doc.alive) || pageKind(t) === 'curl') o = await runInPage(t, spAskFor, null, 8000);
+    else copy = await readerCopy(t.url, t.box);
+    if (copy) { var l = copy.blocks.filter(function (b) { return Array.isArray(b.x); }).map(function (b) { return b.x.map(function (r) { return r.s; }).join(''); }); o = { title: copy.title || t.title || '', h1: copy.title || '', desc: '', site: copy.site || '', by: copy.by || '', date: copy.date || '', price: '', rate: '', heads: copy.blocks.filter(function (b) { return b.k === 'h'; }).map(function (b) { return b.x.map(function (r) { return r.s; }).join(''); }), core: l.join('\n'), all: '', mail: [], tel: [], pics: 0, links: 0, lang: copy.lang || '' }; }
+    if (!o) return null;
+    // It's the page's word: only text, and never more than this.
+    ['title', 'h1', 'desc', 'site', 'by', 'date', 'price', 'rate', 'core', 'all', 'lang'].forEach(function (k) { o[k] = String(o[k] || ''); });
+    ['heads', 'mail', 'tel', 'tops'].forEach(function (k) { o[k] = (Array.isArray(o[k]) ? o[k] : []).slice(0, 300).map(String); });
+    // The heading, if the page's title agrees with it. Otherwise it's one of many.
+    o.name = (o.h1 && (!o.title || o.title.toLowerCase().indexOf(o.h1.toLowerCase().slice(0, 40)) >= 0) ? o.h1 : o.title) || t.title || siteOf(t.url); o.main = o.core.length > 300 ? o.core : o.all || o.core;
+    return o;
+  }
+  // Its sentences and table rows, each with the heading it's under.
+  function helpBits(text, heads) {
+    var out = [], under = '', hs = {}, back = false; heads.forEach(function (h) { hs[h] = 1; });
+    text.split('\n').some(function (raw, at, lines) {
+      var l = raw.replace(/[^\S\t]+/g, ' ').replace(/\[(?:\d+|[a-z]|edit|note \d+|citation needed)\]/gi, '').trim(); if (l.length < 2) return false;
+      if (hs[l.replace(/\s+/g, ' ')]) { under = l; back = at > lines.length * 0.4 && /^(references|notes|footnotes|citations|sources|bibliography|external links|further reading|see also|works cited)$/i.test(l); return false; }
+      if (back || /^(\w{1,3}\. ?\^|\^|\u2191)|\b(redirects? here|other uses, see|not to be confused with)\b|^(this article is about|for other uses|main articles?:|see also:|further information:)|\bArchived from the original\b/i.test(l)) return false;
+      var row = /^([^\t]{2,60})\t+\s*([^\t].*)$/.exec(l) || /^([A-Z][^:.]{1,40}): (.{1,200})$/.exec(l);
+      if (row) { out.push({ s: row[1].trim().replace(/:$/, '') + ': ' + row[2].replace(/\t+/g, ', ').trim(), label: row[1].trim(), value: row[2].replace(/\t+/g, ', ').trim(), under: under }); return out.length > 5000; }
+      l = l.replace(/\t+/g, ' '); (l.length > 90 ? helpSentences(l) : [l]).forEach(function (s) { out.push({ s: s, under: under }); });
+      return out.length > 5000;
+    });
+    return out;
+  }
+  function helpCut(s, n) { return s.length > n ? s.slice(0, n).replace(/\s\S*$/, '') + '\u2026' : s; }
+  function helpStop1(s) { s = s.trim(); return /[.!?\u2026:"\u201D)]$/.test(s) ? s : s + '.'; }
+  function helpOnPage(raw) {
+    var p = helpCut(raw.split(/[\[\t]/)[0].trim(), 60).replace(/\u2026$/, ''); return ['Show me on the page', function () { helpAside(); closeSettings(); closeGames(); openFind(); $('findInput').value = p; $('findInput').dispatchEvent(new Event('input', { bubbles: true })); }];
+  }
+  function helpShort(o) {
+    var bits = helpBits(o.main, o.heads).filter(function (b) { return !b.label && b.s.length > 45 && b.s.length < 420 && /[.!?]["\u201D)]?$/.test(b.s); }), seen = {}, freq = {}, top = 0;
+    bits = bits.filter(function (b) { if (seen[b.s]) return false; seen[b.s] = 1; return !/\b(cookies?|subscribe|newsletter|sign (in|up)|log in|all rights reserved|javascript|privacy policy)\b/i.test(b.s); }).slice(0, 700);
+    if (bits.length < 4) return '';
+    bits.forEach(function (b) { b.w = helpSubject(b.s).filter(function (x) { return !helpStop(x) && x.length > 2; }).map(helpStem).filter(function (x, i, a) { return a.indexOf(x) === i; }); b.w.forEach(function (x) { freq[x] = (freq[x] || 0) + 1; top = Math.max(top, freq[x]); }); });
+    var named = helpSubject(o.name).map(helpStem), want = bits.length > 30 ? 4 : 3, pick = [];
+    bits.forEach(function (b, i) { b.at = i; b.v = b.w.reduce(function (n, x) { return n + freq[x] / top + (named.indexOf(x) >= 0 ? 0.5 : 0); }, 0) / Math.sqrt(8 + b.w.length) + (i < 3 ? 1.2 - i * 0.3 : 0) + (i < bits.length / 5 ? 0.15 : 0) - (/^(he|she|it|they|this|that|these|but|and|however|also)\b/i.test(b.s) ? 0.25 : 0) - (/\?$/.test(b.s) ? 0.5 : 0); });
+    // How it begins says what it is.
+    bits.slice(0, 6).some(function (b) { if (b.w.some(function (x) { return named.indexOf(x) >= 0; })) { b.v += 9; return true; } return false; });
+    bits.slice().sort(function (a, b) { return b.v - a.v; }).some(function (b) {
+      if (!pick.some(function (p) { return b.w.filter(function (x) { return p.w.indexOf(x) >= 0; }).length > Math.min(b.w.length, p.w.length) * 0.6; })) pick.push(b);
+      return pick.length >= want;
+    });
+    return pick.sort(function (a, b) { return a.at - b.at; }).map(function (b) { return '\u2022 ' + helpCut(helpClean(b.s), 260); }).join('\n');
+  }
+  function helpDay(s) { var d = new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? s + 'T12:00' : s); return s && !isNaN(d) ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : ''; }
+  // Words that answer a kind of question, when the page uses other ones than the question.
+  var HELP_NEED = [[/\bhow old\b|\bwhat age\b|\bbirthday\b|\bborn\b/, 'born birth age aged'], [/\bhow (tall|high)\b|\bheight\b/, 'height tall elevation high'], [/\bhow (many people|big is the population)\b|\bpopulation\b/, 'population inhabitants residents'], [/\bhow (big|large)\b|\barea\b/, 'area size'],
+    [/\bhow long\b/, 'length duration runtime time long hours minutes'], [/\bhow (heavy|much does .* weigh)\b|\bweight\b/, 'weight mass weighs'], [/\bhow fast\b/, 'speed fast mph'], [/\b(come|came) out\b|\breleased?\b/, 'released release premiered launched published'], [/\bwhere\b.*\b(from|live|located|is)\b/, 'location located country city headquarters address based origin'],
+    [/\b(ingredients?)\b/, 'ingredients'], [/\b(open|close|hours)\b/, 'hours open opening closes'], [/\b(die|died|dead|death)\b/, 'died death'], [/\b(wife|husband|married|spouse)\b/, 'spouse married wife husband'], [/\b(ship|shipping|deliver\w*|arrive)\b/, 'shipping delivery delivered ships arrives'], [/\b(return|refund)s?\b/, 'return returns refund refunds']];
+  var HELP_THIS = /\b(this|that|the|my|current) (web ?)?(page|site|website|article|story|post|text|video|product|item|recipe|tab|one|thing|guy|person|place|game|song|movie|book)\b|\b(on|in|from) (here|it)\b|\bhere\b|\bit says?\b|\bdoes it\b/;
+  function helpTell(q, text, o, sure) {
+    var say = function (s, btns) { return { say: s, btns: btns || [] }; }, t = active(), host = siteOf(t.url).replace(/^www\./, '') || t.url;
+    var mins = Math.max(1, Math.round(o.core.split(/\s+/).length / 220)), day = helpDay(o.date), desc = helpCut(o.desc || '', 300), m;
+    if (HELP_PAGEQ.where.test(q)) {
+      var first = desc || (helpBits(o.main, o.heads).filter(function (b) { return !b.label && b.s.length > 60 && /[.!?]$/.test(b.s); })[0] || { s: '' }).s;
+      return say('You\u2019re on ' + (o.site && o.site.toLowerCase() !== host.toLowerCase() ? o.site + ' (' + host + ')' : host) + '. The page is \u201C' + helpCut(o.name, 140) + '\u201D.' + (first ? ' ' + helpStop1(helpCut(helpClean(first), 280)) : ''), [['Summarize it', function () { helpAsk('Summarize this page'); }]]);
+    }
+    if (HELP_PAGEQ.sum.test(q)) {
+      var sum = helpShort(o), heads = o.heads.filter(function (h) { return h !== o.name && h.length > 3; });
+      if (sum) return say('\u201C' + helpCut(o.name, 140) + '\u201D, in short:\n' + sum);
+      if (heads.length < 2 && o.tops.length > 2) heads = o.tops;
+      if (desc || heads.length > 1) return say('This is \u201C' + helpCut(o.name, 140) + '\u201D.' + (desc ? ' ' + helpStop1(desc) : '') + (heads.length > 1 ? '\nOn the page:\n' + heads.slice(0, 6).map(function (h) { return '\u2022 ' + helpCut(h, 90); }).join('\n') : ''));
+      return say('This is \u201C' + helpCut(o.name, 140) + '\u201D. There\u2019s very little text on it, so I can\u2019t sum it up.');
+    }
+    if (/^who (wrote|made|posted|uploaded|published|is the author)\b.*\b(this|it|author|article|page|post|video)\b|\bauthor\b/.test(q)) return o.by ? say('It\u2019s by ' + helpStop1(o.by) + (day ? ' It\u2019s from ' + day + '.' : '')) : say('The page doesn\u2019t say who made it, as far as I can see.');
+    if (/^when (was|is|did)\b.*\b(this|it|article|page|post|video)\b.*\b(written|published|posted|made|uploaded|from|updated|come out)\b|^how old is (this|the) (article|page|post|video|story)\b|^what is the date of\b/.test(q)) return day ? say('It\u2019s from ' + day + '.') : say('The page doesn\u2019t give a date, as far as I can see.');
+    if (/\bhow (long|many words|many minutes)\b.*\b(read|article|page|this|words)\b/.test(q) && !/\bvideo\b/.test(q)) return say('About ' + o.main.split(/\s+/).length.toLocaleString('en-US') + ' words, so around ' + plural(mins, 'minute', 'minutes') + ' of reading.');
+    if (/\b(headings?|headlines?|sections?|topics|chapters|contents)\b/.test(q) && o.heads.length) return say('The headings here:\n' + o.heads.filter(function (h, i, a) { return a.indexOf(h) === i; }).slice(0, 14).map(function (h) { return '\u2022 ' + helpCut(h, 100); }).join('\n') + (o.heads.length > 14 ? '\nand ' + (o.heads.length - 14) + ' more.' : ''));
+    if (/\bhow many (pictures|images|photos|links)\b/.test(q)) return say(/links/.test(q) ? 'There are ' + plural(o.links, 'link', 'links') + ' on this page.' : 'I see ' + plural(o.pics, 'picture', 'pictures') + ' on this page.');
+    if (/\b(title|called|name) (of|is)?\b.*\b(this|page|article|video)\b|^what is (this|it) called\b/.test(q)) return say('It\u2019s called \u201C' + helpCut(o.name, 200) + '\u201D.');
+    if (/\b(how much (is|does|for)|price|cost|costs)\b/.test(q) && HELP_THIS.test(q + ' it says') && (HELP_THIS.test(q) || /\b(it|this)\b/.test(q) || /^(whats |what is )?the (price|cost)$/.test(q))) {
+      var cash = o.price.trim() || (o.main.match(/(?:[$\u20AC\u00A3]\s?\d[\d,]*(?:\.\d\d)?|\d[\d,.]*\s?(?:USD|EUR|dollars|\u20AC))/) || [''])[0]; if (cash) return say('The page says ' + cash.replace(/^([\d.,]+) USD$/, '$$$1') + '.', o.price ? [] : [helpOnPage(cash)]);
+    }
+    if (/\b(rating|rated|stars|reviews?)\b/.test(q) && o.rate) return say('It\u2019s rated ' + o.rate + '.');
+    if (/\b(e ?mail|phone|telephone|contact)\b/.test(q)) {
+      var mail = o.mail[0] || (o.main.match(/[\w.+-]+@[\w-]+\.[\w.-]*\w/) || [''])[0], tel = o.tel[0] || (o.main.match(/(?:\+\d[\d ()-]{7,}\d|\(\d{3}\) ?\d{3}-\d{4}|\b\d{3}-\d{3}-\d{4}\b)/) || [''])[0];
+      if (/mail/.test(q)) tel = ''; else if (/phone/.test(q)) mail = '';
+      if (mail || tel) return say('The page gives ' + [mail && 'the email address ' + mail, tel && 'the phone number ' + tel].filter(Boolean).join(' and ') + '.');
+    }
+    // Anything else: the part of the page that has the words of the question.
+    var about = (m = /\b(?:say|says|mention|mentions|said|talk|talks|written|read|anything|something|info|information|find)\b(?: anything| something)?(?: about| of| on)? (.+)$/.exec(q)) && sure, core = about ? m[1] : q;
+    core = core.replace(HELP_THIS, ' ').replace(/\b(page|article|website|site|says?|according|tell|mention\w*|anything|something|he|she|his|him|hers?|they|them|their|its|policy|amount|number|total|kind|type|last)\b/g, ' ');
+    var subj = helpSubject(core).map(helpStem).filter(function (x, i, a) { return a.indexOf(x) === i; }), need = HELP_NEED.filter(function (n) { return n[0].test(q); })[0], nw = need ? need[1].split(' ').map(helpStem) : [];
+    subj = subj.filter(function (x) { return nw.indexOf(x) < 0; });
+    var intro = /^(who|what) (is|are|was) (he|she|it|they|this (person|guy|man|woman|place|thing|game|animal|company))$/.test(q);
+    if (!subj.length && !need && !intro) return null;
+    var bits = helpBits(o.main, o.heads), named = helpWords(o.name).map(helpStem), df = {}, hits = [];
+    if (o.all && o.main !== o.all) { var got = {}; bits.forEach(function (b) { got[b.s] = 1; }); helpBits(o.all, o.heads).forEach(function (b) { if (!got[b.s] && bits.length < 7000) { b.far = 1; bits.push(b); } }); }
+    bits.forEach(function (b) { b.w = helpWords(b.s).map(helpStem); b.l = b.label ? helpWords(b.label).map(helpStem) : null; subj.forEach(function (x) { if (b.w.indexOf(x) >= 0) df[x] = (df[x] || 0) + 1; }); });
+    var rest = subj.filter(function (x) { return named.indexOf(x) < 0; }), wt = function (x) { return Math.log(2 + bits.length / (1 + (df[x] || 0))); }, whole = subj.reduce(function (n, x) { return n + wt(x); }, 0) + (need ? 3 : 0);
+    // "Who is ..." of what the page is about: how it begins.
+    if (!rest.length && !need && (intro || /^(what|who|whats|whos|tell|explain|describe)\b/.test(q))) { var start = bits.filter(function (b) { return !b.label && !b.far && b.s.length > 50 && /[.!?]$/.test(b.s) && named.some(function (n) { return b.w.indexOf(n) >= 0; }); })[0]; if (start) return say(helpCut(helpClean(start.s), 420), [helpOnPage(start.s)]); }
+    if (!rest.length && !need) return null;
+    var num = /\b(how (old|tall|high|many|much|far|long|big|large|fast|deep|heavy)|when|what year|population|price|date)\b/.test(q);
+    var lead = 0;
+    bits.forEach(function (b, i) {
+      if (!b.label && b.s.length > 50) lead++;
+      if (b.s.length < 3 || b.s.length > 900) return;
+      var head = b.under ? helpWords(b.under).map(helpStem) : [], v = 0, real = 0;
+      subj.forEach(function (x) { if (b.w.indexOf(x) >= 0) { v += wt(x); if (named.indexOf(x) < 0) real++; } else if (named.indexOf(x) >= 0) v += wt(x) * 0.7; else if (head.indexOf(x) >= 0) { v += wt(x) * 0.6; real += 0.5; } });
+      var fit = need && nw.some(function (x) { return b.w.indexOf(x) >= 0; }); if (fit) { v += 3; real++; }
+      if (!real || rest.length && !fit && real < 1 || rest.length && !rest.some(function (x) { return b.w.indexOf(x) >= 0 || head.indexOf(x) >= 0; })) return;
+      var cover = v / whole, rank = cover + (b.l && (b.l.some(function (x) { return subj.indexOf(x) >= 0; }) || need && b.l.some(function (x) { return nw.indexOf(x) >= 0; })) ? 0.35 : 0) - (b.far ? 0.2 : 0) - i / bits.length * 0.08 - (b.s.length < 25 && !b.label ? 0.25 : 0) - (/\?$/.test(b.s) ? 0.3 : 0);
+      if (!b.label && lead < 12) rank += 0.2;
+      if (/^who\b/.test(q) && /[a-z,] [A-Z][\w\u00C0-\u024F]+ [A-Z][\w\u00C0-\u024F]+/.test(b.s)) rank += 0.2;
+      if (need && num && /\d[\d,.]*\)? ?(m|ft|cm|km|mi|met\w+|feet|miles|kg|lb|tonnes|years|minutes|hours|mph|km\/h)\b[^.]{0,25}\b(tall|high|long|old|deep|wide)\b/.test(b.s)) rank += 0.3; rank -= Math.min(b.s.length, 600) / 2400;
+      if (HELP_PRON.test(q) && !b.label && named.some(function (x) { return b.w.indexOf(x) >= 0; })) rank += 0.15;
+      if (num) rank += /\d/.test(b.s) ? 0.15 : -0.35;
+      hits.push({ b: b, cover: cover, rank: rank, i: i });
+    });
+    hits.sort(function (a, b) { return b.rank - a.rank; });
+    var best = hits[0], short = function (b) { return helpStop1(helpCut(helpClean(b.s), 380)); };
+    if (about) {
+      var list = hits.filter(function (h) { return h.cover >= 0.5; }).slice(0, 3).sort(function (a, b) { return a.i - b.i; });
+      if (list.length) return say((list.length > 1 ? 'The page says:\n' + list.map(function (h) { return '\u2022 ' + helpCut(helpClean(h.b.s), 260); }).join('\n') : 'The page says: ' + short(list[0].b)), [helpOnPage(best.b.s)]);
+    }
+    if (/^(is|are|does|do|did|was|were|has|have|can) /.test(q) && !sure && !(best && best.cover >= 0.9 && subj.length + (need ? 1 : 0) > 1)) return null;
+    if (!best || best.cover < (sure ? 0.55 : 0.8) || num && !/\d/.test(best.b.s)) return null;
+    // "How old is he": from the day of birth.
+    if (/\bhow old\b/.test(q)) { var bd = /((?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}|\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4})/.exec(best.b.s); if (bd && !/\b(died|death)\b/i.test(o.main.slice(0, 3000))) { var b0 = new Date(bd[1]), n0 = new Date(), yr = n0.getFullYear() - b0.getFullYear() - (n0 < new Date(n0.getFullYear(), b0.getMonth(), b0.getDate()) ? 1 : 0); if (yr >= 0 && yr < 125) return say(yr + ' years old. The page gives ' + bd[1] + ' as the date of birth.', [helpOnPage(bd[1])]); } }
+    return say('From this page: ' + short(best.b), [helpOnPage(best.b.value || best.b.s)]);
+  }
+  var HELP_PAGEQ = {
+    where: /^(where am i|(what|which) (site|website|web page|page|tab) (am i|is this|are we|is it|im)\b.*|(what|which) (site|page|website)( is open)?|what am i (on|looking at|seeing)( right now| now)?|whats? (is )?this( (site|website|page|tab|web page|place))?|what is (on )?(my|the) screen|(can you|do you) (see|know) (what|which|where)\b.*\b(on|at|am)( right now)?|(can you|do you) see (my|this|the) (screen|page|site|tab|website))$/,
+    sum: /^(can you |could you |please |give me a |a |quick |short )*(summari[sz]e|sum up|summary|tl ?dr|recap|explain (this|the|it)( page| article| site| website| post| story)?$|main (points?|ideas?)|key points|overview|gist)\b|\b(summary|main (points?|ideas?)|key points|gist|takeaways?)\b.*\b(this|page|article|it)\b|^what(s| is| does)? ?(this|the|it)?( (page|site|website|article|story|post|video|text))? ?(is )?(all )?about$|^what is (this|the|it)\b.* about$|^what (is|are) (the )?(main|key) (points?|ideas?)$|^what does (this|the) (page|site|website|article) (say|do)$/,
+    fact: /^who (wrote|made|posted|uploaded|published) (this|it)\b|^who is the author\b|^when was (this|it|the (article|page|post|video|story)) (written|published|posted|uploaded|updated)|^how (long|old) is (this|the) (article|page|post|story|read)\b|^how many (words|pictures|images|photos|links|headings|sections)\b|\b(headings?|headlines?|sections) (on|of|in) (this|the)\b|^what (are|is) the (headings|headlines|sections|title)\b|^(how much (is|does) (this|it)( cost)?|what (is|does) (the price|this cost|it cost)|whats the price)\b|^what (is|are) the (rating|reviews)\b|^(what does|does) (it|this|the (page|article|site)) (say|mention|talk)\b|^(whats|what is) (this|it) called$/
+  };
+  // Where you are, when no page has to be read for it.
+  function helpPlaceSay(q) {
+    var w = helpWhere(); if (!HELP_PAGEQ.where.test(q) || w.at === 'page' && helpPageOn) return null;
+    if (w.at === 'page') return { say: 'You\u2019re on ' + w.host + (w.title ? '. The page is \u201C' + helpCut(w.title, 140) + '\u201D' : '') + '. I can\u2019t read it, because Questions about the page is turned off in Settings \u2192 General.', btns: [] };
+    return { say: w.at === 'settings' ? 'You\u2019re in ' + w.name + '. Ask me about any setting here.' : w.at === 'games' ? 'You\u2019re on the Games page. Ask me for a game by its name.' : 'You\u2019re on the home screen. Type a web address or search words in the box to open a site, and then you can ask me about it.', btns: [] };
+  }
+  var HELP_PRON = /\b(it|he|she|they|his|her|him|their|its)\b/;
+  // A question the usual answer was only a guess for: the page is asked first.
+  function helpMaybePage(a, text) {
+    var q = helpWords(helpPlain(text)).join(' ');
+    if (a.later || a.yes || HELP_VERB.test(q) || !/^(who|whos|when|where|what|whats|which|how|why|did|does|is|was|were|are|do they|can i return)\b/.test(q) || !helpForPage(q)) return false;
+    return !!a.weak || !a.about || /^(who|whos|when|how (many|much|old|tall|high|far|big|heavy))\b/.test(q) || /\b(he|she|they|his|her|their)\b/.test(q);
+  }
+  // Is this question for the page? 2: surely, 1: if the page has the answer, 0: no.
+  function helpForPage(q) {
+    if (!helpPageOn || !pageOpenUnder()) return 0;
+    if (HELP_PAGEQ.where.test(q)) return helpWhere().at === 'page' ? 2 : 0;
+    if (helpIsPage(q)) return 0;      // (something is wrong with it: that has its own answer)
+    if (HELP_PAGEQ.sum.test(q) || HELP_PAGEQ.fact.test(q)) return 2;
+    if (/\b(simple ?proxy|sp|settings?|shortcuts?|relay|vpn|work|works|open|load)\b/.test(q) || /^(how (do|can|to) |can i |where (do|can) i |turn |switch )/.test(q)) return 0;
+    return /\b(this|the|current) (web ?)?(page|site|website|article|story|post|text|video|product|item|recipe)\b|\b(on|in) here\b|\bsays? (it )?here\b/.test(q) && /^(what|who|whos|whats|when|where|why|which|how|is|are|does|do|did|was|were|tell|according|explain)\b/.test(q) ? 2 : 1;
+  }
+  // The page's answer. Without one: what comes next (next gives the usual answer).
+  async function helpAskPage(text, sure, next, has) {
+    var q = helpWords(helpPlain(text)).join(' ').replace(/\bwhats\b/g, 'what is').replace(/\bwhos\b/g, 'who is'), t = active(), o = null, r = null;
+    try { o = await helpRead(t); } catch (e) {}
+    if (o) { try { r = helpTell(q, text, o, sure === 2); } catch (e) { if (DEBUG) console.error(e); } }
+    if (r) return r;
+    if (sure === 2 || o && !has && HELP_PRON.test(q) && !helpIsSp(text) && !helpAbout) return { say: o ? 'I didn\u2019t find that on this page. Try other words' + (helpWebOn ? ', or ask without \u201Cthis page\u201D and I\u2019ll look it up.' : '.') : 'I couldn\u2019t read this page. It may still be loading, or it has no text. Try again in a moment.', btns: [helpWeb(helpPlain(text) + ' ' + siteOf(t.url).replace(/^www\./, ''))] };
+    var a = next(); return a.later ? a.later : a;
+  }
   drawHelpBtn();

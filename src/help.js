@@ -128,6 +128,8 @@
     ['The owner', 'who made this, who made simple proxy, owner, creator, who made it, developer, who owns, made by', '', 'Simple Proxy is made by pratheek3567. You can write to them in Settings \u2192 Suggestions.', { go: 'suggest' }],
     ['Help button', 'hide the question mark, question mark button, round button, help icon', 'helpBtnToggle', 'The round ? at the bottom right opens this help on any page.', { off: 'Then the ? is hidden. {help} still opens the help.', key: 'help' }],
     ['Answer other questions', 'looking things up, look things up, unrelated questions, wikipedia answers, stop wikipedia', 'helpWebToggle', 'The help also answers questions that aren\u2019t about Simple Proxy. It looks them up on Wikipedia and Wikidata, without your cookies.', { off: 'Then it only answers questions about Simple Proxy, plus math and the time.' }],
+    ['Questions about the page', 'ask about this page, ask about a site, page questions, read the page, see my page, can you see my screen, see what site im on, stop reading my page', 'helpPageToggle', 'You can ask this help about the page that\u2019s open: what it\u2019s about, who wrote it, what it costs, or anything it says. It reads the page on this computer and sends it nowhere.', { off: 'Then it still shows which site you\u2019re on, but doesn\u2019t read the page.', how: 'Open a page, press the ? and ask. \u201CSummarize this page\u201D works too.', safe: 'Yes. The page\u2019s text stays on this computer. Only when the page has no answer, your question (not the page) is looked up on Wikipedia, and you can turn that off with Answer other questions.' }],
+    ['Help window', 'move the help, move this window, move the chat, minimize the help, minimize the chat, maximize the help, make the chat bigger, resize the help, help in the way', '', 'This help is a window. Drag it by its top bar, drag an edge or a corner to change its size, and use the buttons at its top right to minimize, maximize or close it. It remembers where you put it.', { how: 'Drag the top bar. Double-clicking it makes the window full size and back.' }],
     ['This help', 'help chat, this chat, are you an ai, are you ai, are you real, who are you, chatbot, are you human, are you chatgpt, robot chat, question mark', '', 'I\u2019m the help of Simple Proxy. I\u2019m a program inside this file, not a person and not a big AI like ChatGPT. I know Simple Proxy and its games. Questions about other things are looked up on Wikipedia, and everything else stays on this computer.', { key: 'help', how: 'Ask in your own words, like \u201CHow do I turn on dark mode?\u201D. If I\u2019m wrong, press \u201CSomething wrong?\u201D under the answer.' }],
     ['Games', 'games, games page, play games, where are the games, game list, play a game, game, game is slow, game slow, game lag, game laggy, game is laggy, game wont start, game not working, game wont load', '', 'The Games page has the owner\u2019s games on top, and thousands of free ones below, with a search.', { key: 'games', how: 'Press {games}, or click the gamepad in the toolbar.', where: 'Click the gamepad in the toolbar, or press {games}.', fix: 'Reload the game first. If it still doesn\u2019t start, press {route} for another connection. If it\u2019s slow or looks wrong, turn off Graphics fingerprint protection in Settings \u2192 General and close other tabs.', go: '*games' }],
     ['Madalin Stunt Cars 3', 'madalin, stunt cars, madalin stunt cars, msc, msc3, car game, stunt cars 3, madalin 3', '', 'You drive supercars on huge stunt maps, alone or online with friends. It\u2019s the version to use. Stunt Cars 2 and Multiplayer are older.', { noun: /madalin|\bmsc\b|\bmsc3\b|stunt cars/, controls: 'Steer and drive with the arrow keys. The keyboard button on a map lists every key. A controller works too: the stick steers, the triggers are gas and brake, A is nitro and B is the handbrake.', friends: 'Open the game, press Multiplayer, and make a room or join one. Your friends join the same room from there.', how: 'Open Games and press Link on Madalin Stunt Cars 3. Steer with the arrow keys or a controller. Its Multiplayer button is for playing with friends.', fix: 'The first load is big, so give it a few minutes. If it\u2019s laggy, press Alt+G inside the game and pick Fastest. If it\u2019s stuck, refresh the page.', go: '*games' }],
@@ -369,7 +371,9 @@
     if (/^(yes|yeah|yep|yea|sure|do it|yes please|yes do it|go ahead)$/.test(q)) { if (helpDo) { var d = helpDo; helpDo = null; d(); return { done: 1 }; } return { say: 'What should I help with? Tell me the setting, the game or the site.', btns: [] }; }
     helpDo = null;
     // Orders are carried out, questions are answered.
-    var order = HELP_VERB.test(helpWords(helpPlain(text)).join(' ')) && !/^(find|check) (out )?(if|how|why|where|what)\b/.test(q), set = HELP_SETS.filter(function (s) { return s[0].test(q); })[0], look, did;
+    look = helpPlaceSay(helpWords(helpPlain(text)).join(' ').replace(/\bwhats\b/g, 'what is')); if (look) return look;
+    var order = HELP_VERB.test(helpWords(helpPlain(text)).join(' ')) && !/^(find|check) (out )?(if|how|why|where|what)\b/.test(q), forPage = helpForPage(helpWords(helpPlain(text)).join(' ')), set = HELP_SETS.filter(function (s) { return s[0].test(q); })[0], look, did;
+    if (forPage === 2 && (!order || HELP_PAGEQ.sum.test(helpWords(helpPlain(text)).join(' ')))) return { say: 'Reading the page\u2026', btns: [], later: helpAskPage(text, 2) };
     if (pageOpenUnder() && helpIsPage(q) && !/\b(setting|settings|simple proxy)\b/.test(q)) return { say: 'Looking at the page\u2026', btns: [], later: helpPage() };
     if (set && !/\b(is|are|what)\b.*\bmode\b|^(what|where|which)\b/.test(q) && (order || /\b(make|set|faster|private|settings|stop|slow|best)\b/.test(q)) && !/\b(can i use|does|is)\b/.test(q)) { helpLast = null; return helpPlan(set[1], set[2], set[3]); }
     if (order && (did = helpSeveral(q, helpPlain(text)))) return did;
@@ -415,7 +419,7 @@
     if (kind === 'state' && top.t.name === 'VPN') return { say: 'The VPN is ' + (vpn.on ? 'on' : 'off') + ' right now.', btns: [helpRun(top.t), helpShow(top.t)] };
     var bare = helpWords(helpPlain(text)).join(' ');
     if (order && /\boff$/.test(bare)) kind = 'off'; else if (order && /^(make|set|put) .* on$/.test(bare)) kind = 'on';
-    did = helpAnswer(top.t, kind, text); if (!did.done) did.about = [top.t, kind];
+    did = helpAnswer(top.t, kind, text); if (!did.done) { did.about = [top.t, kind]; did.weak = f.share < 0.67 && !top.noun; }
     return did;
   }
   // Two questions in one message get two answers.
@@ -446,7 +450,9 @@
     out.forEach(function (a) {
       if (a.done) return;
       // About something else: say so, and answer it anyway.
-      if (a.no) a = helpIsSp(a.asked || text) ? { say: 'I don\u2019t have an answer for that about Simple Proxy. Try other words, or press \u201CSomething wrong?\u201D to tell the owner what\u2019s missing.', btns: [] } : helpOther(a.asked || text);
+      if (a.no) a = helpElse(a.asked || text);
+      // Only loosely about a setting: the page may be meant.
+      else if (out.length === 1 && !t && helpMaybePage(a, text)) { var usual = a; a = { say: 'Looking on the page\u2026', btns: [], later: helpAskPage(text, 1, function () { return usual; }, true) }; }
       var b = a.btns[0], turn = helpTurn;
       if (a.yes) helpDo = a.yes; else if (b && /^(Do it for me|Turn it on|Turn it off|Clear it for me|Open it)$/.test(b[0])) helpDo = b[1];
       if (!a.later) { helpSay(a.say, a.btns, text); if (a.about && out.length === 1) helpChips(helpNext(a.about[0], a.about[1])); return; }
@@ -459,6 +465,13 @@
         line.remove(); if (turn === helpTurn) helpDown();
       });
     });
+  }
+  // No topic for it: the open page may know it, and then the rest.
+  function helpElse(text) {
+    var small = helpSmall(text), sure = helpForPage(helpWords(helpPlain(text)).join(' ')) || (helpPageOn && pageOpenUnder() && !/\b(simple ?proxy|sp|settings?|shortcuts?|relay|vpn)\b/i.test(text) ? 1 : 0), next = function () {
+      return helpIsSp(text) ? { say: 'I don\u2019t have an answer for that about Simple Proxy. Try other words, or press \u201CSomething wrong?\u201D to tell the owner what\u2019s missing.', btns: [] } : helpOther(text);
+    };
+    return sure && (!small || small.shut) && !HELP_VERB.test(helpWords(helpPlain(text)).join(' ')) ? { say: 'Looking on the page\u2026', btns: [], later: helpAskPage(text, sure, next) } : next();
   }
   // Is it about Simple Proxy, even when there's no answer for it?
   function helpIsSp(s) { return /\b(simple ?proxy|sp|proxy|settings?|this (app|site|website|program|thing)|shortcuts?|relay|vpn)\b/i.test(s); }
@@ -502,13 +515,15 @@
   }
   function openHelp() {
     if (!configured) return;
+    if (helpOpen) { if (hwin.min) helpSize('min'); return; }
     helpOpen = true; $('helpBox').hidden = false; $('helpBox').classList.remove('aside'); drawHelpBtn();
     if (!$('helpLog').childNodes.length) {
       helpSay('What do you need help with?', ['How do I make it dark?', 'Make it faster', 'What can you do?'].map(function (q) { return [q, function () { helpAsk(q); }]; }));
     }
+    helpWhereWas = ''; drawHelpWhere(); if (!helpWhereTimer) helpWhereTimer = setInterval(drawHelpWhere, 600); helpPlace();
     $('helpIn').focus();
   }
-  function closeHelp() { if (!helpOpen) return; helpOpen = false; $('helpBox').hidden = true; drawHelpBtn(); }
+  function closeHelp() { if (!helpOpen) return; helpOpen = false; hwin.min = false; $('helpBox').hidden = true; drawHelpBtn(); drawHelpWhere(); }
   $('helpBtn').addEventListener('click', function () { if (helpOpen) closeHelp(); else openHelp(); });
   $('helpClose').addEventListener('click', closeHelp);
   $('helpForm').addEventListener('submit', function (e) { e.preventDefault(); var i = $('helpIn'), q = i.value; i.value = ''; helpAsk(q); i.focus(); });
