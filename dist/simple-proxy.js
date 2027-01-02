@@ -11076,10 +11076,11 @@ var spReset = (function (GAME) {
   var coiOffered = {};
   // Shops and sites around games, not games themselves: never asked about it.
   var NO_COI = /(^|\.)(steampowered\.com|steamcommunity\.com|amazon\.(com|ca|in|de|fr|it|es|nl|se|pl|eg|sa|ae|sg|cn|ie|com\.(au|be|br|mx|tr)|co\.(uk|jp|za)))$/;
+  var NO_COI_AT = /\/(ap|log-?in|sign-?(in|up|on)|auth|oauth2?|sso|register|captcha|nojavascript)(?=[\/._-]|$)/i;        // sign-in pages
   function needCoi(t, sure) {
     if (COI_ON || !t || HERE_APP !== 'sp' || ephemeral) return;      // (it has to load this page again: everything in memory would go)   // the game and joke pages' own games don't need it
     var h = siteOf(t.url);
-    if (NO_COI.test(hostOf(t.url).replace(/:\d+$/, ''))) return;
+    if (NO_COI.test(hostOf(t.url).replace(/:\d+$/, '')) || NO_COI_AT.test(t.url.replace(/^\w+:\/\/[^\/]*|[?#].*$/g, ''))) return;
     if (h === 'scratch.mit.edu' && !sure) return;                       // it asks, but plays the same without
     if (!coiPossible()) {
       if (coiOffered[h] || t.id !== activeId) return;
@@ -12081,10 +12082,11 @@ var spReset = (function (GAME) {
   }
 
   // On the way to another site the page you leave isn't shown any more: its sign-in form under the new site's
-  // address would look like the new site's own. It comes back when nothing else does (a download, an empty answer).
-  function coverOld(t, url, from) {
+  // address would look like the new site's own. The same for any address you typed or picked (mine).
+  // It comes back when nothing else does (a download, an empty answer).
+  function coverOld(t, url, from, mine) {
     var f = t.frame, on = t.doc ? t.doc.url : from;
-    if (!f || !/^(curl|pdf)/.test(f.dataset.kind) || !isHttp(on) || siteName(hostOf(on)) === siteName(hostOf(url))) return;
+    if (!f || !/^(curl|pdf)/.test(f.dataset.kind) || !isHttp(on) || (mine ? on.split('#')[0] === url.split('#')[0] : siteName(hostOf(on)) === siteName(hostOf(url)))) return;
     f.classList.add('old');
   }
   function uncover(t) { if (t.frame && t.frame.classList.contains('old')) { t.frame.classList.remove('old'); if (t.id === activeId) render(); } }
@@ -12121,7 +12123,7 @@ var spReset = (function (GAME) {
     // referrer: the page with the link or form (none when you type an address or use a bookmark).
     var referrer = req.referrer || '', cameFrom = { url: t.url, title: t.title };
     t.url = req.url;
-    coverOld(t, req.url, cameFrom.url);
+    coverOld(t, req.url, cameFrom.url, push && req.user === undefined && !req.referrer);
     setLoading(t, curlReady ? 'Loading…' : 'Starting…');
     // A saved password must be confirmed by the server before any page loads.
     if (pwGate && !(await pwGate)) return;
@@ -14365,8 +14367,9 @@ var spReset = (function (GAME) {
     }
     // The page's own <base href> (often protocol-relative: //host/path/) is where its relative addresses
     // point; the page itself keeps its real address.
-    var rbase = base, baseTag = doc.querySelector('base[href]'), aimTag = doc.querySelector('base[target]'), aim = aimTag ? aimTag.getAttribute('target') : '';
-    if (baseTag) { var bh = abs(baseTag.getAttribute('href'), base); if (bh && isHttp(bh)) rbase = bh; else baseTag = null; }
+    // (inBase: a page written into its frame starts with the base of the page around it.)
+    var rbase = docInfo.inBase || base, baseTag = doc.querySelector('base[href]'), aimTag = doc.querySelector('base[target]'), aim = aimTag ? aimTag.getAttribute('target') : '';
+    if (baseTag) { var bh = abs(baseTag.getAttribute('href'), rbase); if (bh && isHttp(bh)) rbase = bh; else baseTag = null; }
     // "5; url=/next": the page moves on by itself, as its answer or its <meta> says.
     function refreshIn(v) {
       var mm = /^\s*(\d*)(?:\.\d*)?\s*(?:[;,\s]\s*(?:url\s*=\s*)?(?:"([^"]*)|'([^']*)|([^"'][\s\S]*)))?$/i.exec(v || ''), to = mm && (mm[2] || mm[3] || mm[4] || '').trim();
@@ -14655,7 +14658,7 @@ var spReset = (function (GAME) {
       modTags.push(s);
     });
     Object.keys(written).forEach(function (u) { if (written[u] === null) delete written[u]; });
-    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: baseTag ? rbase : '', baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base, docInfo.box, docInfo.parent ? rootDoc(docInfo).url : base),
+    var cfg = { debug: DEBUG, big: big, token: docInfo.token, url: base, baseHref: baseTag || docInfo.inBase ? rbase : '', baseOurs: !baseTag && docInfo.inBase ? 1 : 0, baseTarget: aim, referrer: referrer || '', cookies: docInfo.lone ? [] : pageCookies(base, docInfo.box, docInfo.parent ? rootDoc(docInfo).url : base),
                 storage: kept(), session: kept(true), sw: docInfo.lone ? { on: 0, regs: [] } : sws, modules: modText, imports: imports, refresh: refresh,
                 charset: docInfo.charset && docInfo.charset !== 'utf-8' ? docInfo.charset : '', hist: [Math.max(0, t.pos), Math.max(1, t.hist.length)], st: docInfo.st || '', scroll: docInfo.at || null, navs: par ? null : nearIn(t, base),
                 frags: frags, pics: frags.from, written: written, shadow: trees.length > 1 ? 1 : 0, site: siteName(hostOf(base)), at: filesAtOnce(), ahead: atOnce.ahead,
@@ -14815,7 +14818,7 @@ var spReset = (function (GAME) {
     var child = newDoc(t, base, parent);
     child.refPolicy = policy; child.ctype = ctype;
     if (said) { child.charset = said.charset; child.refresh = said.refresh; }
-    if (d.html != null && !d.at) { child.origin = parent.origin; child.srcdoc = !d.made; child.shown = d.made ? String(d.shown || '') : ''; }
+    if (d.html != null && !d.at) { child.inBase = d.base && isHttp(d.base) && d.base !== base ? String(d.base) : ''; child.origin = parent.origin; child.srcdoc = !d.made; child.shown = d.made ? String(d.shown || '') : ''; }
     child.fid = d.fid; child.fname = d.name || '';
     child.quiet = !!d.quiet; child.lone = !!d.lone;
     parent.children.set(d.fid, child);
@@ -15880,7 +15883,7 @@ var spReset = (function (GAME) {
     var cur = new URL(CFG.url);
     var baseEl = D.querySelector('base'), pageBase = null;            // (pageBase: one the page's scripts put in)
     // Ours stands between <head> and <body>, so the page's <head> starts with its own things and a <base> it adds counts.
-    if (baseEl && !CFG.baseHref) D.documentElement.appendChild(baseEl);
+    if (baseEl && (!CFG.baseHref || CFG.baseOurs)) D.documentElement.appendChild(baseEl);
     var OP = Object.prototype, defProp = Object.defineProperty, listen = EventTarget.prototype.addEventListener;
     var setAttr = Element.prototype.setAttribute, getAttr = Element.prototype.getAttribute,
       removeAttr = Element.prototype.removeAttribute, hasAttr = Element.prototype.hasAttribute, attrNames = Element.prototype.getAttributeNames, anyAttr = Element.prototype.hasAttributes;
@@ -16075,7 +16078,7 @@ var spReset = (function (GAME) {
     var basesDone = new WeakMap(); if (baseEl) basesDone.set(baseEl, getAttr.call(baseEl, 'href'));      // each <base> and the address it got
     function fixBase(el) {
       var v = getAttr.call(el, 'href'), a;
-      if ((el === baseEl && !CFG.baseHref) || v == null) return;
+      if ((el === baseEl && (!CFG.baseHref || CFG.baseOurs)) || v == null) return;
       if (basesDone.get(el) !== v) {
         try { a = new URL(v.trim(), cur.href).href; } catch (e) { return; }
         basesDone.set(el, a); setAttr.call(el, 'data-sp-raw', v);
@@ -16234,7 +16237,9 @@ var spReset = (function (GAME) {
     defProp(L, Symbol.toPrimitive, { value: undefined });
     // What the rewritten page code says (see spRewrite), in a window: the page's own, and each blank
     // frame it makes (there l is the frame's address and go sends it somewhere).
-    function jsText(v) { return typeof v === 'string' ? spRewrite(v, { base: cur.href }) : v; }
+    // (v: a text, or one that a page's Trusted Types policy has passed.)
+    function isCode(v) { return typeof v === 'string' || !!v && typeof v === 'object' && OP.toString.call(v) === '[object TrustedScript]'; }
+    function jsText(v) { return isCode(v) ? spRewrite(String(v), { base: docBase() }) : v; }
     function hide(w, name, v) { defProp(w, name, { value: v, writable: true, configurable: true }); }
     function names(w, l, go) {
       var P0 = w.Object.prototype, d = w.document;
@@ -16273,10 +16278,15 @@ var spReset = (function (GAME) {
     }
     function fixArgs(args) {
       args = Array.prototype.slice.call(args);
-      if (args.length) args[args.length - 1] = spRewrite(String(args[args.length - 1]), { base: cur.href });
+      if (args.length) args[args.length - 1] = spRewrite(String(args[args.length - 1]), { base: docBase() });
       return args;
     }
     names(W, L, nav);
+    // setTimeout(code): a text that isn't written out right there only shows here.
+    ['setTimeout', 'setInterval'].forEach(function (k) {
+      var real = W[k];
+      W[k] = standIn(real, function (f) { if (!isCode(f)) return Reflect.apply(real, this, arguments); var a = Array.prototype.slice.call(arguments); a[0] = jsText(f); return Reflect.apply(real, this, a); });
+    });
     // window[0]: the same object as that frame's contentWindow.
     function nthFrame(k) {
       if (!W[k]) return k;
@@ -16317,6 +16327,15 @@ var spReset = (function (GAME) {
     ['URL', 'documentURI'].forEach(function (k) {
       defProp(DP, k, { configurable: true, enumerable: true, get: function () { return this === D ? L.href : docMade.get(this) || (this.defaultView ? blankUrl(this) : 'about:blank'); } });
     });
+    // The browser says its own address of this frame for a page's <base href="/folder/"> until that's been made whole, and for HTML read with DOMParser.
+    var baseReal = Object.getOwnPropertyDescriptor(Node.prototype, 'baseURI');
+    defProp(Node.prototype, 'baseURI', { configurable: true, enumerable: true, set: undefined, get: Object.getOwnPropertyDescriptor({ get baseURI() {
+      var v = baseReal.get.call(this), d = this.nodeType === 9 ? this : this.ownerDocument, at = d === D ? CFG.baseOurs && CFG.baseHref || cur.href : docMade.get(d);
+      if (!at || /^https?:/.test(v)) return v;
+      var b = Array.prototype.find.call(seek.call(d, 'base[href]'), function (x) { return d !== D || x !== baseEl; });
+      if (b) try { return new URL(getAttr.call(b, 'href').trim(), at).href; } catch (e) {}
+      return d === D && CFG.baseHref || at;
+    } }, 'baseURI').get });
     // HTML read with DOMParser has this page's address, and so do its links.
     if (W.DOMParser) (function () {
       var parse = W.DOMParser.prototype.parseFromString;
@@ -19461,7 +19480,7 @@ var spReset = (function (GAME) {
       frameOf.set(el, fid);
       frames.set(fid, { el: el, url: o.url || 'about:srcdoc', origin: o.url ? originOf(o.url) : cur.origin, html: o.html, token: '', port: null, near: !!CFG.boot && box.same && !o.sealed, was: was || 0, made: o.made, shown: o.shown, sealed: o.sealed, free: hold() });
       if (name) nameFrame(name);
-      var ask = { op: 'frame', fid: fid, url: o.url || cur.href, html: o.html, made: o.made, file: o.file, name: name, method: o.method, body: o.body, headers: o.headers, user: o.user ? 1 : 0, policy: getAttr.call(el, 'referrerpolicy') || '', quiet: box.quiet ? 1 : 0, lone: box.same && !o.sealed ? 0 : 1, shown: o.shown, dl: o.again ? 0 : 1 };
+      var ask = { op: 'frame', fid: fid, url: o.url || cur.href, html: o.html, made: o.made, file: o.file, name: name, base: o.html != null && !o.url ? docBase() : '', method: o.method, body: o.body, headers: o.headers, user: o.user ? 1 : 0, policy: getAttr.call(el, 'referrerpolicy') || '', quiet: box.quiet ? 1 : 0, lone: box.same && !o.sealed ? 0 : 1, shown: o.shown, dl: o.again ? 0 : 1 };
       // Its site's service worker comes first: some make the page themselves (previews in online editors).
       var reg = swh && o.url && !o.method && box.same && originOf(o.url) === cur.origin && swh.find(o.url.split('#')[0]), sw = reg && reg.active;
       if (!sw || sw.bad || sw.heard.indexOf('fetch') < 0) { post(ask); return; }
@@ -20067,7 +20086,7 @@ var spReset = (function (GAME) {
       }
 
       /* the worker's own script */
-      function jsText(v) { return typeof v === 'string' ? rewrite(v, { base: cur.href }) : v; }
+      function jsText(v) { return typeof v === 'string' || Object.prototype.toString.call(v) === '[object TrustedScript]' ? rewrite(String(v), { base: cur.href }) : v; }
       // As a script of its own, so what it names at the top (const, class) is there for the next one.
       function runText(code, u) {
         var b = URL.createObjectURL(new Blob([code, '\n//# sourceURL=' + String(u).replace(/\s/g, '%20')], { type: 'text/javascript' }));
@@ -21043,7 +21062,7 @@ var spReset = (function (GAME) {
         return at === 'href' && !/link/i.test(sel) ? all : ':is(' + all + (/iframe/i.test(sel) && !rest ? ':not([src^="data:text/html;charset=utf-8,%3C!DOCTYPE%20html%3E%3Cscript%3E"])' : '') + ',[' + MIRROR[at] + (rest || '') + '])';
       });
     }
-    var baseMine = baseEl && !CFG.baseHref ? baseEl : null;        // our own <base>, on a page without one
+    var baseMine = baseEl && (!CFG.baseHref || CFG.baseOurs) ? baseEl : null;        // our own <base>, on a page without one
 
     // Everything a page's scripts do with elements, in a window: the page's, and each blank frame it makes.
     function hookElements(w) {
@@ -21192,14 +21211,18 @@ var spReset = (function (GAME) {
           for (var i = 0; i < arguments.length; i++) beforeInsert(arguments[i], this);
           var n = w.length, out = real.apply(this, arguments);
           if (w.length > n) tendAll(w);
+          newBase(arguments[0]);
           return out;
         } : function () {
           beforeInsert(arguments[at], this);
           var n = w.length, out = real.apply(this, arguments);
           if (w.length > n) tendAll(w);
+          newBase(arguments[0]);
           return out;
         };
       }
+      // A <base> counts from the moment it's put in.
+      function newBase(el) { if (el && el.nodeName === 'BASE' && el.isConnected && el.ownerDocument === D) fixBase(el); }
       ['appendChild', 'insertBefore', 'replaceChild'].forEach(function (k) { wrapInsert(w.Node, k, 0); });
       ['append', 'prepend', 'before', 'after', 'replaceWith', 'replaceChildren'].forEach(function (k) { wrapInsert(w.Element, k, 'all'); });
       wrapInsert(w.Element, 'insertAdjacentElement', 1);
@@ -21238,7 +21261,7 @@ var spReset = (function (GAME) {
     function typeOf(s) { return (getAttr.call(s, 'type') || '').trim().toLowerCase(); }
     function rewriteFor(s, code) {
       var type = typeOf(s);
-      if (type === 'module') { var deps = []; code = spRewrite(code, { base: cur.href, module: true, imports: CFG.imports, deps: deps }); modDeps.set(s, deps); return code; }
+      if (type === 'module') { var deps = []; code = spRewrite(code, { base: docBase(), module: true, imports: CFG.imports, deps: deps }); modDeps.set(s, deps); return code; }
       return isJsType(type) ? spRewrite(code, { base: cur.href }) : code;
     }
     var scriptText = new Map(), chain = Promise.resolve(), modDeps = new WeakMap();      // (modDeps: what an added module imports)
@@ -22043,20 +22066,29 @@ var spReset = (function (GAME) {
       var coiAsked = 0, askCoi = function (sure) {
         if (coiAsked >= (sure ? 2 : 1)) return;
         coiAsked = sure ? 2 : 1;
-        if (sure) { post({ op: 'coi', sure: true }); return; }
-        setTimeout(function () {
-          // (Sign-in pages and robot checks ask it too, often over a canvas that is only a background.)
-          var form = D.querySelector('input[type=password],input[type=email],input[autocomplete~=username]') || /\/(ap\/)?(nojavascript|sign-?in|log-?in|captcha)\b/i.test(cur.pathname);
-          // (Any page can have some WebAssembly, or something called Engine: only a game's own count, Godot's here.)
-          var mc = W.Module && W.Module.canvas, big = W.createUnityInstance || W.UnityLoader || (mc && mc.nodeType === 1) || (W.Engine && (W.Engine.getMissingFeatures || W.Engine.isWebGLAvailable)) ||
-            !form && Array.prototype.some.call(D.querySelectorAll('canvas'), function (c) {
-              if (c.clientWidth * c.clientHeight <= W.innerWidth * W.innerHeight * 0.3) return false;
-              for (var e = c; e && e.nodeType === 1; e = e.parentElement) { var s = W.getComputedStyle(e); if (s.pointerEvents === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05 || +s.zIndex < 0) return false; }
-              return true;
-            });
-          if (big && coiAsked < 2) drawn(function (yes) { if (!yes && coiAsked < 2) post({ op: 'coi', sure: false }); });
-        }, 5000);
+        if (sure) { (function look(n) { if (gameHere(true)) post({ op: 'coi', sure: true }); else if (n < 10) setTimeout(function () { look(n + 1); }, 1000); })(0); return; }
+        setTimeout(function () { if (coiAsked < 2 && gameHere()) drawn(function (yes) { if (!yes && coiAsked < 2) post({ op: 'coi', sure: false }); }); }, 5000);
       };
+      // Canvases that are drawn on with WebGL or WebGPU, or from a worker.
+      var drawnOn = new WeakSet(), CP = W.HTMLCanvasElement && W.HTMLCanvasElement.prototype;
+      if (CP) ['getContext', 'transferControlToOffscreen'].forEach(function (k, i) {
+        var real = CP[k];
+        if (real) CP[k] = standIn(real, function (kind) { var r = Reflect.apply(real, this, arguments); if (r && (i || /webgl|webgpu/i.test(kind))) drawnOn.add(this); return r; });
+      });
+      // A game's own code (Unity, Godot, Emscripten), or a big canvas that's really in use. any: it has asked for shared memory, and then many stop before they draw.
+      function gameHere(any) {
+        // (Sign-in pages and robot checks ask it too, often over a canvas that is only a background.)
+        if (/\/(ap|log-?in|sign-?(in|up|on)|auth|oauth2?|sso|register|captcha|nojavascript)(?=[\/._-]|$)/i.test(cur.pathname)) return false;
+        // (Any page can have some WebAssembly, or something called Engine: only a game's own count, Godot's here.)
+        var mc = W.Module && W.Module.canvas;
+        if (W.createUnityInstance || W.UnityLoader || (mc && mc.nodeType === 1) || (W.Engine && (W.Engine.getMissingFeatures || W.Engine.isWebGLAvailable))) return true;
+        if (D.querySelector('input[type=password],input[type=email],input[autocomplete~=username]')) return false;
+        return Array.prototype.some.call(D.querySelectorAll('canvas'), function (c) {
+          if ((!any && !drawnOn.has(c)) || c.clientWidth * c.clientHeight <= W.innerWidth * W.innerHeight * 0.3) return false;
+          for (var e = c; e && e.nodeType === 1; e = e.parentElement) { var s = W.getComputedStyle(e); if (s.pointerEvents === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05 || +s.zIndex < 0) return false; }
+          return true;
+        });
+      }
       // Is there a picture in the game already? Then it runs without. (Looked at right after the game draws: the browser empties it.)
       var drawn = function (say) {
         var n = 0, small = D.createElement('canvas'), g; small.width = 16; small.height = 9; g = small.getContext('2d', { willReadFrequently: true });
@@ -25466,6 +25498,11 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 33, day: '2027-01-02', line: 'More web apps start, and the old page goes away at once.', what: [
+      ['Web apps', 'Some sites with stricter scripts, or with pages inside pages, lost track of their own address. They work now.'],
+      ['Opening another page', 'When you type an address or pick a bookmark, the old page is hidden right away, also on the same site.'],
+      ['Game mode', 'The notice about game mode no longer shows on sign-in pages and shops, only on pages where a game really runs.']
+    ] },
     { n: 32, day: '2027-01-01', line: 'The fastest server is picked by itself.', what: [
       ['Faster start', 'Simple Proxy opens with Oracle now, the server that answers fastest, and no longer waits for the other ones first.'],
       ['Games on Railway', 'Games go through Railway by themselves, while your other tabs stay where they are.'],
