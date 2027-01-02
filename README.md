@@ -58,6 +58,7 @@ A web browser in a single file. Open it, enter the password, and browse sites in
 - **Look.** Settings → General: the skins Dark, Midnight, Forest, Grape, Sunset, Ocean, Light and High contrast, and the letters.
 - **Settings.** The **⚙** button next to Home (or **Alt+S**) has everything in one place: mode, search engine, keyboard shortcuts and more.
 - **A game while pages load.** A slow page shows **Play Apple Catcher while you wait** (or press **Alt+C**), and tells you when your page is ready. Esc closes the game and shows your page. Turn it on or off in Settings → Keyboard shortcuts.
+- **Help.** The **?** in Settings → General (or **Alt+/**) answers questions about a setting, a game, a site or Simple Proxy itself, and can turn the setting on or off for you. If an answer is wrong, highlight the wrong part and send it to the owner.
 - **Suggestions.** Settings → Suggestions sends an idea or a problem straight to the owner.
 - **Updates.** Settings → About shows your version and has **Check for updates**; the file also checks once a day and tells you when a new one is out. **Update now** gets the new version from this GitHub page and uses it from then on, with your settings. **Use my file's version** goes back, and so does the file by itself if a new version can't start.
 - **Back up your settings.** Settings → Files and backup → **Save backup** saves your bookmarks, history, servers and settings to a file (without your password); **Restore** brings them back, in this or another copy of the file. With **Logins in the backup** on, it also holds your open tabs and the logins of your sites, so keep that file to yourself.
@@ -97,6 +98,7 @@ These also work while a site or game has focus. Every one can be changed in Sett
 | Alt+, | Play or pause the song from Spotify |
 | Alt+F | Full screen on / off |
 | Alt+B | Hide screen |
+| Alt+/ | Ask for help |
 | Alt+I | Inspect tools on / off |
 | Ctrl+F or Alt+K | Find in page |
 | Ctrl+P | Print the page |

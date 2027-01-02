@@ -40,6 +40,8 @@ Leave the whole Technical tab as it is unless something doesn't work.
 
 ## 1. General
 
+**The ? next to General** opens a small help chat. Ask about a setting, a game, a site or how something here works. It answers on your computer, can turn the setting on or off for you, and **Something wrong?** sends a bad answer to the owner. It closes with Esc.
+
 ### Mode
 
 | Setting | At first | What it does |
@@ -167,6 +169,7 @@ To change a key, click it and press the new one. Reset to default puts them all 
 | **Switch route** | Alt+; | **Switch transport** | Alt+' | **Interactive browser** | Alt+. |
 | **Play or pause the song** | Alt+, | | | | |
 | **Back to the page** | Alt+P | **Mute the tab** | Alt+M | **Hide screen** | Alt+B |
+| **Ask for help** | Alt+/ | | | | |
 
 On a school Chromebook: the ones worth learning are Alt+L, Alt+T, Alt+W and Alt+E. If ChromeOS already uses a key for something else, pick a different one here.
 

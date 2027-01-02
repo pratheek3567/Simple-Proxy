@@ -558,6 +558,24 @@ var spNewer = (function (APP, MINE) {
   .spanes { flex:1; min-width:0; }
   .spane h3 { font-size:18px; margin:0 0 4px; }
   .spane > p.note { margin:0 0 16px; }
+  #helpBtn { width:26px; height:26px; padding:0; border-radius:50%; font-size:14px; font-weight:600; line-height:1; vertical-align:2px; margin-left:4px; }
+  #helpBox { position:fixed; right:16px; bottom:16px; z-index:57; width:min(370px, calc(100vw - 24px)); height:min(500px, calc(100vh - 110px)); display:flex; flex-direction:column;
+    background:var(--card); border:1px solid var(--line); border-radius:14px; box-shadow:0 12px 32px rgba(0,0,0,.35); color:var(--text); font-size:14px; color-scheme:var(--cs); }
+  #helpBox[hidden] { display:none; }
+  #helpBox .ht { display:flex; align-items:center; justify-content:space-between; padding:10px 8px 10px 14px; border-bottom:1px solid var(--line); }
+  #helpBox .icon { background:transparent; color:var(--muted); border:0; padding:4px 10px; font-size:18px; line-height:1; }
+  #helpLog { flex:1; min-height:0; overflow-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
+  #helpLog .hm { max-width:88%; padding:8px 11px; border-radius:12px; line-height:1.45; overflow-wrap:anywhere; flex:none; }
+  #helpLog .bot { background:var(--hover); } #helpLog .me { align-self:flex-end; background:var(--accent); color:var(--onaccent); }
+  #helpBox .hb { display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:none; } #helpBox .hb button { padding:6px 11px; font-size:13px; border-radius:9px; text-align:left; }
+  #helpBox .hb .hwrong { background:transparent; color:var(--muted); font-weight:500; text-decoration:underline; padding:6px 4px; }
+  #helpBox .hn { margin:0; color:var(--muted); font-size:12px; } #helpBox > .hn { padding:0 14px 10px; }
+  #helpLog .hr { width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:8px; flex:none; } #helpLog .hr p { margin:0; }
+  #helpLog .hs button { display:inline-block; max-width:100%; white-space:normal; background:transparent; color:var(--text); font-size:13.5px; font-weight:400; text-align:left; padding:2px 4px; border-radius:5px; line-height:1.5; }
+  #helpLog .hs button:hover { background:var(--hover); filter:none; } #helpLog .hs button.on { background:var(--warn); color:#14161b; }
+  #helpLog .hr .sugg { min-height:58px; height:58px; font-size:13.5px; }
+  #helpForm { display:flex; gap:8px; padding:10px 14px 8px; border-top:1px solid var(--line); } #helpForm input { flex:1; min-width:0; padding:9px 11px; font-size:14px; } #helpForm button { padding:9px 14px; font-size:14px; }
+  .helphit { outline:2px solid var(--accent); outline-offset:6px; border-radius:6px; }
   .scard { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
   .scard h4 { margin:0 0 10px; font-size:14px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; font-weight:600; }
   .scard .modes { margin-top:0; }
@@ -1053,6 +1071,13 @@ var spNewer = (function (APP, MINE) {
   </div>
   </div>
 
+  <section id="helpBox" hidden role="dialog" aria-label="Help">
+    <div class="ht"><b>Help</b><button type="button" class="icon" id="helpClose" title="Close (Esc)" aria-label="Close the help">×</button></div>
+    <div id="helpLog" role="log" aria-live="polite"></div>
+    <form id="helpForm"><input type="text" id="helpIn" maxlength="300" placeholder="Ask about a setting or a game" aria-label="Your question" autocomplete="off"><button type="submit">Ask</button></form>
+    <p class="hn">Answered on this computer. Answers can be wrong.</p>
+  </section>
+
   <div id="gamesPage" hidden role="region" aria-label="Games">
   <div class="wrap">
     <div class="top"><h2>Owner games</h2><button type="button" id="gamesDone">Done</button></div>
@@ -1099,7 +1124,7 @@ var spNewer = (function (APP, MINE) {
       <div class="spanes">
         <p class="note" id="setFound" aria-live="polite" hidden></p>
         <section class="spane" data-pane="general">
-          <h3>General</h3><p class="note">How pages open. Changes apply to the next page you open.</p>
+          <h3>General <button type="button" id="helpBtn" class="ghost" title="Ask for help (Alt+/)" aria-label="Ask for help" aria-expanded="false" aria-controls="helpBox">?</button></h3><p class="note">How pages open. Changes apply to the next page you open.</p>
           <div class="scard"><h4>Mode</h4>
             <div class="modes">
               <label><input type="radio" name="mode" value="curl" checked>
@@ -19877,6 +19902,7 @@ var spReset = (function (GAME) {
     ['inspect', 'i', 'Inspect the page'],
     ['find', 'k', 'Find in page (Ctrl+F works too)'],
     ['hide', 'b', 'Hide screen (choose what it does below)'],
+    ['help', '/', 'Ask for help with Simple Proxy'],
   ];
   // Only these work in this copy (null: all of them).
   var KEYS_ONLY = null;
@@ -22898,6 +22924,10 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 27, day: '2027-01-01', line: 'Ask for help: the ? in Settings answers your questions.', what: [
+      ['Help', 'Settings \u2192 General has a ? button. Ask about a setting, a game, a site that doesn\u2019t work, or how something here works, in your own words. Alt+/ opens it anywhere.'],
+      ['It can do it for you', 'Under an answer there can be a button that turns the setting on or off, or shows you where it is.'],
+      ['When it\u2019s wrong', 'Press \u201CSomething wrong?\u201D, highlight the wrong part, and send it to the owner.']] },
     { n: 26, day: '2027-01-01', line: 'Web apps can open, save and keep files.', what: [
       ['Open and Save in web apps', 'Editors that use the browser\u2019s own file window now work in Private mode. Save gives you a download each time, and a file you opened isn\u2019t changed itself.'],
       ['Apps keep their files', 'Web apps that keep files in the browser can do that now, apart for each site.'],
@@ -23037,6 +23067,7 @@ var spReset = (function (GAME) {
 
 
   var KEY_DO = {
+    help: function () { if (helpOpen) closeHelp(); else openHelp(); },
     address: function () { focusAddress(); },
     back: function () { leaveOverlays(); back(); },
     forward: function () { leaveOverlays(); forward(); },
@@ -25503,6 +25534,7 @@ var spReset = (function (GAME) {
     var b = e.target.closest('button[data-pane]');
     if (b) showPane(b.dataset.pane);
   });
+/*HELP_CHAT*/
   $('setBtn').addEventListener('click', function () { if (settingsOpen) closeSettings(); else openSettings(); });
   $('setOpenHome').addEventListener('click', function () { openSettings('general'); });
   $('keysMore').addEventListener('click', function () { openSettings('keys'); });

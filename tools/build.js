@@ -40,6 +40,8 @@ appSrc = once(appSrc, "'/*JS13K_LIST*/'", () => JSON.stringify(read('src', 'game
 appSrc = once(appSrc, "'/*WEB_LIST*/'", () => JSON.stringify(read('src', 'games', 'web.txt').toString().replace(/\r/g, '')));
 // Pages from a rendering service: a file of its own, on purpose (src/managed-render.js).
 appSrc = once(appSrc, '/*MANAGED_RENDER*/', () => read('src', 'managed-render.js').toString().replace(/\r/g, ''));
+// The help chat and what it knows (src/help.js).
+appSrc = once(appSrc, '/*HELP_CHAT*/', () => read('src', 'help.js').toString().replace(/\r/g, ''));
 appSrc = once(appSrc, '/*OCR_LANGS*/[]', () => read('vendor', 'tessdata', 'languages.json').toString().replace(/\n/g, ''));
 if (appSrc.split(GAME_MARK).length !== 2) throw new Error(`src/app.html must contain ${GAME_MARK} exactly once`);
 const withGame = appSrc.split(GAME_MARK).join(fs.readFileSync(path.join(root, 'src', 'games', 'apple_catcher.html')).toString('base64'));
