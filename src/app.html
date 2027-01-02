@@ -558,8 +558,17 @@ var spNewer = (function (APP, MINE) {
   .spanes { flex:1; min-width:0; }
   .spane h3 { font-size:18px; margin:0 0 4px; }
   .spane > p.note { margin:0 0 16px; }
-  #helpBtn { width:26px; height:26px; padding:0; border-radius:50%; font-size:14px; font-weight:600; line-height:1; vertical-align:2px; margin-left:4px; }
-  #helpBox { position:fixed; right:16px; bottom:16px; z-index:57; width:min(370px, calc(100vw - 24px)); height:min(500px, calc(100vh - 110px)); display:flex; flex-direction:column;
+  #helpBtn { position:fixed; right:16px; bottom:16px; z-index:56; width:38px; height:38px; padding:0; border-radius:50%; font-size:17px; font-weight:600; line-height:1; background:var(--card); color:var(--text); border:1px solid var(--line); box-shadow:0 3px 12px rgba(0,0,0,.3); }
+  #helpBtn:hover { border-color:var(--accent); } #helpBtn[hidden], body.full #helpBtn { display:none; }
+  body.notes #helpBtn, body.notes #helpBox { right:calc(var(--notes, 320px) + 16px); }
+  #helpFlash { position:fixed; z-index:2147483000; box-sizing:border-box; pointer-events:none; border:3px solid #ff3434; border-radius:10px; background:rgba(255,52,52,.14); animation:helpflash .5s ease-in-out 4; }
+  @keyframes helpflash { 0%, 100% { opacity:1; } 50% { opacity:.25; } }
+  #helpBox.aside { visibility:hidden; }
+  #helpIdeas { display:flex; flex-direction:column; gap:4px; padding:8px 14px 0; border-top:1px solid var(--line); } #helpIdeas[hidden] { display:none; } #helpIdeas:not([hidden]) + #helpForm { border-top:0; }
+  #helpIdeas button { padding:6px 10px; font-size:13px; font-weight:500; border-radius:8px; text-align:left; }
+  #helpLog .hm { white-space:pre-line; } #helpLog .wait { color:var(--muted); } #helpBox .hnext button { color:var(--muted); font-weight:500; }
+  @media (max-width:720px) { body.notes #helpBtn, body.notes #helpBox { right:16px; } }
+  #helpBox { position:fixed; right:16px; bottom:16px; z-index:62; width:min(370px, calc(100vw - 24px)); height:min(500px, calc(100vh - 110px)); display:flex; flex-direction:column;
     background:var(--card); border:1px solid var(--line); border-radius:14px; box-shadow:0 12px 32px rgba(0,0,0,.35); color:var(--text); font-size:14px; color-scheme:var(--cs); }
   #helpBox[hidden] { display:none; }
   #helpBox .ht { display:flex; align-items:center; justify-content:space-between; padding:10px 8px 10px 14px; border-bottom:1px solid var(--line); }
@@ -575,7 +584,6 @@ var spNewer = (function (APP, MINE) {
   #helpLog .hs button:hover { background:var(--hover); filter:none; } #helpLog .hs button.on { background:var(--warn); color:#14161b; }
   #helpLog .hr .sugg { min-height:58px; height:58px; font-size:13.5px; }
   #helpForm { display:flex; gap:8px; padding:10px 14px 8px; border-top:1px solid var(--line); } #helpForm input { flex:1; min-width:0; padding:9px 11px; font-size:14px; } #helpForm button { padding:9px 14px; font-size:14px; }
-  .helphit { outline:2px solid var(--accent); outline-offset:6px; border-radius:6px; }
   .scard { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
   .scard h4 { margin:0 0 10px; font-size:14px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; font-weight:600; }
   .scard .modes { margin-top:0; }
@@ -1071,11 +1079,13 @@ var spNewer = (function (APP, MINE) {
   </div>
   </div>
 
+  <button type="button" id="helpBtn" hidden aria-label="Ask for help" aria-controls="helpBox">?</button>
   <section id="helpBox" hidden role="dialog" aria-label="Help">
     <div class="ht"><b>Help</b><button type="button" class="icon" id="helpClose" title="Close (Esc)" aria-label="Close the help">×</button></div>
     <div id="helpLog" role="log" aria-live="polite"></div>
-    <form id="helpForm"><input type="text" id="helpIn" maxlength="300" placeholder="Ask about a setting or a game" aria-label="Your question" autocomplete="off"><button type="submit">Ask</button></form>
-    <p class="hn">Answered on this computer. Answers can be wrong.</p>
+    <div id="helpIdeas" hidden></div>
+    <form id="helpForm"><input type="text" id="helpIn" maxlength="300" placeholder="Ask me anything" aria-label="Your question" autocomplete="off"><button type="submit">Ask</button></form>
+    <p class="hn" id="helpNote"></p>
   </section>
 
   <div id="gamesPage" hidden role="region" aria-label="Games">
@@ -1124,7 +1134,7 @@ var spNewer = (function (APP, MINE) {
       <div class="spanes">
         <p class="note" id="setFound" aria-live="polite" hidden></p>
         <section class="spane" data-pane="general">
-          <h3>General <button type="button" id="helpBtn" class="ghost" title="Ask for help (Alt+/)" aria-label="Ask for help" aria-expanded="false" aria-controls="helpBox">?</button></h3><p class="note">How pages open. Changes apply to the next page you open.</p>
+          <h3>General</h3><p class="note">How pages open. Changes apply to the next page you open.</p>
           <div class="scard"><h4>Mode</h4>
             <div class="modes">
               <label><input type="radio" name="mode" value="curl" checked>
@@ -1162,6 +1172,10 @@ var spNewer = (function (APP, MINE) {
               <label class="switch"><input type="checkbox" id="spellToggle" aria-label="Spell check"><span></span></label></div>
             <div class="srow"><div class="what"><b>Translate to</b><span><span class="kname" data-act="translate">Alt+G</span> or a right-click translates a page. Its words go to Google Translate, through the relay and without your cookies.</span></div>
               <select id="trSet" aria-label="Language to translate to"></select></div>
+            <div class="srow"><div class="what"><b>Help button</b><span>The ? at the bottom right, on every page. Its shortcut works with it off too.</span></div>
+              <label class="switch"><input type="checkbox" id="helpBtnToggle" aria-label="Help button"><span></span></label></div>
+            <div class="srow"><div class="what"><b>Answer other questions</b><span>The help also answers questions that aren't about Simple Proxy. Those are looked up on Wikipedia, through the relay and without your cookies.</span></div>
+              <label class="switch"><input type="checkbox" id="helpWebToggle" aria-label="Answer other questions"><span></span></label></div>
             <div class="srow"><div class="what"><b>Reopen my tabs</b><span>The tabs you had open come back next time you open this file.</span></div>
               <label class="switch"><input type="checkbox" id="keepTabsToggle" aria-label="Reopen my tabs"><span></span></label></div>
             <div class="srow"><div class="what"><b>Ephemeral session mode</b><span>Cookies, logins, sites' data, game saves, history and tabs stay in memory only, and are gone when you close or reload this page. What you saved before isn't touched, and comes back when you turn this off. Settings, bookmarks and notes are kept. Private mode only.</span></div>
@@ -22930,6 +22944,12 @@ var spReset = (function (GAME) {
   /* ------------------------------------------------- what's new */
   // Newest first. n goes up by one with each new entry; line: what the home screen says about it once.
   var NEWS = [
+    { n: 29, day: '2027-01-01', line: 'The ? is on every page now, and it does things for you.', what: [
+      ['Always there', 'The ? sits at the bottom right of every page. Alt+/ opens it too. You can hide it in Settings.'],
+      ['Show me where', 'A red box flashes around the setting or button you asked about. Do it for me changes it, and Undo puts it back.'],
+      ['Tell it what to do', 'Try \u201COpen YouTube\u201D, \u201CMute this tab\u201D, \u201CMake it as private as possible\u201D or \u201CThis page isn\u2019t working\u201D.'],
+      ['Other questions too', 'Math, the time, or \u201CHow tall is the Eiffel Tower?\u201D It looks up facts on Wikipedia.']
+    ] },
     { n: 28, day: '2027-01-01', line: 'More sites start, and pages fill in sooner.', what: [
       ['Sites that stayed half empty', 'Some sites showed their page in Private mode, but games, buttons or menus on it never started. They do now.'],
       ['Sooner as you scroll', 'Comments, embedded parts and pictures further down get ready just before you reach them.']] },
@@ -25561,7 +25581,7 @@ var spReset = (function (GAME) {
     if ($('relayPick').selectedIndex < 0) { $('relayPick').value = 'own'; $('relayInput').value = relayCustom; }
     $('relayInput').hidden = $('relayPick').value !== 'own';
     $('app').hidden = true;
-    $('chrome').hidden = true;
+    $('chrome').hidden = true; if (typeof drawHelpBtn === 'function') { closeHelp(); drawHelpBtn(); }
     $('frames').hidden = true;
     $('home').hidden = false;
     $('setup').hidden = false;
@@ -25579,7 +25599,7 @@ var spReset = (function (GAME) {
   function showApp() {
     $('setup').hidden = true;
     $('app').hidden = false;
-    $('chrome').hidden = false;
+    $('chrome').hidden = false; drawHelpBtn();
     var full = document.querySelector('input[name=mode][value=server]');
     full.disabled = !server;
     full.parentNode.title = server ? '' : 'Full mode needs your own server. Add it with "Change server".';

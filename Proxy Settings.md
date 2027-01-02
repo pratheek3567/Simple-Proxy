@@ -40,7 +40,7 @@ Leave the whole Technical tab as it is unless something doesn't work.
 
 ## 1. General
 
-**The ? next to General** opens a small help chat. Ask about a setting, a game, a site or how something here works. It answers on your computer, can turn the setting on or off for you, and **Something wrong?** sends a bad answer to the owner. It closes with Esc.
+**The ? at the bottom right of every page** opens a small help chat. Ask about a setting, a game, a site or how something here works. **Show me where** takes you there and flashes a red box for 2 seconds. **Do it for me** changes it, and **Undo** puts it back. You can also give it orders, such as "open YouTube", "take a screenshot", "clear my history" or "make it faster"; it asks first before deleting anything or changing several settings. "This page isn't working" looks at the open page. **Something wrong?** sends a bad answer to the owner. It closes with Esc.
 
 ### Mode
 
@@ -79,6 +79,8 @@ Leave the whole Technical tab as it is unless something doesn't work.
 | **Right-click menu** | On | The app's own menu: open, copy, save, search, translate. |
 | **Spell check** | On | Underlines misspelled words. |
 | **Translate to** | English | The language that Alt+G translates pages into. |
+| **Help button** | On | The ? at the bottom right of every page. Alt+/ works with it off too. |
+| **Answer other questions** | On | The help also answers questions that aren't about Simple Proxy. It looks them up on Wikipedia and Wikidata, without your cookies. Off: only Simple Proxy, math and the time. |
 | **Reopen my tabs** | On | Your tabs come back next time. |
 | **Ephemeral session mode** | Off | Cookies, logins, sites' data, game saves, history and tabs stay in memory only, and are gone when you close or reload the page. What you saved before isn't touched, and comes back when you turn it off. Settings, bookmarks and notes are kept. Private mode only. |
 | **Lighter mode** | Off | Unloads tabs you leave (they come back at the same place), loads fewer things at once, makes silent videos wait until you press play, and turns off the app's animations. |

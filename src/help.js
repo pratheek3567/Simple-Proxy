@@ -1,6 +1,6 @@
   /* ------------------------------------------------- the help chat */
-  // Answers questions about the settings, the games and Simple Proxy itself, on this computer. Nothing typed
-  // here is sent anywhere, except when someone presses "Send to the owner" under an answer.
+  // Answers questions about the settings, the games and Simple Proxy itself, on this computer, and does things when
+  // asked to (src/help-more.js). Questions about other things are looked up on Wikipedia, unless that's turned off.
   // A topic: [name, other words for it (phrases with commas), its setting's id or '', what it is, { more }].
   // more: how, where, why, fix, safe, off, can (each a ready answer), key (a shortcut's action), go (what "Show me" opens).
   var HELP = [
@@ -107,7 +107,7 @@
     ['Notes', 'notes, todo, to do list, write something down, note', '', 'It\u2019s a place for notes and a to-do list next to your pages.', { key: 'notes', how: 'Press {notes}.' }],
     ['Screenshot', 'screenshot, screen shot, picture of the page, capture, screen capture', '', 'It takes a picture of the page.', { key: 'shot', how: 'Press {shot}. Then you can save or copy the picture.', where: 'After {shot} you choose whether to save or copy it. Saved ones go to your normal Downloads folder.' }],
     ['Downloads', 'download, downloads, downloaded file, save a file, where did my file go, downloading', '', 'It lists the files you downloaded from sites here.', { key: 'downloads', how: 'Click the file\u2019s link on the site, as usual. Then press {downloads} to see it.', where: 'Press {downloads} to see them. Your browser also puts them in your normal Downloads folder.' }],
-    ['Get Simple Proxy', 'download simple proxy, get the file, newest file, install simple proxy, chromebook file', '', 'Simple Proxy is one file that you open in your browser.', { how: 'Go to Settings \u2192 About, open Source code, and download it from the GitHub page.', go: 'about' }],
+    ['Get Simple Proxy', 'install this, download this, download simple proxy, get the file, newest file, install simple proxy, chromebook file', '', 'Simple Proxy is one file that you open in your browser.', { how: 'Go to Settings \u2192 About, open Source code, and download it from the GitHub page.', go: 'about' }],
     ['Does it work?', 'list of sites, which sites work, what sites work, does it work list, sites that work', '', 'It\u2019s a list of sites and how well they work here.', { key: 'works', how: 'Press {works}, and type the name of a site to find it.' }],
     ['Mute a tab', 'mute, unmute, sound, no sound, volume, audio', '', 'It turns the sound of a tab off or on.', { key: 'mute', how: 'Press {mute}, and press it again for sound.', fix: 'Press {mute} in case the tab is muted. Then click once inside the page: browsers often block sound until you do.' }],
     ['Zoom', 'zoom, zoom in, zoom out, bigger, smaller, text size, make text bigger, text bigger, letters bigger, words bigger, letters smaller, too small, too big', '', 'It makes a page bigger or smaller. It\u2019s remembered for each site.', { how: 'Press {zoomIn} for bigger, {zoomOut} for smaller, and {zoomReset} for the normal size.', key: 'zoomIn' }],
@@ -120,7 +120,9 @@
     ['What\u2019s new', 'whats new, new features, changes, changelog, what changed, added', '', 'It lists what changed in each version.', { where: 'It\u2019s in Settings \u2192 What\u2019s new.', say: function () { var n = NEWS[0]; return 'The newest update: ' + n.line + ' It brought: ' + n.what.map(function (w) { return w[0]; }).join(', ') + '. The older ones are in Settings \u2192 What\u2019s new.'; }, how: 'Go to Settings \u2192 What\u2019s new.', go: 'news' }],
     ['Suggestions', 'suggestion, suggest, contact the owner, report a bug, report, feedback, bug, idea, message the owner, tell the owner, contact, report a problem', 'suggText', 'It sends an idea or a problem straight to the owner.', { how: 'Go to Settings \u2192 Suggestions, write it down, and press Send to the owner.', fix: 'Go to Settings \u2192 Suggestions, write down what goes wrong, and press Send to the owner.', go: 'suggest' }],
     ['The owner', 'who made this, who made simple proxy, owner, creator, who made it, developer, who owns, made by', '', 'Simple Proxy is made by pratheek3567. You can write to them in Settings \u2192 Suggestions.', { go: 'suggest' }],
-    ['This help', 'help chat, this chat, are you an ai, are you ai, are you real, who are you, chatbot, are you human, are you chatgpt, robot chat, question mark', '', 'I\u2019m the help of Simple Proxy. I\u2019m a program inside this file, not a person and not a big AI like ChatGPT. I only know Simple Proxy and its games, and your questions stay on this computer.', { key: 'help', how: 'Ask in your own words, like \u201CHow do I turn on dark mode?\u201D. If I\u2019m wrong, press \u201CSomething wrong?\u201D under the answer.' }],
+    ['Help button', 'hide the question mark, question mark button, round button, help icon', 'helpBtnToggle', 'The round ? at the bottom right opens this help on any page.', { off: 'Then the ? is hidden. {help} still opens the help.', key: 'help' }],
+    ['Answer other questions', 'looking things up, look things up, unrelated questions, wikipedia answers, stop wikipedia', 'helpWebToggle', 'The help also answers questions that aren\u2019t about Simple Proxy. It looks them up on Wikipedia and Wikidata, without your cookies.', { off: 'Then it only answers questions about Simple Proxy, plus math and the time.' }],
+    ['This help', 'help chat, this chat, are you an ai, are you ai, are you real, who are you, chatbot, are you human, are you chatgpt, robot chat, question mark', '', 'I\u2019m the help of Simple Proxy. I\u2019m a program inside this file, not a person and not a big AI like ChatGPT. I know Simple Proxy and its games. Questions about other things are looked up on Wikipedia, and everything else stays on this computer.', { key: 'help', how: 'Ask in your own words, like \u201CHow do I turn on dark mode?\u201D. If I\u2019m wrong, press \u201CSomething wrong?\u201D under the answer.' }],
     ['Games', 'games, games page, play games, where are the games, game list, play a game, game, game is slow, game slow, game lag, game laggy, game is laggy, game wont start, game not working, game wont load', '', 'The Games page has the owner\u2019s games on top, and thousands of free ones below, with a search.', { key: 'games', how: 'Press {games}, or click the gamepad in the toolbar.', where: 'Click the gamepad in the toolbar, or press {games}.', fix: 'Reload the game first. If it still doesn\u2019t start, press {route} for another connection. If it\u2019s slow or looks wrong, turn off Graphics fingerprint protection in Settings \u2192 General and close other tabs.', go: '*games' }],
     ['Madalin Stunt Cars 3', 'madalin, stunt cars, madalin stunt cars, msc, msc3, car game, stunt cars 3, madalin 3', '', 'You drive supercars on huge stunt maps, alone or online with friends. It\u2019s the version to use. Stunt Cars 2 and Multiplayer are older.', { noun: /madalin|\bmsc\b|\bmsc3\b|stunt cars/, controls: 'Steer and drive with the arrow keys. The keyboard button on a map lists every key. A controller works too: the stick steers, the triggers are gas and brake, A is nitro and B is the handbrake.', friends: 'Open the game, press Multiplayer, and make a room or join one. Your friends join the same room from there.', how: 'Open Games and press Link on Madalin Stunt Cars 3. Steer with the arrow keys or a controller. Its Multiplayer button is for playing with friends.', fix: 'The first load is big, so give it a few minutes. If it\u2019s laggy, press Alt+G inside the game and pick Fastest. If it\u2019s stuck, refresh the page.', go: '*games' }],
     ['Madalin Stunt Cars 2', 'stunt cars 2, madalin 2, msc2, msc 2', '', 'It\u2019s the older Madalin game. It still works, but Stunt Cars 3 is the one that gets updates.', { noun: /stunt cars 2|madalin 2|madalin cars 2|msc ?2/, how: 'Open Games and press Link on Madalin Stunt Cars 2.', go: '*games' }],
@@ -133,7 +135,7 @@
   // Words that say what is asked, and words that say nothing.
   var HELP_STOP = ' a an the i im ive me my mine you your yours it its is are am was were be been do does did done to of in on at for from with without and or but if so as by this that these those there here can could would should will shall may might must have has had get gets got make makes let want wanna need like just please pls plz help tell show explain say ask know me what whats which who how hows where wheres when why about into out up down over under any some all every very really too also then than not no dont doesnt didnt cant cannot wont isnt arent thing things stuff something anything someone ok okay hey hi hello yo um uh turn turned turning on off enable enabled disable disabled use using used work works working put set go going way question setting mean means option button feature stop start allow give see find happen happens when whenever actually basically even still keep now right again bro dude sir good bad best better much many more most one ones change switch activate deactivate remove open run problem issue wrong broken possible able getting going trying tried try gets safe dangerous secure fix fixing site sites website page lot always sometimes suddenly called named wants because yes please rid everything stuff back ';
   var HELP_UNRELATED = 'That doesn\u2019t relate to Simple Proxy, so I can\u2019t answer it for now. You can ask me about a setting, a game, or how something here works.';
-  var helpIndex = null, helpOpen = false, helpLast = null, helpDo = null;
+  var helpIndex = null, helpOpen = false, helpLast = null, helpDo = null, helpNow = false, helpTurn = 0;
 
   function helpWords(s) { return String(s).toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z0-9\u00c0-\uffff]+/).filter(Boolean); }
   // "blocking", "blocked" and "blocks" are one word.
@@ -238,30 +240,14 @@
   function helpTopic(name) { return helpMake().list.filter(function (t) { return t.name === name; })[0]; }
   function helpEl(t) { return !t.el ? null : t.el[0] === '#' ? $(t.el.slice(1)) : $(t.el); }
   // "Settings → General, under Browsing"
-  function helpPath(t) {
-    var e = helpEl(t), pane = e && e.closest('.spane'); if (!pane) return '';
+  function helpPane(name) { var b = document.querySelector('#snav button[data-pane=' + name + ']'); return 'Settings \u2192 ' + (b ? b.textContent.trim() : 'General'); }
+  function helpPath(t, other) {
+    var e = other || helpEl(t), pane = e && e.closest('.spane'); if (!pane) return '';
     var b = document.querySelector('#snav button[data-pane=' + pane.dataset.pane + ']'), card = e.closest('.scard'), h = card && card.querySelector('h4');
     return 'Settings \u2192 ' + (b ? b.textContent.trim() : 'General') + (h && h.textContent.trim() ? ', under ' + h.textContent.trim() : '');
   }
   function helpKeys(s) { return String(s).replace(/\{(\w+)\}/g, function (m, a) { return keymap[a] ? kname(a) : 'its shortcut (none is set)'; }); }
-  function helpShow(t) {
-    return ['Show me', function () {
-      if (t.x.go === '*games') return openGames();
-      var e = helpEl(t), pane = e && e.closest('.spane');
-      openSettings(pane ? pane.dataset.pane : t.x.go || 'general');
-      var row = e && (e.closest('.srow') || e);
-      if (!row) return;
-      row.scrollIntoView({ block: 'center' });
-      row.classList.add('helphit'); setTimeout(function () { row.classList.remove('helphit'); }, 2600);
-    }];
-  }
   function helpIsSwitch(e) { return !!e && e.tagName === 'INPUT' && e.type === 'checkbox'; }
-  function helpFlip(t, on) {
-    return ['Turn it ' + (on ? 'on' : 'off'), function () {
-      var e = helpEl(t); if (e.checked !== on) e.click();
-      helpSay(e.checked === on ? 'Done. ' + t.name + ' is ' + (on ? 'on' : 'off') + ' now.' : 'That didn\u2019t work here. You can do it in ' + helpPath(t) + '.', e.checked === on ? [] : [helpShow(t)]);
-    }];
-  }
   // The choices of a setting that isn't a switch.
   function helpChoices(t) {
     var e = helpEl(t); if (!e) return [];
@@ -272,19 +258,21 @@
   function helpAnswer(t, kind, text) {
     var e = helpEl(t), sw = helpIsSwitch(e), x = t.x, path = helpPath(t), locked = !!limitOff('settings'), btns = [], say;
     var where = x.where || (path ? 'It\u2019s in ' + path + '.' : ''), low = ' ' + helpWords(text).join(' ') + ' ';
-    var show = (path || x.go) && !locked ? [helpShow(t)] : [];
+    var show = locked && e && e.closest('.spane') || !helpSpot(t) ? [] : [helpShow(t)], run = sw || locked ? null : helpRun(t), now = helpNow;
     if (x.same) return { say: t.what, btns: [] };
-    if (kind === 'controls' || kind === 'friends') { if (x[kind]) return { say: x[kind], btns: show }; kind = 'how'; }
+    if (kind === 'controls' || kind === 'friends') { if (x[kind]) return { say: x[kind], btns: (run ? [run] : []).concat(show) }; kind = 'how'; }
     // "Change the search engine to Google"
     if (kind === 'off' && !sw && !/\b(reset|back)\b/.test(low)) {
       var no = helpChoices(t).filter(function (c) { return /^(off|never|none)\b/i.test(c.name); })[0];
       if (no && no.on) return { say: t.name + ' is off already.', btns: show };
-      if (no && !locked) return { say: 'Press the button below, or go to ' + path + ', and pick ' + no.name + '.', btns: [['Turn it off', function () { no.pick(); helpSay('Done. ' + t.name + ' is off now.', []); }]].concat(show) };
+      if (no && !locked && now) { var had = e.value; no.pick(); helpDone('Done. ' + t.name + ' is off now.', function () { e.value = had; e.dispatchEvent(new Event('change', { bubbles: true })); }); return { done: 1 }; }
+      if (no && !locked) return { say: 'Press the button below, or go to ' + path + ', and pick ' + no.name + '.', btns: [['Do it for me', function () { no.pick(); helpSay('Done. ' + t.name + ' is off now.', []); }]].concat(show) };
     }
     if (/how|on|what|can/.test(kind) && !sw) {
       var pick = helpChoices(t).filter(function (c) { var n = helpWords(c.name).join(' '); return n && low.indexOf(' ' + n + ' ') >= 0; }).sort(function (a, b) { return b.name.length - a.name.length; })[0];
       if (pick && pick.on) return { say: t.name + ' is set to ' + pick.name + ' already.', btns: show };
-      if (pick && !locked && /\b(to|use|set|change|make|switch|want|pick|as)\b/.test(low)) return { say: 'I can set ' + t.name + ' to ' + pick.name + ' for you. You can also do it in ' + path + '.' + (x.then ? ' ' + x.then : ''), btns: [['Use ' + pick.name, function () { pick.pick(); helpSay('Done. ' + t.name + ' is set to ' + pick.name + ' now.', []); }]].concat(show) };
+      if (pick && !locked && now) { var old = helpChoices(t).filter(function (c) { return c.on; })[0]; pick.pick(); helpDone('Done. ' + t.name + ' is set to ' + pick.name + ' now.' + (x.then ? ' ' + x.then : ''), old ? old.pick : null); return { done: 1 }; }
+      if (pick && !locked && /\b(to|use|set|change|make|switch|want|pick|as)\b/.test(low)) return { say: 'You can pick ' + pick.name + ' in ' + path + ', next to ' + t.name + ', or I can do it for you.' + (x.then ? ' ' + x.then : ''), btns: [['Do it for me', function () { var old = helpChoices(t).filter(function (c) { return c.on; })[0]; pick.pick(); helpDone('Done. ' + t.name + ' is set to ' + pick.name + ' now.', old ? old.pick : null); }]].concat(show) };
     }
     if (kind === 'key') {
       if (x.key) say = keymap[x.key] ? 'Press ' + kname(x.key) + '.' + (keysOn ? '' : ' Shortcuts are turned off right now, so turn them on in Settings \u2192 Keyboard shortcuts first.') : t.name + ' has no shortcut right now. You can give it one in Settings \u2192 Keyboard shortcuts.';
@@ -299,8 +287,9 @@
       if (kind === 'off' && /\b(stop|get rid of|remove|no more|dont want|block)\b/.test(low) && !/\b(turn|disable|switch)\b/.test(low) && /^(Block|Clean|Hide|Separate|Ask)/.test(t.name)) on = true;
       if (e.checked === on) say = t.name + ' is ' + (on ? 'on' : 'off') + ' already.' + (!on && x.off ? '' : '');
       else if (locked) say = 'The owner turned off Settings for you, so only they can change this.';
+      else if (now && !x.ask) { helpFlip(t, on)[1](); return { done: 1 }; }
       else {
-        say = (x.ask ? 'Go to ' + path + ', and turn ' + t.name + (on ? ' on.' : ' off.') : 'Press the button below, or go to ' + path + '.') + (!on && x.off ? ' While it\u2019s off: ' + x.off.charAt(0).toLowerCase() + x.off.slice(1) : '');
+        say = t.name + ' is ' + (e.checked ? 'on' : 'off') + ' right now. You can turn it ' + (on ? 'on' : 'off') + ' in ' + path + (x.ask ? '. Open tabs are affected, so I leave this one to you.' : ', or I can do it for you.') + (!on && x.off ? ' While it\u2019s off: ' + x.off.charAt(0).toLowerCase() + x.off.slice(1) : '');
         if (!x.ask) btns.push(helpFlip(t, on));
       }
     } else if (kind === 'effect') {
@@ -309,11 +298,12 @@
     else if (kind === 'safe') say = x.safe || t.what;
     else if (kind === 'fix') say = sw && e.checked && x.fixOn || x.fix || t.what + (x.how ? ' ' + x.how : '');
     else if (kind === 'can') say = x.can || (x.how ? 'Yes. ' + x.how : sw ? 'Yes. ' + t.what + ' It\u2019s ' + (e.checked ? 'on' : 'off') + ' right now.' : t.what + (path ? ' ' + where : ''));
-    else if (kind === 'how') say = sw && e.checked && x.howOn || x.how || (sw ? (e.checked ? 'It\u2019s on already, so there\u2019s nothing to do. ' + where : 'Turn on ' + t.name + ' in ' + path + '.') : path ? 'Go to ' + path + (e.tagName === 'SELECT' ? ', and pick one next to ' + t.name + '.' : '.') : t.what);
+    else if (kind === 'how') say = sw && e.checked && x.howOn || x.how || (sw ? t.what + (e.checked ? ' It\u2019s on already. ' + where : ' It\u2019s off right now. You can turn it on in ' + path + (x.ask ? '.' : ', or I can do it for you.')) : path ? 'Go to ' + path + (e.tagName === 'SELECT' ? ', and pick one next to ' + t.name + '.' : '.') : t.what);
     else if (kind === 'on' || kind === 'off') say = x.how || t.what + (path ? ' ' + where : '');
     else if (kind === 'why') say = sw && e.checked && x.fixOn || x.fix || t.what;
     else say = x.say ? x.say() : t.what;
     if ((kind === 'how' || /fix|why/.test(kind) && /^Turn on/.test(say)) && sw && !e.checked && !x.ask && !locked) btns.push(helpFlip(t, true));
+    if (run && !btns.length && kind !== 'state') btns.push(run);
     return { say: say, btns: btns.concat(show).slice(0, 2) };
   }
   /* A site by its name ("does roblox work"), from the list under "Does it work?". */
@@ -330,10 +320,10 @@
       if (!n || n.length < 3 || /^(x|one|history|weather|fast|target|python|dictionary|typing|code|figma1|google|microsoft|play|web|cards|notion1|medium|vocabulary|gov|state|ted|tag|games|sudoku|chess)$/.test(n)) return;
       if (line.indexOf(' ' + n + ' ') >= 0 && n.length > size) { best = h; size = n.length; }
     });
-    return best ? { h: best, v: siteVerdict(best) } : null;
+    return best ? { h: best, v: siteVerdict(best), named: size } : null;
   }
   function helpSiteAnswer(s, kind) {
-    var open = ['Open ' + s.h, function () { closeSettings(); newTab('https://' + s.h + '/'); }], list = ['See the list', function () { openWorks(); $('worksFind').value = s.h; drawWorks(); }];
+    var open = ['Open ' + s.h, function () { newTabFrom('https://' + s.h + '/'); }], list = ['See the list', function () { openWorks(); $('worksFind').value = s.h; drawWorks(); }];
     if (!s.v) return { say: 'I don\u2019t have ' + s.h + ' on my list, so I can\u2019t say. Try opening it. If it doesn\u2019t load, ' + helpKeys('press {route} for another connection.'), btns: [open] };
     var why = s.v.why.split(' \u00B7 ').filter(function (x) { return !/^Tested /.test(x); }).join('. ').replace(/ ?Tested \w+ \d+, \d+$/, '').replace(/\.\./g, '.').trim();
     if (why && !/[.!?]$/.test(why)) why += '.';
@@ -364,18 +354,33 @@
   function helpOne(text) {
     var q = helpWords(text).join(' '), kind = helpKind(q), m;
     if (!q) return null;
+    helpNow = false;
     if (/^(hi|hey|hello|yo|sup|good (morning|evening|afternoon))( there| bro)?$/.test(q)) return { say: 'Hi! What do you need help with?', btns: [] };
     if (/^(thanks|thank you|thx|ty|ok|okay|cool|nice|great|got it|perfect)( so much| bro| a lot)?$/.test(q)) return { say: 'You\u2019re welcome. Ask me anything else about Simple Proxy.', btns: [] };
-    if (/^(help|help me|how do i get help|i need help|what can you do|what can i ask)$/.test(q)) return { say: 'Ask me about a setting, a game, a site that doesn\u2019t work, or how Simple Proxy works. For example: \u201CHow do I turn on dark mode?\u201D', btns: [] };
+    if (/^(help|help me|how do i get help|i need help|what can you do|what can i ask|what do you do)$/.test(q)) return { say: 'I can answer questions about the settings, the games and the sites here, and show you where things are.\nI can also do things. Try:\n\u2022 \u201CMake it as private as possible\u201D\n\u2022 \u201COpen YouTube\u201D or \u201CMute this tab\u201D\n\u2022 \u201CThis page isn\u2019t working\u201D\nOther questions are fine too, like \u201CWhat is 15% of 80?\u201D', btns: [] };
+    if (/^(no|nope|nah|no thanks|never ?mind|cancel)$/.test(q)) { helpDo = null; return { say: 'OK. Ask me anything else.', btns: [] }; }
     // "Yes" does what the last answer offered.
     if (/^(yes|yeah|yep|yea|sure|do it|yes please|yes do it|go ahead)$/.test(q)) { if (helpDo) { var d = helpDo; helpDo = null; d(); return { done: 1 }; } return { say: 'What should I help with? Tell me the setting, the game or the site.', btns: [] }; }
     helpDo = null;
+    // Orders are carried out, questions are answered.
+    var order = HELP_VERB.test(helpWords(helpPlain(text)).join(' ')) && !/^(find|check) (out )?(if|how|why|where|what)\b/.test(q), set = HELP_SETS.filter(function (s) { return s[0].test(q); })[0], look, did;
+    if (pageOpenUnder() && helpIsPage(q) && !/\b(setting|settings|simple proxy)\b/.test(q)) return { say: 'Looking at the page\u2026', btns: [], later: helpPage() };
+    if (set && !/\b(is|are|what)\b.*\bmode\b|^(what|where|which)\b/.test(q) && (order || /\b(make|set|faster|private|settings|stop|slow|best)\b/.test(q)) && !/\b(can i use|does|is)\b/.test(q)) { helpLast = null; return helpPlan(set[1], set[2], set[3]); }
+    if (order && (did = helpSeveral(q, helpPlain(text)))) return did;
+    look = helpLook2(q, kind, order); if (look) return look;
+    if (order && (did = helpOrder(text))) return did;
+    if (/^how (do|can) (i|you) use (this|it|sp|simple proxy|the app|this app|this site)$/.test(q)) return { say: 'Type a web address or search words in the box on the home screen and press Enter. The site opens in a tab here. The gamepad in the toolbar has the games, the four squares have the tools, and the gear has the settings.', btns: [['Show me the games', function () { openGames(); helpFlash($('gamesBtn')); }]] };
+    // Small talk.
+    did = helpSmall(text); if (did && did.plain) return { say: did.say, btns: [] };
+    helpNow = order && !limitOff('settings');
     // "What does Alt+Z do"
     if ((m = /\balt\s*(?:\+|plus|and)?\s*([^\s?!]|left|right)(?=$|[\s?!.])/i.exec(text))) { var key = { left: 'ArrowLeft', right: 'ArrowRight' }[m[1].toLowerCase()] || m[1], a = keyAction(key), s = a && SHORTCUTS.filter(function (x) { return x[0] === a; })[0]; return { say: s ? kname(a) + ': ' + s[2] + '.' + (keysOn ? '' : ' Shortcuts are turned off right now.') : /^[1-9]$/.test(key) ? 'Alt+' + key + ' goes to tab ' + key + '.' : 'Alt+' + key.toUpperCase() + ' does nothing here.', btns: [['All shortcuts', function () { openSettings('keys'); }]] }; }
     // "How many games are there"
     if (/\bhow many games\b/.test(q)) return { say: 'There are ' + (PICKS.length + webGames().length + tinyGames().length + OWNER_GAMES.length).toLocaleString() + ' games on the Games page, and its search also finds the ones on Scratch.', btns: [['Show me', openGames]] };
     if (/\bhow many (settings|shortcuts|sites)\b/.test(q)) return { say: /shortcuts/.test(q) ? 'There are ' + SHORTCUTS.filter(function (s) { return keyWorks(s[0]); }).length + ' shortcuts, and you can change each one.' : /sites/.test(q) ? 'I know how well ' + SITE_CHECKS.list.length + ' sites work here, but you can open any site.' : 'There are about ' + document.querySelectorAll('.spanes .srow .what b').length + ' settings.', btns: [] };
+    // "What is Roblox" isn't about whether it works here.
     var f = helpFind(text), top = f.got[0], site = helpSite(text), game = helpGame(text);
+    if (site && !top && /^(what|who|whats|whos|when|where|how (old|big|many))\b/.test(q) && !/\b(work|works|open|opens|load|here|wrong|blocked)\b/.test(q)) return { say: HELP_UNRELATED, btns: [], no: 1 };
     // Only "it", "that" or a kind of question: still about the same thing.
     if (!f.asked.length && !site && !game && !(top && top.phrase > 1 && !(helpLast && /\b(it|that)\b/.test(q)))) {
       if (/\d/.test(q)) return { say: HELP_UNRELATED, btns: [], no: 1 };
@@ -401,14 +406,17 @@
       return { say: 'Which one do you mean?', btns: f.got.slice(0, 3).filter(function (x) { return x.n > top.n * 0.8; }).map(function (x) { return [x.t.name, function () { helpAsk(x.t.name, x.t, kind); }]; }) };
     }
     helpLast = top.t;
-    return helpAnswer(top.t, kind, text);
+    if (kind === 'state' && top.t.name === 'VPN') return { say: 'The VPN is ' + (vpn.on ? 'on' : 'off') + ' right now.', btns: [helpRun(top.t), helpShow(top.t)] };
+    var bare = helpWords(helpPlain(text)).join(' ');
+    if (order && /\boff$/.test(bare)) kind = 'off'; else if (order && /^(make|set|put) .* on$/.test(bare)) kind = 'on';
+    did = helpAnswer(top.t, kind, text); if (!did.done) did.about = [top.t, kind];
+    return did;
   }
   // Two questions in one message get two answers.
   function helpReply(text) {
     var parts = text.split(/\?+\s+|[.!]\s+(?=[A-Za-z])|\s+(?:and|also)\s+(?=(?:how|what|where|why|can|is|does|do|should|turn|change|which)\b)/i).map(function (x) { return x.trim(); }).filter(function (x) { return helpWords(x).length > 1; });
-    if (parts.length < 2) return [helpOne(text)].filter(Boolean);
-    var all = parts.slice(0, 3).map(helpOne).filter(Boolean), good = all.filter(function (a) { return !a.no; });
-    return good.length ? good : all.slice(0, 1);
+    if (parts.length < 2 || helpSeveral(helpWords(helpPlain(text)).join(' '), helpPlain(text))) return [helpOne(text)].filter(Boolean);
+    return parts.slice(0, 3).map(function (x) { var a = helpOne(x); if (a) a.asked = x; return a; }).filter(Boolean);
   }
 
   /* ---- the window ---- */
@@ -421,15 +429,38 @@
     (btns || []).forEach(function (b) { row.appendChild(helpButton(b[0], b[1])); });
     if (asked) { var w = helpButton('Something wrong?', function () { w.disabled = true; helpReport(asked, text, d, function () { w.disabled = false; }); }); w.className = 'hwrong'; row.appendChild(w); }
     if (row.childNodes.length) $('helpLog').appendChild(row);
-    helpDown();
+    helpDown(); return d;
   }
   // t: a topic that was picked with a button.
   function helpAsk(text, t, kind) {
     text = String(text).trim().slice(0, 300); if (!text) return;
-    helpLine('me', text);
+    helpLine('me', text); helpTurn++;
     var out; if (t) { helpLast = t; out = [helpAnswer(t, kind || 'what', text)]; } else out = helpReply(text);
     if (!out.length) out = [{ say: 'Write your question in words, and I\u2019ll try to help.', btns: [] }];
-    out.forEach(function (a) { if (a.done) return; var b = a.btns[0]; if (b && /^(Turn it|Use) /.test(b[0])) helpDo = b[1]; helpSay(a.say, a.btns, text); });
+    out.forEach(function (a) {
+      if (a.done) return;
+      // About something else: say so, and answer it anyway.
+      if (a.no) a = helpIsSp(a.asked || text) ? { say: 'I don\u2019t have an answer for that about Simple Proxy. Try other words, or press \u201CSomething wrong?\u201D to tell the owner what\u2019s missing.', btns: [] } : helpOther(a.asked || text);
+      var b = a.btns[0], turn = helpTurn;
+      if (a.yes) helpDo = a.yes; else if (b && /^(Do it for me|Turn it on|Turn it off|Clear it for me|Open it)$/.test(b[0])) helpDo = b[1];
+      if (!a.later) { helpSay(a.say, a.btns, text); if (a.about && out.length === 1) helpChips(helpNext(a.about[0], a.about[1])); return; }
+      // Looked up: the line changes to the answer once it's there.
+      var line = helpLine('bot wait', a.say);
+      a.later.catch(function () { return { say: 'That didn\u2019t work. Try again in a moment.', btns: [] }; }).then(function (r) {
+        var next = line.nextSibling; helpSay(r.say, r.btns, text);
+        // Asked something else meanwhile: the answer goes under its own question.
+        if (next) { var l = $('helpLog'), row = l.lastChild, d = row.classList.contains('hb') ? row.previousSibling : row; l.insertBefore(d, next); if (row !== d) l.insertBefore(row, next); }
+        line.remove(); if (turn === helpTurn) helpDown();
+      });
+    });
+  }
+  // Is it about Simple Proxy, even when there's no answer for it?
+  function helpIsSp(s) { return /\b(simple ?proxy|sp|proxy|settings?|this (app|site|website|program|thing)|shortcuts?|relay|vpn)\b/i.test(s); }
+  function helpChips(list) {
+    if (!list.length) return;
+    var row = document.createElement('div'); row.className = 'hb hnext';
+    list.forEach(function (q) { row.appendChild(helpButton(q, function () { row.remove(); helpAsk(q); })); });
+    $('helpLog').appendChild(row); helpDown();
   }
   // The wrong parts are marked by clicking them, and go to the owner with the question.
   function helpReport(asked, text, after, done) {
@@ -465,13 +496,13 @@
   }
   function openHelp() {
     if (!configured) return;
-    helpOpen = true; $('helpBox').hidden = false; $('helpBtn').setAttribute('aria-expanded', 'true');
+    helpOpen = true; $('helpBox').hidden = false; $('helpBox').classList.remove('aside'); drawHelpBtn();
     if (!$('helpLog').childNodes.length) {
-      helpSay('What do you need help with?', ['How do I turn on dark mode?', 'How does Simple Proxy work?', 'A site won\u2019t load'].map(function (q) { return [q, function () { helpAsk(q); }]; }));
+      helpSay('What do you need help with?', ['How do I make it dark?', 'Make it faster', 'What can you do?'].map(function (q) { return [q, function () { helpAsk(q); }]; }));
     }
     $('helpIn').focus();
   }
-  function closeHelp() { if (!helpOpen) return; helpOpen = false; $('helpBox').hidden = true; $('helpBtn').setAttribute('aria-expanded', 'false'); }
+  function closeHelp() { if (!helpOpen) return; helpOpen = false; $('helpBox').hidden = true; drawHelpBtn(); }
   $('helpBtn').addEventListener('click', function () { if (helpOpen) closeHelp(); else openHelp(); });
   $('helpClose').addEventListener('click', closeHelp);
   $('helpForm').addEventListener('submit', function (e) { e.preventDefault(); var i = $('helpIn'), q = i.value; i.value = ''; helpAsk(q); i.focus(); });
